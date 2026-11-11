@@ -1,5 +1,16 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "lib": ["es2023"], "types": ["@cloudflare/workers-types"] },
-  "include": ["src", "test"]
+  "compilerOptions": {
+    "lib": [
+      "es2023"
+    ],
+    "types": [
+      "@cloudflare/workers-types",
+      "node"
+    ]
+  },
+  "include": [
+    "src",
+    "test"
+  ]
 }
