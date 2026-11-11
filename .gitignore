@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.alchemy/
+.turbo/
+.wrangler/
+*.log
+.env
+.env.local
+coverage/
