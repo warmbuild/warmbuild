@@ -10,12 +10,16 @@ export default defineConfig(async () => {
         miniflare: {
           compatibilityDate: "2026-10-01",
           compatibilityFlags: ["nodejs_compat"],
-          r2Buckets: ["STORE"],
+          r2Buckets: ["STORE_ENAM"],
           d1Databases: ["DB"],
-          bindings: { STAGE: "test", TEST_MIGRATIONS: migrations },
+          bindings: {
+            STAGE: "test",
+            SESSION_SECRET: "test-session-secret-0123456789abcdef",
+            TEST_MIGRATIONS: migrations,
+          },
         },
       }),
     ],
-    test: { include: ["test/**/*.test.ts"] },
+    test: { include: ["test/**/*.test.ts"], setupFiles: ["./test/setup.ts"] },
   };
 });

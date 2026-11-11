@@ -1,20 +1,29 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import * as State from "alchemy/State";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as D1State from "./alchemy-d1-state.ts";
 
 const day = 24 * 60 * 60;
 
+// One bucket per store region; a tenant reads its nearest region first (docs/architecture.md).
+// GitHub-hosted runners are in the US, so ENAM is the only region for now.
 // Objects live 14 days and KV entries 7. The cache API re-uploads an object older than 7 days when a
 // writer puts it again, so no KV entry outlives the objects it names.
-export const Store = Cloudflare.R2.Bucket("Store", {
-  lifecycleRules: [
-    { id: "objects-14d", prefix: "t/", deleteObjectsTransition: { condition: { type: "Age", maxAge: 14 * day } } },
-    { id: "abort-uploads-1d", abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: day } } },
-  ],
-});
+const regions = ["enam"] as const;
+
+const StoreBucket = (region: (typeof regions)[number], stage: string) =>
+  Cloudflare.R2.Bucket(`Store${region.toUpperCase()}`, {
+    name: `warmbuild-store-${region}-${stage}`,
+    locationHint: region,
+    lifecycleRules: [
+      { id: "objects-14d", prefix: "t/", deleteObjectsTransition: { condition: { type: "Age", maxAge: 14 * day } } },
+      { id: "abort-uploads-1d", abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: day } } },
+    ],
+  });
 
 export const Database = Cloudflare.D1.Database("Database", { migrations: "./migrations" });
 
@@ -30,12 +39,33 @@ export default Alchemy.Stack(
   { providers: Cloudflare.providers(), state },
   Effect.gen(function* () {
     const stage = yield* Alchemy.Stage;
-    const store = yield* Store;
+    const stores: Record<string, Effect.Success<ReturnType<typeof StoreBucket>>> = {};
+    for (const region of regions) stores[`STORE_${region.toUpperCase()}`] = yield* StoreBucket(region, stage);
     const db = yield* Database;
+    // Signs the cache API's session tokens. Kept in Alchemy state; replace the resource to rotate.
+    const sessionSecret = yield* Alchemy.makeRandom("SessionSecret", { bytes: 32 });
+    const usage = yield* Cloudflare.AnalyticsEngine.Dataset("Usage", { dataset: `warmbuild_${stage}_usage` });
+    // The GitHub App, once the owner has created it (docs/runbook.md). Without it `@default`
+    // write rules mean main or master.
+    const githubAppId = yield* Config.String("GITHUB_APP_ID").pipe(Config.withDefault(""));
+    const githubAppKey = yield* Config.option(Config.Redacted("GITHUB_APP_PRIVATE_KEY"));
+    const observability = { enabled: true, logs: { enabled: true, invocationLogs: false } };
     const cacheApi = yield* Cloudflare.Worker("CacheApi", {
       name: `warmbuild-cache-api-${stage}`,
       main: "./apps/cache-api/src/worker.ts",
-      env: { STORE: store, DB: db, STAGE: stage },
+      env: {
+        ...stores,
+        DB: db,
+        USAGE: usage,
+        STAGE: stage,
+        SESSION_SECRET: sessionSecret,
+        OIDC_AUDIENCE: "warmbuild",
+        CACHE_DISABLED: Config.String("CACHE_DISABLED").pipe(Config.withDefault("")),
+        GITHUB_APP_ID: githubAppId,
+        ...(Option.isSome(githubAppKey) ? { GITHUB_APP_PRIVATE_KEY: githubAppKey.value } : {}),
+      },
+      compatibility: { date: "2026-10-01", flags: ["nodejs_compat"] },
+      observability,
       dev: { host: "0.0.0.0", port: 8787 },
     });
     const web = yield* Cloudflare.Worker("Web", {

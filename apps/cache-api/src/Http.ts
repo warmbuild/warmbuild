@@ -1,0 +1,202 @@
+import {
+  BadBatch,
+  CacheApi,
+  CacheDisabled,
+  CurrentSession,
+  Limits,
+  NotApproved,
+  Protocol,
+  QuotaExceeded,
+  SessionAuth,
+  Unauthorized,
+  type SessionClaims,
+} from "@warmbuild/api";
+import { sha256Hex } from "@warmbuild/backend/crypto";
+import { defaultRegions, ruleAllows, TenantDirectory, type TenantRecord } from "@warmbuild/backend/Tenants";
+import { Effect, Layer, Option, Redacted } from "effect";
+import { HttpServerRequest } from "effect/http";
+import { HttpApiBuilder } from "effect/http-api";
+import { runBatch } from "./Batch.ts";
+import { WorkerEnv } from "./env.ts";
+import { DefaultBranch } from "./GitHub.ts";
+import { ObjectStore, orderRegions } from "./ObjectStore.ts";
+import { Oidc } from "./Oidc.ts";
+import { Sessions } from "./Sessions.ts";
+import { Usage } from "./Usage.ts";
+
+// Pull requests run untrusted code, and `pull_request_target` runs it on the base branch's ref,
+// so neither may write whatever the rules say.
+const READ_ONLY_EVENTS = new Set(["pull_request", "pull_request_target"]);
+
+const approved = (record: Option.Option<TenantRecord>, tenantId: string) =>
+  Option.isNone(record)
+    ? Effect.fail(new NotApproved({ tenant: tenantId, status: "unknown" }))
+    : record.value.tenant.status !== "approved"
+      ? Effect.fail(new NotApproved({ tenant: record.value.tenant.login, status: record.value.tenant.status }))
+      : Effect.succeed(record.value);
+
+const storeFailure = () => new Unauthorized({ message: "tenant directory unavailable, try again" });
+
+export const SessionAuthLive = Layer.effect(
+  SessionAuth,
+  Effect.gen(function* () {
+    const env = yield* WorkerEnv;
+    const sessions = yield* Sessions;
+    const tenants = yield* TenantDirectory;
+    return SessionAuth.of({
+      bearer: (httpEffect, { credential }) =>
+        Effect.gen(function* () {
+          if (env.CACHE_DISABLED === "1") return yield* new CacheDisabled();
+          const claims = yield* sessions.verify(Redacted.value(credential));
+          if (!claims) return yield* new Unauthorized({ message: "invalid or expired session" });
+          const record = yield* tenants.get(claims.tenantId).pipe(Effect.mapError(storeFailure));
+          const tenant = yield* approved(record, claims.tenantId);
+          const over = tenant.tenant.over_quota;
+          if (over === "egress" || over === "ops") return yield* new QuotaExceeded({ quota: over });
+          return yield* Effect.provideService(httpEffect, CurrentSession, claims);
+        }),
+    });
+  }),
+);
+
+const HealthLive = HttpApiBuilder.group(CacheApi, "health", (handlers) =>
+  handlers.handle("health", () => Effect.succeed({ service: "warmbuild-cache-api", status: "ok" })),
+);
+
+const SessionLive = HttpApiBuilder.group(
+  CacheApi,
+  "session",
+  Effect.fn(function* (handlers) {
+    const env = yield* WorkerEnv;
+    const oidc = yield* Oidc;
+    const sessions = yield* Sessions;
+    const tenants = yield* TenantDirectory;
+    const defaultBranch = yield* DefaultBranch;
+    const usage = yield* Usage;
+
+    const issue = (claims: Omit<SessionClaims, "expiresAt">, tokenExpiresAt?: number | null) =>
+      Effect.gen(function* () {
+        const expiresAt = Math.min(Date.now() + Limits.sessionSeconds * 1000, tokenExpiresAt ?? Number.POSITIVE_INFINITY);
+        const full: SessionClaims = { ...claims, expiresAt };
+        yield* usage.record({ kind: "session", ...claims, counters: {} });
+        return {
+          token: yield* sessions.sign(full),
+          expiresAt,
+          tenantId: claims.tenantId,
+          tenant: claims.tenant,
+          canWrite: claims.canWrite,
+        };
+      });
+
+    return handlers.handle("exchange", ({ payload }) =>
+      Effect.gen(function* () {
+        if (env.CACHE_DISABLED === "1") return yield* new CacheDisabled();
+        if (payload.kind === "oidc") {
+          const claims = yield* oidc.verify(payload.token).pipe(
+            Effect.mapError((e) => new Unauthorized({ message: `OIDC token rejected: ${e.reason}` })),
+          );
+          const record = yield* tenants.get(claims.repository_owner_id).pipe(Effect.mapError(storeFailure));
+          const { tenant, rules } = yield* approved(record, claims.repository_owner);
+          const branch = yield* defaultBranch.get(claims.repository, tenant.installation_id);
+          const canWrite =
+            !READ_ONLY_EVENTS.has(claims.event_name) && ruleAllows(rules, claims.repository, claims.ref, branch);
+          return yield* issue({
+            tenantId: tenant.id,
+            tenant: tenant.login,
+            subject: claims.sub,
+            repository: claims.repository,
+            ref: claims.ref,
+            build: `${claims.repository}/${claims.run_id}/${claims.run_attempt}`,
+            canWrite,
+          });
+        }
+        const hash = yield* Effect.promise(() => sha256Hex(payload.token));
+        const token = yield* tenants.tokenByHash(hash).pipe(Effect.mapError(storeFailure));
+        const now = Date.now();
+        if (
+          Option.isNone(token) ||
+          token.value.revoked_at !== null ||
+          (token.value.expires_at !== null && token.value.expires_at < now)
+        ) {
+          return yield* new Unauthorized({ message: "unknown, revoked or expired API token" });
+        }
+        const record = yield* tenants.get(token.value.tenant_id).pipe(Effect.mapError(storeFailure));
+        const { tenant } = yield* approved(record, token.value.tenant_id);
+        yield* tenants.touchToken(token.value.id).pipe(Effect.ignore);
+        return yield* issue(
+          {
+            tenantId: tenant.id,
+            tenant: tenant.login,
+            subject: `token:${token.value.id}`,
+            repository: "",
+            ref: "",
+            build: `token:${token.value.id}/${now}`,
+            canWrite: token.value.can_write === 1,
+          },
+          token.value.expires_at,
+        );
+      }),
+    );
+  }),
+);
+
+const CacheLive = HttpApiBuilder.group(
+  CacheApi,
+  "cache",
+  Effect.fn(function* (handlers) {
+    const tenants = yield* TenantDirectory;
+    const usage = yield* Usage;
+    const store = yield* ObjectStore;
+    const event = (session: SessionClaims, kind: "batch" | "build", counters: Parameters<typeof usage.record>[0]["counters"]) =>
+      usage.record({
+        kind,
+        tenantId: session.tenantId,
+        repository: session.repository,
+        ref: session.ref,
+        build: session.build,
+        subject: session.subject,
+        counters,
+      });
+    return handlers
+      .handle("batch", ({ payload }) =>
+        Effect.gen(function* () {
+          const session = yield* CurrentSession;
+          if (payload.length > Limits.maxRequestBytes) return yield* new BadBatch({ message: "batch too large" });
+          const ops = yield* Effect.try({
+            try: () => Protocol.decodeBatch(payload),
+            catch: (e) => new BadBatch({ message: String(e instanceof Error ? e.message : e) }),
+          });
+          if (ops.length > Limits.maxOpsPerBatch) return yield* new BadBatch({ message: "too many operations" });
+          const record = yield* tenants.get(session.tenantId).pipe(Effect.orElseSucceed(() => Option.none()));
+          const storageFull = Option.isSome(record) && record.value.tenant.over_quota === "storage";
+          const request = yield* HttpServerRequest.HttpServerRequest;
+          const raw = request.source as Request & { cf?: { continent?: string } };
+          const regions = Option.isSome(record) ? record.value.tenant.regions : defaultRegions;
+          const scope = { tenantId: session.tenantId, regions: orderRegions(regions, raw.cf?.continent) };
+          const started = Date.now();
+          const outcome = yield* runBatch(session, scope, ops, { storageFull }).pipe(Effect.provideService(ObjectStore, store));
+          yield* event(session, "batch", { ...outcome.counters, durationMs: Date.now() - started });
+          return Protocol.encodeResults(outcome.results);
+        }),
+      )
+      .handle("report", ({ payload }) =>
+        Effect.gen(function* () {
+          const session = yield* CurrentSession;
+          yield* event(session, "build", {
+            hits: payload.hits,
+            misses: payload.misses,
+            durationMs: payload.durationMs,
+            r2Reads: payload.remoteReads,
+            r2Writes: payload.remoteWrites,
+            bytesOut: payload.bytesDown,
+            bytesIn: payload.bytesUp,
+          });
+        }),
+      );
+  }),
+);
+
+export const ApiLive = HttpApiBuilder.layer(CacheApi).pipe(
+  Layer.provide([HealthLive, SessionLive, CacheLive]),
+  Layer.provide(SessionAuthLive),
+);
