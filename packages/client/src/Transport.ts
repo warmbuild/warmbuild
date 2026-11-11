@@ -1,3 +1,4 @@
+import { readCredentials } from "./Login.ts";
 import { CacheApi, type BuildReport, type Credential, Protocol, SessionAuth, type Session } from "@warmbuild/api";
 import { Context, Effect, Layer, Redacted, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
@@ -40,10 +41,10 @@ export class CredentialSource extends Context.Service<
         });
         return { kind: "oidc", token } as const;
       }
-      const apiToken = process.env.WARMBUILD_TOKEN;
+      const apiToken = process.env.WARMBUILD_TOKEN ?? readCredentials()?.token;
       if (apiToken) return { kind: "apiToken", token: apiToken } as const;
       return yield* new TransportError({
-        message: "no credentials: run in GitHub Actions with id-token: write, or set WARMBUILD_TOKEN",
+        message: "no credentials: run in GitHub Actions with id-token: write, or set WARMBUILD_TOKEN or run warmbuild login",
         unavailable: true,
       });
     }),

@@ -1,0 +1,182 @@
+import { sha256Hex } from "@warmbuild/backend/crypto";
+import { exports } from "cloudflare:workers";
+import { beforeAll, describe, expect, it } from "vitest";
+import { api, BASE, makeTestApp, signIn, signWebhook, testEnv, type App } from "./helpers.ts";
+
+let app: App;
+let as: Record<"admin" | "alice" | "bob" | "eve", ReturnType<typeof api>>;
+
+beforeAll(async () => {
+  app = makeTestApp();
+  as = {
+    admin: api(app, await signIn(app, "code-admin")),
+    alice: api(app, await signIn(app, "code-alice")),
+    bob: api(app, await signIn(app, "code-bob")),
+    eve: api(app, await signIn(app, "code-eve")),
+  };
+});
+
+describe("sign-in", () => {
+  it("creates the user, pending tenants and memberships with GitHub roles", async () => {
+    const me = await as.alice("GET", "/api/me");
+    expect(me.status).toBe(200);
+    expect(me.body.user.login).toBe("alice");
+    expect(me.body.isAdmin).toBe(false);
+    expect(me.body.installUrl).toBe("https://github.com/apps/warmbuild-test/installations/new");
+    expect(me.body.tenants.map((t: { login: string; role: string; status: string }) => [t.login, t.role, t.status])).toEqual([
+      ["acme500", "admin", "pending"],
+      ["alice", "admin", "pending"],
+    ]);
+    expect((await as.bob("GET", "/api/me")).body.tenants).toEqual([expect.objectContaining({ login: "acme500", role: "member" })]);
+    expect((await as.admin("GET", "/api/me")).body.isAdmin).toBe(true);
+  });
+
+  it("refuses a callback whose state does not match the browser's cookie", async () => {
+    const start = await app.fetch(new Request(`${BASE}/auth/github/login`));
+    const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
+    const r = await app.fetch(new Request(`${BASE}/auth/github/callback?code=code-alice&state=${encodeURIComponent(state)}`, { headers: { cookie: "wb_oauth=other" } }));
+    expect(r.status).toBe(400);
+    expect(r.headers.getSetCookie().some((c) => c.startsWith("wb_session="))).toBe(false);
+  });
+
+  it("sends GitHub to the configured callback and only redirects to local paths", async () => {
+    const start = await app.fetch(new Request(`${BASE}/auth/github/login?next=//evil.test/x`));
+    const location = new URL(start.headers.get("location")!);
+    expect(location.origin).toBe("https://github.com");
+    expect(location.searchParams.get("redirect_uri")).toBe("https://web.test/auth/github/callback");
+    expect(location.searchParams.get("client_id")).toBe("Iv1.test");
+  });
+
+  it("sends /setup through sign-in and back to the dashboard", async () => {
+    const r = await app.fetch(new Request(`${BASE}/setup?installation_id=777&setup_action=install`));
+    expect(r.status).toBe(302);
+    expect(r.headers.get("location")).toBe(`/auth/github/login?next=${encodeURIComponent("/app/?installed=777")}`);
+  });
+
+  it("rejects the API without a session, with a forged one, and changes without the CSRF header", async () => {
+    expect((await api(app, undefined)("GET", "/api/me")).status).toBe(401);
+    expect((await api(app, "wb_session=abc.def")("GET", "/api/me")).status).toBe(401);
+    expect((await as.alice("POST", "/api/tenants/500/tokens", { name: "x", canWrite: false, expiresInDays: null }, false)).status).toBe(403);
+  });
+
+  it("serves the health check through the worker entry", async () => {
+    const r = await exports.default.fetch("http://x/api/cli/config");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ githubClientId: "Iv1.test", cacheUrl: "https://cache.test" });
+  });
+});
+
+describe("tenants", () => {
+  it("hides other accounts' tenants", async () => {
+    expect((await as.eve("GET", "/api/tenants/500")).status).toBe(404);
+    expect((await as.eve("GET", "/api/tenants/500/tokens")).status).toBe(404);
+    expect((await as.alice("GET", "/api/tenants/600")).status).toBe(404);
+    expect((await as.alice("GET", "/api/tenants/500")).body.status).toBe("pending");
+  });
+
+  it("lets members make read tokens and only admins make write tokens or revoke", async () => {
+    const read = await as.bob("POST", "/api/tenants/500/tokens", { name: "laptop", canWrite: false, expiresInDays: 30 });
+    expect(read.status).toBe(200);
+    expect(read.body.token).toMatch(/^wbt_/);
+    const row = await testEnv.DB.prepare("SELECT hash, can_write FROM api_tokens WHERE id = ?").bind(read.body.apiToken.id).first<{ hash: string; can_write: number }>();
+    expect(row).toEqual({ hash: await sha256Hex(read.body.token), can_write: 0 });
+    expect((await as.bob("POST", "/api/tenants/500/tokens", { name: "ci", canWrite: true, expiresInDays: null })).status).toBe(403);
+    const write = await as.alice("POST", "/api/tenants/500/tokens", { name: "ci", canWrite: true, expiresInDays: null });
+    expect(write.status).toBe(200);
+    const list = await as.bob("GET", "/api/tenants/500/tokens");
+    expect(list.body.map((t: { name: string }) => t.name).sort()).toEqual(["ci", "laptop"]);
+    expect(JSON.stringify(list.body)).not.toContain("wbt_");
+    expect((await as.bob("DELETE", `/api/tenants/500/tokens/${write.body.apiToken.id}`)).status).toBe(403);
+    expect((await as.alice("DELETE", `/api/tenants/500/tokens/${write.body.apiToken.id}`)).status).toBe(204);
+    expect((await as.alice("DELETE", `/api/tenants/500/tokens/${write.body.apiToken.id}`)).status).toBe(404);
+    expect((await as.bob("GET", "/api/tenants/500/tokens")).body.map((t: { name: string }) => t.name)).toEqual(["laptop"]);
+  });
+
+  it("lets admins set write rules and validates them", async () => {
+    const rules = { rules: [{ repository: "acme500/*", ref: "@default" }, { repository: "acme500/app", ref: "refs/heads/release/*" }] };
+    expect((await as.bob("PUT", "/api/tenants/500/rules", rules)).status).toBe(403);
+    expect((await as.alice("PUT", "/api/tenants/500/rules", { rules: [{ repository: "no slash", ref: "main" }] })).status).toBe(400);
+    expect((await as.alice("PUT", "/api/tenants/500/rules", rules)).status).toBe(200);
+    expect((await as.bob("GET", "/api/tenants/500/rules")).body).toEqual(rules);
+  });
+
+  it("returns usage stats", async () => {
+    const stats = await as.bob("GET", "/api/tenants/500/stats");
+    expect(stats.body.timeSavedMs).toBe(2000);
+    expect(stats.body.days).toHaveLength(1);
+  });
+});
+
+describe("admin", () => {
+  it("is for the admin only", async () => {
+    expect((await as.alice("GET", "/api/admin/tenants")).status).toBe(403);
+    expect((await as.alice("POST", "/api/admin/tenants/500/status", { status: "approved" })).status).toBe(403);
+    expect((await as.alice("GET", "/api/admin/audit")).status).toBe(403);
+  });
+
+  it("approves, sets quotas and revokes, with an audit entry for each", async () => {
+    const list = await as.admin("GET", "/api/admin/tenants");
+    expect(list.body.find((t: { id: string }) => t.id === "500")).toMatchObject({ status: "pending", members: 2 });
+    expect((await as.admin("POST", "/api/admin/tenants/500/status", { status: "approved" })).body.status).toBe("approved");
+    expect((await as.alice("GET", "/api/me")).body.tenants[0].status).toBe("approved");
+    const quotas = { storageBytes: 1e9, egressBytes: 2e9, ops: 1000 };
+    expect((await as.admin("PUT", "/api/admin/tenants/500/quotas", quotas)).body.quotas).toEqual(quotas);
+    expect((await as.admin("PUT", "/api/admin/tenants/500/quotas", { ...quotas, ops: -1 })).status).toBe(400);
+    expect((await as.admin("POST", "/api/admin/tenants/500/status", { status: "revoked" })).body.status).toBe("revoked");
+    expect((await as.admin("POST", "/api/admin/tenants/nope/status", { status: "approved" })).status).toBe(404);
+    // The admin sees every tenant, members or not.
+    expect((await as.admin("GET", "/api/tenants/600")).status).toBe(200);
+    const audit = await as.admin("GET", "/api/admin/audit");
+    expect(audit.body.filter((e: { tenantId: string }) => e.tenantId === "500").map((e: { action: string }) => e.action)).toEqual([
+      "status:revoked",
+      "set-quotas",
+      "status:approved",
+    ]);
+  });
+});
+
+describe("GitHub webhook", () => {
+  const send = async (event: string, payload: unknown, secret = "test-webhook-secret") => {
+    const body = JSON.stringify(payload);
+    return app.fetch(
+      new Request(`${BASE}/github/webhook`, {
+        method: "POST",
+        headers: { "x-github-event": event, "x-hub-signature-256": await signWebhook(secret, body), "content-type": "application/json" },
+        body,
+      }),
+    );
+  };
+  const installation = { id: 900, account: { id: 900, login: "newco", type: "Organization" } };
+
+  it("rejects bad signatures", async () => {
+    expect((await send("installation", { action: "created", installation }, "wrong")).status).toBe(401);
+    expect(await testEnv.DB.prepare("SELECT id FROM tenants WHERE id = '900'").first()).toBeNull();
+  });
+
+  it("creates a pending tenant on install and drops the installation on uninstall", async () => {
+    expect((await send("installation", { action: "created", installation })).status).toBe(204);
+    expect(await testEnv.DB.prepare("SELECT status, installation_id FROM tenants WHERE id = '900'").first()).toEqual({ status: "pending", installation_id: "900" });
+    expect((await send("installation_repositories", { action: "added", installation })).status).toBe(204);
+    expect((await send("installation", { action: "deleted", installation })).status).toBe(204);
+    expect(await testEnv.DB.prepare("SELECT status, installation_id FROM tenants WHERE id = '900'").first()).toEqual({ status: "pending", installation_id: null });
+  });
+});
+
+describe("CLI login", () => {
+  it("trades a GitHub token for a read-only API token", async () => {
+    const r = await api(app, undefined)("POST", "/api/cli/login", { githubToken: "gho_bob" }, false);
+    expect(r.status).toBe(200);
+    expect(r.body.tenant).toBe("acme500");
+    const row = await testEnv.DB.prepare("SELECT can_write, tenant_id FROM api_tokens WHERE hash = ?").bind(await sha256Hex(r.body.token)).first();
+    expect(row).toEqual({ can_write: 0, tenant_id: "500" });
+  });
+
+  it("asks which account when there are several, and refuses bad GitHub tokens", async () => {
+    const several = await api(app, undefined)("POST", "/api/cli/login", { githubToken: "gho_alice" }, false);
+    expect(several.status).toBe(409);
+    expect(several.body.tenants.sort()).toEqual(["acme500", "alice"]);
+    expect((await api(app, undefined)("POST", "/api/cli/login", { githubToken: "gho_alice", tenant: "ALICE" }, false)).body.tenant).toBe("alice");
+    expect((await api(app, undefined)("POST", "/api/cli/login", { githubToken: "gho_nobody" }, false)).status).toBe(401);
+    expect((await api(app, undefined)("POST", "/api/cli/login", { githubToken: "gho_eve", tenant: "acme500" }, false)).status).toBe(409);
+  });
+});

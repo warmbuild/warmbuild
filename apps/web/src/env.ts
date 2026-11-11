@@ -1,0 +1,23 @@
+import { Context } from "effect";
+
+// Must match the bindings `alchemy.run.ts` gives the Web Worker.
+export interface Env {
+  readonly DB: D1Database;
+  readonly ASSETS?: Fetcher;
+  readonly STAGE: string;
+  readonly SESSION_SECRET: string;
+  // This Worker's public origin, e.g. https://warmbuild-dev.mikitahimpel.com.
+  readonly PUBLIC_URL: string;
+  readonly CACHE_URL: string;
+  // GitHub user id of the site admin.
+  readonly ADMIN_GITHUB_ID: string;
+  readonly GITHUB_APP_SLUG?: string;
+  readonly GITHUB_CLIENT_ID?: string;
+  readonly GITHUB_CLIENT_SECRET?: string;
+  readonly GITHUB_WEBHOOK_SECRET?: string;
+  readonly CLOUDFLARE_ACCOUNT_ID?: string;
+  readonly ANALYTICS_API_TOKEN?: string;
+  readonly USAGE_DATASET?: string;
+}
+
+export class WebEnv extends Context.Service<WebEnv, Env>()("warmbuild/WebEnv") {}

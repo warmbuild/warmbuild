@@ -42,13 +42,23 @@ export default Alchemy.Stack(
     const stores: Record<string, Effect.Success<ReturnType<typeof StoreBucket>>> = {};
     for (const region of regions) stores[`STORE_${region.toUpperCase()}`] = yield* StoreBucket(region, stage);
     const db = yield* Database;
-    // Signs the cache API's session tokens. Kept in Alchemy state; replace the resource to rotate.
-    const sessionSecret = yield* Alchemy.makeRandom("SessionSecret", { bytes: 32 });
+    // Signs cache sessions and dashboard sessions (each with its own purpose prefix). From Proton
+    // Pass, like every secret: see AGENTS.md.
+    const sessionSecret = yield* Config.Redacted("SESSION_SECRET");
     const usage = yield* Cloudflare.AnalyticsEngine.Dataset("Usage", { dataset: `warmbuild_${stage}_usage` });
     // The GitHub App, once the owner has created it (docs/runbook.md). Without it `@default`
     // write rules mean main or master.
     const githubAppId = yield* Config.String("GITHUB_APP_ID").pipe(Config.withDefault(""));
     const githubAppKey = yield* Config.option(Config.Redacted("GITHUB_APP_PRIVATE_KEY"));
+    const githubClientId = yield* Config.String("GITHUB_CLIENT_ID").pipe(Config.withDefault(""));
+    const githubAppSlug = yield* Config.String("GITHUB_APP_SLUG").pipe(Config.withDefault(""));
+    const githubClientSecret = yield* Config.option(Config.Redacted("GITHUB_CLIENT_SECRET"));
+    const githubWebhookSecret = yield* Config.option(Config.Redacted("GITHUB_WEBHOOK_SECRET"));
+    // Read access to Analytics Engine for the quota sweep and dashboard stats.
+    const analyticsToken = yield* Config.option(Config.Redacted("ANALYTICS_API_TOKEN"));
+    const accountId = yield* Config.String("CLOUDFLARE_ACCOUNT_ID").pipe(Config.withDefault(""));
+    const adminGithubId = yield* Config.String("ADMIN_GITHUB_ID").pipe(Config.withDefault("35845120"));
+    const optional = <K extends string, V>(key: K, value: Option.Option<V>) => (Option.isSome(value) ? { [key]: value.value } : {}) as Partial<Record<K, V>>;
     // Custom domains per stage. Until warmbuild.dev exists they are one-level subdomains of the
     // owner's zone (Universal SSL covers only *.<zone>); moving is a change of these values.
     const zone = yield* Config.String("DOMAIN_ZONE").pipe(Config.withDefault("mikitahimpel.com"));
@@ -72,17 +82,41 @@ export default Alchemy.Stack(
         OIDC_AUDIENCE: "warmbuild",
         CACHE_DISABLED: Config.String("CACHE_DISABLED").pipe(Config.withDefault("")),
         GITHUB_APP_ID: githubAppId,
-        ...(Option.isSome(githubAppKey) ? { GITHUB_APP_PRIVATE_KEY: githubAppKey.value } : {}),
+        ...optional("GITHUB_APP_PRIVATE_KEY", githubAppKey),
       },
       compatibility: { date: "2026-10-01", flags: ["nodejs_compat"] },
       observability,
       ...domain(cacheApiHost),
       dev: { host: "0.0.0.0", port: 8787 },
     });
+    // The dashboard and landing page: `pnpm --filter @warmbuild/web build` writes apps/web/dist
+    // before a deploy.
     const web = yield* Cloudflare.Worker("Web", {
       name: `warmbuild-web-${stage}`,
       main: "./apps/web/src/worker.ts",
-      env: { DB: db, STAGE: stage },
+      assets: {
+        directory: "./apps/web/dist",
+        htmlHandling: "auto-trailing-slash",
+        runWorkerFirst: ["/api/*", "/auth/*", "/github/*", "/setup", "/app"],
+      },
+      env: {
+        DB: db,
+        STAGE: stage,
+        SESSION_SECRET: sessionSecret,
+        PUBLIC_URL: webHost ? `https://${webHost}` : "",
+        CACHE_URL: cacheApiHost ? `https://${cacheApiHost}` : "",
+        ADMIN_GITHUB_ID: adminGithubId,
+        GITHUB_APP_SLUG: githubAppSlug,
+        GITHUB_CLIENT_ID: githubClientId,
+        ...optional("GITHUB_CLIENT_SECRET", githubClientSecret),
+        ...optional("GITHUB_WEBHOOK_SECRET", githubWebhookSecret),
+        CLOUDFLARE_ACCOUNT_ID: accountId,
+        ...optional("ANALYTICS_API_TOKEN", analyticsToken),
+        USAGE_DATASET: `warmbuild_${stage}_usage`,
+      },
+      crons: ["*/15 * * * *"],
+      compatibility: { date: "2026-10-01", flags: ["nodejs_compat"] },
+      observability,
       ...domain(webHost),
       dev: { host: "0.0.0.0", port: 8788 },
     });

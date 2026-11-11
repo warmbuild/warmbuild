@@ -6,11 +6,13 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Deferred, Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { xcodebuildSettings } from "./Flags.ts";
+import { login } from "./Login.ts";
 import { selftest } from "./Selftest.ts";
 import { serve } from "./Server.ts";
 import { supervise } from "./Supervisor.ts";
 
 export const DEFAULT_URL = "https://warmbuild-cache-dev.mikitahimpel.com";
+export const DEFAULT_WEB = "https://warmbuild-dev.mikitahimpel.com";
 
 const home = join(tmpdir(), "warmbuild");
 const socket = Flag.String("socket").pipe(Flag.withDescription("Unix socket the server listens on"), Flag.withDefault(join(home, "warmbuild.sock")));
@@ -146,9 +148,21 @@ const runCommand = Command.make(
     }),
 ).pipe(Command.withDescription("Run a command (xcodebuild) with the cache"));
 
+const loginCommand = Command.make(
+  "login",
+  {
+    web: Flag.String("web").pipe(Flag.withDescription("Warmbuild web URL"), Flag.withDefault(process.env.WARMBUILD_WEB ?? DEFAULT_WEB)),
+    tenant: Flag.String("tenant").pipe(Flag.withDescription("Account (GitHub user or organisation) when you belong to several"), Flag.optional),
+  },
+  (o) =>
+    Effect.tryPromise(() => login({ web: o.web.replace(/\/$/, ""), tenant: Option.getOrUndefined(o.tenant), print: (l) => console.log(l) })).pipe(
+      Effect.catch((e) => Console.error(`warmbuild: ${e.cause instanceof Error ? e.cause.message : String(e.cause)}`).pipe(Effect.andThen(Effect.sync(() => (process.exitCode = 1))))),
+    ),
+).pipe(Command.withDescription("Sign in with GitHub and store a read-only API token for this Mac"));
+
 const root = Command.make("warmbuild").pipe(
   Command.withDescription("Warmbuild: a remote compilation cache for Xcode"),
-  Command.withSubcommands([runCommand, startCommand, stopCommand, flagsCommand, serveCommand, superviseCommand, selftestCommand]),
+  Command.withSubcommands([loginCommand, runCommand, startCommand, stopCommand, flagsCommand, serveCommand, superviseCommand, selftestCommand]),
 );
 
 root.pipe(Command.run({ version: "0.1.0" }), Effect.provide(NodeServices.layer), NodeRuntime.runMain);

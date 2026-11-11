@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Warmbuild</title>
+    <meta name="description" content="A remote compilation cache for Xcode 26+ on GitHub Actions. One line in your workflow." />
+    <link rel="stylesheet" href="/styles.css" />
+    <style>
+      .hero { padding: 72px 0 40px; }
+      .hero h1 { font-size: clamp(32px, 6vw, 52px); line-height: 1.08; letter-spacing: -0.035em; margin: 0 0 16px; max-width: 14em; }
+      .hero p { font-size: 18px; color: var(--text-2); max-width: 36em; margin: 0 0 28px; }
+      .points { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 48px 0; }
+      .points h3 { margin: 0 0 6px; font-size: 15px; }
+      .points p { margin: 0; color: var(--text-2); font-size: 14px; }
+      .numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 24px 0 8px; }
+      footer { color: var(--text-3); font-size: 13px; padding: 40px 0; }
+      .yaml .add { color: var(--accent); font-weight: 650; }
+    </style>
+  </head>
+  <body>
+    <header class="wrap bar">
+      <a class="logo" href="/"><i></i>Warmbuild</a>
+      <span class="spacer"></span>
+      <a class="btn" href="/app/">Dashboard</a>
+      <a class="btn primary" href="/auth/github/login">Sign in with GitHub</a>
+    </header>
+    <main class="wrap">
+      <section class="hero">
+        <h1>Xcode builds that start warm.</h1>
+        <p>
+          Warmbuild is a hosted remote compilation cache for Xcode 26+. CI runners and Macs share compiled
+          modules, so a fresh runner reuses what an earlier build already compiled.
+        </p>
+        <div class="row">
+          <a class="btn primary" href="/auth/github/login">Get started</a>
+          <a class="btn" href="#how">How it works</a>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>One line in your workflow</h2>
+        <p class="sub">Add the step before <code>xcodebuild</code>. Your build command stays as it is.</p>
+        <pre class="yaml"><code>permissions:
+  id-token: write
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+<span class="add">      - uses: warmbuild/action@v1</span>
+      - run: xcodebuild build -scheme App -destination 'generic/platform=iOS Simulator'</code></pre>
+      </section>
+
+      <section class="numbers">
+        <div class="tile"><div class="label">App build, cold</div><div class="value">521 s</div></div>
+        <div class="tile"><div class="label">Same build from the cache</div><div class="value">265 s</div></div>
+        <div class="tile"><div class="label">Cache hits / misses</div><div class="value">1239 / 0</div></div>
+      </section>
+      <p class="muted small">Measured on a GitHub-hosted macOS runner with a mid-size iOS app.</p>
+
+      <section id="how" class="points">
+        <div class="card">
+          <h3>Xcode's own cache</h3>
+          <p>Xcode 26 compiles through a content-addressed cache. Warmbuild is the remote service behind it, so it needs no wrappers and no custom toolchain.</p>
+        </div>
+        <div class="card">
+          <h3>No secrets in CI</h3>
+          <p>The Action signs in with GitHub's OIDC token. Writes come only from branches you allow: by default, each repository's default branch. Pull requests only read.</p>
+        </div>
+        <div class="card">
+          <h3>Never breaks a build</h3>
+          <p>Every object is checked against its hash when it is read. If the service is slow or down, Xcode compiles locally as it always did.</p>
+        </div>
+        <div class="card">
+          <h3>Your data stays yours</h3>
+          <p>Every account has its own store. Nothing is shared or deduplicated across accounts, and entries expire after 7 days.</p>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">Warmbuild · early access: accounts are approved by hand.</footer>
+  </body>
+</html>
