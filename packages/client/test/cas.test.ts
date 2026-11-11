@@ -176,4 +176,22 @@ describe("client store", () => {
       }),
     );
   });
+
+  it("asks again for reads the service deferred", async () => {
+    const store = new FakeStore();
+    const ids = await run(client(store, { canWrite: true }), (cas) =>
+      Effect.forEach(Array.from({ length: 20 }, (_, i) => i), (i) => cas.put([], new Uint8Array(1000).fill(i)), { concurrency: "unbounded" }).pipe(
+        Effect.tap(() => cas.flush("5 seconds")),
+      ),
+    );
+    store.maxResponseBytes = 3000;
+    const batches = store.batches.length;
+    const [found, stats] = await run(client(store, { canWrite: false }), (cas, stats) =>
+      Effect.forEach(ids, (id) => cas.get(id), { concurrency: "unbounded" }).pipe(Effect.map((r) => [r, stats.snapshot()] as const)),
+    );
+    expect(found.every((o) => o !== undefined)).toBe(true);
+    expect(stats.casMisses).toBe(0);
+    expect(stats.deferred).toBeGreaterThan(0);
+    expect(store.batches.length - batches).toBeGreaterThan(1);
+  });
 });
