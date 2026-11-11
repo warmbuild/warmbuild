@@ -1,10 +1,50 @@
 # Warmbuild
 
-Hosted remote compilation cache for Xcode 26+ builds (LLVM CAS + action cache over gRPC), on Cloudflare.
+A hosted remote compilation cache for Xcode 26+. Xcode's compilation cache (LLVM CAS and action
+cache over gRPC) talks to a small client on the build machine, which keeps a local tier and
+shares results through Cloudflare. A fresh CI runner then builds from what earlier builds compiled.
+
+## Use it
+
+1. Sign in at the dashboard and install the Warmbuild GitHub App on your account or organisation.
+   Accounts are approved by hand; until then builds run as before, without the cache.
+2. Add one line before `xcodebuild`:
+
+```yaml
+permissions:
+  id-token: write   # the Action signs in with GitHub's OIDC token
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - uses: warmbuild/action@v1
+      - run: xcodebuild build -scheme App -destination 'generic/platform=iOS Simulator'
+```
+
+The Action starts the client and exports `XCODE_XCCONFIG_FILE`, so `xcodebuild` itself stays
+unchanged. Pushes to each repository's default branch write; everything else only reads (change
+this under *Write rules*). If anything goes wrong, the build runs without the cache. Hits, misses
+and bytes appear in the job summary.
+
+On a Mac: `warmbuild login`, then `warmbuild run -- xcodebuild …`.
+
+## Develop
 
 ```sh
 pnpm install
-pnpm typecheck && pnpm test
-pnpm dev            # alchemy dev: cache-api on :8787, web on :8788, no credentials
-PROTON_PASS_AGENT_REASON="warmbuild deploy dev" pp run --env-file .env.pass -- pnpm exec alchemy deploy --stage dev
+pnpm typecheck && pnpm test          # Workers in workerd, the client against the Worker in Miniflare
+pnpm dev                             # alchemy dev: cache-api on :8787, web on :8788
+pnpm --filter @warmbuild/web dev:ui  # dashboard with hot reload, proxied to :8788
 ```
+
+The macOS e2e (`.github/workflows/e2e-macos.yml`) builds `fixtures/ios` against the dev stage
+nightly and on manual dispatch.
+
+| Doc | |
+| --- | --- |
+| [docs/architecture.md](docs/architecture.md) | packages, store layout, bundles, expiry, auth, regions, web |
+| [docs/runbook.md](docs/runbook.md) | deploy, kill switch, approve tenants, rotate secrets, prod |
+| [docs/costs.md](docs/costs.md) | what a build costs and what the quotas bound |
+| [AGENTS.md](AGENTS.md) | rules for agents: secrets, Cloudflare, repository |

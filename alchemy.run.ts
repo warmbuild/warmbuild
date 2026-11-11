@@ -5,6 +5,7 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as D1State from "./alchemy-d1-state.ts";
 
 const day = 24 * 60 * 60;
@@ -44,7 +45,10 @@ export default Alchemy.Stack(
     const db = yield* Database;
     // Signs cache sessions and dashboard sessions (each with its own purpose prefix). From Proton
     // Pass, like every secret: see AGENTS.md.
-    const sessionSecret = yield* Config.Redacted("SESSION_SECRET");
+    const local = yield* Alchemy.ALCHEMY_DEV;
+    const sessionSecret = yield* Config.Redacted("SESSION_SECRET").pipe(
+      local ? Config.withDefault(Redacted.make("local-dev-only-session-secret-not-for-any-stage")) : (c) => c,
+    );
     const usage = yield* Cloudflare.AnalyticsEngine.Dataset("Usage", { dataset: `warmbuild_${stage}_usage` });
     // The GitHub App, once the owner has created it (docs/runbook.md). Without it `@default`
     // write rules mean main or master.
@@ -103,8 +107,8 @@ export default Alchemy.Stack(
         DB: db,
         STAGE: stage,
         SESSION_SECRET: sessionSecret,
-        PUBLIC_URL: webHost ? `https://${webHost}` : "",
-        CACHE_URL: cacheApiHost ? `https://${cacheApiHost}` : "",
+        PUBLIC_URL: webHost ? `https://${webHost}` : local ? "http://localhost:8788" : "",
+        CACHE_URL: cacheApiHost ? `https://${cacheApiHost}` : local ? "http://localhost:8787" : "",
         ADMIN_GITHUB_ID: adminGithubId,
         GITHUB_APP_SLUG: githubAppSlug,
         GITHUB_CLIENT_ID: githubClientId,
