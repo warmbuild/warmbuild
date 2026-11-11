@@ -113,11 +113,11 @@ export class Remote extends Context.Service<
                       const r = results[i]!;
                       if (r.status !== Status.Deferred) return Effect.sync(() => entry.completeUnsafe(Exit.succeed(r)));
                       stats.add("deferred");
-                      return Effect.forkDetach(
-                        run(entry.request.op).pipe(Effect.tap((again) => Effect.sync(() => entry.completeUnsafe(Exit.succeed(again))))),
-                      );
+                      // Entries still open when the resolver returns fail, so a deferred read is
+                      // asked again (in a later batch) before it does.
+                      return run(entry.request.op).pipe(Effect.tap((again) => Effect.sync(() => entry.completeUnsafe(Exit.succeed(again)))));
                     },
-                    { discard: true },
+                    { concurrency: "unbounded", discard: true },
                   ),
                 ),
               ),
@@ -127,7 +127,16 @@ export class Remote extends Context.Service<
 
         run = (op) =>
           Effect.suspend(() =>
-            Date.now() < offUntil ? Effect.succeed(Protocol.result(Status.Error)) : Effect.request(new RemoteOp({ op }), resolver),
+            Date.now() < offUntil
+              ? Effect.succeed(Protocol.result(Status.Error))
+              : Effect.request(new RemoteOp({ op }), resolver).pipe(
+                  Effect.catchCause((cause) =>
+                    Effect.sync(() => {
+                      stats.add("errors");
+                      return Protocol.result(Status.Error);
+                    }).pipe(Effect.tap(() => Effect.logDebug(cause))),
+                  ),
+                ),
           );
 
         return { run, available: () => Date.now() >= offUntil };

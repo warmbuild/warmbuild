@@ -15,6 +15,8 @@ export class FakeStore {
   unavailable = false;
   latencyMs = 0;
   corrupt = new Set<string>();
+  // Like the Worker: read bodies past this many bytes per batch answer Deferred.
+  maxResponseBytes = Infinity;
 
   get reads() {
     return this.batches.flat().filter((o) => o.op === Op.GetObject || o.op === Op.GetKv || o.op === Op.GetBundle).length;
@@ -34,7 +36,14 @@ export class FakeStore {
             return yield* new TransportError({ message: "boom", unavailable: false });
           }
           store.batches.push(ops);
-          return ops.map(({ op, key, body }) => {
+          let responseBytes = 0;
+          const capped = (r: Protocol.BatchResult) => {
+            if (r.body.length === 0) return r;
+            if (responseBytes + r.body.length > store.maxResponseBytes && responseBytes > 0) return Protocol.result(Status.Deferred);
+            responseBytes += r.body.length;
+            return r;
+          };
+          return ops.map(({ op, key, body }) => capped((() => {
             const hex = toHex(key);
             const isWrite = op === Op.PutObject || op === Op.PutKv || op === Op.PutBundle;
             if (isWrite && !options.canWrite) return Protocol.result(Status.Denied);
@@ -67,7 +76,7 @@ export class FakeStore {
                 store.bundles.set(hex, body);
                 return Protocol.result(Status.Ok);
             }
-          });
+          })()));
         }),
     });
   }
