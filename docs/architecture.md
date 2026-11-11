@@ -64,8 +64,21 @@ hash to its id. Only KV entries can therefore be poisoned, and only writer sessi
 
 Read order for objects and bundles: auth → Workers Cache API (per colo; key carries the tenant) →
 the nearest region bucket → the tenant's other regions. KV entries skip the edge cache (they can be
-replaced). Note: the Cache API is a no-op on `*.workers.dev`; edge hits start once the Worker is on
-a custom domain.
+replaced). The Cache API is a no-op on `*.workers.dev`, so each stage serves the Worker on a custom
+domain.
+
+## Hostnames
+
+Set per stage in `alchemy.run.ts` (overridable with `DOMAIN_ZONE`, `CACHE_API_HOSTNAME`,
+`WEB_HOSTNAME`). Until warmbuild.dev is registered they are one-level subdomains of the owner's zone
+(the free Universal SSL certificate covers `*.mikitahimpel.com` only):
+
+| Stage | Cache API | Web |
+| --- | --- | --- |
+| dev | `warmbuild-cache-dev.mikitahimpel.com` | `warmbuild-dev.mikitahimpel.com` |
+| prod | `warmbuild-cache.mikitahimpel.com` | `warmbuild.mikitahimpel.com` |
+
+Other stages have only their `*.workers.dev` URLs.
 
 ## Regions
 

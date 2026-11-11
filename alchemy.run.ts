@@ -49,6 +49,16 @@ export default Alchemy.Stack(
     // write rules mean main or master.
     const githubAppId = yield* Config.String("GITHUB_APP_ID").pipe(Config.withDefault(""));
     const githubAppKey = yield* Config.option(Config.Redacted("GITHUB_APP_PRIVATE_KEY"));
+    // Custom domains per stage. Until warmbuild.dev exists they are one-level subdomains of the
+    // owner's zone (Universal SSL covers only *.<zone>); moving is a change of these values.
+    const zone = yield* Config.String("DOMAIN_ZONE").pipe(Config.withDefault("mikitahimpel.com"));
+    const hostnames: Record<string, { cacheApi: string; web: string }> = {
+      dev: { cacheApi: `warmbuild-cache-dev.${zone}`, web: `warmbuild-dev.${zone}` },
+      prod: { cacheApi: `warmbuild-cache.${zone}`, web: `warmbuild.${zone}` },
+    };
+    const cacheApiHost = yield* Config.String("CACHE_API_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.cacheApi ?? ""));
+    const webHost = yield* Config.String("WEB_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.web ?? ""));
+    const domain = (name: string) => (name ? { domain: { name, zoneName: zone } } : {});
     const observability = { enabled: true, logs: { enabled: true, invocationLogs: false } };
     const cacheApi = yield* Cloudflare.Worker("CacheApi", {
       name: `warmbuild-cache-api-${stage}`,
@@ -66,12 +76,14 @@ export default Alchemy.Stack(
       },
       compatibility: { date: "2026-10-01", flags: ["nodejs_compat"] },
       observability,
+      ...domain(cacheApiHost),
       dev: { host: "0.0.0.0", port: 8787 },
     });
     const web = yield* Cloudflare.Worker("Web", {
       name: `warmbuild-web-${stage}`,
       main: "./apps/web/src/worker.ts",
       env: { DB: db, STAGE: stage },
+      ...domain(webHost),
       dev: { host: "0.0.0.0", port: 8788 },
     });
     return { cacheApi: cacheApi.url, web: web.url };
