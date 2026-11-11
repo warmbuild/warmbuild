@@ -8,7 +8,9 @@
   },
   "dependencies": {
     "@warmbuild/api": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "@effect/sql-d1": "catalog:",
+    "@warmbuild/backend": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",

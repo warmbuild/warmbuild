@@ -1,0 +1,141 @@
+# Architecture
+
+Warmbuild is a remote compilation cache for Xcode 26+. Xcode's compilation caching talks to a
+local gRPC service (LLVM's `CASDBService` and `KeyValueDB`) through
+`COMPILATION_CACHE_REMOTE_SERVICE_PATH`. Warmbuild's client is that service; it keeps a local tier
+and talks to the cache API on Cloudflare.
+
+```
+xcodebuild ──gRPC/unix socket──▶ warmbuild client ──HTTPS batches──▶ cache-api Worker ──▶ edge cache
+                                  (local tier dir)                     (session auth)      R2, nearest region
+                                                                                           R2, other regions
+dashboard / admin ──▶ web Worker ──▶ D1 (tenants, tokens, rules, audit)   GitHub App (login, installs)
+```
+
+## Packages
+
+| Path | What |
+| --- | --- |
+| `packages/api` | The contract: `CacheApi` (Effect `HttpApi` + `Schema`) and the binary batch format (`protocol.ts`). Server, client and tests share it. |
+| `packages/backend` | Worker-side shared code: D1 tenant directory, crypto helpers, GitHub App tokens. |
+| `apps/cache-api` | The hot-path Worker: session exchange, batch get/put, usage. |
+| `apps/web` | Landing page, GitHub login, dashboard, admin panel. |
+| `packages/client` | The Node client: gRPC server, two tiers, batching, CLI (`warmbuild`). Bundled into `dist/warmbuild.mjs`. |
+| `packages/e2e` | The built client against the cache-api Worker in Miniflare. |
+| `alchemy.run.ts` | All infrastructure (Alchemy v2). |
+
+## Store layout
+
+- Object ids are the sha256 of the object's encoding: reference count, each reference as length +
+  id, then the payload (`encodeObject`). Anyone holding the bytes can check them against the id.
+- R2 keys: `t/<tenantId>/o/<id>` (objects), `t/<tenantId>/k/<sha256(key)>` (action-cache entries),
+  `t/<tenantId>/b/<sha256(key)>` (bundles). Tenants never share keys; there is no cross-tenant
+  dedupe.
+- A **bundle** is written next to every KV entry: the entry's value plus every object it names
+  and, transitively, what those reference, up to 24 MB / 4096 objects. A hit then costs one R2
+  read instead of one per object. Objects stay individually addressable; when a bundle is
+  missing, `GetBundle` answers with the bare entry and the client fetches objects one by one.
+
+## Expiry invariant
+
+R2 lifecycle deletes everything under `t/` after 14 days (lifecycle rules filter by prefix only, so
+`t/<tenant>/k/` cannot have its own rule). KV entries and bundles older than 7 days are misses on
+read. A writer's put of an object that already exists re-uploads it when the stored copy is older
+than 7 days. An entry is served for at most 7 days after it was written, and each object it names
+was then at most 7 days old, so it lives at least 7 more: no KV entry outlives its objects.
+
+## Verify on read
+
+The client recomputes each object's id from the bytes that came back (single gets and every object
+in a bundle); a mismatch is a miss. The cache API also refuses an object put whose bytes do not
+hash to its id. Only KV entries can therefore be poisoned, and only writer sessions write them.
+
+## The hot path
+
+`POST /v1/batch` carries up to 128 operations (get/put object, KV entry, bundle) in one binary body
+(`protocol.ts`). Per batch the Worker:
+
+1. verifies the session token (HMAC, expiry) and reads the tenant record from an in-isolate cache
+   (60 s TTL, one D1 read on a miss): unknown, pending or revoked → 403 `NotApproved`; egress or
+   ops quota used up → 429; the kill switch → 503. No D1 otherwise.
+2. runs the operations with bounded concurrency. Reads stop adding bodies past 32 MB; the rest
+   answer `Deferred` and the client asks again.
+3. writes one Analytics Engine row (counters below).
+
+Read order for objects and bundles: auth → Workers Cache API (per colo; key carries the tenant) →
+the nearest region bucket → the tenant's other regions. KV entries skip the edge cache (they can be
+replaced). Note: the Cache API is a no-op on `*.workers.dev`; edge hits start once the Worker is on
+a custom domain.
+
+## Regions
+
+A tenant has an ordered list of store regions (`tenants.regions`, default `["enam"]`). Each region
+is one R2 bucket, `warmbuild-store-<region>-<stage>`, bound as `STORE_<REGION>`.
+
+1. **Now:** only ENAM is deployed (GitHub-hosted runners are in the US). Edge cache + batching.
+2. **Lazy replication (in place, idle with one region):** a request reads the region on its
+   continent first (`request.cf.continent`: NA → ENAM, EU → WEUR, AS → APAC, OC → OC, else the
+   tenant's first region), then the others. An object or bundle found in another region is
+   returned and copied to the nearest one in `waitUntil`. A bare KV entry is not copied: it may
+   name objects that region lacks. Unit-tested in `apps/cache-api/test/expiry.test.ts`.
+3. **Write replication (to build):** writes go to the nearest region and are acknowledged there.
+   A Cloudflare Queue then copies them to the tenant's other regions with retries, objects and
+   bundles first, KV entries last, so a KV entry never lands in a region before its objects.
+   To add a region: add it to `regions` in `alchemy.run.ts`, deploy, then add it to a tenant's list.
+
+## Auth
+
+- **CI:** the GitHub Action requests an OIDC token with audience `warmbuild` and exchanges it at
+  `POST /v1/session`. The Worker checks issuer, audience, expiry and the RS256 signature against
+  GitHub's JWKS (cached in memory for an hour, refetched on an unknown key id). The tenant is the
+  `repository_owner_id`. The session token lasts up to 2 hours.
+- **Write permission:** a session writes when one of the tenant's write rules matches its
+  repository and ref. With no rules: every repository's default branch (looked up through the
+  GitHub App installation; `main`/`master` when unknown). `pull_request` and `pull_request_target`
+  never write. Everything else is read-only.
+- **Humans:** GitHub App login on the web Worker; `warmbuild` CLI with an API token from the
+  dashboard (`WARMBUILD_TOKEN`), stored as a sha256 hash, read-only unless created for writing.
+
+## Client
+
+- **Two tiers.** Every put lands in the local directory first; reads go local → remote. A read-only
+  build can read back what it wrote in the same build.
+- **Batching.** Each operation is an Effect `Request`; a `RequestResolver` collects concurrent ones
+  for 5 ms and sends them in batches of ≤128 ops / 16 MB, at most 16 HTTP requests in flight
+  (`Semaphore`).
+- **Never break a build.** Per-request timeout, two retries, then a miss or a lost write. Not
+  approved / over quota / switched off: the remote tier is off for 5 minutes, the build goes on
+  locally. If the client cannot start, the Action outputs no cache flags.
+- **Ordering.** A KV entry and its bundle are uploaded only after every object they name is
+  uploaded; if any upload failed, the entry is not written.
+- **Supervision.** `warmbuild start` launches `supervise`, which restarts a crashed `serve` with
+  backoff on the same socket and directory.
+
+## Usage (Analytics Engine)
+
+Dataset `warmbuild_<stage>_usage`, one row per batch, session exchange or build report.
+Index: tenant id. Blobs: kind, tenant id, repository, ref, build (`repo/run_id/attempt`), subject.
+Doubles, in order: ops, objectGets, objectHits, objectPuts, kvGets, kvHits, kvPuts, bundleGets,
+bundleHits, bundlePuts, r2Reads, r2Writes, edgeHits, bytesIn, bytesOut, hits, misses, durationMs,
+denied, invalid. R2 reads per build = sum of `r2Reads` over rows with that build.
+
+## Quotas
+
+`sweepQuotas` (`packages/backend/src/QuotaSweep.ts`) reads the usage dataset through Analytics
+Engine's SQL API: bytes written in the last 14 days (storage), bytes read and operations since the
+start of the month (egress, ops). It writes them to `tenants.usage_*` and sets `over_quota`.
+Egress or ops over quota stop the tenant's cache (429), storage stops only its writes. It runs from
+a cron trigger on the web Worker and needs an Analytics read token.
+
+## Later: test insights and selective testing
+
+Two features wait until after the MVP: flaky-test detection and selecting tests from cache misses.
+These choices make them cheaper later:
+
+- Every usage row carries the build id (`repo/run_id/attempt`), repository and ref, so per-build
+  history needs no new schema.
+- A cache miss is a changed compilation input. The client already counts misses per build. Logging
+  the missed KV keys per module in the build report would give "modules that changed in this build",
+  which is the input selective testing needs.
+- The build report goes through its own endpoint (`POST /v1/report`), which can take a test result
+  summary later without touching the hot path.

@@ -1,0 +1,120 @@
+import { Context, Schema } from "effect";
+import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api";
+
+export class Unauthorized extends Schema.TaggedError<Unauthorized>()(
+  "Unauthorized",
+  { message: Schema.String },
+  { httpApiStatus: 401 },
+) {}
+
+export class NotApproved extends Schema.TaggedError<NotApproved>()(
+  "NotApproved",
+  { tenant: Schema.String, status: Schema.String },
+  { httpApiStatus: 403 },
+) {}
+
+export class QuotaExceeded extends Schema.TaggedError<QuotaExceeded>()(
+  "QuotaExceeded",
+  { quota: Schema.String },
+  { httpApiStatus: 429 },
+) {}
+
+export class CacheDisabled extends Schema.TaggedError<CacheDisabled>()("CacheDisabled", {}, { httpApiStatus: 503 }) {}
+
+export class BadBatch extends Schema.TaggedError<BadBatch>()(
+  "BadBatch",
+  { message: Schema.String },
+  { httpApiStatus: 400 },
+) {}
+
+export const Credential = Schema.Union([
+  // A GitHub Actions OIDC token with audience `warmbuild`.
+  Schema.Struct({ kind: Schema.Literal("oidc"), token: Schema.String }),
+  // A token made in the dashboard.
+  Schema.Struct({ kind: Schema.Literal("apiToken"), token: Schema.String }),
+]);
+export type Credential = typeof Credential.Type;
+
+export const Session = Schema.Struct({
+  token: Schema.String,
+  expiresAt: Schema.Number,
+  tenantId: Schema.String,
+  tenant: Schema.String,
+  canWrite: Schema.Boolean,
+});
+export type Session = typeof Session.Type;
+
+export const BuildReport = Schema.Struct({
+  hits: Schema.Int,
+  misses: Schema.Int,
+  durationMs: Schema.Number,
+  remoteReads: Schema.Int,
+  remoteWrites: Schema.Int,
+  bytesDown: Schema.Number,
+  bytesUp: Schema.Number,
+});
+export type BuildReport = typeof BuildReport.Type;
+
+export interface SessionClaims {
+  readonly tenantId: string;
+  readonly tenant: string;
+  readonly subject: string;
+  readonly repository: string;
+  readonly ref: string;
+  readonly build: string;
+  readonly canWrite: boolean;
+  readonly expiresAt: number;
+}
+
+export class CurrentSession extends Context.Service<CurrentSession, SessionClaims>()("warmbuild/CurrentSession") {}
+
+export class SessionAuth extends HttpApiMiddleware.Service<SessionAuth, { provides: CurrentSession }>()(
+  "warmbuild/SessionAuth",
+  {
+    requiredForClient: true,
+    security: { bearer: HttpApiSecurity.bearer },
+    error: [Unauthorized, NotApproved, QuotaExceeded, CacheDisabled],
+  },
+) {}
+
+const Binary = Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "application/octet-stream" }));
+
+export class SessionGroup extends HttpApiGroup.make("session").add(
+  HttpApiEndpoint.post("exchange", "/v1/session", {
+    payload: Credential,
+    success: Session,
+    error: [Unauthorized, NotApproved, CacheDisabled],
+  }),
+) {}
+
+export class CacheGroup extends HttpApiGroup.make("cache")
+  .add(
+    HttpApiEndpoint.post("batch", "/v1/batch", {
+      payload: Binary,
+      success: Binary,
+      error: BadBatch,
+    }),
+    HttpApiEndpoint.post("report", "/v1/report", {
+      payload: BuildReport,
+      success: HttpApiSchema.NoContent,
+    }),
+  )
+  .middleware(SessionAuth) {}
+
+export class HealthGroup extends HttpApiGroup.make("health").add(
+  HttpApiEndpoint.get("health", "/", {
+    success: Schema.Struct({ service: Schema.String, status: Schema.String }),
+  }),
+) {}
+
+export class CacheApi extends HttpApi.make("warmbuild-cache").add(HealthGroup).add(SessionGroup).add(CacheGroup) {}
+
+// Limits both sides agree on.
+export const Limits = {
+  maxOpsPerBatch: 128,
+  maxRequestBytes: 48 * 1024 * 1024,
+  // A batch response stops adding bodies past this; the rest come back Deferred.
+  maxResponseBytes: 32 * 1024 * 1024,
+  maxObjectBytes: 90 * 1024 * 1024,
+  sessionSeconds: 2 * 60 * 60,
+} as const;

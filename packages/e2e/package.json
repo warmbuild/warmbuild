@@ -1,0 +1,21 @@
+{
+  "name": "@warmbuild/e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@grpc/grpc-js": "catalog:",
+    "@grpc/proto-loader": "catalog:",
+    "@types/node": "catalog:",
+    "@warmbuild/api": "workspace:*",
+    "@warmbuild/cache-api": "workspace:*",
+    "@warmbuild/client": "workspace:*",
+    "esbuild": "catalog:",
+    "miniflare": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
