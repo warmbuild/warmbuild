@@ -10,7 +10,7 @@ import { selftest } from "./Selftest.ts";
 import { serve } from "./Server.ts";
 import { supervise } from "./Supervisor.ts";
 
-export const DEFAULT_URL = "https://warmbuild-cache-api-dev.gimpelllll.workers.dev";
+export const DEFAULT_URL = "https://warmbuild-cache-dev.mikitahimpel.com";
 
 const home = join(tmpdir(), "warmbuild");
 const socket = Flag.String("socket").pipe(Flag.withDescription("Unix socket the server listens on"), Flag.withDefault(join(home, "warmbuild.sock")));

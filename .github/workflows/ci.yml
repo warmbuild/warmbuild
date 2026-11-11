@@ -30,3 +30,5 @@ jobs:
         run: |
           pnpm --filter @warmbuild/client build:action
           git diff --exit-code -- action/client || { echo "::error::run pnpm --filter @warmbuild/client build:action and commit action/client"; exit 1; }
+      - name: Workflow and action files parse
+        run: ruby -ryaml -e 'ARGV.each { |f| YAML.safe_load_file(f) }' action.yml .github/workflows/*.yml

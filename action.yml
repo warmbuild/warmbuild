@@ -7,9 +7,9 @@ inputs:
   url:
     description: Cache API URL
     required: false
-    default: https://warmbuild-cache-api-dev.gimpelllll.workers.dev
+    default: https://warmbuild-cache-dev.mikitahimpel.com
   token:
-    description: A Warmbuild API token, for runners without GitHub OIDC. Leave empty on GitHub-hosted runners (the job needs `permissions: id-token: write`).
+    description: "A Warmbuild API token, for runners without GitHub OIDC. Leave empty on GitHub-hosted runners (the job needs `permissions: id-token: write`)."
     required: false
     default: ""
 outputs:
