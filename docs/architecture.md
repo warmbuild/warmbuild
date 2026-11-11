@@ -139,3 +139,23 @@ These choices make them cheaper later:
   which is the input selective testing needs.
 - The build report goes through its own endpoint (`POST /v1/report`), which can take a test result
   summary later without touching the hot path.
+
+## GitHub Action
+
+`action.yml` at the repository root (`uses: ./` in this repo; it moves to a public repository at
+launch, since other accounts cannot use actions from a private one). A Node action, so it has a
+post step:
+
+- **main** starts the supervised client (`warmbuild start`) under `$RUNNER_TEMP/warmbuild`, writes
+  the cache settings to an xcconfig and exports `XCODE_XCCONFIG_FILE`, so every later `xcodebuild`
+  in the job uses the cache without changes to its command line. An xcconfig the job already set
+  is `#include`d. If anything fails, it prints a warning, sets `enabled=false` and changes nothing.
+- **post** stops the server (waits up to 120 s for uploads; the build report is sent then) and
+  writes hits, misses and bytes to the job summary.
+- The client runs from `action/client/warmbuild.mjs`, a committed copy of the bundle
+  (`pnpm --filter @warmbuild/client build:action`; CI fails when it is stale).
+
+The nightly `E2E (macOS)` workflow builds `fixtures/ios` (an app and a local Swift package with a
+C target, generated with XcodeGen) on two fresh runners against the dev stage: the first fills the
+cache, the second must have no misses. The fixture's `BuildStamp.swift` is rewritten with the run
+id so the first job writes new entries every night.

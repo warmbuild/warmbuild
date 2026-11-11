@@ -26,3 +26,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      - name: The Action's bundled client is up to date
+        run: |
+          pnpm --filter @warmbuild/client build:action
+          git diff --exit-code -- action/client || { echo "::error::run pnpm --filter @warmbuild/client build:action and commit action/client"; exit 1; }

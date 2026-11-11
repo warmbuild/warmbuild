@@ -1,0 +1,72 @@
+name: E2E (macOS)
+
+# The Action against the dev stage on GitHub-hosted macOS runners: one job fills the cache, a second
+# job on a fresh runner must build with no cache misses. Nightly and by hand only: macOS minutes are
+# expensive.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: e2e-macos
+  cancel-in-progress: false
+
+env:
+  XCODEGEN_VERSION: 2.46.0
+  XCODEGEN_SHA256: 4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
+
+jobs:
+  fill:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Stamp the fixture with this run
+        run: echo "public enum BuildStamp { public static let value = \"run ${{ github.run_id }}\" }" > fixtures/ios/Packages/FixtureKit/Sources/FixtureKit/BuildStamp.swift
+      - name: Install XcodeGen
+        run: .github/scripts/install-xcodegen.sh
+      - run: xcodebuild -version
+      - uses: ./
+        id: warmbuild
+      - name: Build
+        run: .github/scripts/fixture-build.sh fill
+      - name: Check the cache was used
+        if: steps.warmbuild.outputs.enabled != 'true'
+        run: |
+          echo "::error::the Warmbuild action did not enable the cache"
+          exit 1
+
+  hit:
+    needs: fill
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Stamp the fixture with this run
+        run: echo "public enum BuildStamp { public static let value = \"run ${{ github.run_id }}\" }" > fixtures/ios/Packages/FixtureKit/Sources/FixtureKit/BuildStamp.swift
+      - name: Install XcodeGen
+        run: .github/scripts/install-xcodegen.sh
+      - run: xcodebuild -version
+      - uses: ./
+        id: warmbuild
+      - name: Build
+        id: build
+        run: .github/scripts/fixture-build.sh hit
+      - name: No misses on a fresh runner
+        env:
+          ENABLED: ${{ steps.warmbuild.outputs.enabled }}
+          HITS: ${{ steps.build.outputs.hits }}
+          MISSES: ${{ steps.build.outputs.misses }}
+          STATS: ${{ steps.warmbuild.outputs.stats }}
+        run: |
+          kv_misses=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.env.STATS,"utf8")).kvMisses)')
+          echo "enabled=$ENABLED hits=$HITS misses=$MISSES server kvMisses=$kv_misses"
+          [ "$ENABLED" = true ] || { echo "::error::cache not enabled"; exit 1; }
+          [ "$HITS" -gt 0 ] || { echo "::error::no cache hits"; exit 1; }
+          [ "$MISSES" -eq 0 ] || { echo "::error::$MISSES cache misses on a fresh runner"; exit 1; }
+          [ "$kv_misses" -eq 0 ] || { echo "::error::$kv_misses remote misses"; exit 1; }
