@@ -3,7 +3,7 @@
 // crashed server is restarted by its supervisor.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -200,5 +200,46 @@ describe("client against the cache API Worker", () => {
     expect((await x.load(saved.casId.id)).outcome).toBe(2);
     x.close();
     server.stop();
+  });
+
+  it("runs as the GitHub Action: main starts the server and exports the settings, post stops it", async () => {
+    const temp = mkdtempSync(join(tmpdir(), "wb-act-"));
+    const files = Object.fromEntries(["GITHUB_OUTPUT", "GITHUB_STATE", "GITHUB_ENV", "GITHUB_STEP_SUMMARY"].map((f) => [f, join(temp, f)]));
+    for (const f of Object.values(files)) writeFileSync(f, "");
+    const env = { PATH: process.env.PATH ?? "", HOME: temp, RUNNER_TEMP: temp, GITHUB_WORKSPACE: temp, INPUT_URL: url, INPUT_TOKEN: writerToken, ...files };
+    const main = spawnSync(process.execPath, [join(root, "action/main.mjs")], { env, encoding: "utf8" });
+    expect(main.status).toBe(0);
+    expect(main.stdout).toContain(`::add-mask::${writerToken}`);
+    const lines = (f: string) => Object.fromEntries(readFileSync(files[f]!, "utf8").trim().split("\n").map((l) => l.split(/=(.*)/s).slice(0, 2)));
+    expect(lines("GITHUB_OUTPUT").enabled).toBe("true");
+    const xcconfig = readFileSync(lines("GITHUB_ENV").XCODE_XCCONFIG_FILE!, "utf8");
+    expect(xcconfig).toContain(`SWIFT_OTHER_PREFIX_MAPPINGS = $(PROJECT_TEMP_DIR)=/^derived`);
+    expect(xcconfig).toContain(`${temp}=/^workspace`);
+    const socket = /COMPILATION_CACHE_REMOTE_SERVICE_PATH = (.*)/.exec(xcconfig)![1]!;
+
+    const x = xcode(socket);
+    const object = await x.save(Buffer.from("from the action"));
+    await x.putValue("action key", { value: object.casId.id });
+    x.close();
+
+    const state = Object.fromEntries(Object.entries(lines("GITHUB_STATE")).map(([k, v]) => [`STATE_${k}`, v]));
+    const post = spawnSync(process.execPath, [join(root, "action/post.mjs")], { env: { ...env, ...state }, encoding: "utf8" });
+    expect(post.status).toBe(0);
+    expect(readFileSync(files.GITHUB_STEP_SUMMARY!, "utf8")).toContain("### Warmbuild");
+    expect(JSON.parse(readFileSync(lines("GITHUB_OUTPUT").stats!, "utf8")).bundlesWritten).toBe(1);
+  });
+
+  it("the Action leaves the build alone when the server cannot start", () => {
+    const temp = mkdtempSync(join(tmpdir(), "wb-act-"));
+    const files = Object.fromEntries(["GITHUB_OUTPUT", "GITHUB_STATE", "GITHUB_ENV"].map((f) => [f, join(temp, f)]));
+    for (const f of Object.values(files)) writeFileSync(f, "");
+    // A directory where the store should go makes the server fail on every start.
+    writeFileSync(join(temp, "warmbuild"), "not a directory");
+    const env = { PATH: process.env.PATH ?? "", HOME: temp, RUNNER_TEMP: temp, INPUT_URL: url, ...files };
+    const main = spawnSync(process.execPath, [join(root, "action/main.mjs")], { env, encoding: "utf8" });
+    expect(main.status).toBe(0);
+    expect(main.stdout).toContain("building without the cache");
+    expect(readFileSync(files.GITHUB_OUTPUT!, "utf8")).toContain("enabled=false");
+    expect(readFileSync(files.GITHUB_ENV!, "utf8")).toBe("");
   });
 });
