@@ -1,0 +1,30 @@
+import { CSRF_HEADER, WebApi } from "@warmbuild/api";
+import { Cause, Effect, Exit, Option } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import { HttpApiClient } from "effect/http-api";
+
+const makeClient = HttpApiClient.make(WebApi, {
+  baseUrl: window.location.origin,
+  transformClient: HttpClient.mapRequest(HttpClientRequest.setHeader(CSRF_HEADER, "1")),
+});
+
+export type Client = Effect.Success<typeof makeClient>;
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly tag: string,
+    readonly body: unknown,
+  ) {
+    super(message);
+  }
+}
+
+// Runs one call with the typed client; failures become an ApiError carrying the error's tag.
+export const call = async <A>(f: (client: Client) => Effect.Effect<A, unknown>): Promise<A> => {
+  const exit = await Effect.runPromiseExit(makeClient.pipe(Effect.flatMap(f), Effect.provide(FetchHttpClient.layer)));
+  if (Exit.isSuccess(exit)) return exit.value;
+  const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as { _tag?: string; message?: string } | undefined;
+  const tag = failure?._tag ?? "Unknown";
+  throw new ApiError(failure?.message ?? tag, tag, failure);
+};

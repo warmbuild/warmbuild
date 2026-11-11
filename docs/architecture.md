@@ -172,3 +172,33 @@ The nightly `E2E (macOS)` workflow builds `fixtures/ios` (an app and a local Swi
 C target, generated with XcodeGen) on two fresh runners against the dev stage: the first fills the
 cache, the second must have no misses. The fixture's `BuildStamp.swift` is rewritten with the run
 id so the first job writes new entries every night.
+
+## Web Worker
+
+`apps/web`: the landing page (`/`) and the dashboard (`/app/`, React + Vite, built into
+`apps/web/dist` and served as static assets), plus the Worker routes, which run first:
+
+| Route | What |
+| --- | --- |
+| `GET /auth/github/login` | GitHub App user authorisation; the state is signed and tied to a cookie |
+| `GET /auth/github/callback` | Exchanges the code, reads `/user` and `/user/installations`, stores the user, tenants (new ones `pending`) and memberships (role from the org membership; a user account's owner is its admin), sets a 7-day session cookie |
+| `GET /setup` | GitHub's post-install redirect: back through sign-in, so a new installation is linked only when it appears in the user's `/user/installations` |
+| `POST /github/webhook` | HMAC-verified. `installation` created → pending tenant; deleted/suspended → installation dropped (status stays the admin's call) |
+| `/api/*` | `WebApi` (`packages/api/src/WebApi.ts`): account, tokens, write rules, stats, admin, CLI login |
+
+- **Sessions:** HMAC-signed cookie (`HttpOnly`, `SameSite=Lax`, `Secure`), key derived from
+  `SESSION_SECRET` with a purpose prefix, so cache and dashboard tokens never verify as each other.
+  Every API call that changes something must carry `x-warmbuild: 1`, which a cross-site form
+  cannot set.
+- **GitHub tokens are never stored.** A user token is used during the callback (or a CLI login)
+  and then dropped, so expiring user tokens and refresh tokens need no handling.
+- **Roles:** an account admin creates write tokens, revokes tokens and edits write rules. Members
+  create read-only tokens and see everything else. The site admin (`ADMIN_GITHUB_ID`) acts as admin
+  on every tenant. Every admin action is written to `admin_audit`.
+- **CLI:** `warmbuild login` runs GitHub's device flow and trades the user token at
+  `POST /api/cli/login` for a read-only API token (90 days) for one account. The token goes to
+  `~/.config/warmbuild/credentials.json` (mode 600), which the client reads when
+  `WARMBUILD_TOKEN` is unset.
+- **Cron (every 15 min):** the quota sweep. **Stats:** build reports from Analytics Engine per day;
+  time saved = hits × the tenant's average cost of a miss, measured on builds that were mostly
+  misses (200 ms when none exist).

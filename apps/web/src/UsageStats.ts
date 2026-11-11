@@ -1,0 +1,60 @@
+import type { DayStats, Stats } from "@warmbuild/api";
+import { Context, Effect, Layer } from "effect";
+
+// A build with misses but almost no hits shows what a miss costs; without one, this.
+const DEFAULT_MS_PER_MISS = 200;
+
+export class UsageStats extends Context.Service<UsageStats, { readonly forTenant: (tenantId: string, days: number) => Effect.Effect<Stats> }>()(
+  "warmbuild/UsageStats",
+) {
+  // Build reports from the usage dataset (column layout: docs/architecture.md).
+  static readonly analyticsEngine = (options: { readonly accountId: string; readonly token: string; readonly dataset: string }) =>
+    Layer.succeed(UsageStats, {
+      forTenant: (tenantId, days) =>
+        Effect.tryPromise(async () => {
+          const ds = options.dataset.replace(/[^a-z0-9_]/g, "");
+          const tenant = tenantId.replace(/[^A-Za-z0-9_-]/g, "");
+          const n = Math.max(1, Math.min(90, Math.floor(days)));
+          const where = `blob1 = 'build' AND index1 = '${tenant}' AND timestamp > NOW() - INTERVAL '${n}' DAY`;
+          const query = async (sql: string) => {
+            const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${options.accountId}/analytics_engine/sql`, {
+              method: "POST",
+              headers: { authorization: `Bearer ${options.token}` },
+              body: sql,
+            });
+            if (!response.ok) throw new Error(`analytics ${response.status}`);
+            return ((await response.json()) as { data: Array<Record<string, string | number>> }).data;
+          };
+          const rows = await query(
+            `SELECT formatDateTime(toStartOfDay(timestamp), '%Y-%m-%d') AS day, SUM(_sample_interval) AS builds,
+              SUM(_sample_interval * double16) AS hits, SUM(_sample_interval * double17) AS misses,
+              SUM(_sample_interval * double15) AS bytesDown, SUM(_sample_interval * double14) AS bytesUp,
+              SUM(_sample_interval * double18) AS durationMs
+             FROM ${ds} WHERE ${where} GROUP BY day ORDER BY day`,
+          );
+          const cold = await query(
+            `SELECT SUM(_sample_interval * double18) AS ms, SUM(_sample_interval * double17) AS misses FROM ${ds}
+             WHERE ${where} AND double17 > 0 AND double17 > 4 * double16`,
+          );
+          const daysOut: Array<DayStats> = rows.map((r) => ({
+            day: String(r.day),
+            builds: Number(r.builds),
+            hits: Number(r.hits),
+            misses: Number(r.misses),
+            bytesDown: Number(r.bytesDown),
+            bytesUp: Number(r.bytesUp),
+            durationMs: Number(r.durationMs),
+          }));
+          const coldMisses = Number(cold[0]?.misses ?? 0);
+          const msPerMiss = coldMisses > 0 ? Number(cold[0]?.ms ?? 0) / coldMisses : DEFAULT_MS_PER_MISS;
+          const hits = daysOut.reduce((s, d) => s + d.hits, 0);
+          return { available: true, days: daysOut, timeSavedMs: Math.round(hits * msPerMiss) };
+        }).pipe(Effect.orElseSucceed(() => ({ available: false, days: [], timeSavedMs: 0 }))),
+    });
+
+  static readonly unavailable = Layer.succeed(UsageStats, {
+    forTenant: () => Effect.succeed({ available: false, days: [], timeSavedMs: 0 }),
+  });
+
+  static readonly fixed = (stats: Stats) => Layer.succeed(UsageStats, { forTenant: () => Effect.succeed(stats) });
+}

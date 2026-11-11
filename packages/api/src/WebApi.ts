@@ -1,0 +1,203 @@
+import { Context, Schema } from "effect";
+import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api";
+
+export class SignedOut extends Schema.TaggedError<SignedOut>()("SignedOut", {}, { httpApiStatus: 401 }) {}
+
+export class Forbidden extends Schema.TaggedError<Forbidden>()("Forbidden", { message: Schema.String }, { httpApiStatus: 403 }) {}
+
+export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", { message: Schema.String }, { httpApiStatus: 404 }) {}
+
+export class Invalid extends Schema.TaggedError<Invalid>()("Invalid", { message: Schema.String }, { httpApiStatus: 400 }) {}
+
+export class ChooseTenant extends Schema.TaggedError<ChooseTenant>()(
+  "ChooseTenant",
+  { tenants: Schema.Array(Schema.String) },
+  { httpApiStatus: 409 },
+) {}
+
+export const TenantStatus = Schema.Literals(["pending", "approved", "revoked"]);
+export const Role = Schema.Literals(["admin", "member"]);
+
+export const User = Schema.Struct({ id: Schema.String, login: Schema.String, avatarUrl: Schema.NullOr(Schema.String) });
+
+export const TenantSummary = Schema.Struct({
+  id: Schema.String,
+  login: Schema.String,
+  accountType: Schema.String,
+  status: TenantStatus,
+  // The signed-in user's role; `admin` for the site admin on any tenant.
+  role: Role,
+});
+export type TenantSummary = typeof TenantSummary.Type;
+
+export const Me = Schema.Struct({
+  user: User,
+  isAdmin: Schema.Boolean,
+  tenants: Schema.Array(TenantSummary),
+  installUrl: Schema.NullOr(Schema.String),
+  cacheUrl: Schema.String,
+});
+export type Me = typeof Me.Type;
+
+export const Quotas = Schema.Struct({ storageBytes: Schema.Number, egressBytes: Schema.Number, ops: Schema.Number });
+export type Quotas = typeof Quotas.Type;
+
+export const Tenant = Schema.Struct({
+  id: Schema.String,
+  login: Schema.String,
+  accountType: Schema.String,
+  status: TenantStatus,
+  regions: Schema.Array(Schema.String),
+  quotas: Quotas,
+  usage: Quotas,
+  overQuota: Schema.NullOr(Schema.String),
+  usageSweptAt: Schema.NullOr(Schema.Number),
+  installed: Schema.Boolean,
+  createdAt: Schema.Number,
+});
+export type Tenant = typeof Tenant.Type;
+
+export const ApiToken = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  canWrite: Schema.Boolean,
+  createdBy: Schema.String,
+  createdAt: Schema.Number,
+  expiresAt: Schema.NullOr(Schema.Number),
+  lastUsedAt: Schema.NullOr(Schema.Number),
+});
+export type ApiToken = typeof ApiToken.Type;
+
+export const NewToken = Schema.Struct({
+  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
+  canWrite: Schema.Boolean,
+  expiresInDays: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 366 }))),
+});
+
+export const CreatedToken = Schema.Struct({ token: Schema.String, apiToken: ApiToken });
+
+export const WriteRule = Schema.Struct({
+  repository: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  ref: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+});
+export type WriteRule = typeof WriteRule.Type;
+
+export const WriteRules = Schema.Struct({
+  // Empty means the default: every repository's default branch.
+  rules: Schema.Array(WriteRule).check(Schema.isMaxLength(100)),
+});
+
+export const DayStats = Schema.Struct({
+  day: Schema.String,
+  builds: Schema.Number,
+  hits: Schema.Number,
+  misses: Schema.Number,
+  bytesDown: Schema.Number,
+  bytesUp: Schema.Number,
+  durationMs: Schema.Number,
+});
+export type DayStats = typeof DayStats.Type;
+
+export const Stats = Schema.Struct({
+  available: Schema.Boolean,
+  days: Schema.Array(DayStats),
+  // Estimated from the tenant's own builds: hits times the average time a miss costs.
+  timeSavedMs: Schema.Number,
+});
+export type Stats = typeof Stats.Type;
+
+export const AdminTenant = Schema.Struct({ ...Tenant.fields, members: Schema.Number });
+
+export const AuditEntry = Schema.Struct({
+  id: Schema.Number,
+  at: Schema.Number,
+  adminId: Schema.String,
+  action: Schema.String,
+  tenantId: Schema.NullOr(Schema.String),
+  detail: Schema.String,
+});
+
+export const CliConfig = Schema.Struct({ githubClientId: Schema.NullOr(Schema.String), cacheUrl: Schema.String });
+
+export const CliLogin = Schema.Struct({
+  githubToken: Schema.String,
+  tenant: Schema.optional(Schema.String),
+  name: Schema.optional(Schema.String),
+});
+
+export const CliToken = Schema.Struct({ token: Schema.String, tenant: Schema.String, expiresAt: Schema.Number });
+
+export interface UserClaims {
+  readonly userId: string;
+  readonly login: string;
+  readonly isAdmin: boolean;
+}
+
+export class CurrentUser extends Context.Service<CurrentUser, UserClaims>()("warmbuild/CurrentUser") {}
+
+export const SESSION_COOKIE = "wb_session";
+// Sent by the dashboard on every request that changes something; a cross-site form cannot set it.
+export const CSRF_HEADER = "x-warmbuild";
+
+// The browser sends the cookie by itself, so the client needs no middleware of its own.
+export class UserAuth extends HttpApiMiddleware.Service<UserAuth, { provides: CurrentUser }>()("warmbuild/UserAuth", {
+  requiredForClient: false,
+  security: { cookie: HttpApiSecurity.apiKey({ key: SESSION_COOKIE, in: "cookie" }) },
+  error: [SignedOut, Forbidden],
+}) {}
+
+const TenantParams = { tenantId: Schema.String };
+
+export class AccountGroup extends HttpApiGroup.make("account")
+  .add(
+    HttpApiEndpoint.get("me", "/api/me", { success: Me }),
+    HttpApiEndpoint.get("tenant", "/api/tenants/:tenantId", { params: TenantParams, success: Tenant, error: [NotFound] }),
+    HttpApiEndpoint.get("tokens", "/api/tenants/:tenantId/tokens", { params: TenantParams, success: Schema.Array(ApiToken), error: [NotFound] }),
+    HttpApiEndpoint.post("createToken", "/api/tenants/:tenantId/tokens", {
+      params: TenantParams,
+      payload: NewToken,
+      success: CreatedToken,
+      error: [NotFound, Forbidden],
+    }),
+    HttpApiEndpoint.delete("revokeToken", "/api/tenants/:tenantId/tokens/:tokenId", {
+      params: { ...TenantParams, tokenId: Schema.String },
+      success: HttpApiSchema.NoContent,
+      error: [NotFound, Forbidden],
+    }),
+    HttpApiEndpoint.get("rules", "/api/tenants/:tenantId/rules", { params: TenantParams, success: WriteRules, error: [NotFound] }),
+    HttpApiEndpoint.put("setRules", "/api/tenants/:tenantId/rules", {
+      params: TenantParams,
+      payload: WriteRules,
+      success: WriteRules,
+      error: [NotFound, Forbidden, Invalid],
+    }),
+    HttpApiEndpoint.get("stats", "/api/tenants/:tenantId/stats", { params: TenantParams, success: Stats, error: [NotFound] }),
+  )
+  .middleware(UserAuth) {}
+
+export class AdminGroup extends HttpApiGroup.make("admin")
+  .add(
+    HttpApiEndpoint.get("tenants", "/api/admin/tenants", { success: Schema.Array(AdminTenant) }),
+    HttpApiEndpoint.post("setStatus", "/api/admin/tenants/:tenantId/status", {
+      params: TenantParams,
+      payload: Schema.Struct({ status: TenantStatus }),
+      success: Tenant,
+      error: [NotFound],
+    }),
+    HttpApiEndpoint.put("setQuotas", "/api/admin/tenants/:tenantId/quotas", {
+      params: TenantParams,
+      payload: Quotas,
+      success: Tenant,
+      error: [NotFound, Invalid],
+    }),
+    HttpApiEndpoint.get("audit", "/api/admin/audit", { success: Schema.Array(AuditEntry) }),
+  )
+  .middleware(UserAuth) {}
+
+export class CliGroup extends HttpApiGroup.make("cli").add(
+  HttpApiEndpoint.get("config", "/api/cli/config", { success: CliConfig }),
+  // Trades a GitHub user token from the device flow for a read-only Warmbuild API token.
+  HttpApiEndpoint.post("login", "/api/cli/login", { payload: CliLogin, success: CliToken, error: [SignedOut, Forbidden, ChooseTenant] }),
+) {}
+
+export class WebApi extends HttpApi.make("warmbuild-web").add(AccountGroup).add(AdminGroup).add(CliGroup) {}

@@ -3,18 +3,28 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p .",
+    "build": "vite build",
+    "dev:ui": "vite --host 0.0.0.0",
+    "typecheck": "tsc -p . && tsc -p ui",
     "test": "vitest run"
   },
   "dependencies": {
     "@warmbuild/api": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "@effect/sql-d1": "catalog:",
+    "@warmbuild/backend": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
     "@effect/vitest": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "vite": "catalog:"
   }
 }
