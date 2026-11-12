@@ -13,6 +13,7 @@ import { collect, DEFAULT_BUDGET_MS, defaultRoots, markdown } from "./Report.ts"
 import { CredentialSource, httpTransport, Transport } from "./Transport.ts";
 import { selftest } from "./Selftest.ts";
 import { testsCommand } from "./selection/command.ts";
+import { testCacheCommand } from "./testcache/command.ts";
 import { analyticsCommands } from "./AnalyticsCommands.ts";
 import { serve } from "./Server.ts";
 import { supervise } from "./Supervisor.ts";
@@ -289,6 +290,7 @@ const root = Command.make("warmbuild").pipe(
     collectCommand,
     ...analyticsCommands,
     testsCommand,
+    testCacheCommand,
     flagsCommand,
     daemonCommand,
     serveCommand,

@@ -29,6 +29,7 @@ export class FakeStore {
       report: (r) => Effect.sync(() => void store.reports.push(r)),
       ciReport: (r) => Effect.sync(() => void store.reports.push(r)),
       testHints: () => Effect.succeed({ failing: [], flaky: [] }),
+      testResults: () => Effect.succeed([]),
       repositories: Effect.succeed([]),
       insights: (repository) => Effect.succeed({ repository: repository ?? "", jobs: [], split: {}, findings: [], latest: null, selection: null }),
       tests: () => Effect.succeed([]),

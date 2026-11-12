@@ -23,6 +23,10 @@ on:
       build:
         description: The build command, run in the checkout; it must write to $DERIVED_DATA
         required: true
+      keep:
+        description: File names (find -name patterns, space-separated) to upload from the products, to see how they differ
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -74,6 +78,15 @@ jobs:
           wc -l "$RUNNER_TEMP/out/files.sha256" "$RUNNER_TEMP/out/links.txt"
           cp ./*.xctestrun "$RUNNER_TEMP/out/" 2>/dev/null || true
           node "$GITHUB_WORKSPACE/warmbuild/action/client/warmbuild.mjs" test-cache keys --derived-data "$DERIVED_DATA" --json > "$RUNNER_TEMP/out/keys.json" 2> "$RUNNER_TEMP/out/keys.err" || true
+      - name: Keep the named products
+        if: inputs.keep != ''
+        env:
+          KEEP: ${{ inputs.keep }}
+        run: |
+          cd "$DERIVED_DATA/Build/Products"
+          for pattern in $KEEP; do find . -name "$pattern" -type f; done | sort -u | while IFS= read -r f; do
+            mkdir -p "$RUNNER_TEMP/out/kept/$(dirname "$f")" && cp "$f" "$RUNNER_TEMP/out/kept/$f"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: products-${{ matrix.copy }}

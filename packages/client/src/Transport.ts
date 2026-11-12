@@ -2,7 +2,7 @@ import { readCredentials } from "./Credentials.ts";
 import type { CiReport } from "@warmbuild/api/CiReport";
 import type { Insights } from "@warmbuild/api/WebApi";
 import type { TestKind, TestStat } from "@warmbuild/api/TestStats";
-import { CacheApi, type BuildReport, type Credential, Protocol, SessionAuth, type Session, type StoredCiReport, type TestHints } from "@warmbuild/api";
+import { CacheApi, type BuildReport, type Credential, Protocol, SessionAuth, type Session, type StoredCiReport, type TestHints, type TestResult } from "@warmbuild/api";
 import { Context, Effect, Layer, Redacted, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { HttpApiClient, HttpApiMiddleware } from "effect/http-api";
@@ -23,6 +23,8 @@ export class Transport extends Context.Service<
     readonly ciReport: (report: CiReport) => Effect.Effect<void, TransportError>;
     // Suites that failed or flaked on the default branch lately; `repository` for token sessions.
     readonly testHints: (repository: string | undefined) => Effect.Effect<TestHints, TransportError>;
+    // Earlier passes of test targets by key, for the test-result cache (CI sessions only).
+    readonly testResults: (keys: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<TestResult>, TransportError>;
     // Read-only analytics for the CLI: the dashboard's CI report data.
     readonly repositories: Effect.Effect<ReadonlyArray<{ readonly repository: string; readonly reports: number; readonly lastAt: number }>, TransportError>;
     readonly insights: (repository: string | undefined, limit?: number) => Effect.Effect<Insights, TransportError>;
@@ -149,6 +151,7 @@ export const httpTransport = (baseUrl: string) =>
         report: (report) => authorized(plain.cache.report({ payload: report })),
         ciReport: (report) => authorized(plain.cache.ciReport({ payload: report })),
         testHints: (repository) => authorized(plain.cache.testHints({ query: { repository } })),
+        testResults: (keys) => authorized(plain.cache.testResults({ payload: { keys } })).pipe(Effect.map((r) => r.results)),
         repositories: authorized(plain.cache.repositories()),
         insights: (repository, limit) => authorized(plain.cache.insights({ query: { repository, limit } })),
         ciReportById: (id) => authorized(plain.cache.ciReportById({ params: { id } })),
