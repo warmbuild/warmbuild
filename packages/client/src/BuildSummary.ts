@@ -1,7 +1,7 @@
 import type { BuildLog, Category, CategoryTime, SlowTask, TargetTime } from "@warmbuild/api/CiReport";
 import { MAX_TYPECHECK_ENTRIES, type TypecheckEntry } from "@warmbuild/api/Typecheck";
 import { Categories } from "@warmbuild/api/CiReport";
-import type { ActivityLog, LogSection } from "./ActivityLog.ts";
+import { cacheLine, type ActivityLog, type LogSection } from "./ActivityLog.ts";
 import { typecheckNotes } from "./typecheck/Notes.ts";
 
 // The build log of a result bundle, as `xcresulttool get log --type build` prints it.
@@ -38,7 +38,7 @@ export const activityLogFromXcresult = (log: XcresultBuildLog): ActivityLog => {
       signature: firstLine(s.commandInvocationDetails?.commandDetails) || (s.title ?? ""),
       start: (s.startTime ?? 0) - APPLE_EPOCH_SECONDS,
       end: (s.startTime ?? 0) - APPLE_EPOCH_SECONDS + (s.duration ?? 0),
-      head: firstLine(s.commandInvocationDetails?.emittedOutput),
+      head: cacheLine(s.commandInvocationDetails?.emittedOutput ?? "") ?? firstLine(s.commandInvocationDetails?.emittedOutput),
       attachments: Object.fromEntries((s.attachments ?? []).filter((a) => a.uniformTypeIdentifier).map((a) => [a.uniformTypeIdentifier!, a.data ?? ""])),
       typecheck: typecheckNotes(s.commandInvocationDetails?.emittedOutput ?? ""),
     })),

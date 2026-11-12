@@ -90,6 +90,39 @@ describe("type-check notes", () => {
   });
 });
 
+// A batch job prints the diagnostics it replays or emits first and its cache result after them
+// (billet's app target: every batch has warnings, so none of their results were counted).
+describe("cache results after diagnostics", () => {
+  const WARNING = "/x/CatRoom.swift:274:64: warning: 'unowned' ownership of capture 'self' differs\r    cameraDirection: { [unowned self] in cameraDirection })\r                       ^";
+  it("counts them in Xcode's build log", () => {
+    const b = summarizeBuild(
+      parseActivityLog(
+        slf([
+          { signature: "SwiftCompile normal arm64 Compiling\\ AppHeader.swift,\\ CatRoom.swift (in target 'Billet' from project 'Billet')", text: `${WARNING}\rCache miss` },
+          { signature: "SwiftCompile normal arm64 Compiling\\ HomeView.swift (in target 'Billet' from project 'Billet')", text: `${WARNING}\rCache hit\r` },
+          { signature: "SwiftEmitModule normal arm64 Emitting\\ module\\ for\\ Billet (in target 'Billet' from project 'Billet')", text: "Cache miss" },
+          { signature: "SwiftCompile normal arm64 /x/Other.swift (in target 'Billet' from project 'Billet')", text: "/x/Other.swift:1:1: warning: Cache miss is not a line of its own" },
+        ]),
+      ),
+    );
+    expect(b.targets.find((t) => t.name === "Billet")).toMatchObject({ cacheHits: 1, cacheMisses: 2 });
+    expect([b.cacheHits, b.cacheMisses]).toEqual([1, 2]);
+  });
+
+  it("counts them in a result bundle's build log", () => {
+    const b = summarizeBuild(
+      activityLogFromXcresult({
+        title: "Build",
+        startTime: 800_000_000,
+        duration: 10,
+        subsections: [{ title: "Compile AppHeader.swift (in target 'Billet' from project 'Billet')", startTime: 800_000_001, duration: 3, commandInvocationDetails: { commandDetails: "SwiftCompile normal arm64 (in target 'Billet' from project 'Billet')", emittedOutput: `${WARNING.replace(/\r/g, "\n")}\nCache hit\n` } }],
+      }),
+    );
+    expect([b.cacheHits, b.cacheMisses]).toEqual([1, 0]);
+    expect(b.categories.cache?.taskMs).toBeGreaterThan(0);
+  });
+});
+
 const SCREEN_BASE = `import SwiftUI
 
 struct Header: View {

@@ -101,13 +101,18 @@ export interface LogSection {
   // Seconds since 2001-01-01, as Xcode records them.
   readonly start: number;
   readonly end: number;
-  // The first line of the section's text: `Cache hit`, `Cache miss`, or a command description.
+  // `Cache hit` or `Cache miss` when the task printed one, otherwise the first line of its text (a
+  // command description). The cache result follows the diagnostics a task replays or prints, so a
+  // task with warnings has it further down.
   readonly head: string;
   // Attachments by identifier (e.g. com.apple.dt.ActivityLogSectionAttachment.TaskMetrics), their JSON.
   readonly attachments: Readonly<Record<string, string>>;
   // Type-check times and failures the compiler printed in this task (typecheck/Notes.ts).
   readonly typecheck?: ReadonlyArray<TypecheckNote>;
 }
+
+const CACHE_LINE = /^[ \t]*(Cache hit|Cache miss)[ \t]*$/m;
+export const cacheLine = (text: string): string | undefined => (text.includes("Cache ") ? CACHE_LINE.exec(text.replace(/\r\n?/g, "\n"))?.[1] : undefined);
 
 export interface ActivityLog {
   readonly title: string;
@@ -229,7 +234,7 @@ class Parser {
       signature: str(f[3]),
       start: typeof f[4] === "number" ? f[4] : 0,
       end: typeof f[5] === "number" ? f[5] : 0,
-      head: (newline < 0 ? text : text.slice(0, newline)).slice(0, 200).trim(),
+      head: cacheLine(text) ?? (newline < 0 ? text : text.slice(0, newline)).slice(0, 200).trim(),
       attachments: Object.fromEntries(
         attachments
           .filter((a): a is Array<unknown> => Array.isArray(a) && typeof a[0] === "string")
