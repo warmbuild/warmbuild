@@ -221,12 +221,59 @@ export const runAll = (head: Tree, reason: string, options: Options = defaultOpt
   return { all: true, reason, changed: 0, files, targets: targetsOf(files), ids: [], selectedTests: tests, totalTests: tests, why: new Map() };
 };
 
-// xcodebuild arguments for a selection: nothing when everything runs, one -only-testing per suite
-// otherwise, and -skip-testing for every target when nothing was selected.
-export const xcodebuildArgs = (s: Selection): Array<string> => {
-  if (s.all) return [];
-  if (s.ids.length === 0) return s.targets.map((t) => `-skip-testing:${t}`);
-  return s.ids.map((id) => `-only-testing:${id}`);
+// Which test targets xcodebuild may name (the scheme's, schemeTargets in Schemes.ts), and which
+// selected targets are Swift package test targets that `swift test` runs instead.
+export interface XcodeScope {
+  readonly targets: ReadonlySet<string> | null;
+  // Test directories below a Package.swift (and no project.yml or .xcodeproj nearer).
+  readonly packageTarget: (target: string) => boolean;
+}
+
+export interface XcodebuildSelection {
+  // all: run every test of the scheme; none: the selection holds none of the scheme's tests.
+  readonly tests: "all" | "some" | "none";
+  readonly args: Array<string>;
+  // Why xcodebuild runs everything although the selection did not.
+  readonly reason: string | null;
+}
+
+// xcodebuild arguments for a selection: nothing when everything runs, one -only-testing per suite of
+// the scheme's targets otherwise, and -skip-testing for each of the scheme's targets when the
+// selection holds none of them. A selected target that is neither the scheme's nor a package's
+// (a test directory not named after its target) runs everything rather than guess.
+export const xcodebuildSelection = (s: Selection, scope?: XcodeScope): XcodebuildSelection => {
+  if (s.all) return { tests: "all", args: [], reason: null };
+  if (!scope) {
+    if (s.ids.length === 0) return { tests: "none", args: s.targets.map((t) => `-skip-testing:${t}`), reason: null };
+    return { tests: "some", args: s.ids.map((id) => `-only-testing:${id}`), reason: null };
+  }
+  if (!scope.targets) return { tests: "all", args: [], reason: "the scheme's test targets are unknown" };
+  const scheme = scope.targets;
+  const targetOfId = (id: string) => id.slice(0, id.indexOf("/"));
+  const unknown = [...new Set(s.ids.map(targetOfId))].find((t) => !scheme.has(t) && !scope.packageTarget(t));
+  if (unknown) return { tests: "all", args: [], reason: `${unknown} is not a test target of the scheme` };
+  const ids = s.ids.filter((id) => scheme.has(targetOfId(id)));
+  if (ids.length === 0) return { tests: "none", args: [...scheme].sort().map((t) => `-skip-testing:${t}`), reason: null };
+  return { tests: "some", args: ids.map((id) => `-only-testing:${id}`), reason: null };
+};
+
+export const xcodebuildArgs = (s: Selection, scope?: XcodeScope): Array<string> => xcodebuildSelection(s, scope).args;
+
+// A test directory is a package's when the nearest project or package root above it holds a
+// Package.swift.
+export const packageTargets = (paths: ReadonlyArray<string>, files: ReadonlyArray<TestFile>): ((target: string) => boolean) => {
+  const roots = projectRoots(paths);
+  const packages = new Set(paths.filter((p) => /(^|\/)Package\.swift$/.test(p)).map((p) => (dirname(p) === "." ? "" : dirname(p))));
+  const nearest = (path: string) => roots.filter((r) => r === "" || path.startsWith(`${r}/`)).sort((a, b) => b.length - a.length)[0];
+  const byTarget = new Map<string, Array<string>>();
+  for (const f of files) byTarget.set(f.target, [...(byTarget.get(f.target) ?? []), f.path]);
+  return (target) => {
+    const own = byTarget.get(target) ?? [];
+    return own.length > 0 && own.every((p) => {
+      const root = nearest(p);
+      return root !== undefined && packages.has(root);
+    });
+  };
 };
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

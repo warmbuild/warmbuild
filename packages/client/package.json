@@ -19,7 +19,8 @@
     "@grpc/grpc-js": "catalog:",
     "@grpc/proto-loader": "catalog:",
     "@warmbuild/api": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "yaml": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

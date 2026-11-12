@@ -5,7 +5,10 @@ import { readCredentials } from "../Credentials.ts";
 import type { TestKind } from "@warmbuild/api/TestStats";
 import { CredentialSource, httpTransport, Transport, TransportError } from "../Transport.ts";
 import { changedPaths, commitTree, githubRepository, headSha, repoRoot, resolveBase, testWorkflows, worktree } from "./Git.ts";
-import { defaultOptions, runAll, select, swiftFilter, xcodebuildArgs, type Selection } from "./Select.ts";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { schemeTargets } from "./Schemes.ts";
+import { defaultOptions, packageTargets, runAll, select, swiftFilter, xcodebuildSelection, type Selection } from "./Select.ts";
 import { formatTestStats } from "./TestStats.ts";
 
 const DEFAULT_URL = "https://warmbuild-cache-dev.mikitahimpel.com";
@@ -88,6 +91,10 @@ export const testsCommand = Command.make(
     failing: Flag.Boolean("failing").pipe(Flag.withDescription("Instead: tests that failed every run of a recent CI job"), Flag.withDefault(false)),
     json: Flag.Boolean("json").pipe(Flag.withDescription("Print JSON (the same as --format json)"), Flag.withDefault(false)),
     limit: Flag.Int("limit").pipe(Flag.withDescription("At most this many tests, with --slow, --flaky or --failing"), Flag.withDefault(20)),
+    scheme: Flag.String("scheme").pipe(
+      Flag.withDescription("The scheme xcodebuild tests: -only-testing names only its test targets (default: every test target of the project)"),
+      Flag.optional,
+    ),
     out: Flag.String("out").pipe(Flag.withDescription("Also write the selection as JSON here"), Flag.optional),
     summary: Flag.String("summary").pipe(Flag.withDescription("Append a Markdown summary to this file"), Flag.optional),
   },
@@ -128,16 +135,25 @@ export const testsCommand = Command.make(
           testWorkflows: testWorkflows(repo, head),
         });
       }
+      const readFile = (p: string) => {
+        try {
+          return existsSync(join(repo, p)) ? readFileSync(join(repo, p), "utf8") : null;
+        } catch {
+          return null;
+        }
+      };
+      const scheme = schemeTargets(head.paths, readFile, Option.getOrUndefined(o.scheme));
+      const xcode = xcodebuildSelection(selection, { targets: scheme.targets, packageTarget: packageTargets(head.paths, selection.files) });
       const baseName = base ? `${base.rev.slice(0, 10)} (${base.how})` : "nothing";
       if (Option.isSome(o.out)) writeFileSync(o.out.value, JSON.stringify(toRecord(selection, base?.rev ?? null)));
-      if (Option.isSome(o.summary)) appendFileSync(o.summary.value, markdown(selection, baseName));
+      if (Option.isSome(o.summary)) appendFileSync(o.summary.value, markdown(selection, baseName) + (xcode.reason ? `\nxcodebuild runs every test: ${xcode.reason}.\n` : ""));
       const note = selection.all
         ? `warmbuild: every test runs: ${selection.reason}`
         : `warmbuild: ${selection.selectedTests} of ${selection.totalTests} tests (${selection.reason}; base ${baseName})`;
-      yield* Effect.sync(() => process.stderr.write(`${note}\n`));
+      yield* Effect.sync(() => process.stderr.write(`${note}\n${xcode.reason ? `warmbuild: xcodebuild runs every test: ${xcode.reason}\n` : ""}`));
       switch (format) {
         case "xcodebuild":
-          return yield* Console.log(xcodebuildArgs(selection).join(" "));
+          return yield* Console.log(xcode.args.join(" "));
         case "swift":
           return yield* Console.log(swiftFilter(selection) ?? "");
         case "json":
@@ -145,7 +161,10 @@ export const testsCommand = Command.make(
             JSON.stringify(
               {
                 ...toRecord(selection, base?.rev ?? null),
-                xcodebuild: xcodebuildArgs(selection),
+                xcodebuild: xcode.args,
+                xcodebuildTests: xcode.tests,
+                xcodebuildReason: xcode.reason,
+                schemeTargets: scheme.targets ? [...scheme.targets].sort() : null,
                 swiftFilter: swiftFilter(selection),
                 files: selection.files.map((f) => ({ ...f, why: selection.why.get(f.path) ?? null })),
               },

@@ -237,6 +237,11 @@ store or keep fresh:
 - `Select.ts` links each file to the files declaring the types it names, from both the base and the
   changed tree, and selects test files within two links of a changed file, plus the rules
   (run-everything triggers, fixtures, UI tests, always-run suites, a seeded sample).
+- `Schemes.ts` reads the test targets `xcodebuild` may name: the named scheme's (XcodeGen
+  `schemes:`, a target's own `scheme:`, test plans, or a shared `.xcscheme`), else every test target
+  of `project.yml` or `project.pbxproj`. `xcodebuildSelection` keeps only those in `-only-testing`
+  (xcodebuild refuses a run naming a target its scheme lacks); package test targets (nearest root
+  a `Package.swift`) go to the swift filter only; any other selected target runs everything.
 - `Git.ts` finds the base: the merge commit's first parent in a pull-request job (fetching one more
   commit when the checkout is shallow), else the merge base with the default branch.
 
