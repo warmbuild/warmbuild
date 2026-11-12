@@ -4,7 +4,8 @@ import { dirname, join, posix } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { INSTALLED_SETTING } from "./Dev.ts";
 
-// One committed line in a project's own xcconfig brings the cache in without XCODE_XCCONFIG_FILE:
+// One committed line in a project's own xcconfig brings the cache to that project's own targets without
+// XCODE_XCCONFIG_FILE (not to Swift package targets: packageDependencies):
 //
 //   #include? "warmbuild.local.xcconfig"
 //
@@ -133,11 +134,58 @@ const pbxprojPlan = (checkout: string, rel: string, xcconfigs: ReadonlyArray<str
   return { kind: "xcconfigs", project: rel, files: list2, missing: list2.filter((f) => !includesWarmbuild(read(join(checkout, f)))) };
 };
 
+// What the include cannot reach. Xcode builds a Swift package's targets (local or remote) in a
+// project of their own, which never reads the app project's base xcconfig: they use the cache only
+// through XCODE_XCCONFIG_FILE (or command-line settings). The names of the packages the checkout's
+// projects build from: XcodeGen `packages:`, package references in a project file, and tracked
+// Package.swift manifests.
+export const packageDependencies = (checkout: string): Array<string> => {
+  const names = new Set<string>();
+  for (const rel of tracked(checkout, ["*project.yml", "*.xcodeproj/project.pbxproj", "*Package.swift"])) {
+    const text = read(join(checkout, rel)) ?? "";
+    if (posix.basename(rel) === "project.yml") {
+      try {
+        const spec = parseYaml(text) as { packages?: unknown } | null;
+        if (spec && typeof spec.packages === "object" && spec.packages && !Array.isArray(spec.packages)) for (const n of Object.keys(spec.packages)) names.add(n);
+      } catch {
+        // Not a spec this can read.
+      }
+    } else if (rel.endsWith("project.pbxproj")) {
+      for (const m of text.matchAll(/isa = (?:XCLocalSwiftPackageReference|XCRemoteSwiftPackageReference);[^}]*?(?:relativePath|repositoryURL) = "?([^";]+)"?;/g))
+        names.add(posix.basename(m[1]!.replace(/\.git$/, "").replace(/\/$/, "")));
+    } else {
+      names.add(/Package\s*\(\s*name\s*:\s*"([^"]+)"/.exec(text)?.[1] ?? (posix.dirname(rel) === "." ? "Package.swift" : posix.basename(posix.dirname(rel))));
+    }
+  }
+  return [...names].sort();
+};
+
+// Build settings set in a project or its targets win over the project's base xcconfig, so these
+// names, set there, replace what the include sets (XCODE_XCCONFIG_FILE wins over them instead).
+const CACHE_SETTING = /^\s*"?(COMPILATION_CACHE_[A-Z_]+|(?:SWIFT|CLANG)_[A-Z_]*PREFIX_MAPPINGS?|CLANG_MODULES_BUILD_SESSION_FILE)"?\s*[:=]/gm;
+export interface Override {
+  readonly file: string;
+  readonly names: ReadonlyArray<string>;
+}
+export const cacheOverrides = (checkout: string): Array<Override> =>
+  tracked(checkout, ["*project.yml", "*.xcodeproj/project.pbxproj"]).flatMap((rel) => {
+    const names = [...new Set([...(read(join(checkout, rel)) ?? "").matchAll(CACHE_SETTING)].map((m) => m[1]!))].sort();
+    return names.length ? [{ file: rel, names }] : [];
+  });
+// Overrides that keep caching through the server working: another on-disk folder, or a switch
+// that stays on. Anything else (the plugin, the socket, the prefix maps) costs hits.
+const HARMLESS = new Set(["COMPILATION_CACHE_CAS_PATH", "COMPILATION_CACHE_ENABLE_CACHING"]);
+export const harmfulOverrides = (overrides: ReadonlyArray<Override>) =>
+  overrides.flatMap((o) => {
+    const names = o.names.filter((n) => !HARMLESS.has(n));
+    return names.length ? [{ file: o.file, names }] : [];
+  });
+
 // The checkout's Xcode projects: XcodeGen specs and project files, tracked or new, not ignored.
 export const projectFiles = (checkout: string) => tracked(checkout, ["*project.yml", "*.xcodeproj/project.pbxproj"]);
 
 // One plan per Xcode project of the checkout: XcodeGen's project.yml, or a tracked .xcodeproj that
-// no project.yml generates. Swift packages alone have no xcconfig (they need XCODE_XCCONFIG_FILE).
+// no project.yml generates. Swift packages have no xcconfig (packageDependencies).
 export const includePlans = (checkout: string): Array<Plan> => {
   const files = tracked(checkout, ["*project.yml", "*.xcodeproj/project.pbxproj", "*.xcconfig"]);
   const xcconfigs = files.filter((f) => f.endsWith(".xcconfig"));
@@ -237,6 +285,10 @@ export interface IncludeState {
   readonly changed: ReadonlyArray<string>;
   // The xcconfigs that include warmbuild.local.xcconfig now (each has its local file).
   readonly including: ReadonlyArray<string>;
+  // Swift packages the projects build from: the include does not reach their targets.
+  readonly packages: ReadonlyArray<string>;
+  // Project or target settings that win over the include.
+  readonly overrides: ReadonlyArray<Override>;
 }
 
 // The one entry point for the project's include line: finds how each project of `checkout` gets it,
@@ -253,8 +305,12 @@ export const ensureProjectInclude = (checkout: string, xcconfig: string, options
     todo = plans.filter((p) => !planDone(p) && p.kind !== "manual");
   }
   const manual = plans.filter((p) => p.kind === "manual");
-  return { plans, todo, manual, changed, including: syncLocalIncludes(checkout, xcconfig) };
+  return { plans, todo, manual, changed, including: syncLocalIncludes(checkout, xcconfig), packages: packageDependencies(checkout), overrides: cacheOverrides(checkout) };
 };
+
+// One line on what the include covers, for start, init and doctor.
+export const packagesNote = (packages: ReadonlyArray<string>, xcconfig: string) =>
+  `Swift packages (${packages.length > 6 ? `${packages.slice(0, 6).join(", ")} and ${packages.length - 6} more` : packages.join(", ")}) build in projects of their own, which never read the project's xcconfig: their targets use the cache only with XCODE_XCCONFIG_FILE="${xcconfig}".`;
 
 export const describePlan = (p: Plan) =>
   p.kind === "xcconfigs" ? p.missing.join(", ") : p.kind === "xcodegen-create" ? `${p.file} (new) and configFiles in ${p.project}` : p.project;

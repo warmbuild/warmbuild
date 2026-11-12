@@ -3,7 +3,7 @@
 // Content owner: the dev-cache work (t22). Wording rules: say what each piece does; no speed claims;
 // no names of the infrastructure behind the service.
 
-export const ACTION_VERSION = "v1.12.0";
+export const ACTION_VERSION = "v1.12.1";
 export const SITE = "https://warmbuild-dev.mikitahimpel.com";
 export const MCP_URL = "https://warmbuild-mcp-dev.mikitahimpel.com/mcp";
 
@@ -60,7 +60,7 @@ jobs:
 curl -fsSL ${SITE}/install.sh | sh`,
     notes: [
       "Needs macOS and Node 20 or newer. The installer checks the download against its published SHA-256 and installs to `~/.warmbuild/bin` without sudo, offers to add it to PATH, signs you in with a GitHub code, and starts the cache for this repository (also after every reboot). Run it again to update.",
-      '`warmbuild start` offers to add `#include? "warmbuild.local.xcconfig"` to the project\'s xcconfig, so Xcode and xcodebuild need no environment variable (Macs without Warmbuild build as before). Or export `XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"`.',
+      'The Xcode app gets the settings from launchd, which `warmbuild start` sets. For xcodebuild, export `XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"`: it reaches every target. `warmbuild start` also offers `#include? "warmbuild.local.xcconfig"` for the project\'s xcconfig, which covers the project\'s own targets but not its Swift packages (Macs without Warmbuild build as before).',
       "`warmbuild doctor` explains a low hit rate, with the fix. The cache updates itself daily (`warmbuild update` now).",
       "`warmbuild stop` turns it off.",
       `[More detail on the Mac setup](${MAC_DOCS}).`,

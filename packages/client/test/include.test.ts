@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { applyPlans, ensureProjectInclude, INCLUDE_LINE, includePlans, localText, planDone, syncLinkedIncludes, syncLocalIncludes } from "../src/ProjectInclude.ts";
+import { applyPlans, cacheOverrides, ensureProjectInclude, harmfulOverrides, INCLUDE_LINE, includePlans, localText, packageDependencies, planDone, syncLinkedIncludes, syncLocalIncludes } from "../src/ProjectInclude.ts";
 
 const git = (cwd: string, ...args: Array<string>) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", ...args], { cwd, encoding: "utf8" });
@@ -54,6 +54,26 @@ const pbxproj = (based: boolean) => `// !$*UTF8*$!
 `;
 
 describe("the project's include line", () => {
+  it("names the Swift packages it cannot reach and the project settings that win over it", () => {
+    // Billet's layout: an XcodeGen app with local packages and its own on-disk cache folder.
+    const dir = repo({
+      "apps/ios/project.yml": "name: Billet\nsettings:\n  configs:\n    Debug:\n      COMPILATION_CACHE_ENABLE_CACHING: $(BILLET_COMPILATION_CACHE:default=YES)\n      COMPILATION_CACHE_CAS_PATH: $(HOME)/Library/Caches/billet\npackages:\n  BilletCore:\n    path: ../../packages/ios/core\n  Remote:\n    url: https://github.com/acme/remote\n",
+      "packages/ios/core/Package.swift": '// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(\n  name: "BilletCore",\n  products: [.library(name: "Persistence", targets: ["Persistence"])]\n)\n',
+      "Plain/App.xcodeproj/project.pbxproj": `{\n\t\tBBBBBBBBBBBBBBBBBBBBBBB1 = {\n\t\t\tisa = XCRemoteSwiftPackageReference;\n\t\t\trepositoryURL = "https://github.com/acme/thing.git";\n\t\t};\n\t\tBBBBBBBBBBBBBBBBBBBBBBB2 = {\n\t\t\tisa = XCLocalSwiftPackageReference;\n\t\t\trelativePath = ../Local;\n\t\t};\n\t\t\t\tSWIFT_OTHER_PREFIX_MAPPINGS = "/a=/b";\n}\n`,
+    });
+    expect(packageDependencies(dir)).toEqual(["BilletCore", "Local", "Remote", "thing"]);
+    const overrides = cacheOverrides(dir);
+    expect(overrides).toEqual([
+      { file: "Plain/App.xcodeproj/project.pbxproj", names: ["SWIFT_OTHER_PREFIX_MAPPINGS"] },
+      { file: "apps/ios/project.yml", names: ["COMPILATION_CACHE_CAS_PATH", "COMPILATION_CACHE_ENABLE_CACHING"] },
+    ]);
+    // Another on-disk folder still caches through the server; other prefix maps do not.
+    expect(harmfulOverrides(overrides)).toEqual([{ file: "Plain/App.xcodeproj/project.pbxproj", names: ["SWIFT_OTHER_PREFIX_MAPPINGS"] }]);
+    const state = ensureProjectInclude(dir, "/Users/me/.warmbuild/warmbuild.xcconfig", { add: true });
+    expect(state.packages).toContain("BilletCore");
+    expect(packageDependencies(repo({ "project.yml": "name: App\n" }))).toEqual([]);
+  });
+
   it("XcodeGen with configFiles: adds the line to each base xcconfig, once", () => {
     const dir = repo({ "ios/project.yml": "name: App\nconfigFiles:\n  Debug: Config/Debug.xcconfig\n  Release: Config/Release.xcconfig\n", "ios/Config/Debug.xcconfig": "SWIFT_VERSION = 6", "ios/Config/Release.xcconfig": "SWIFT_VERSION = 6\n" });
     const plans = includePlans(dir);

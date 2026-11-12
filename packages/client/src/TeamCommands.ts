@@ -1,5 +1,5 @@
 import { gitCheckout, type DevPaths } from "./Dev.ts";
-import { describePlan, ensureProjectInclude, INCLUDE_LINE } from "./ProjectInclude.ts";
+import { describePlan, ensureProjectInclude, INCLUDE_LINE, packagesNote } from "./ProjectInclude.ts";
 import { applyReminders, reminderPlans, STEP_NAME } from "./Reminder.ts";
 
 // So a team never has to remember the CLI: `init` commits the project's side once, `invite` prints
@@ -39,7 +39,13 @@ export const devInit = (options: { readonly dir: string; readonly paths: DevPath
   }
   const { include, reminders, stepFiles } = addProjectSetup(checkout, options.paths, options.web);
   const changed = [...new Set([...include.changed, ...stepFiles])];
-  if (include.changed.length) p(`Added ${INCLUDE_LINE} to ${include.changed.join(", ")}: on Macs with Warmbuild, Xcode and xcodebuild use the cache with no environment variable.`);
+  if (include.changed.length)
+    p(
+      include.packages.length
+        ? `Added ${INCLUDE_LINE} to ${include.changed.join(", ")}: on Macs with Warmbuild, the project's own targets use the cache with no environment variable.`
+        : `Added ${INCLUDE_LINE} to ${include.changed.join(", ")}: on Macs with Warmbuild, Xcode and xcodebuild use the cache with no environment variable.`,
+    );
+  if (include.changed.length && include.packages.length) p(packagesNote(include.packages, "$HOME/.warmbuild/warmbuild.xcconfig"));
   for (const r of reminders) {
     if (r.kind === "add" && stepFiles.includes(r.project)) p(`Added the "${STEP_NAME}" build step to ${r.target} (${r.project}): on Macs without Warmbuild, one build warning with the install line.`);
   }
