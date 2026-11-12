@@ -8,7 +8,7 @@ const ui = (p: string) => fileURLToPath(new URL(`./ui/${p}`, import.meta.url));
 // The setup instructions live in ui/content/setup.ts and are rendered into the static pages.
 const setup = (): Plugin => ({ name: "warmbuild-setup", transformIndexHtml: (html) => renderSetup(html) });
 
-// The static pages preload Geist's latin face, so the headline is drawn in it from the first frame
+// The static pages preload Geist's and Geist Mono's latin faces, so the headline is drawn in it from the first frame
 // instead of swapping from the fallback and shifting.
 const preloadFont = (): Plugin => ({
   name: "warmbuild-preload-font",
@@ -16,9 +16,9 @@ const preloadFont = (): Plugin => ({
     order: "post",
     handler: (_html, ctx) => {
       if (!ctx.bundle || ctx.filename.includes("/app/")) return;
-      const font = Object.keys(ctx.bundle).find((f) => /\/geist-latin-wght-normal-[\w-]+\.woff2$/.test(f));
-      if (!font) return;
-      return [{ tag: "link", attrs: { rel: "preload", href: `/${font}`, as: "font", type: "font/woff2", crossorigin: "" }, injectTo: "head" }];
+      // Geist for text and Geist Mono for labels and the examples: both are on the first screen.
+      const fonts = Object.keys(ctx.bundle).filter((f) => /\/geist-(mono-)?latin-wght-normal-[\w-]+\.woff2$/.test(f));
+      return fonts.map((font) => ({ tag: "link", attrs: { rel: "preload", href: `/${font}`, as: "font", type: "font/woff2", crossorigin: "" }, injectTo: "head" as const }));
     },
   },
 });

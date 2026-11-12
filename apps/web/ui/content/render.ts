@@ -1,6 +1,7 @@
 // Renders the setup content into static HTML with the primitives' classes (CodeBlock, Text), for the
 // landing page and /docs/. Runs at build time from vite.config.ts; the pages need no script for it.
-import { ACTION_VERSION, MCP_URL, SETUP, type SetupBlock } from "./setup.ts";
+import { footer, icons, topbar } from "./chrome.ts";
+import { ACTION_VERSION, MCP_URL, SETUP, SITE, type SetupBlock } from "./setup.ts";
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -43,10 +44,14 @@ const block = (b: SetupBlock, heading: "h2" | "h3") =>
   codeBlock(b.code, b.file, b.added, `Copy: ${b.title}`) +
   `</div>`;
 
-/** Replaces `<!--setup-->` (landing, h3 titles) and `<!--setup:docs-->` (docs, h2 titles). */
+/** Replaces `<!--setup-->` (h3 titles), `<!--setup:docs-->` (h2 titles) and the shared chrome. */
 export const renderSetup = (html: string) =>
   html
+    .replace(/<!--topbar:([^>]*?)-->/, (_, path: string) => topbar(path))
+    .replace("<!--footer-->", footer())
+    .replace("<!--icons-->", icons())
     .replace("<!--setup-->", SETUP.map((b) => block(b, "h3")).join(""))
     .replace("<!--setup:docs-->", SETUP.map((b) => block(b, "h2")).join(""))
     .replaceAll("{{ACTION_VERSION}}", ACTION_VERSION)
-    .replaceAll("{{MCP_URL}}", MCP_URL);
+    .replaceAll("{{MCP_URL}}", MCP_URL)
+    .replaceAll("{{SITE}}", SITE);

@@ -1,12 +1,12 @@
 import "../site/site.css";
 import "../site/site.ts";
-import { startFire } from "./fire.ts";
-import { startViz } from "./viz.ts";
+
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const belowFold = (el: Element) => el.getBoundingClientRect().top >= innerHeight;
 
 // Scroll reveals: only blocks that start below the fold are hidden, so the first screen never waits
 // and nothing visible blinks out when this script runs.
 {
-  const blocks = [...document.querySelectorAll<HTMLElement>("[data-reveal], .parts, .example, .setup-item, .note, .facts, .price")];
   const io = new IntersectionObserver(
     (entries) => {
       for (const e of entries) {
@@ -17,20 +17,48 @@ import { startViz } from "./viz.ts";
     },
     { rootMargin: "0px 0px -8% 0px" },
   );
-  for (const el of blocks) {
-    if (el.getBoundingClientRect().top < innerHeight) continue;
+  for (const el of document.querySelectorAll(".cap-in, .block-in, .close-in")) {
+    if (!belowFold(el)) continue;
     el.classList.add("reveal");
     io.observe(el);
   }
 }
 
-// The cold/warm chart and the tests grid wire themselves up now and draw when scrolled into view.
-startViz();
-
-// The fire behind the hero: started after first paint, so the headline never waits for the shader.
-// Full-bleed, so it draws at a third of the CSS size within a pixel budget, and moves slowly.
-const idle = (fn: () => void) => ("requestIdleCallback" in window ? requestIdleCallback(fn, { timeout: 800 }) : setTimeout(fn, 200));
-idle(() => {
-  const canvas = document.querySelector<HTMLCanvasElement>("#hero-fire");
-  if (canvas) startFire(canvas, { heat: 0.8, scale: 0.4, budget: 260_000, speed: 0.6, burst: true });
-});
+// The terminal plays its session once when it scrolls into view: a command, then its output line by
+// line. Every line keeps its space while hidden, so the box never changes size. With reduced motion,
+// or when it is already on screen at load, the whole session simply shows.
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+for (const term of document.querySelectorAll<HTMLElement>("[data-term]")) {
+  const lines = [...term.querySelectorAll<HTMLElement>(".tl")];
+  const replay = term.querySelector<HTMLButtonElement>("[data-term-replay]");
+  let run = 0;
+  const play = async () => {
+    const me = ++run;
+    term.dataset.playing = "";
+    for (const l of lines) l.classList.remove("on", "cur");
+    for (const l of lines) {
+      if (me !== run) return;
+      const cmd = l.hasAttribute("data-cmd");
+      l.classList.add("on", "cur");
+      await sleep(cmd ? 700 : l.textContent?.trim() ? 110 : 220);
+      l.classList.remove("cur");
+    }
+    delete term.dataset.playing;
+    if (replay) replay.hidden = false;
+  };
+  replay?.addEventListener("click", () => void play());
+  if (reduced || !belowFold(term)) {
+    if (replay) replay.hidden = reduced;
+    continue;
+  }
+  term.dataset.playing = "";
+  const io = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      void play();
+    },
+    { threshold: 0.5 },
+  );
+  io.observe(term);
+}

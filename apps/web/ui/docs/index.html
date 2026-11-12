@@ -13,51 +13,49 @@
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
-    <header class="nav">
-      <div class="wrap nav-in">
-        <a class="logo" href="/" aria-label="Warmbuild home"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#flame" /></svg><span>Warmbuild</span></a>
-        <nav class="nav-links" aria-label="Site">
-          <a href="/#what">What it does</a>
-          <a href="/#example">Example report</a>
-          <a href="/docs/" aria-current="page">Docs</a>
-        </nav>
-        <div class="nav-side">
-          <div class="nav-session" data-session>
-            <a class="btn" data-variant="primary" data-size="sm" href="/auth/github/login?next=%2Fdocs%2F">Sign in with GitHub</a>
-          </div>
-          <button type="button" class="btn" data-variant="ghost" data-size="sm" data-icon="" data-theme-toggle aria-label="Switch theme">
-            <svg class="i-moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 9.6A5.75 5.75 0 0 1 6.4 2.5a5.75 5.75 0 1 0 7.1 7.1Z" /></svg>
-            <svg class="i-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.06 1.06M11.54 11.54l1.06 1.06M3.4 12.6l1.06-1.06M11.54 4.46l1.06-1.06M10.75 8a2.75 2.75 0 1 1-5.5 0 2.75 2.75 0 0 1 5.5 0Z" /></svg>
-          </button>
-        </div>
-      </div>
-    </header>
+    <!--topbar:/docs/-->
 
-    <div class="wrap docs">
-      <nav class="toc" aria-label="On this page">
-        <p>On this page</p>
-        <a href="#start">Before you start</a>
-        <a href="#ci">CI: the GitHub Action</a>
-        <a href="#mac">Mac: the CLI</a>
-        <a href="#agents">Coding agents</a>
-        <a href="#mcp">MCP server</a>
-        <a href="#report">The CI report</a>
-        <a href="#selection">Test selection</a>
-        <a href="#rules">Write rules</a>
-        <a href="#security">Security and privacy</a>
-        <a href="#trouble">When something is off</a>
-        <a href="#case-billet">Case note: billet</a>
+    <div class="frame docs">
+      <nav class="toc" aria-label="Docs sections">
+        <div class="toc-group">
+          <p class="label">Get started</p>
+          <a href="#start">Before you start</a>
+          <a href="#ci">CI: the GitHub Action</a>
+          <a href="#mac">Mac: the CLI</a>
+          <a href="#agents">Coding agents</a>
+          <a href="#mcp">MCP server</a>
+        </div>
+        <div class="toc-group">
+          <p class="label">Features</p>
+          <a href="#selection">Test selection</a>
+          <a href="#test-cache">Test results cache</a>
+          <a href="#report">The CI report</a>
+          <a href="#crashes">Crashes</a>
+          <a href="#rules">Write rules</a>
+        </div>
+        <div class="toc-group">
+          <p class="label">Reference</p>
+          <a href="#security">Security and privacy</a>
+          <a href="#trouble">When something is off</a>
+          <a href="#case-billet">Case note: billet</a>
+        </div>
       </nav>
 
       <main id="main" class="prose">
-        <section aria-labelledby="docs-title">
-          <p class="eyebrow">Docs</p>
-          <h1 id="docs-title" class="h2">Set up Warmbuild</h1>
-          <p>
+        <section class="docs-intro" aria-labelledby="docs-title">
+          <p class="label">Docs</p>
+          <h1 id="docs-title">Set up Warmbuild</h1>
+          <p class="lead">
             Warmbuild is a remote compilation cache for Xcode 26 and later. A GitHub Actions job and a developer’s Mac
             share what earlier builds compiled; after each CI job you get a report of where its time went; and pull
             requests can run only the tests their change reaches. Each part below is independent: start with CI.
           </p>
+          <nav class="docs-cards" aria-label="Start here">
+            <a href="#ci"><b>CI: the GitHub Action</b><span>One step before xcodebuild. No secret to paste.</span></a>
+            <a href="#mac"><b>Mac: the CLI</b><span>One install command; local builds read what CI compiled.</span></a>
+            <a href="#selection"><b>Test selection</b><span>Pull requests run the tests their change reaches.</span></a>
+            <a href="#report"><b>The CI report</b><span>Where each job’s time went, with findings.</span></a>
+          </nav>
         </section>
 
         <section id="start" aria-labelledby="start-title">
@@ -123,6 +121,38 @@
           </ul>
         </section>
 
+        <section id="test-cache" aria-labelledby="test-cache-title">
+          <h2 id="test-cache-title">Test results cache</h2>
+          <p>
+            Optional. When a test target’s built products are the same as in an earlier passing run, the job leaves it
+            out and reports that run’s result. It works on pushes and pull requests, with the
+            <code>mikitahimpel/warmbuild-action/test-cache</code> step between <code>xcodebuild build-for-testing</code> and
+            <code>xcodebuild test-without-building</code>.
+          </p>
+          <ul>
+            <li><b>The key:</b> one per test target, from every product the tests load (the test bundle, its host app, the UI test runner), the target’s settings in the <code>.xctestrun</code>, the destination’s runtime and device type, and the Xcode version.</li>
+            <li><b>What it writes:</b> <code>$WARMBUILD_ONLY_TESTING</code> with the workflow’s own <code>args</code>, test selection’s arguments, and <code>-skip-testing</code> for each reused target. Pass it to <code>test-without-building</code>.</li>
+            <li><b>Nothing left to run:</b> the step’s <code>tests</code> output is <code>none</code>; skip the Simulator boot and the test step with <code>if: steps.tests.outputs.tests != 'none'</code>.</li>
+            <li><b>Anything else that changes results</b> (a fixture version, a server under test) goes in <code>extra-key</code>. <code>cache-tests: false</code> runs every target and still records the ones that pass.</li>
+          </ul>
+          <p>The job summary lists each target as reused (with the run and commit it came from) or run. Inputs and a full workflow are in the <a href="https://github.com/mikitahimpel/warmbuild-action" rel="noopener">Action’s README</a>.</p>
+        </section>
+
+        <section id="crashes" aria-labelledby="crashes-title">
+          <h2 id="crashes-title">Crashes</h2>
+          <p>
+            When the app, a test host or a UI test runner crashes during <code>xcodebuild test</code>, the Action’s post step
+            finds the crash report (attached to the test in the result bundle, or new in the Mac’s diagnostic reports),
+            symbolicates it on the runner against the job’s own build products, and ties it to the test that was running.
+          </p>
+          <ul>
+            <li><b>Job summary:</b> under each failed test, the process, exception and reason, the top frames as <code>Module`function File.swift:line</code>, “Same crash as run N” when an earlier job had it, and a link to the full report.</li>
+            <li><b>Dashboard:</b> the CI page’s <em>Crashes</em> card groups recent crashes by signature (the exception and the top frames, without line numbers), so the same crash after an unrelated edit reads as one.</li>
+            <li><b>What leaves the runner:</b> names, numbers and file names: process, exception, the crashing thread’s frames, the test. No source, paths, registers or environment. Green runs pay one directory listing.</li>
+            <li>Symbolication shares the report’s time budget (<code>report-budget</code>, 90 s); when it runs out, a crash keeps the names macOS gave it.</li>
+          </ul>
+        </section>
+
         <section id="rules" aria-labelledby="rules-title">
           <h2 id="rules-title">Write rules</h2>
           <p>
@@ -177,21 +207,7 @@
       </main>
     </div>
 
-    <footer class="foot">
-      <div class="wrap foot-in">
-        <a class="logo" href="/" aria-label="Warmbuild home"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#flame" /></svg><span>Warmbuild</span></a>
-        <span>Beta</span>
-        <span class="spacer"></span>
-        <a href="/docs/">Docs</a>
-        <a href="/app/">Dashboard</a>
-        <a href="https://github.com/mikitahimpel/warmbuild-action" rel="noopener">GitHub Action</a>
-      </div>
-    </footer>
-
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-      <defs>
-        <symbol id="flame" viewBox="0 0 24 24"><path fill="currentColor" d="M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z" /></symbol>
-      </defs>
-    </svg>
+    <!--footer-->
+    <!--icons-->
   </body>
 </html>

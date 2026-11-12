@@ -3,292 +3,252 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Warmbuild · A remote Xcode compilation cache for GitHub Actions and Macs</title>
-    <meta name="description" content="Warmbuild shares Xcode's compilation cache between GitHub Actions runners and developers' Macs, reports where each CI job's time goes, and can run only the tests a pull request reaches." />
+    <title>Warmbuild · A shared compilation cache for Xcode</title>
+    <meta name="description" content="Warmbuild shares Xcode's compilation cache between GitHub Actions and your team's Macs, runs only the tests a change reaches, reuses test results that already passed, and reports where CI time goes." />
     <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
-    <meta property="og:title" content="Warmbuild · We keep your Xcode cache hot" />
-    <meta property="og:description" content="A remote Xcode compilation cache for GitHub Actions and Macs, with a report of where CI time goes." />
+    <meta property="og:title" content="Warmbuild · A shared compilation cache for Xcode" />
+    <meta property="og:description" content="CI runners and your team's Macs reuse what earlier builds compiled." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ea580c' d='M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z'/%3E%3C/svg%3E" />
     <script>try{var t=localStorage.getItem("warmbuild-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
     <script type="module" src="./landing/main.ts"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
-    <header class="nav">
-      <div class="wrap nav-in">
-        <a class="logo" href="/" aria-label="Warmbuild home"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#flame" /></svg><span>Warmbuild</span></a>
-        <nav class="nav-links" aria-label="Sections">
-          <a href="#what">What it does</a>
-          <a href="#example">Example report</a>
-          <a href="#setup">Setup</a>
-          <a href="/docs/">Docs</a>
-        </nav>
-        <div class="nav-side">
-          <div class="nav-session" data-session>
-            <a class="btn" data-variant="primary" data-size="sm" href="/auth/github/login"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg>Sign in with GitHub</a>
-          </div>
-          <button type="button" class="btn" data-variant="ghost" data-size="sm" data-icon="" data-theme-toggle aria-label="Switch theme">
-            <svg class="i-moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 9.6A5.75 5.75 0 0 1 6.4 2.5a5.75 5.75 0 1 0 7.1 7.1Z" /></svg>
-            <svg class="i-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.06 1.06M11.54 11.54l1.06 1.06M3.4 12.6l1.06-1.06M11.54 4.46l1.06-1.06M10.75 8a2.75 2.75 0 1 1-5.5 0 2.75 2.75 0 0 1 5.5 0Z" /></svg>
-          </button>
-        </div>
-      </div>
-    </header>
+    <!--topbar:/-->
 
     <main id="main">
-      <section class="hero theme-dark" aria-labelledby="hero-title">
-        <div class="hero-stage" aria-hidden="true">
-          <canvas id="hero-fire"></canvas>
-        </div>
-        <div class="wrap hero-in">
-          <span class="badge" data-mono="">Xcode 26+ · GitHub Actions · macOS</span>
-          <h1 id="hero-title" class="hero-title">We keep your Xcode cache <span class="hot">hot</span>.</h1>
-          <p class="hero-lede">
-            A remote compilation cache for Xcode. GitHub Actions runners and your team’s Macs share what earlier builds
-            compiled, and every job reports where its time went.
-          </p>
-          <div class="hero-cta">
-            <a class="btn" data-variant="primary" data-size="lg" href="/auth/github/login" data-cta>Sign in with GitHub</a>
-            <a class="btn" data-variant="secondary" data-size="lg" href="#setup">Set it up</a>
-          </div>
-          <p class="hero-foot">Free during the beta. Accounts are approved by hand.</p>
-        </div>
-      </section>
-
-      <section id="what" class="section" aria-labelledby="what-title">
-        <div class="wrap">
-          <div class="section-head">
-            <p class="eyebrow">What it does</p>
-            <h2 id="what-title" class="h2">A cache, a report, and test selection.</h2>
-          </div>
-          <div class="parts">
-            <article class="part">
-              <p class="eyebrow">01 · Cache</p>
-              <h3>Shared compilation cache</h3>
-              <p>Xcode 26 can cache what it compiles. The Action on CI and the CLI on a Mac run a small local cache server for it, backed by a hosted cache close to your runners. Your Mac and CI share the same cache.</p>
-              <p class="part-meta">Default branch writes · pull requests and Macs read · if the cache is unreachable, Xcode compiles as usual</p>
-            </article>
-            <article class="part">
-              <p class="eyebrow">02 · Report</p>
-              <h3>Where each job’s time goes</h3>
-              <p>After the job, the Action reads Xcode’s build logs and result bundles and splits the time into compile, cache, asset catalogs, link, tests and Simulator waits, with findings and what each would save.</p>
-              <p class="part-meta">Only build metadata: names, durations, counts, sizes. Never source code or logs.</p>
-            </article>
-            <article class="part">
-              <p class="eyebrow">03 · Test selection</p>
-              <h3>Only the tests a change reaches</h3>
-              <p>Optional. On pull requests, the Action works out which tests the changed files can reach and passes only those to <code>xcodebuild test</code>. The default branch still runs everything and catches what selection skipped.</p>
-              <p class="part-meta">select-tests: true · misses are counted on the dashboard</p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <section id="warm" class="section" aria-labelledby="warm-title">
-        <div class="wrap">
-          <div class="section-head" data-reveal>
-            <p class="eyebrow">Cold and warm</p>
-            <h2 id="warm-title" class="h2">A cold cache starts from zero. Every time.</h2>
-            <p class="lede">Without a cache, every CI build compiles the whole app again. With one, the first build fills it and the builds after it reuse what it compiled.</p>
-          </div>
-          <figure class="viz theme-dark" data-viz="race" data-reveal aria-labelledby="race-cap">
-            <div class="race">
-              <div class="race-side" data-side="cold">
-                <div class="race-head">
-                  <p class="race-name"><span class="race-dot" aria-hidden="true"></span>Without a cache</p>
-                </div>
-                <dl class="strip">
-                  <div><dt>Median build</dt><dd data-to="548.5" data-format="dur">9m 09s</dd></div>
-                  <div><dt>Cache hit rate</dt><dd data-to="0" data-format="pct">0%</dd></div>
-                </dl>
-                <canvas data-side="cold" aria-hidden="true"></canvas>
-              </div>
-              <div class="race-side" data-side="warm">
-                <div class="race-head">
-                  <p class="race-name"><span class="race-dot" aria-hidden="true"></span>With Warmbuild</p>
-                  <span class="chip" aria-label="80% less build time">↘ 80%</span>
-                </div>
-                <dl class="strip">
-                  <div><dt>Median build</dt><dd data-to="109.5" data-format="dur">1m 50s</dd></div>
-                  <div><dt>Cache hit rate</dt><dd data-to="96" data-format="pct">96%</dd></div>
-                </dl>
-                <canvas data-side="warm" aria-hidden="true"></canvas>
-              </div>
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="frame hero-in">
+          <div class="hero-main">
+            <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span>Beta · Xcode 26 and later · GitHub Actions and macOS</p>
+            <h1 id="hero-title" class="hero-title">A shared compilation cache for Xcode.</h1>
+            <p class="hero-sub">CI runners and your team’s Macs reuse what earlier builds compiled.</p>
+            <div class="hero-cta">
+              <a class="btn" data-variant="primary" data-size="lg" href="/docs/#start">Get started</a>
+              <a class="btn" data-variant="secondary" data-size="lg" href="/docs/">Read the docs</a>
             </div>
-            <figcaption id="race-cap" class="viz-cap"><span class="badge" data-tone="accent">Example</span> Twenty CI builds of the same app, one bar each. Illustrative numbers, not a measurement: your own appear on the dashboard.</figcaption>
+          </div>
+          <nav class="hero-index" aria-label="On this page">
+            <p class="label">On this page</p>
+            <ol>
+              <li><a href="#cache"><span class="idx">01</span>Shared cache</a></li>
+              <li><a href="#selection"><span class="idx">02</span>Test selection</a></li>
+              <li><a href="#test-cache"><span class="idx">03</span>Test results</a></li>
+              <li><a href="#report"><span class="idx">04</span>CI report</a></li>
+              <li><a href="#crashes"><span class="idx">05</span>Crashes</a></li>
+              <li><a href="#privacy"><span class="idx">06</span>What leaves the runner</a></li>
+            </ol>
+          </nav>
+        </div>
+      </section>
+
+      <!-- 01 Cache -->
+      <section id="cache" class="cap" aria-labelledby="cache-title">
+        <div class="frame cap-in">
+          <div class="cap-text">
+            <p class="cap-meta"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-layers" /></svg>01 · Shared cache</p>
+            <h2 id="cache-title" class="cap-title">Cache Xcode builds across CI and every Mac</h2>
+            <ul class="ticks">
+              <li>One step in the workflow, one command on a Mac. <code>xcodebuild</code> stays as it is.</li>
+              <li>The default branch writes; pull requests and Macs read what it compiled.</li>
+              <li>If the cache is unreachable, Xcode compiles as usual. A build never fails because of Warmbuild.</li>
+            </ul>
+            <a class="explore" href="/docs/#ci">Explore the setup <span aria-hidden="true">→</span></a>
+          </div>
+          <figure class="cap-art" aria-labelledby="cache-cap">
+            <div class="term" data-term>
+              <div class="term-bar"><span class="term-name">Terminal</span><button type="button" class="term-replay" data-term-replay hidden>Replay</button></div>
+              <pre tabindex="0" aria-label="Example terminal session: install and warmbuild status"><code><span class="tl" data-cmd><span class="p">$ </span>curl -fsSL {{SITE}}/install.sh | sh</span>
+<span class="tl">Downloading warmbuild 1.12.0…</span>
+<span class="tl">Installed warmbuild 1.12.0 (sha256 9c41…e07a) to ~/.warmbuild/bin/warmbuild</span>
+<span class="tl">Added ~/.warmbuild/bin to PATH in ~/.zshrc.</span>
+<span class="tl"> </span>
+<span class="tl">Signing in with GitHub (once):</span>
+<span class="tl">Open https://github.com/login/device and enter the code 7F2C-9QKD</span>
+<span class="tl">Signed in to acme. The token is in the macOS Keychain (read-only, until 12/13/2026).</span>
+<span class="tl">Warmbuild is on (read-only).</span>
+<span class="tl"> </span>
+<span class="tl" data-cmd><span class="p">$ </span>warmbuild status</span>
+<span class="tl">Warmbuild 1.12.0: on (read-only), pid 41873</span>
+<span class="tl">Account: acme (token until 12/13/2026)</span>
+<span class="tl">Projects: Shop (.)</span>
+<span class="tl">Last build (3 min ago), all worktrees: hits 1862 (1794 from Warmbuild, 68 local), misses 41</span></code></pre>
+            </div>
+            <figcaption id="cache-cap" class="art-cap"><span class="ex">Example</span>Installing on a Mac, then the first build’s numbers. Yours appear after your own build.</figcaption>
           </figure>
         </div>
       </section>
 
-      <section id="tests" class="section" aria-labelledby="tests-title">
-        <div class="wrap">
-          <div class="section-head" data-reveal>
-            <p class="eyebrow">Test selection</p>
-            <h2 id="tests-title" class="h2">Run the tests a change can reach. Skip the rest.</h2>
-            <p class="lede">On a pull request, the Action works out which tests the changed files reach and runs only those. Tests that pass and fail without a change are flagged as flaky.</p>
+      <!-- 02 Test selection -->
+      <section id="selection" class="cap" aria-labelledby="selection-title">
+        <div class="frame cap-in">
+          <div class="cap-text">
+            <p class="cap-meta"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-target" /></svg>02 · Test selection</p>
+            <h2 id="selection-title" class="cap-title">Run only the tests a change reaches</h2>
+            <ul class="ticks">
+              <li>On a pull request, the Action follows the changed files to the test suites that can reach them.</li>
+              <li>Changes to the project, a package manifest or resources run everything.</li>
+              <li>The default branch still runs every test; the dashboard counts what selection missed.</li>
+            </ul>
+            <a class="explore" href="/docs/#selection">Explore test selection <span aria-hidden="true">→</span></a>
           </div>
-          <figure class="viz theme-dark" data-viz="tests" data-reveal aria-labelledby="tests-cap">
-            <dl class="strip strip-3">
-              <div><dt><span class="key" data-k="skip" aria-hidden="true"></span>Tests skipped</dt><dd data-count="skipped">1,097</dd></div>
-              <div><dt><span class="key" data-k="ran" aria-hidden="true"></span>Tests ran</dt><dd data-count="ran">103</dd></div>
-              <div><dt><span class="key" data-k="flaky" aria-hidden="true"></span>Flaky tests detected</dt><dd data-count="flaky">2</dd></div>
-            </dl>
-            <canvas class="grid-canvas" aria-hidden="true"></canvas>
-            <figcaption id="tests-cap" class="viz-cap"><span class="badge" data-tone="accent">Example</span> A suite of 1,200 tests, one square each, across a few pull requests. The default branch still runs everything.</figcaption>
+          <figure class="cap-art" aria-labelledby="selection-cap">
+            <div class="panel">
+              <div class="panel-bar"><span>Pull request · 2 files changed</span></div>
+              <div class="panel-body">
+                <ul class="files" aria-label="Changed files">
+                  <li><span class="m" aria-hidden="true">M</span>Sources/Cart/CartStore.swift</li>
+                  <li><span class="m" aria-hidden="true">M</span>Sources/Cart/PriceFormatter.swift</li>
+                </ul>
+              </div>
+              <pre class="diff" tabindex="0" aria-label="The test command, before and after selection"><code><span class="dl" data-d="-"><span class="dm" aria-hidden="true">-</span>xcodebuild test -scheme Shop -destination "$DEST"</span>
+<span class="dl" data-d="+"><span class="dm" aria-hidden="true">+</span>xcodebuild test -scheme Shop -destination "$DEST" \</span>
+<span class="dl" data-d="+"><span class="dm" aria-hidden="true">+</span>  -only-testing:ShopTests/CartStoreTests \</span>
+<span class="dl" data-d="+"><span class="dm" aria-hidden="true">+</span>  -only-testing:ShopTests/PriceFormatterTests \</span>
+<span class="dl" data-d="+"><span class="dm" aria-hidden="true">+</span>  -only-testing:ShopTests/CheckoutTotalsTests</span></code></pre>
+            </div>
+            <figcaption id="selection-cap" class="art-cap"><span class="ex">Example</span>The arguments come from <code>$WARMBUILD_ONLY_TESTING</code> on CI, or <code>warmbuild tests --changed</code> on a Mac.</figcaption>
           </figure>
         </div>
       </section>
 
-      <section id="example" class="section" aria-labelledby="example-title">
-        <div class="wrap">
-          <div class="section-head">
-            <p class="eyebrow">The CI report</p>
-            <h2 id="example-title" class="h2">See your own numbers.</h2>
-            <p class="lede">After the first job that uses the Action, the dashboard shows this for each repository. The figures below are an example, not a promise.</p>
+      <!-- 03 Test results -->
+      <section id="test-cache" class="cap" aria-labelledby="tc-title">
+        <div class="frame cap-in">
+          <div class="cap-text">
+            <p class="cap-meta"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check" /></svg>03 · Test results</p>
+            <h2 id="tc-title" class="cap-title">Reuse test results that already passed</h2>
+            <ul class="ticks">
+              <li>After <code>build-for-testing</code>, each test target is keyed by the products it loads, its settings, the Simulator runtime and Xcode.</li>
+              <li>A target whose key passed before is left out, and the job reports that run’s result.</li>
+              <li>When every target passed before, the Simulator boot and the test step are skipped too.</li>
+            </ul>
+            <a class="explore" href="/docs/#test-cache">Explore the test cache <span aria-hidden="true">→</span></a>
           </div>
-          <div class="example">
-            <section class="card" aria-labelledby="ex-title">
-              <header class="card-head">
-                <div>
-                  <h3 class="card-title" id="ex-title">example/ios-app <span class="badge" data-tone="accent">Example</span></h3>
-                  <p class="card-desc">CI / build-and-test · median over the last 20 jobs</p>
-                </div>
-              </header>
-              <div class="card-body">
-                <dl class="stats" aria-label="Example summary">
-                  <div class="stat"><dt class="stat-label">Median job</dt><dd class="stat-value">6.2&nbsp;min</dd></div>
-                  <div class="stat"><dt class="stat-label">Compilation cache hits</dt><dd class="stat-value">2,914</dd><dd class="stat-sub">of 3,050 lookups</dd></div>
-                  <div class="stat"><dt class="stat-label">Tests run on pull requests</dt><dd class="stat-value">42 of 380</dd><dd class="stat-sub">median per job</dd></div>
-                  <div class="stat"><dt class="stat-label">Findings could save</dt><dd class="stat-value">~48&nbsp;s</dd><dd class="stat-sub">per build, estimated</dd></div>
-                </dl>
+          <figure class="cap-art" aria-labelledby="tc-cap">
+            <div class="panel">
+              <div class="panel-bar"><span>Job summary · test-cache</span></div>
+              <div class="panel-body md">
+                <p><b>Test cache:</b> 2 of 3 test targets reused.</p>
+                <div class="tbl-wrap"><table class="mdt">
+                  <caption class="sr-only">Example test cache plan</caption>
+                  <thead><tr><th scope="col">Test target</th><th scope="col">Result</th></tr></thead>
+                  <tbody>
+                    <tr><td>ShopTests</td><td>reused from run <u>11873402219</u> (commit 4be0c1a): 412 tests, 38 s</td></tr>
+                    <tr><td>ShopUITests</td><td>reused from run <u>11873402219</u> (commit 4be0c1a): 26 tests, 214 s</td></tr>
+                    <tr><td>SearchTests</td><td>runs (recorded if it passes)</td></tr>
+                  </tbody>
+                </table></div>
               </div>
-            </section>
-            <div class="example-grid">
-              <section class="card" aria-labelledby="ex-split">
-                <header class="card-head"><div><h3 class="card-title" id="ex-split">Where the minutes go</h3><p class="card-desc">Median job, by kind of work.</p></div></header>
-                <div class="card-body">
-                  <div class="split" role="img" aria-label="Example split: compile 1.9 min, cache 22 s, asset catalogs 31 s, link 18 s, tests 1.4 min, waiting 47 s, other 37 s">
-                    <span style="background:var(--k-compile);flex-grow:114"></span><span style="background:var(--k-cache);flex-grow:22"></span><span style="background:var(--k-assets);flex-grow:31"></span><span style="background:var(--k-link);flex-grow:18"></span><span style="background:var(--k-tests);flex-grow:84"></span><span style="background:var(--k-waiting);flex-grow:47"></span><span style="background:var(--k-other);flex-grow:37"></span>
-                  </div>
-                </div>
-                <div class="card-table">
-                  <div class="tbl-wrap"><table class="tbl" data-dense="">
-                    <caption class="sr-only">Example: median job time by kind of work</caption>
-                    <thead><tr><th scope="col">Kind</th><th scope="col" data-align="right" data-num="">Time</th><th scope="col" data-align="right" data-num="">Share</th></tr></thead>
-                    <tbody>
-                      <tr><td><span class="legend-name"><span class="swatch" style="background:var(--k-compile)"></span>Compile</span></td><td data-align="right" data-num="">1.9&nbsp;min</td><td data-align="right" data-num="">31%</td></tr>
-                      <tr><td><span class="legend-name"><span class="swatch" style="background:var(--k-tests)"></span>Tests</span></td><td data-align="right" data-num="">1.4&nbsp;min</td><td data-align="right" data-num="">23%</td></tr>
-                      <tr><td><span class="legend-name"><span class="swatch" style="background:var(--k-waiting)"></span>Waiting for the Simulator</span></td><td data-align="right" data-num="">47&nbsp;s</td><td data-align="right" data-num="">13%</td></tr>
-                      <tr><td><span class="legend-name"><span class="swatch" style="background:var(--k-assets)"></span>Asset catalogs</span></td><td data-align="right" data-num="">31&nbsp;s</td><td data-align="right" data-num="">8%</td></tr>
-                      <tr><td><span class="legend-name"><span class="swatch" style="background:var(--k-cache)"></span>Cache</span></td><td data-align="right" data-num="">22&nbsp;s</td><td data-align="right" data-num="">6%</td></tr>
-                      <tr><td><span class="legend-name"><span class="swatch" style="background:var(--k-link)"></span>Link</span></td><td data-align="right" data-num="">18&nbsp;s</td><td data-align="right" data-num="">5%</td></tr>
-                      <tr><td><span class="legend-name"><span class="swatch" style="background:var(--k-other)"></span>Other</span></td><td data-align="right" data-num="">37&nbsp;s</td><td data-align="right" data-num="">10%</td></tr>
-                    </tbody>
-                  </table></div>
-                </div>
-              </section>
-              <section class="card" aria-labelledby="ex-findings">
-                <header class="card-head"><div><h3 class="card-title" id="ex-findings">Findings and slowest targets</h3><p class="card-desc">Biggest saving first; each estimate says what it assumes.</p></div></header>
-                <div class="card-table">
-                  <div class="tbl-wrap"><table class="tbl" data-dense="">
-                    <caption class="sr-only">Example findings</caption>
-                    <thead><tr><th scope="col">Finding</th><th scope="col" data-align="right" data-num="">Saves</th></tr></thead>
-                    <tbody>
-                      <tr><td>Boot the Simulator while the build runs</td><td data-align="right" data-num="">~31&nbsp;s</td></tr>
-                      <tr><td>4 images preserve vector data</td><td data-align="right" data-num="">~11&nbsp;s</td></tr>
-                      <tr><td>dSYMs built on every CI job</td><td data-align="right" data-num="">~6&nbsp;s</td></tr>
-                    </tbody>
-                  </table></div>
-                  <div class="tbl-wrap"><table class="tbl" data-dense="">
-                    <caption class="sr-only">Example targets by compile time</caption>
-                    <thead><tr><th scope="col">Target</th><th scope="col" data-align="right" data-num="">Compile</th><th scope="col" data-align="right" data-num="">Cache hits</th></tr></thead>
-                    <tbody>
-                      <tr><td>AppKit</td><td data-align="right" data-num="">41&nbsp;s</td><td data-align="right" data-num="">1,204 / 1,251</td></tr>
-                      <tr><td>App</td><td data-align="right" data-num="">33&nbsp;s</td><td data-align="right" data-num="">866 / 902</td></tr>
-                      <tr><td>DesignSystem</td><td data-align="right" data-num="">19&nbsp;s</td><td data-align="right" data-num="">512 / 517</td></tr>
-                      <tr><td>Networking</td><td data-align="right" data-num="">7.4&nbsp;s</td><td data-align="right" data-num="">208 / 208</td></tr>
-                    </tbody>
-                  </table></div>
-                </div>
-              </section>
             </div>
-          </div>
+            <figcaption id="tc-cap" class="art-cap"><span class="ex">Example</span>A push that changed only the search module. Opt-in, with the <code>test-cache</code> step.</figcaption>
+          </figure>
         </div>
       </section>
 
-      <section id="setup" class="section" aria-labelledby="setup-title">
-        <div class="wrap">
-          <div class="section-head">
-            <p class="eyebrow">Setup</p>
-            <h2 id="setup-title" class="h2">CI, your Mac, and your coding agent.</h2>
-            <p class="lede">Sign in with GitHub and install the Warmbuild GitHub App on your account or organisation first. Until the account is approved, builds run as before, without the cache.</p>
+      <!-- 04 CI report -->
+      <section id="report" class="cap" aria-labelledby="report-title">
+        <div class="frame cap-in">
+          <div class="cap-text">
+            <p class="cap-meta"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-clock" /></svg>04 · CI report</p>
+            <h2 id="report-title" class="cap-title">See where CI minutes go</h2>
+            <ul class="ticks">
+              <li>After each job, the Action reads Xcode’s logs and result bundles and splits the time by kind of work.</li>
+              <li>Findings name a fix, what it would save and what that estimate assumes.</li>
+              <li>The dashboard keeps the history per repository, so a regression shows up as a step.</li>
+            </ul>
+            <a class="explore" href="/docs/#report">Explore the CI report <span aria-hidden="true">→</span></a>
           </div>
-          <div class="setup"><!--setup--></div>
-        </div>
-      </section>
-
-      <section id="case" class="section" aria-labelledby="case-title">
-        <div class="wrap">
-          <div class="note">
-            <p class="eyebrow">Case note<br />Nov 2026</p>
-            <div>
-              <h2 id="case-title" class="card-title">billet, an iOS app</h2>
-              <p>About 100k lines of Swift, Xcode 27.2, GitHub-hosted macOS runners. On one pull request, the build step took 521&nbsp;s without the cache and 212&nbsp;s with it. Build step only, one pull request; runner speed varies from run to run, so treat it as one data point.</p>
-              <p><a class="link" href="/docs/#case-billet">How it was measured</a></p>
+          <figure class="cap-art" aria-labelledby="report-cap">
+            <div class="panel">
+              <div class="panel-bar"><span>Job summary · build-and-test</span></div>
+              <div class="panel-body md">
+                <p class="md-h">Where this job’s minutes went</p>
+                <div class="tbl-wrap"><table class="mdt" data-bars>
+                  <caption class="sr-only">Example: where one job's time went</caption>
+                  <thead><tr><th scope="col">Kind of work</th><th scope="col" class="r">Time</th><th scope="col" class="r">Share</th></tr></thead>
+                  <tbody>
+                    <tr><td><span class="bar" style="--w:31%"></span>Compile</td><td class="r">1.9 min</td><td class="r">31%</td></tr>
+                    <tr><td><span class="bar" style="--w:23%"></span>Tests</td><td class="r">84 s</td><td class="r">23%</td></tr>
+                    <tr><td><span class="bar" style="--w:13%"></span>Waiting (Simulator, teardown)</td><td class="r">47 s</td><td class="r">13%</td></tr>
+                    <tr><td><span class="bar" style="--w:8%"></span>Asset catalogs</td><td class="r">31 s</td><td class="r">8%</td></tr>
+                    <tr><td><span class="bar" style="--w:6%"></span>Cache</td><td class="r">22 s</td><td class="r">6%</td></tr>
+                    <tr><td><span class="bar" style="--w:19%"></span>Other</td><td class="r">70 s</td><td class="r">19%</td></tr>
+                    <tr class="tot"><td>Job (from the Warmbuild step)</td><td class="r">6.1 min</td><td class="r"></td></tr>
+                  </tbody>
+                </table></div>
+                <p>Xcode compilation cache: 2914 hits, 136 misses.</p>
+                <p class="md-h">Findings</p>
+                <p>• <b>Tests wait 47 s for the Simulator after the build</b> — fix it and save about 37 s per build. Boot the Simulator in the background before the build starts…</p>
+              </div>
             </div>
-          </div>
+            <figcaption id="report-cap" class="art-cap"><span class="ex">Example</span>Illustrative numbers, not a measurement. Your own appear after your first job.</figcaption>
+          </figure>
         </div>
       </section>
 
-      <section id="security" class="section" aria-labelledby="security-title">
-        <div class="wrap">
-          <div class="section-head">
-            <p class="eyebrow">Security and privacy</p>
-            <h2 id="security-title" class="h2">What leaves the runner, and who can read it.</h2>
+      <!-- 05 Crashes -->
+      <section id="crashes" class="cap" aria-labelledby="crashes-title">
+        <div class="frame cap-in">
+          <div class="cap-text">
+            <p class="cap-meta"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-alert" /></svg>05 · Crashes</p>
+            <h2 id="crashes-title" class="cap-title">Read crashes, not logs</h2>
+            <ul class="ticks">
+              <li>When the app or a test host crashes during the tests, the crash report is symbolicated on the runner.</li>
+              <li>The job summary shows the exception, the top frames with file and line, and the test that was running.</li>
+              <li>The dashboard groups crashes by signature, so a repeat reads as one crash, not five failures.</li>
+            </ul>
+            <a class="explore" href="/docs/#crashes">Explore crash reports <span aria-hidden="true">→</span></a>
+          </div>
+          <figure class="cap-art" aria-labelledby="crashes-cap">
+            <div class="panel">
+              <div class="panel-bar"><span>Job summary · Crashes</span></div>
+              <div class="panel-body md">
+                <p><code>ShopTests/CartStoreTests/testRemovingLastItemClearsTotal</code> failed: <b>Shop</b> (com.example.shop) crashed: EXC_BREAKPOINT (SIGTRAP) — Fatal error: Index out of range</p>
+                <pre class="frames" tabindex="0" aria-label="Top frames"><code>Shop`CartStore.remove(at:) CartStore.swift:88
+Shop`CartStore.removeLast() CartStore.swift:61
+ShopTests`CartStoreTests.testRemovingLastItemClearsTotal() CartStoreTests.swift:47
+XCTestCore`__invoking___
+XCTestCore`-[XCTestCase invokeTest]</code></pre>
+                <p>Same crash as run <u>11873166052</u> on main. <u>Full symbolicated report</u></p>
+              </div>
+            </div>
+            <figcaption id="crashes-cap" class="art-cap"><span class="ex">Example</span>The same section links to the full report on the dashboard.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- 06 Privacy -->
+      <section id="privacy" class="block" aria-labelledby="privacy-title">
+        <div class="frame block-in">
+          <div class="block-head">
+            <p class="cap-meta"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-shield" /></svg>06 · Security and privacy</p>
+            <h2 id="privacy-title" class="cap-title">What leaves the runner, and who can read it</h2>
           </div>
           <dl class="facts">
-            <div class="fact"><dt>Cache contents</dt><dd>Compiler outputs of your builds, addressed by their hash. Each account has its own keys; nothing is shared or deduplicated across accounts.</dd></div>
-            <div class="fact"><dt>CI report</dt><dd>Build metadata only: task and target names, durations, counts and sizes. Never source code or logs.</dd></div>
+            <div class="fact"><dt>Cache contents</dt><dd>Compiler outputs of your builds, addressed by their hash. Each account has its own keys; nothing is shared across accounts.</dd></div>
+            <div class="fact"><dt>Reports</dt><dd>Build metadata only: target and task names, durations, counts and sizes. Never source code or logs.</dd></div>
             <div class="fact"><dt>Who writes</dt><dd>Pushes to the default branch, unless you change the write rules. Pull requests and Macs only read.</dd></div>
-            <div class="fact"><dt>Sign-in</dt><dd>CI uses the job’s short-lived GitHub OIDC token, so there is no secret to paste. Macs sign in with GitHub; the token stays in the Keychain.</dd></div>
+            <div class="fact"><dt>Sign-in</dt><dd>CI uses the job’s short-lived GitHub OIDC token: no secret to paste. Macs sign in with GitHub; the token stays in the Keychain.</dd></div>
             <div class="fact"><dt>Integrity</dt><dd>Every object is checked against its hash when it is read. A mismatch is a miss, and Xcode compiles that file itself.</dd></div>
-            <div class="fact"><dt>When it fails</dt><dd>If the cache is slow, unreachable or switched off, builds run as they did before. A build never fails because of Warmbuild.</dd></div>
+            <div class="fact"><dt>When it fails</dt><dd>If the cache is slow, unreachable or switched off, builds run as they did before.</dd></div>
           </dl>
         </div>
       </section>
 
-      <section id="pricing" class="section" aria-labelledby="pricing-title">
-        <div class="wrap">
-          <div class="price">
-            <div>
-              <p class="eyebrow">Pricing</p>
-              <h2 id="pricing-title" class="h2">Free during the beta.</h2>
-              <p>Accounts are approved by hand while we work with early teams. Pricing after the beta will be published here before it applies to anyone.</p>
-            </div>
-            <a class="btn" data-variant="primary" data-size="lg" href="/auth/github/login" data-cta>Request access</a>
+      <section class="close" aria-labelledby="close-title">
+        <div class="frame close-in">
+          <div>
+            <h2 id="close-title" class="close-title">Free during the beta.</h2>
+            <p>Accounts are approved by hand. Pricing will be published here before it applies to anyone.</p>
           </div>
+          <a class="btn" data-variant="primary" data-size="lg" href="/auth/github/login" data-cta>Sign in with GitHub</a>
         </div>
       </section>
     </main>
 
-    <footer class="foot">
-      <div class="wrap foot-in">
-        <a class="logo" href="/" aria-label="Warmbuild home"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#flame" /></svg><span>Warmbuild</span></a>
-        <span>Beta</span>
-        <span class="spacer"></span>
-        <a href="/docs/">Docs</a>
-        <a href="/app/">Dashboard</a>
-        <a href="https://github.com/mikitahimpel/warmbuild-action" rel="noopener">GitHub Action</a>
-      </div>
-    </footer>
-
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-      <defs>
-        <symbol id="flame" viewBox="0 0 24 24"><path fill="currentColor" d="M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z" /></symbol>
-        <symbol id="copy" viewBox="0 0 16 16"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z" /></symbol>
-        <symbol id="gh" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" /></symbol>
-      </defs>
-    </svg>
+    <!--footer-->
+    <!--icons-->
   </body>
 </html>

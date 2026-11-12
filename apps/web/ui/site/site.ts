@@ -64,6 +64,24 @@ const wireMenus = () => {
   }
 };
 
+// Search shortcut label: ⌘K on Apple platforms, Ctrl K elsewhere (same width, see site.css).
+if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) for (const k of $$("[data-search] kbd")) k.textContent = "Ctrl K";
+
+// Search: the button, ⌘K / Ctrl+K and "/" open a dialog over the docs' sections. Its code loads on
+// first use, so pages that never search never pay for it.
+{
+  const open = () => void import("./search.ts").then((m) => m.openSearch());
+  for (const b of $$<HTMLButtonElement>("[data-search]")) b.addEventListener("click", open);
+  addEventListener("keydown", (e) => {
+    const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
+    if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey)) {
+      if (document.querySelector("dialog.search[open]")) return;
+      e.preventDefault();
+      open();
+    }
+  });
+}
+
 // Session-aware header and calls to action.
 interface MeLite {
   readonly user: { readonly login: string; readonly avatarUrl: string | null };
