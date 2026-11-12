@@ -3,6 +3,7 @@ import { Crash, MAX_CRASHES } from "./Crashes.ts";
 
 import { Changes, ModuleStructure } from "./Modules.ts";
 import { JobEnvironment } from "./Environment.ts";
+import { BuildCacheability, PackageResolution } from "./Cacheability.ts";
 import { MAX_TYPECHECK_ENTRIES, TypecheckEntry, TypecheckRun } from "./Typecheck.ts";
 
 export const MAX_SELECTION_IDS = 3000;
@@ -63,6 +64,8 @@ export const BuildLog = Schema.Struct({
   // Slow type-checking and type-check failures in this build (Typecheck.ts): errors first, then
   // the slowest.
   typecheck: Schema.optional(Schema.Array(TypecheckEntry).check(Schema.isMaxLength(MAX_TYPECHECK_ENTRIES))),
+  // Compile tasks that ran without the cache and why (Cacheability.ts).
+  cacheability: Schema.optional(BuildCacheability),
 });
 export type BuildLog = typeof BuildLog.Type;
 
@@ -214,6 +217,8 @@ export const CiReport = Schema.Struct({
   modules: Schema.optional(Schema.NullOr(Schema.Array(ModuleStructure).check(Schema.isMaxLength(10)))),
   // The runner image and the runtimes the tests ran on (Environment.ts); Xcode is `job.xcode`.
   environment: Schema.optional(Schema.NullOr(JobEnvironment)),
+  // Swift package resolution, from Logs/Package (Cacheability.ts).
+  packages: Schema.optional(Schema.NullOr(PackageResolution)),
   // What could not be read, for support; never contents.
   problems: Schema.Array(Schema.String.check(Schema.isMaxLength(300))).check(Schema.isMaxLength(20)),
 });

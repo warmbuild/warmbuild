@@ -136,6 +136,9 @@ export const JobRow = Schema.Struct({
   passed: Schema.Number,
   failed: Schema.Number,
   flaky: Schema.Number,
+  // Compile tasks that could and could not use the cache (null: the report predates the count).
+  cacheable: Schema.optional(Schema.NullOr(Schema.Number)),
+  uncacheable: Schema.optional(Schema.NullOr(Schema.Number)),
 });
 export type JobRow = typeof JobRow.Type;
 

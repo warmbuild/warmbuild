@@ -6,8 +6,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { gzipSync } from "node:zlib";
 import { parseActivityLog } from "../src/ActivityLog.ts";
+import { slf } from "./slf.ts";
 import { activityLogFromXcresult, summarizeBuild } from "../src/BuildSummary.ts";
 import { markdown } from "../src/Report.ts";
 import { finishTypecheck } from "../src/typecheck/Collect.ts";
@@ -26,30 +26,6 @@ const TIMED = [
   "/tmp/warmbuild/src/packages/ios/features/Sources/FeatureUs/ListScreen.swift:4:20: warning: getter for property 'body' took 240ms to type-check (limit: 100ms)",
   "/tmp/warmbuild/src/packages/ios/features/Sources/FeatureUs/ListRow.swift:3:8: warning: instance method 'render(a:)' took 130ms to type-check (limit: 100ms)",
 ];
-
-// A minimal SLF0 (format 12) writer: one build section whose tasks carry the given text.
-const slf = (tasks: ReadonlyArray<{ signature: string; text: string }>) => {
-  let out = "SLF0" + "12#";
-  let classDefined = false;
-  const str = (s: string) => `${Buffer.byteLength(s)}"${s}`;
-  const dbl = (n: number) => {
-    const b = Buffer.alloc(8);
-    b.writeDoubleLE(n);
-    return `${b.toString("hex")}^`;
-  };
-  const section = (title: string, signature: string, text: string, subs: Array<string>, start: number) => {
-    const cls = classDefined ? "1@" : ((classDefined = true), "21%IDEActivityLogSection1@");
-    return [cls, "2#", str("Xcode.IDEActivityLogDomainType.target.product-type.target"), str(title), str(signature), dbl(start), dbl(start + 1), subs.length ? `${subs.length}(${subs.join("")}` : "-", str(text), "-", "0#", "0#", "0#", "0#", str(""), "-", str(""), str(""), str(""), str(""), "-"].join("");
-  };
-  // Children are written inside their parent, so the class is defined by the first child.
-  classDefined = true;
-  const children = tasks.map((t, i) => section(t.signature, t.signature, t.text, [], 800_000_000 + i));
-  classDefined = false;
-  const head = "21%IDEActivityLogSection1@";
-  const top = section("Build Fixture", "Build Fixture", "", children, 800_000_000);
-  out += top.startsWith(head) ? top : head + top.slice(2);
-  return gzipSync(Buffer.from(out, "utf8"));
-};
 
 describe("type-check notes", () => {
   it("reads times and failures from compiler output, any line ending", () => {

@@ -36,6 +36,11 @@ caches. A new Xcode changes every compilation cache key, so that run fills the c
 slow. A new image with the same Xcode keeps compiled results. A new runtime makes cached test
 results run again. The dashboard marks the job on its trend with the hit rate before and after.
 
+The summary also counts compile tasks that could not use the cache (for example,
+`SWIFT_ENABLE_EXPLICIT_MODULES = NO`, which React Native below 0.87 sets on every pod target), with
+the target, the setting or flag and the fix. The dashboard shows the share per job. When fetching
+remote Swift packages takes 20 s or more, it suggests caching `SourcePackages` with `actions/cache`.
+
 Reading result bundles may take `report-budget` seconds (90) in total; what does not fit is skipped
 and named in the summary. A Simulator that is still running keeps the runner's CPUs busy and makes
 `xcresulttool` slow to start, so shut it down at the end of the test step:

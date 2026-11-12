@@ -317,6 +317,44 @@ end of `job.runner` and no runtimes.
   compares the job against `seen`. It writes a note at the top of the job summary and a `::notice`,
   and the dashboard's Trend marks the job with a dashed line and lists the changes.
 
+### Cacheability
+
+`packages/api/src/Cacheability.ts`. With caching on, every cacheable compile task (`SwiftCompile`,
+`SwiftEmitModule`, `CompileC`, `PrecompileModule`, the explicit-module PCM and interface builds)
+prints `Cache hit` or `Cache miss`. One that prints neither ran without the cache. Per build,
+`cacheability` counts both per target and keeps the reasons Xcode gave. Planning puts them on the
+build once per target, with `(in target 'X' from project 'Y')` (checked on Xcode 27.2), and clang
+prints its own in the task:
+
+| Message | Reason | Fix |
+| --- | --- | --- |
+| `swift compiler caching requires explicit module build (SWIFT_ENABLE_EXPLICIT_MODULES=YES)` | `SWIFT_ENABLE_EXPLICIT_MODULES = NO` | YES; React Native below 0.87 sets NO on every pod target |
+| `swift compiler caching requires integrated driver` | `SWIFT_USE_INTEGRATED_DRIVER = NO` | YES |
+| `swift compiler caching is not supported by toolchain` | a custom toolchain | Xcode's |
+| `Compile caching is not supported with implicit modules; enable CLANG_ENABLE_EXPLICIT_MODULES` | `CLANG_ENABLE_EXPLICIT_MODULES = NO` | YES |
+| `passing incompatible option '<flag>' with '-fcas-include-tree'` | the flag | remove it from the target's C flags |
+| `caching disabled because …` (`-fmodules`, assembler, `AS_SECURE_LOG_FILE`, analyzer) | that | per case |
+| `Explicit modules is not supported with C_COMPILER_LAUNCHER` | a launcher (ccache) | remove it, or `CLANG_ENABLE_EXPLICIT_MODULES_WITH_COMPILER_LAUNCHER` |
+
+Other caching warnings are kept as they are. If no task printed a result and Xcode named no reason,
+the build ran without Warmbuild's settings. `scriptTargets` names a target whose compile tasks all
+missed after a Run Script phase of its own while the rest of the build hit 80% or more. In 60% of the
+last 10 jobs (at least 3), the finding calls that a likely script-generated input. The finding
+`uncacheable` (2% of tasks and 10 or more) groups the newest job's reasons. Its saving is those
+targets' compile time × the uncached share × parallelism × the job's hit rate. Jobs carry
+`cacheable`/`uncacheable` for the dashboard's *Cacheability* trend.
+
+**Packages.** `packages` comes from `Logs/Package/*.xcactivitylog`: the resolve's wall time, and the
+time covered by its `Fetching from`, `Creating working copy` and `Checking out` sections. It also has
+the remote pins in the checkout's `Package.resolved` files (else `SourcePackages/workspace-state.json`).
+The `package-fetch` finding suggests caching SourcePackages with actions/cache only for remote packages
+whose fetching takes 20 s or more (median of at least two jobs). The phase as a whole is not enough: on
+billet, with local packages only, "Resolve Package Graph" takes 14 s, most of it listing Simulators.
+Measured for the decision not to build a package cache into Warmbuild (swift-collections,
+swift-algorithms, Alamofire, TCA): 17 repositories, 365 MB of clones (TCA's history 209 MB), a 395 MB
+archive. A cache moves the same bytes from elsewhere, so on a runner with fast access to GitHub it saves
+little.
+
 The cache API serves the same data to the CLI, with the cache's Bearer sessions: a CI session reads
 only its own repository, an API or CLI token names one of its tenant's with `?repository=`.
 

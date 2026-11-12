@@ -2,6 +2,7 @@ import type { BuildLog, Category, CategoryTime, SlowTask, TargetTime } from "@wa
 import { MAX_TYPECHECK_ENTRIES, type TypecheckEntry } from "@warmbuild/api/Typecheck";
 import { Categories } from "@warmbuild/api/CiReport";
 import { cacheLine, type ActivityLog, type LogSection } from "./ActivityLog.ts";
+import { CACHEABLE_RULES, CACHING_NOTE, classifyNote, TARGET_IN, type BuildCacheability, type CacheabilityReason } from "@warmbuild/api/Cacheability";
 import { typecheckNotes } from "./typecheck/Notes.ts";
 
 // The build log of a result bundle, as `xcresulttool get log --type build` prints it.
@@ -32,6 +33,12 @@ export const activityLogFromXcresult = (log: XcresultBuildLog): ActivityLog => {
     start,
     end: start + (log.duration ?? 0),
     complete: true,
+    cachingNotes: (log.subsections ?? []).flatMap((s) =>
+      (s.commandInvocationDetails?.emittedOutput ?? "")
+        .split(/\r\n|\r|\n/)
+        .filter((l) => CACHING_NOTE.test(l))
+        .map((message) => ({ message: message.slice(0, 600), target: TARGET_IN.exec(message)?.[1] ?? TARGET_IN.exec(s.commandInvocationDetails?.commandDetails ?? s.title ?? "")?.[1] ?? "" })),
+    ),
     sections: (log.subsections ?? []).map((s) => ({
       depth: 1,
       title: s.title ?? "",
@@ -170,6 +177,67 @@ const timeline = (tasks: ReadonlyArray<Task>, from: number, to: number) => {
 
 const round = (n: number) => Math.round(n);
 
+// Which compile tasks ran without the cache, per target, and why (Cacheability.ts).
+const cacheabilityOf = (tasks: ReadonlyArray<Task>, log: ActivityLog): { cacheability?: BuildCacheability } => {
+  const compile = tasks.filter((t) => t.target && CACHEABLE_RULES.has(t.rule));
+  if (compile.length === 0) return {};
+  const per = new Map<string, { cacheable: number; uncacheable: number; misses: number; firstCompile: number }>();
+  for (const t of compile) {
+    const e = per.get(t.target) ?? { cacheable: 0, uncacheable: 0, misses: 0, firstCompile: Infinity };
+    if (t.cache) e.cacheable++;
+    else e.uncacheable++;
+    if (t.cache === "miss") e.misses++;
+    e.firstCompile = Math.min(e.firstCompile, t.start);
+    per.set(t.target, e);
+  }
+  const reasons = new Map<string, CacheabilityReason>();
+  for (const n of log.cachingNotes ?? []) {
+    const c = classifyNote(n.message);
+    if (!c) continue;
+    const tasksOf = per.get(n.target)?.uncacheable ?? 0;
+    if (n.target && tasksOf === 0) continue;
+    const key = `${n.target}\n${c.what}`;
+    if (!reasons.has(key)) reasons.set(key, { ...c, target: n.target.slice(0, 300), tasks: tasksOf });
+  }
+  const cacheable = compile.filter((t) => t.cache).length;
+  const uncacheable = compile.length - cacheable;
+  if (cacheable === 0 && reasons.size === 0)
+    reasons.set("", {
+      kind: "setting",
+      target: "",
+      what: "COMPILATION_CACHE_ENABLE_CACHING",
+      fix: "No compile task of this build used the compilation cache: it ran without Warmbuild's settings. Run the Warmbuild step before xcodebuild in the same job, and don't override XCODE_XCCONFIG_FILE.",
+      message: "no compile task printed a cache result",
+      tasks: uncacheable,
+    });
+  // A Run Script phase of the target ran before its compile tasks, which all missed, while the rest
+  // of the build mostly hit.
+  const hits = compile.filter((t) => t.cache === "hit").length;
+  const misses = compile.filter((t) => t.cache === "miss").length;
+  const restWarm = (e: { cacheable: number; misses: number }) => {
+    const restHits = hits - (e.cacheable - e.misses);
+    const restLookups = hits + misses - e.cacheable;
+    return restLookups >= 5 && restHits / restLookups >= 0.8;
+  };
+  const scriptTargets = [...per]
+    .filter(([target, e]) => e.cacheable > 0 && e.misses === e.cacheable && restWarm(e) && tasks.some((t) => t.target === target && t.rule === "PhaseScriptExecution" && t.start <= e.firstCompile))
+    .map(([target]) => target.slice(0, 300))
+    .slice(0, 20);
+  return {
+    cacheability: {
+      cacheable,
+      uncacheable,
+      targets: [...per]
+        .filter(([, e]) => e.uncacheable > 0)
+        .sort((a, b) => b[1].uncacheable - a[1].uncacheable)
+        .slice(0, 60)
+        .map(([target, e]) => ({ target: target.slice(0, 300), cacheable: e.cacheable, uncacheable: e.uncacheable })),
+      reasons: [...reasons.values()].sort((a, b) => b.tasks - a.tasks).slice(0, 40),
+      ...(scriptTargets.length ? { scriptTargets } : {}),
+    },
+  };
+};
+
 export const summarizeBuild = (log: ActivityLog): BuildLog => {
   const tasks = tasksOf(log);
   const typecheck = typecheckOf(log);
@@ -247,6 +315,7 @@ export const summarizeBuild = (log: ActivityLog): BuildLog => {
     cacheHits: tasks.filter((t) => t.cache === "hit").length,
     cacheMisses: tasks.filter((t) => t.cache === "miss").length,
     ...(typecheck.length ? { typecheck } : {}),
+    ...cacheabilityOf(tasks, log),
   };
 };
 

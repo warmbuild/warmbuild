@@ -16,6 +16,7 @@ import { moduleStructure } from "./modules/Structure.ts";
 import { typecheckMarkdown } from "./typecheck/Summary.ts";
 import type { TypecheckBaseline } from "@warmbuild/api/Typecheck";
 import { changeText, environmentChanges, environmentOf, hitRateOf, type EnvironmentView } from "@warmbuild/api/Environment";
+import { jobCacheability } from "@warmbuild/api/Cacheability";
 
 // Collects the CI report for the builds and tests that ran since `since`, from the files Xcode
 // wrote: DerivedData logs and result bundles below `roots`, asset catalogs in `workspace`.
@@ -66,13 +67,13 @@ const entries = (dir: string) => {
 export const defaultRoots = (env: NodeJS.ProcessEnv, workspace: string) =>
   [env.RUNNER_TEMP, join(homedir(), "Library/Developer/Xcode/DerivedData"), workspace].filter((x): x is string => !!x);
 
-// DerivedData directories (those with Logs/Build or Logs/Test) below the roots.
+// DerivedData directories (those with Logs/Build, Logs/Test or Logs/Package) below the roots.
 export const findDerivedData = (roots: ReadonlyArray<string>): Array<string> => {
   const out = new Set<string>();
   for (const root of roots) {
     for (const logs of findDirs(root, "Logs", { maxDepth: 4, skip: SKIP, limit: 100 })) {
       const names = entries(logs);
-      if (names.includes("Build") || names.includes("Test")) out.add(realpath(join(logs, "..")));
+      if (names.includes("Build") || names.includes("Test") || names.includes("Package")) out.add(realpath(join(logs, "..")));
     }
   }
   return [...out];
@@ -330,6 +331,7 @@ export const collect = (options: CollectOptions): CiReport => {
     typecheck: typecheck.run,
     changes: typecheck.changed ? { swift: typecheck.changed } : null,
     modules: env.GITHUB_EVENT_NAME === "push" ? modulesOf(options.workspace, problems) : null,
+    packages: packagesOf(derived, options.since, options.workspace, problems),
     environment: {
       image: env.ImageVersion?.slice(0, 300) || null,
       imageOs: env.ImageOS?.slice(0, 300) || null,
@@ -341,6 +343,75 @@ export const collect = (options: CollectOptions): CiReport => {
 };
 
 const withoutText = ({ text: _text, ...c }: Crash): Crash => c;
+
+// Union of intervals, in ms.
+const covered = (spans: ReadonlyArray<readonly [number, number]>) => {
+  let total = 0;
+  let end = -Infinity;
+  for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
+    if (b <= end) continue;
+    total += b - Math.max(a, end);
+    end = b;
+  }
+  return total;
+};
+
+const FETCH = /^(Fetching from|Updating from|Cloning|Creating working copy of package|Checking out)\b/;
+
+// Swift package resolution in this job: Logs/Package (one log per resolve, sections per package:
+// "Fetching from <url>", "Creating working copy of package", "Checking out <version> of package"),
+// and how many pins are remote (from the checkout's Package.resolved files, else SourcePackages).
+export const packagesOf = (derived: ReadonlyArray<string>, since: number, workspace: string, problems: Array<string>): CiReport["packages"] => {
+  const logs = derived.flatMap((dd) => entries(join(dd, "Logs/Package")).filter((f) => f.endsWith(".xcactivitylog")).map((f) => join(dd, "Logs/Package", f))).filter((f) => mtime(f) >= since);
+  let resolveMs: number | null = null;
+  let fetchMs: number | null = null;
+  for (const file of logs.slice(-20)) {
+    try {
+      const log = parseActivityLog(readFileSync(file));
+      resolveMs = (resolveMs ?? 0) + Math.max(0, (log.end - log.start) * 1000);
+      const spans = log.sections.filter((s) => FETCH.test(s.title)).map((s) => [s.start * 1000, s.end * 1000] as const);
+      fetchMs = (fetchMs ?? 0) + covered(spans);
+    } catch (e) {
+      problems.push(`package log ${file.split("/").pop()}: ${String(e instanceof Error ? e.message : e).slice(0, 200)}`);
+    }
+  }
+  const remotePins = remotePinsOf(workspace, derived);
+  if (resolveMs === null && remotePins === null) return null;
+  return { resolveMs: resolveMs === null ? null : Math.round(resolveMs), fetchMs: fetchMs === null ? null : Math.round(fetchMs), remotePins };
+};
+
+const remoteKinds = (json: unknown): Array<string> | null => {
+  const j = json as { pins?: Array<{ kind?: string; location?: string }>; object?: { pins?: Array<{ repositoryURL?: string }>; dependencies?: Array<{ packageRef?: { kind?: string; location?: string; identity?: string } }> } };
+  if (Array.isArray(j?.pins)) return j.pins.filter((p) => p.kind === "remoteSourceControl" || /^(https?:|git@|ssh:)/.test(p.location ?? "")).map((p) => p.location ?? "");
+  if (Array.isArray(j?.object?.pins)) return j.object.pins.filter((p) => /^(https?:|git@|ssh:)/.test(p.repositoryURL ?? "")).map((p) => p.repositoryURL ?? "");
+  if (Array.isArray(j?.object?.dependencies)) return j.object.dependencies.filter((d) => d.packageRef?.kind === "remoteSourceControl").map((d) => d.packageRef?.location ?? d.packageRef?.identity ?? "");
+  return null;
+};
+
+const remotePinsOf = (workspace: string, derived: ReadonlyArray<string>): number | null => {
+  const r = spawnSync("git", ["-C", workspace, "ls-files", "-z", "--", "*Package.resolved"], { encoding: "utf8", timeout: 20_000 });
+  const files = r.status === 0 ? r.stdout.split("\0").filter(Boolean).filter((f) => !/(^|\/)(\.build|Pods|Carthage|node_modules)\//.test(f)) : [];
+  const pins = new Set<string>();
+  let read = false;
+  for (const f of files.slice(0, 20)) {
+    const kinds = remoteKinds(json(readText(join(workspace, f))));
+    if (kinds) (read = true), kinds.forEach((k) => pins.add(k.toLowerCase().replace(/\.git$/, "")));
+  }
+  if (!read)
+    for (const dd of derived) {
+      const kinds = remoteKinds(json(readText(join(dd, "SourcePackages/workspace-state.json"))));
+      if (kinds) (read = true), kinds.forEach((k) => pins.add(k.toLowerCase().replace(/\.git$/, "")));
+    }
+  return read ? pins.size : null;
+};
+
+const readText = (path: string) => {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return undefined;
+  }
+};
 
 // The biggest modules' structure, from the checkout as it is (no history needed).
 const modulesOf = (workspace: string, problems: Array<string>) => {
@@ -427,7 +498,15 @@ export const markdown = (report: CiReport, extra: ReadonlyArray<Finding> = findi
   if (notice) lines.push(`> [!NOTE]\n> ${notice}`, "");
   const hits = report.builds.reduce((a, b) => a + b.cacheHits, 0);
   const misses = report.builds.reduce((a, b) => a + b.cacheMisses, 0);
-  if (hits + misses > 0) lines.push(`Xcode compilation cache: ${hits} hits, ${misses} misses (${Math.round((hits / (hits + misses)) * 100)}%).`, "");
+  const cacheability = jobCacheability(report.builds);
+  const notCached =
+    cacheability && cacheability.uncacheable > 0
+      ? ` ${cacheability.uncacheable} of ${cacheability.cacheable + cacheability.uncacheable} compile tasks (${Math.round((cacheability.uncacheable / (cacheability.cacheable + cacheability.uncacheable)) * 100)}%) could not use the cache${cacheability.reasons.length ? "; see the findings" : ""}.`
+      : "";
+  if (hits + misses > 0 || notCached) lines.push(`Xcode compilation cache: ${hits} hits, ${misses} misses (${hits + misses > 0 ? Math.round((hits / (hits + misses)) * 100) : 0}%).${notCached}`, "");
+  const p = report.packages;
+  if (p?.resolveMs != null && p.resolveMs >= 1000)
+    lines.push(`Swift packages: resolved in ${seconds(p.resolveMs)}${p.fetchMs ? `, ${seconds(p.fetchMs)} of it fetching and checking out` : ""}${p.remotePins != null ? ` (${p.remotePins} remote)` : ""}.`, "");
   for (const t of report.tests) {
     lines.push(`${t.title} on ${t.destination || "?"}: ${t.passed} passed, ${t.failed} failed, ${t.skipped} skipped${t.flaky ? `, ${t.flaky} flaky` : ""}; tests ${seconds(t.testMs)}, waiting ${seconds(t.waitMs)} before and ${seconds(t.afterMs)} after.`);
   }
