@@ -55,6 +55,7 @@ describe("checkouts", () => {
     // No checkout by its path: the xcconfig is the same for all of them.
     expect(text).not.toContain(main);
     expect(text).toContain(`COMPILATION_CACHE_REMOTE_SERVICE_PATH = ${paths.socket}`);
+    expect(text).toContain("COMPILATION_CACHE_CAS_PATH = $(WARMBUILD_DERIVED_DATA)/CompilationCache.noindex\n");
     expect(xcconfigEnabled(paths)).toBe(true);
     expect(readProjects(paths)).toEqual(linked.projects);
   });

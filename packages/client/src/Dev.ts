@@ -173,11 +173,16 @@ export const assignSlots = (paths: DevPaths, worktrees: ReadonlyArray<string>) =
   return table;
 };
 
+export const CAS_PATH = "$(WARMBUILD_DERIVED_DATA)/CompilationCache.noindex";
+
 export const xcconfigText = (paths: DevPaths, projects: ReadonlyMap<string, string>, slots: Readonly<Record<string, number>> = {}) => {
   const sockets = Object.entries(slots).map(([w, n]) => `WARMBUILD_SOCKET_${xcodeIdentifier(w)}=${join(paths.slots, `${n}.sock`)}`);
   const settings = xcodebuildSettings({
     socket: sockets.length ? `$(WARMBUILD_SOCKET_$(WARMBUILD_CHECKOUT:identifier):default=${paths.socket})` : paths.socket,
-    casPath: paths.cas,
+    // Each DerivedData folder keeps its own on-disk cache, where Xcode keeps it without Warmbuild.
+    // One shared folder would answer a worktree's lookups with what another worktree fetched, out of
+    // the server's sight, and `status` could not count them; the server's store is shared instead.
+    casPath: CAS_PATH,
     workspace: SOURCE_ROOT,
     projects,
   }).flatMap((s) => (s.startsWith("COMPILATION_CACHE_REMOTE_SERVICE_PATH=") ? [...sockets, s] : [s]));

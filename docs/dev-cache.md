@@ -15,7 +15,7 @@ echo 'export XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"' >> ~/.zs
 exec zsh
 warmbuild login                  # GitHub device code; the token goes to the Keychain
 cd ~/src/your-app                # the repository root
-warmbuild start                  # LaunchAgent + xcconfig + link for this checkout
+warmbuild start                  # LaunchAgent + xcconfig; maps every worktree of this repository
 ```
 
 Then quit and reopen Xcode once.
@@ -36,7 +36,8 @@ With several accounts it asks for `--tenant <account>`.
 ```
 Warmbuild is on (read-only).
 Account: <account>
-Checkout: /Users/you/src/your-app (as /tmp/warmbuild/src, like CI)
+Repository: /Users/you/src/your-app and its 12 other worktrees, each as /tmp/warmbuild/src like CI
+Projects: App (ios), AppKit (Packages/AppKit)
 xcconfig: /Users/you/.warmbuild/warmbuild.xcconfig
 …
 ```
@@ -53,7 +54,11 @@ xcconfig: /Users/you/.warmbuild/warmbuild.xcconfig
   same prefix maps (checkout → `/tmp/warmbuild/src`, derived data →
   `/tmp/warmbuild/derived/{temp,products,root}`). It points at the server only while the server
   answers; when the server stops, the file is emptied and builds run as plain local builds.
-- `/tmp/warmbuild/src`: a symlink to the checkout, so `#filePath` and the debugger find real files.
+- Xcode's on-disk cache stays in each DerivedData folder (`CompilationCache.noindex`, where Xcode
+  keeps it without Warmbuild); the server's store in `~/.warmbuild/store` is shared by all of them.
+- `/tmp/warmbuild/src`: a symlink to a checkout, so `#filePath` and the debugger find real files.
+  It points at the checkout of the newest `xcodebuild` the daemon saw start (or of the last
+  `start` or `link`); cache keys do not depend on it.
 
 `xcodebuild` reads the xcconfig through `XCODE_XCCONFIG_FILE` in the shell. For a one-off without
 the shell profile: `XCODE_XCCONFIG_FILE=~/.warmbuild/warmbuild.xcconfig xcodebuild …`. If you
@@ -62,27 +67,38 @@ to it instead.
 
 ## Worktrees and several repositories
 
-One checkout at a time is mapped to `/tmp/warmbuild/src`, exactly as on CI: the one
-`/tmp/warmbuild/src` links to, set by the last `start`, `link` or `run`. Builds in that checkout use
-CI's keys. Builds in any other checkout still work and still use this Mac's cache, but their paths
-are not rewritten, so they do not share keys with CI. `warmbuild status` shows the mapped checkout.
+`start` (or `link`) in any checkout of a repository maps all its worktrees, including ones created
+later: every build maps its own checkout to `/tmp/warmbuild/src`, as CI maps its workspace, so a
+build in any worktree, at any path, with any DerivedData folder, gets CI's keys for the files it
+has not changed. Several worktrees can build at the same time. Run `start` once per repository;
+`warmbuild status` lists the repositories, their projects and each worktree's last build.
 
-When you switch to another worktree or repository, run `warmbuild link` there first. For the Xcode
-app you can add a scheme pre-action (Edit Scheme → Build → Pre-actions, "Provide build settings
-from" your app target):
+How: the xcconfig is the same file for every build, so it cannot name a checkout. It lists each
+project of the linked repositories by name and how far it sits below the checkout root (from
+`project.yml`, `.xcodeproj` and `Package.swift` files, also generated ones git ignores), and Xcode
+works the checkout out per build: `$(SRCROOT)/../..` for a project in `apps/ios`. Each build sees
+only its own checkout in the maps, which matters because Xcode also uses them backwards (to turn
+`/tmp/warmbuild/src/…` in diagnostics and replayed outputs into real paths). The daemon looks for
+new worktrees and projects every few seconds.
 
-```sh
-cd "$SRCROOT" && "$HOME/.warmbuild/bin/warmbuild" link
-```
+DerivedData maps cover the project's own folder (Xcode's default under
+`~/Library/Developer/Xcode/DerivedData`, or any `-derivedDataPath`) and Xcode's shared module cache.
 
-Why only one: Xcode also uses the maps backwards, to turn `/tmp/warmbuild/src/…` in diagnostics,
-dependency files and replayed outputs into real paths. With several checkouts mapped to the same
-root, the first one wins, and warnings and errors point at files in the wrong worktree. Two builds
-in different checkouts at the same time also need the link in two places; build one at a time, or
-use `warmbuild run -- xcodebuild …` for the second.
+Limits:
 
-A checkout path with a space cannot be mapped (Xcode's prefix maps are space-separated); such
-builds still work, only without CI's keys. `warmbuild status` lists them.
+- A project name found at two places in the linked repositories (an `App` in two of them, at
+  different depths) is not mapped; `status` lists it. Its builds work, without CI's keys.
+- A checkout path with a space cannot be mapped (Xcode's prefix maps are space-separated).
+- Keep worktrees and DerivedData out of `/tmp` (also `/private/tmp`): there, compilations that use a
+  C module of the project (and the Swift code importing it) miss, 10–20 of 218 in the fixture
+  app on Xcode 27.1. A folder in your home directory, or Xcode's default DerivedData, hits.
+- Xcode 26 puts the DerivedData path into Swift keys despite the maps: Swift compilations hit only
+  when DerivedData is at the same path as on CI (Clang modules hit anywhere). Xcode 27 does not.
+- `#filePath` is `/tmp/warmbuild/src/…` in every worktree (it has to be, for CI's compiled code to
+  be reused), and that link points at one checkout at a time. Tests that read or write files next
+  to their sources through `#filePath` use the checkout the link points at; when two worktrees run
+  such tests at the same time, run `warmbuild link` before each, or give those tests another way
+  to find their files (an environment variable, or `Bundle` resources).
 
 ## Check it works
 
@@ -96,12 +112,22 @@ The format (illustrative numbers; yours depend on the project and on what CI bui
 ```
 Warmbuild: on (read-only), pid 4242
 Account: acme (token until 2/10/2027)
-Source root: /tmp/warmbuild/src → /Users/you/src/your-app
-Mapped checkout: /Users/you/src/your-app
-Last build (12 s ago): hits 1840 (1795 from Warmbuild, 45 local), misses 31, hit rate 98%, down 412.6 MB, up 0.0 MB
+Source root: /tmp/warmbuild/src → /Users/you/src/your-app (for #filePath and the debugger; keys do not depend on it)
+Projects: App (ios), AppKit (Packages/AppKit)
+Last build (12 s ago), all worktrees: hits 1840 (1795 from Warmbuild, 45 local), misses 31, hit rate 98%, down 412.6 MB, up 0.0 MB
+Worktrees: 13, 2 built since the cache started
+  ~/src/your-app: 12 s ago, hits 1840, misses 31, hit rate 98%
+  ~/src/your-app-feature: 6 min ago, hits 1702, misses 169, hit rate 91%
 ```
 
 `warmbuild status --json` prints the same for scripts; the exit code is 0 when the cache is on.
+
+Each linked worktree talks to the server on a socket of its own (`~/.warmbuild/s/<n>.sock`, named
+in the xcconfig by checkout), which is how `status` counts each worktree's last build. It counts
+what the server answered: a compilation Xcode finds in that DerivedData folder's own cache (a clean
+rebuild in the same folder) is not asked for and not counted. `xcodebuild`'s own count is the
+`Cache hit` and `Cache miss` lines in its output. Past 64 worktrees, the rest count only in the
+total.
 
 Reading the numbers: a hit is a compilation whose result came from this Mac's cache or from
 Warmbuild; a miss was compiled. How many hits a build gets depends on how much of it CI built with
@@ -111,7 +137,10 @@ the same keys. Misses come from keys that differ from CI's:
 - **Another configuration or destination.** CI's fill job builds e.g. `Debug` for
   `generic/platform=iOS Simulator`; the Xcode app builds for the selected simulator's architecture.
   Fill the configurations and destinations developers use (a second `xcodebuild` in the fill job).
-- **The checkout is not mapped.** `Mapped checkout` must name it; run `warmbuild link` there.
+- **The checkout is not mapped.** Its repository must be linked (`warmbuild start` there once) and
+  its project must be in `Projects:`; a name listed as not mapped is at two places.
+- **DerivedData or the worktree under `/tmp`.** Use a folder in your home directory or Xcode's
+  default DerivedData.
 - **CI has not built `main` since the change**, or the account is not approved yet (`Account:`
   line, and `failed requests` on the last build).
 
@@ -119,8 +148,8 @@ the same keys. Misses come from keys that differ from CI's:
 
 | Command | |
 | --- | --- |
-| `warmbuild status` | on or off, account, mapped checkouts, the last build's hits, misses and MB |
-| `warmbuild link` | map this checkout (one at a time) and point `/tmp/warmbuild/src` here |
+| `warmbuild status` | on or off, account, linked repositories and projects, the last build's hits, misses and MB, each worktree's last build |
+| `warmbuild link` | link this repository too (all its worktrees) and point `/tmp/warmbuild/src` here |
 | `warmbuild stop` | turn it off: unloads the LaunchAgent, empties the xcconfig; builds run plain |
 | `warmbuild start` | turn it on again (also after updating) |
 | `warmbuild run -- xcodebuild …` | one build with its own short-lived server, no LaunchAgent |

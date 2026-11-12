@@ -315,6 +315,8 @@ export const devStatus = async (options: { readonly json: boolean; readonly prin
     account: signedIn ? account.tenant : null,
     tokenExpiresAt: signedIn ? account.expiresAt : null,
     sourceRoot: link ?? null,
+    // Every mapped worktree (before 1.8: the one mapped checkout).
+    checkouts: linked.worktrees.filter((w) => !linked.unmappable.includes(w)),
     repositories: readRepos(paths),
     projects: Object.fromEntries(linked.projects),
     conflicts: linked.conflicts,

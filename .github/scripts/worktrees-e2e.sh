@@ -74,8 +74,17 @@ wait
 sleep 6
 "${wb[@]}" status | tee -a "$out/summary.txt"
 "${wb[@]}" status --json > "$out/status.json"
+# Each worktree's count in `status` must be what its xcodebuild reported.
+check=0
+for w in b d; do
+  expect=$(grep -c '^Cache hit' "$out/both-$w.log")
+  got=$(node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); const w=s.worktrees.find(x=>x.path.endsWith("/wt/"+process.argv[2])); console.log(w?.lastBuild?.hits ?? -1)' "$out/status.json" "$w")
+  echo "status counts $got hits for wt/$w, xcodebuild $expect" | tee -a "$out/summary.txt"
+  [ "$got" = "$expect" ] || check=1
+done
 cp "$WARMBUILD_HOME/warmbuild.xcconfig" "$WARMBUILD_HOME"/*.json "$out/" 2>/dev/null
 cp "$WARMBUILD_HOME/warmbuild.log" "$out/" 2>/dev/null
 stop
 echo
 cat "$out/summary.txt"
+exit "$check"
