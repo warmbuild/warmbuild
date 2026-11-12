@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { addRepo, devPaths, gitCheckout, IDLE_MS, launchAgentPlist, mappedCheckouts, summarize, track, type Tracker, worktreesOf, writeXcconfig, xcconfigEnabled } from "../src/Dev.ts";
+import { devPaths, gitCheckout, IDLE_MS, launchAgentPlist, mappedCheckouts, summarize, track, type Tracker, writeXcconfig, xcconfigEnabled } from "../src/Dev.ts";
+import { linkSourceRoot } from "../src/Flags.ts";
 import { statNames } from "../src/Stats.ts";
 
 const temp = () => realpathSync(mkdtempSync(join(tmpdir(), "wb-dev-")));
@@ -29,26 +30,26 @@ describe("checkouts", () => {
     expect(gitCheckout(temp())).toBeUndefined();
   });
 
-  it("maps every worktree of a registered repository to /tmp/warmbuild/src, nested ones first", () => {
+  it("maps exactly the linked checkout, as CI does, whichever worktrees exist", () => {
     const { dir, main } = repoWithWorktrees();
-    expect(worktreesOf(main).sort()).toEqual([main, join(dir, "app-feature"), join(main, ".worktrees", "nested")].sort());
     const paths = devPaths(temp());
-    addRepo(paths, main);
-    addRepo(paths, main);
-    const { usable } = mappedCheckouts(paths);
-    expect(usable).toHaveLength(3);
+    const root = join(temp(), "src");
+    expect(mappedCheckouts(paths, root)).toEqual({ usable: [], skipped: [] });
+    linkSourceRoot(join(dir, "app-feature"), root);
+    const { usable } = mappedCheckouts(paths, root);
+    expect(usable).toEqual([join(dir, "app-feature")]);
     writeXcconfig(paths, true, usable);
     const text = readFileSync(paths.xcconfig, "utf8");
     const swift = text.split("\n").find((l) => l.startsWith("SWIFT_OTHER_PREFIX_MAPPINGS = "))!;
-    expect(swift).toContain("$(PROJECT_TEMP_DIR)=/tmp/warmbuild/derived/temp $(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products $(OBJROOT)/../..=/tmp/warmbuild/derived/root");
-    const nested = swift.indexOf(`${join(main, ".worktrees", "nested")}=/tmp/warmbuild/src`);
-    const root = swift.indexOf(`${main}=/tmp/warmbuild/src`);
-    expect(nested).toBeGreaterThan(0);
-    expect(root).toBeGreaterThan(nested);
-    expect(swift).toContain(`${join(dir, "app-feature")}=/tmp/warmbuild/src`);
+    // Byte for byte what the Action writes, with this checkout in place of the runner's.
+    expect(swift).toBe(
+      `SWIFT_OTHER_PREFIX_MAPPINGS = $(PROJECT_TEMP_DIR)=/tmp/warmbuild/derived/temp $(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products $(OBJROOT)/../..=/tmp/warmbuild/derived/root ${join(dir, "app-feature")}=/tmp/warmbuild/src`,
+    );
+    expect(swift).not.toContain(main + "=");
     expect(text).toContain(`COMPILATION_CACHE_REMOTE_SERVICE_PATH = ${paths.socket}`);
-    expect(text).toContain("SWIFT_ENABLE_PROJECT_PREFIX_MAPPING = NO");
     expect(xcconfigEnabled(paths)).toBe(true);
+    linkSourceRoot(main, root);
+    expect(mappedCheckouts(paths, root).usable).toEqual([main]);
   });
 
   it("empties the xcconfig when stopped, so builds run without the cache", () => {

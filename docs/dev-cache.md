@@ -62,24 +62,24 @@ to it instead.
 
 ## Worktrees and several repositories
 
-Every worktree of a repository you ran `start` or `warmbuild link` in is mapped to
-`/tmp/warmbuild/src`, longest path first, so nested worktrees work too. The server looks for new
-worktrees every 30 seconds; `warmbuild link` in a new one makes it count immediately. Each build's
-paths are rewritten to `/tmp/warmbuild/src` exactly as on CI, whichever worktree it runs in, so keys
-equal CI's in every worktree at once.
+One checkout at a time is mapped to `/tmp/warmbuild/src`, exactly as on CI: the one
+`/tmp/warmbuild/src` links to, set by the last `start`, `link` or `run`. Builds in that checkout use
+CI's keys. Builds in any other checkout still work and still use this Mac's cache, but their paths
+are not rewritten, so they do not share keys with CI. `warmbuild status` shows the mapped checkout.
 
-Why not one symlink that follows the build: the Xcode app gives Warmbuild no hook before a build,
-and switching a link under two concurrent builds would mix them up. The maps themselves are not
-part of the cache keys, so listing every worktree costs nothing.
-
-The symlink still matters for paths baked into the binary (`#filePath`, debug info): it points at
-the checkout of the last `start`, `link` or `run`. When you switch to another worktree, run
-`warmbuild link` there, or add a scheme pre-action (Edit Scheme → Build → Pre-actions, "Provide
-build settings from" your app target):
+When you switch to another worktree or repository, run `warmbuild link` there first. For the Xcode
+app you can add a scheme pre-action (Edit Scheme → Build → Pre-actions, "Provide build settings
+from" your app target):
 
 ```sh
-"$HOME/.warmbuild/bin/warmbuild" link "$SRCROOT"
+cd "$SRCROOT" && "$HOME/.warmbuild/bin/warmbuild" link
 ```
+
+Why only one: Xcode also uses the maps backwards, to turn `/tmp/warmbuild/src/…` in diagnostics,
+dependency files and replayed outputs into real paths. With several checkouts mapped to the same
+root, the first one wins, and warnings and errors point at files in the wrong worktree. Two builds
+in different checkouts at the same time also need the link in two places; build one at a time, or
+use `warmbuild run -- xcodebuild …` for the second.
 
 A checkout path with a space cannot be mapped (Xcode's prefix maps are space-separated); such
 builds still work, only without CI's keys. `warmbuild status` lists them.
@@ -97,7 +97,7 @@ The format (illustrative numbers; yours depend on the project and on what CI bui
 Warmbuild: on (read-only), pid 4242
 Account: acme (token until 2/10/2027)
 Source root: /tmp/warmbuild/src → /Users/you/src/your-app
-Mapped checkouts: /Users/you/src/your-app, /Users/you/src/your-app-feature
+Mapped checkout: /Users/you/src/your-app
 Last build (12 s ago): hits 1840 (1795 from Warmbuild, 45 local), misses 31, hit rate 98%, down 412.6 MB, up 0.0 MB
 ```
 
@@ -111,7 +111,7 @@ the same keys. Misses come from keys that differ from CI's:
 - **Another configuration or destination.** CI's fill job builds e.g. `Debug` for
   `generic/platform=iOS Simulator`; the Xcode app builds for the selected simulator's architecture.
   Fill the configurations and destinations developers use (a second `xcodebuild` in the fill job).
-- **The checkout is not mapped.** `Mapped checkouts` must list it; run `warmbuild link`.
+- **The checkout is not mapped.** `Mapped checkout` must name it; run `warmbuild link` there.
 - **CI has not built `main` since the change**, or the account is not approved yet (`Account:`
   line, and `failed requests` on the last build).
 
@@ -120,7 +120,7 @@ the same keys. Misses come from keys that differ from CI's:
 | Command | |
 | --- | --- |
 | `warmbuild status` | on or off, account, mapped checkouts, the last build's hits, misses and MB |
-| `warmbuild link` | map this checkout's worktrees and point `/tmp/warmbuild/src` here |
+| `warmbuild link` | map this checkout (one at a time) and point `/tmp/warmbuild/src` here |
 | `warmbuild stop` | turn it off: unloads the LaunchAgent, empties the xcconfig; builds run plain |
 | `warmbuild start` | turn it on again (also after updating) |
 | `warmbuild run -- xcodebuild …` | one build with its own short-lived server, no LaunchAgent |

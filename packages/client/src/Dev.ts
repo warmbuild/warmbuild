@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
@@ -23,7 +23,6 @@ export const devPaths = (home = devHome()) => ({
   xcconfig: join(home, "warmbuild.xcconfig"),
   stats: join(home, "stats.json"),
   lastBuild: join(home, "last-build.json"),
-  repos: join(home, "repos.json"),
   pid: join(home, "warmbuild.pid"),
   log: join(home, "warmbuild.log"),
   mode: join(home, "mode.json"),
@@ -65,49 +64,30 @@ export const gitCheckout = (dir: string): string | undefined => {
   }
 };
 
-// Every worktree of the repository that `dir` is in (the main checkout included).
-export const worktreesOf = (dir: string): Array<string> => {
-  const out = git(dir, ["worktree", "list", "--porcelain"]);
-  if (!out) return existsSync(dir) ? [realpathSync(dir)] : [];
-  return out
-    .split("\n")
-    .filter((l) => l.startsWith("worktree "))
-    .map((l) => l.slice("worktree ".length))
-    .filter((p) => existsSync(p))
-    .map((p) => realpathSync(p));
-};
-
-// The repositories a developer used `warmbuild start` or `warmbuild link` in.
-export const readRepos = (paths: DevPaths): Array<string> => readJson<{ repos?: Array<string> }>(paths.repos)?.repos ?? [];
-
-export const addRepo = (paths: DevPaths, checkout: string) => {
-  const repos = readRepos(paths);
-  if (!repos.includes(checkout)) writeAtomic(paths.repos, JSON.stringify({ repos: [...repos, checkout] }, null, 2));
-};
-
-// Each registered repository's worktrees, found again on every call, so a new `git worktree add`
-// is picked up without asking. Paths with spaces cannot go into the space-separated prefix maps.
-export const mappedCheckouts = (paths: DevPaths) => {
-  const all = new Set<string>();
-  for (const repo of readRepos(paths)) {
-    if (!existsSync(repo)) continue;
-    for (const w of worktreesOf(repo)) all.add(w);
+// The one checkout the xcconfig maps to /tmp/warmbuild/src: where the link points, set by `start`,
+// `link` and `run`. Exactly one, as in CI: Xcode maps paths back (diagnostics, dependency files,
+// replay) through the same list, so several checkouts mapped to one root are sent back to whichever
+// comes first. A path with a space cannot go into the space-separated prefix maps.
+export const mappedCheckouts = (_paths: DevPaths, root = SOURCE_ROOT) => {
+  let target: string | undefined;
+  try {
+    target = readlinkSync(root);
+  } catch {
+    target = undefined;
   }
-  const usable = [...all].filter((p) => !/\s/.test(p)).sort();
-  const skipped = [...all].filter((p) => /\s/.test(p)).sort();
-  return { usable, skipped };
+  if (!target || !existsSync(target)) return { usable: [] as Array<string>, skipped: [] as Array<string> };
+  return /\s/.test(target) ? { usable: [], skipped: [target] } : { usable: [target], skipped: [] };
 };
 
 const DISABLED = "// Warmbuild is stopped: builds run without the cache. `warmbuild start` turns it back on.\n";
 
 export const xcconfigText = (paths: DevPaths, checkouts: ReadonlyArray<string>) => {
-  const [first, ...others] = checkouts;
+  const [first] = checkouts;
   const settings = xcodebuildSettings({
     socket: paths.socket,
     casPath: paths.cas,
     workspace: first ?? SOURCE_ROOT,
     sourceRoot: first ? SOURCE_ROOT : undefined,
-    otherWorkspaces: others,
   });
   return [
     "// Written by warmbuild; `warmbuild stop` empties it. Same settings as the GitHub Action.",
