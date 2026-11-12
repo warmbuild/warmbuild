@@ -28,7 +28,7 @@ ios = sorted((k for k in devices if re.search(r"\.iOS-[0-9]+(-[0-9]+)*$", k) and
 phones = [d for d in devices[ios[-1]] if d["name"].startswith("iPhone")] if ios else []
 print(phones[0]["udid"] if phones else "")')
 xcodebuild test -project Fixture.xcodeproj -scheme FixtureAppTests -destination "id=$udid" \
-  -derivedDataPath "$dd" -retry-tests-on-failure -test-iterations 2 $([ "$name" = hit ] && echo -collect-test-diagnostics never) "${common[@]}" > "$RUNNER_TEMP/test-ios.log" 2>&1
+  -derivedDataPath "$dd" -retry-tests-on-failure -test-iterations 2 "${common[@]}" > "$RUNNER_TEMP/test-ios.log" 2>&1
 ios_status=$?
 [ "$test_status" -eq 0 ] && test_status=$ios_status
 took=$((SECONDS - start))
