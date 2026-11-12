@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, normalize } from "node:path";
 
 // Content hashes of built products, for test-result cache keys. Two clean builds of one commit
-// must hash the same, so what the linker writes from the build machine's state is left out: the
+// must hash the same, so what tools write from the build machine's state is left out: the
 // modification times of object files in the debug map (N_OSO), the UUID derived from them, and the
-// code signature computed over both.
+// code signature computed over both; the order App Intents metadata lists sets in; and in a Metal
+// library with debug info (which holds the random name the Metal toolchain is mounted under), the
+// bitcode, which is keyed by its sources instead.
 
 const MH_MAGIC_64 = 0xfeedfacf;
 const FAT_MAGIC = 0xcafebabe;
@@ -68,18 +70,81 @@ export const normalized = (data: Buffer): Buffer => {
   return data;
 };
 
+// A cryptex (the Metal toolchain, a Simulator runtime) is mounted under a random six-character suffix.
+const CRYPTEX = /(cryptexd\/mnt\/[^/\0]+?\.)[A-Za-z0-9]{6}(?=\/)/g;
+
+const canonical = (v: unknown): unknown => {
+  if (Array.isArray(v)) return v.map(canonical).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : JSON.stringify(a) > JSON.stringify(b) ? 1 : 0));
+  if (v && typeof v === "object") return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical((v as Record<string, unknown>)[k])]));
+  return v;
+};
+
+// appintentsmetadataprocessor writes the same metadata with sets in any order. The metadata comes
+// from the compiled Swift code, so order carries nothing the binary does not.
+const appIntentsMetadata = (data: Buffer): Buffer => {
+  try {
+    return Buffer.from(JSON.stringify(canonical(JSON.parse(data.toString("utf8")))));
+  } catch {
+    return data;
+  }
+};
+
+const SOURCE = /\.(metal|h|hh|hpp|inc|metalh)$/;
+
+// A Metal library with debug info names its sources by absolute path below the checkout: its key is
+// its strings (compiler version and options, function names, with mounts and paths made relative)
+// and those sources' contents. Without such paths (no debug info) its bytes, which are then stable.
+export const metalLibrary = (data: Buffer, workspace: string | undefined): Buffer => {
+  const bytes = Buffer.from(data.toString("latin1").replace(CRYPTEX, "$1"), "latin1");
+  if (!workspace) return bytes;
+  // Left out: bzip2 streams (embedded sources) up to the next ENDT tag, and each function's hash of
+  // its bitcode, which holds the mount.
+  const text = data
+    .toString("latin1")
+    .replace(/BZh[1-9]1AY&SY[\s\S]*?(?=ENDT)/g, "")
+    .replace(/HASH \x00[\s\S]{32}/g, "HASH ");
+  const strings = new Set<string>();
+  for (const m of text.matchAll(/[\x20-\x7e]{8,}/g)) strings.add(m[0].replace(CRYPTEX, "$1"));
+  const root = `${normalize(workspace).replace(/\/$/, "")}/`;
+  const sources = new Set<string>();
+  for (const s of strings) {
+    for (const part of s.split(root).slice(1)) {
+      const m = /^[A-Za-z0-9_.+\-/ ]+?\.(metal|h|hh|hpp|inc|metalh)/.exec(part);
+      if (m && SOURCE.test(m[0])) sources.add(m[0]);
+    }
+  }
+  if (sources.size === 0) return bytes;
+  const material = [...strings].map((s) => s.split(root).join("$WORKSPACE/").replace(/\S*\/Build\/(Intermediates\.noindex|Products)\//g, "$DERIVED/$1/")).sort();
+  for (const src of [...sources].sort()) {
+    let content = "missing";
+    try {
+      content = createHash("sha256").update(readFileSync(join(root, src))).digest("hex");
+    } catch {}
+    material.push(`source ${src} ${content}`);
+  }
+  return Buffer.from(material.join("\n"));
+};
+
 export interface TreeOptions {
   // Directories left out, by path relative to the product (e.g. other test bundles in PlugIns).
   readonly skip?: (relative: string) => boolean;
+  // The checkout, for Metal libraries that name their sources.
+  readonly workspace?: string;
   // File hashes by path, shared by the targets of one plan (they hash the same app).
   readonly memo?: Map<string, string>;
 }
 
-const fileHash = (path: string, memo: Map<string, string> | undefined): string => {
-  const known = memo?.get(path);
+export const contentOf = (path: string, data: Buffer, workspace?: string): Buffer => {
+  if (path.endsWith(".metallib")) return metalLibrary(data, workspace);
+  if (/\.appintents\/[^/]+\.(actionsdata|packagedata)$/.test(path)) return appIntentsMetadata(data);
+  return normalized(data);
+};
+
+const fileHash = (path: string, options: TreeOptions): string => {
+  const known = options.memo?.get(path);
   if (known) return known;
-  const h = createHash("sha256").update(normalized(readFileSync(path))).digest("hex");
-  memo?.set(path, h);
+  const h = createHash("sha256").update(contentOf(path, readFileSync(path), options.workspace)).digest("hex");
+  options.memo?.set(path, h);
   return h;
 };
 
@@ -93,7 +158,7 @@ export const treeHash = (root: string, options: TreeOptions = {}): { readonly ha
     else if (st.isDirectory()) {
       if (relative && options.skip?.(relative)) return;
       for (const name of readdirSync(path).sort()) walk(join(path, name), relative ? `${relative}/${name}` : name);
-    } else if (st.isFile()) files.push([relative, `${st.mode & 0o111 ? "x" : "-"}${fileHash(path, options.memo)}`]);
+    } else if (st.isFile()) files.push([relative, `${st.mode & 0o111 ? "x" : "-"}${fileHash(path, options)}`]);
   };
   walk(root, "");
   const h = createHash("sha256");

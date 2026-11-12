@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import type { TestResult } from "@warmbuild/api";
 import type { TestRun } from "@warmbuild/api/CiReport";
 import { testCacheOf } from "../src/Report.ts";
-import { normalized, treeHash } from "../src/testcache/Products.ts";
+import { contentOf, normalized, treeHash } from "../src/testcache/Products.ts";
 import { forcedOff, keyOf, markdown, parseArgs, plan, scopeOf, testTargets, type KeyInputs } from "../src/testcache/Plan.ts";
 import { summarizeTests } from "../src/TestSummary.ts";
 
@@ -297,5 +297,35 @@ describe("test-result cache records", () => {
     const reused = testCacheOf(write(all), [run])!.targets[1]!;
     expect(reused).toMatchObject({ status: "reused", tests: 40, durationMs: 600_000, from: { runId: "77", sha: "abcdef1234" } });
     expect(testCacheOf(undefined, [run])).toBeNull();
+  });
+});
+
+describe("tool outputs that differ between clean builds", () => {
+  it("App Intents metadata: the same sets in another order hash the same", () => {
+    const a = Buffer.from(JSON.stringify({ actions: { Set: { types: [{ primitive: 1 }, { array: 2 }] } } }));
+    const b = Buffer.from(JSON.stringify({ actions: { Set: { types: [{ array: 2 }, { primitive: 1 }] } } }));
+    const c = Buffer.from(JSON.stringify({ actions: { Set: { types: [{ array: 3 }, { primitive: 1 }] } } }));
+    const path = "App.app/Metadata.appintents/extract.actionsdata";
+    expect(contentOf(path, a).equals(contentOf(path, b))).toBe(true);
+    expect(contentOf(path, a).equals(contentOf(path, c))).toBe(false);
+  });
+
+  it("a Metal library with debug info: keyed by its strings and sources, not the toolchain's mount", () => {
+    const ws = mkdtempSync(join(tmpdir(), "wb-ws-"));
+    mkdirSync(join(ws, "App"), { recursive: true });
+    writeFileSync(join(ws, "App", "Splats.metal"), "kernel void splats() {}");
+    const lib = (mount: string, noise: string) =>
+      Buffer.from(
+        `MTLB\0\0NAME\0splats\0HASH \0${noise.repeat(32).slice(0, 32)}\0${ws}/App/Splats.metal\0` +
+          `/private/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v27.2.47.0.${mount}/Metal.xctoolchain/usr/metal\0` +
+          `BZh91AY&SY${noise.repeat(40)}ENDT`,
+        "latin1",
+      );
+    const a = contentOf("App.app/default.metallib", lib("OrqnTH", "x"), ws);
+    expect(a.equals(contentOf("App.app/default.metallib", lib("3XudXv", "y"), ws))).toBe(true);
+    writeFileSync(join(ws, "App", "Splats.metal"), "kernel void splats() { /* v2 */ }");
+    expect(a.equals(contentOf("App.app/default.metallib", lib("OrqnTH", "x"), ws))).toBe(false);
+    const release = Buffer.from("MTLB\0\0NAME\0splats\0bitcode", "latin1");
+    expect(contentOf("App.app/default.metallib", release, ws).equals(release)).toBe(true);
   });
 });

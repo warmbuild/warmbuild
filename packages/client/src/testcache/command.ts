@@ -64,7 +64,13 @@ export const resolveDestination = (destination: string): Destination => {
 
 const newest = (files: ReadonlyArray<string>) => [...files].sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 
-const keyedTargets = (o: { readonly derivedData: Option.Option<string>; readonly xctestrun: Option.Option<string>; readonly destination: string; readonly extra: string }) => {
+const keyedTargets = (o: {
+  readonly derivedData: Option.Option<string>;
+  readonly xctestrun: Option.Option<string>;
+  readonly destination: string;
+  readonly extra: string;
+  readonly workspace: string;
+}) => {
   const derivedData = Option.getOrUndefined(o.derivedData);
   const file =
     Option.getOrUndefined(o.xctestrun) ??
@@ -86,6 +92,7 @@ const keyedTargets = (o: { readonly derivedData: Option.Option<string>; readonly
     destination: resolveDestination(o.destination),
     env: testRunnerEnv(process.env),
     extra: o.extra,
+    workspace: o.workspace,
   };
   const root = derivedData ? `${derivedData}/Build/Products` : file.slice(0, file.lastIndexOf("/"));
   const memo = new Map<string, string>();
@@ -96,6 +103,10 @@ const common = {
   derivedData: Flag.String("derived-data").pipe(Flag.withDescription("The -derivedDataPath of build-for-testing"), Flag.optional),
   xctestrun: Flag.String("xctestrun").pipe(Flag.withDescription("The .xctestrun file (default: the newest in the derived data)"), Flag.optional),
   destination: Flag.String("destination").pipe(Flag.withDescription("The -destination the tests run on, e.g. id=<udid>"), Flag.withDefault("")),
+  workspace: Flag.String("workspace").pipe(
+    Flag.withDescription("The checkout (default $GITHUB_WORKSPACE or the current directory)"),
+    Flag.withDefault(process.env.GITHUB_WORKSPACE || process.cwd()),
+  ),
   extra: Flag.String("extra-key").pipe(Flag.withDescription("Anything else that changes the results, made part of every key"), Flag.withDefault("")),
 };
 

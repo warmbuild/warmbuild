@@ -108,6 +108,8 @@ export interface KeyInputs {
   readonly env: Readonly<Record<string, string>>;
   // Anything else the workflow says changes results.
   readonly extra: string;
+  // The checkout, whose Metal sources a Metal library with debug info is keyed by.
+  readonly workspace?: string;
 }
 
 export interface KeyedTarget extends TestTarget {
@@ -124,7 +126,7 @@ export const keyOf = (target: TestTarget, inputs: KeyInputs, root: string, memo?
   const productHashes = target.products.map((p) => {
     const relative = p.startsWith(`${root}/`) ? p.slice(root.length + 1) : basename(p);
     if (!existsSync(p)) return [relative, "missing"] as const;
-    return [relative, treeHash(p, { skip: otherBundles(target.bundle), ...(memo ? { memo } : {}) }).hash] as const;
+    return [relative, treeHash(p, { skip: otherBundles(target.bundle), ...(memo ? { memo } : {}), ...(inputs.workspace ? { workspace: inputs.workspace } : {}) }).hash] as const;
   });
   const material = {
     v: KEY_VERSION,
