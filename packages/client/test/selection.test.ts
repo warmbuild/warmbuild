@@ -342,6 +342,9 @@ describe("xcodebuild arguments for a scheme", () => {
     ];
     const isPackage = packageTargets(paths, files);
     expect([isPackage("CoreTests"), isPackage("AppTests"), isPackage("Nothing")]).toEqual([true, false, false]);
+  });
+});
+
 describe("project.yml changes", () => {
   const spec = (over: { appTests?: string; widget?: string; settings?: string } = {}) => `name: App
 settings:
@@ -374,7 +377,7 @@ targets:
     expect(projectChange(spec(), spec({ widget: "2" }))).toEqual({ all: false, changed: ["Widget"], tests: ["AppTests", "AppUITests"] });
     expect(projectChange(spec(), spec({ settings: "5.10" }))).toEqual({ all: true, reason: "its settings changed" });
     expect(projectChange(spec(), "targets: [").all).toBe(true);
-    expect(projectChange(spec(), spec().replace("  Tool:\n    type: tool\n", "")).tests).toEqual([]);
+    expect(projectChange(spec(), spec().replace("  Tool:\n    type: tool\n", ""))).toEqual({ all: false, changed: ["Tool"], tests: [] });
   });
 
   it("selects those targets' tests in a pull request, and runs everything for anything else", () => {
