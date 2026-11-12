@@ -1,6 +1,7 @@
 import { readCredentials } from "./Credentials.ts";
 import type { CiReport } from "@warmbuild/api/CiReport";
 import type { Insights } from "@warmbuild/api/WebApi";
+import type { TestKind, TestStat } from "@warmbuild/api/TestStats";
 import { CacheApi, type BuildReport, type Credential, Protocol, SessionAuth, type Session, type StoredCiReport, type TestHints } from "@warmbuild/api";
 import { Context, Effect, Layer, Redacted, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
@@ -26,6 +27,7 @@ export class Transport extends Context.Service<
     readonly repositories: Effect.Effect<ReadonlyArray<{ readonly repository: string; readonly reports: number; readonly lastAt: number }>, TransportError>;
     readonly insights: (repository: string | undefined, limit?: number) => Effect.Effect<Insights, TransportError>;
     readonly ciReportById: (id: number) => Effect.Effect<StoredCiReport, TransportError>;
+    readonly tests: (repository: string | undefined, kind: TestKind, limit: number) => Effect.Effect<ReadonlyArray<TestStat>, TransportError>;
   }
 >()("warmbuild/Transport") {}
 
@@ -150,6 +152,7 @@ export const httpTransport = (baseUrl: string) =>
         repositories: authorized(plain.cache.repositories()),
         insights: (repository, limit) => authorized(plain.cache.insights({ query: { repository, limit } })),
         ciReportById: (id) => authorized(plain.cache.ciReportById({ params: { id } })),
+        tests: (repository, kind, limit) => authorized(plain.cache.tests({ query: { repository, kind, limit } })),
       };
     }),
   ).pipe(Layer.provide(FetchHttpClient.layer));

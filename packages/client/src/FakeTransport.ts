@@ -31,6 +31,7 @@ export class FakeStore {
       testHints: () => Effect.succeed({ failing: [], flaky: [] }),
       repositories: Effect.succeed([]),
       insights: (repository) => Effect.succeed({ repository: repository ?? "", jobs: [], split: {}, findings: [], latest: null, selection: null }),
+      tests: () => Effect.succeed([]),
       ciReportById: (id) => Effect.fail(new TransportError({ message: `no report ${id}`, unavailable: false })),
       send: (ops) =>
         Effect.gen(function* () {
