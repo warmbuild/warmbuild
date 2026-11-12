@@ -25,44 +25,34 @@
           <a href="/docs/">Docs</a>
         </nav>
         <div class="nav-side">
+          <div class="nav-session" data-session>
+            <a class="btn" data-variant="primary" data-size="sm" href="/auth/github/login"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg>Sign in with GitHub</a>
+          </div>
           <button type="button" class="btn" data-variant="ghost" data-size="sm" data-icon="" data-theme-toggle aria-label="Switch theme">
             <svg class="i-moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 9.6A5.75 5.75 0 0 1 6.4 2.5a5.75 5.75 0 1 0 7.1 7.1Z" /></svg>
             <svg class="i-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.06 1.06M11.54 11.54l1.06 1.06M3.4 12.6l1.06-1.06M11.54 4.46l1.06-1.06M10.75 8a2.75 2.75 0 1 1-5.5 0 2.75 2.75 0 0 1 5.5 0Z" /></svg>
           </button>
-          <div class="nav-session" data-session>
-            <a class="btn" data-variant="primary" data-size="sm" href="/auth/github/login"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg>Sign in with GitHub</a>
-          </div>
         </div>
       </div>
     </header>
 
     <main id="main">
-      <section class="hero" aria-labelledby="hero-title">
+      <section class="hero theme-dark" aria-labelledby="hero-title">
+        <div class="hero-stage" aria-hidden="true">
+          <canvas id="hero-fire"></canvas>
+        </div>
         <div class="wrap hero-in">
-          <div class="hero-text">
-            <span class="badge" data-mono="">Xcode 26+ · GitHub Actions · macOS</span>
-            <h1 id="hero-title" class="h1">We keep your Xcode cache <span class="hot">hot</span>.</h1>
-            <p class="lede">
-              Warmbuild is a remote compilation cache for Xcode. GitHub Actions runners and developers’ Macs share what
-              earlier builds compiled. After each job it shows where the time went, and on pull requests it can run only
-              the tests a change reaches.
-            </p>
-            <div class="hero-cta">
-              <a class="btn" data-variant="primary" data-size="lg" href="/auth/github/login" data-cta>Sign in with GitHub</a>
-              <a class="btn" data-variant="secondary" data-size="lg" href="#setup">Set it up</a>
-            </div>
-            <p class="hero-foot">Free during the beta. Accounts are approved by hand.</p>
+          <span class="badge" data-mono="">Xcode 26+ · GitHub Actions · macOS</span>
+          <h1 id="hero-title" class="hero-title">We keep your Xcode cache <span class="hot">hot</span>.</h1>
+          <p class="hero-lede">
+            A remote compilation cache for Xcode. GitHub Actions runners and your team’s Macs share what earlier builds
+            compiled, and every job reports where its time went.
+          </p>
+          <div class="hero-cta">
+            <a class="btn" data-variant="primary" data-size="lg" href="/auth/github/login" data-cta>Sign in with GitHub</a>
+            <a class="btn" data-variant="secondary" data-size="lg" href="#setup">Set it up</a>
           </div>
-          <div class="forge theme-dark">
-            <figure class="code">
-              <div class="code-bar">
-                <span class="code-name">.github/workflows/build.yml</span>
-                <button type="button" class="btn" data-variant="ghost" data-size="sm" data-icon="" data-copy="permissions:&#10;  id-token: write&#10;  contents: read&#10;steps:&#10;  - uses: actions/checkout@v5&#10;  - uses: mikitahimpel/warmbuild-action@{{ACTION_VERSION}}&#10;  - run: xcodebuild build -scheme App" aria-label="Copy workflow" title="Copy workflow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#copy" /></svg></button>
-              </div>
-<pre tabindex="0" aria-label="Workflow with the Warmbuild step"><code><span class="ln"><span class="k">permissions</span>:</span><span class="ln" data-add>  <span class="k">id-token</span>: write</span><span class="ln">  <span class="k">contents</span>: read</span><span class="ln"><span class="k">steps</span>:</span><span class="ln">  - <span class="k">uses</span>: actions/checkout@v5</span><span class="ln" data-add>  - <span class="k">uses</span>: mikitahimpel/warmbuild-action@{{ACTION_VERSION}}</span><span class="ln">  - <span class="k">run</span>: xcodebuild build -scheme App</span></code></pre>
-            </figure>
-            <canvas id="hero-fire" aria-hidden="true"></canvas>
-          </div>
+          <p class="hero-foot">Free during the beta. Accounts are approved by hand.</p>
         </div>
       </section>
 
