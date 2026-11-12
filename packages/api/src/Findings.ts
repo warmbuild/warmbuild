@@ -1,0 +1,298 @@
+import type { CiReport } from "./CiReport.ts";
+
+// What to fix in a repository's CI, from its recent reports (newest first). Estimates are per build
+// and deliberately conservative: each says what it assumes.
+
+export const SplitKeys = ["compile", "cache", "assets", "link", "scripts", "other", "tests", "waiting", "outside"] as const;
+export type SplitKey = (typeof SplitKeys)[number];
+export type TimeSplit = Record<SplitKey, number>;
+
+export interface Finding {
+  readonly kind: "assets" | "cache-misses" | "slow-module" | "slow-tests" | "flaky-tests" | "simulator-wait" | "test-teardown" | "stat-cache";
+  readonly title: string;
+  readonly detail: string;
+  readonly fix: string;
+  // Estimated time saved per build, when it can be estimated.
+  readonly saveMs: number | null;
+  readonly items: ReadonlyArray<{ readonly name: string; readonly value: string }>;
+}
+
+const sum = (xs: ReadonlyArray<number>) => xs.reduce((a, b) => a + b, 0);
+export const median = (xs: ReadonlyArray<number>) => {
+  if (xs.length === 0) return 0;
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+};
+
+export const seconds = (ms: number) => {
+  const s = ms / 1000;
+  if (s < 90) return `${s < 10 ? s.toFixed(1) : Math.round(s)} s`;
+  return `${(s / 60).toFixed(s < 600 ? 1 : 0)} min`;
+};
+const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// Where one job's time went. Build kinds come from the build logs (time several kinds share is
+// split between them); `outside` is the rest of the job: checkout, dependencies, other steps.
+export const timeSplit = (r: CiReport): TimeSplit => {
+  const split = Object.fromEntries(SplitKeys.map((k) => [k, 0])) as TimeSplit;
+  for (const b of r.builds) for (const [k, v] of Object.entries(b.categories)) if (k in split) split[k as SplitKey] += v.shareMs;
+  for (const t of r.tests) {
+    split.tests += t.testMs;
+    split.waiting += t.waitMs + t.afterMs;
+  }
+  const inside = sum(r.builds.map((b) => b.wallMs)) + sum(r.tests.map((t) => t.wallMs));
+  split.outside = Math.max(0, r.finishedAt - r.startedAt - inside);
+  return split;
+};
+
+const warm = (r: CiReport) => {
+  const hits = sum(r.builds.map((b) => b.cacheHits));
+  const misses = sum(r.builds.map((b) => b.cacheMisses));
+  return hits + misses > 0 && hits / (hits + misses) >= 0.5;
+};
+
+const compileParallelism = (r: CiReport) => {
+  const task = sum(r.builds.map((b) => b.categories.compile?.taskMs ?? 0));
+  const wall = sum(r.builds.map((b) => b.categories.compile?.shareMs ?? 0));
+  return task > 0 ? Math.min(1, wall / task) : 1;
+};
+
+const assets = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  const latest = reports.find((r) => r.catalogs.length > 0) ?? reports[0]!;
+  const images = sum(latest.catalogs.map((c) => c.images));
+  const vector = sum(latest.catalogs.map((c) => c.vectorPreserved));
+  const sole = median(reports.map((r) => sum(r.builds.map((b) => b.categories.assets?.soleMs ?? 0))));
+  const task = median(reports.map((r) => sum(r.builds.map((b) => b.categories.assets?.taskMs ?? 0))));
+  const car = Math.max(0, ...latest.cars.map((c) => c.bytes));
+  if (vector === 0 && sole < 30_000 && car < 20e6) return [];
+  const save = vector > 0 && images > 0 ? sole * (vector / images) : null;
+  if (vector > 0 && (save ?? 0) < 5_000 && car < 20e6) return [];
+  const heavy = [...latest.catalogs].sort((a, b) => b.vectorPreserved - a.vectorPreserved || b.bytes - a.bytes).slice(0, 5);
+  return [
+    {
+      kind: "assets",
+      title: vector > 0 ? `${plural(vector, "vector image")} with Preserve Vector Data slow the asset catalogs` : "Asset catalogs hold up the build",
+      detail:
+        `Asset catalog tasks take ${seconds(task)} of task time per build; for ${seconds(sole)} nothing else runs.` +
+        (vector > 0 ? ` ${vector} of ${images} images are SVG or PDF with Preserve Vector Data, which actool renders at every size and scale.` : "") +
+        (car > 0 ? ` The largest Assets.car is ${mb(car)}.` : ""),
+      fix:
+        vector > 0
+          ? "Turn off Preserve Vector Data where the image is only shown at one size, or ship those images as PNG (or text, e.g. emoji flags). The saving assumes asset time scales with the share of vector images."
+          : "Move rarely changing images into a separate catalog or a resource bundle so they are not recompiled with every change.",
+      saveMs: save === null ? null : Math.round(save),
+      items: heavy.map((c) => ({ name: c.path, value: `${c.images} images, ${c.vectorPreserved} vector-preserved, ${mb(c.bytes)}` })),
+    },
+  ];
+};
+
+const targetMisses = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  const warmReports = reports.filter(warm);
+  if (warmReports.length === 0) return [];
+  const byTarget = new Map<string, { perBuild: Array<number>; misses: number; tasks: number }>();
+  for (const r of warmReports) {
+    const factor = compileParallelism(r);
+    const seen = new Map<string, number>();
+    for (const b of r.builds) {
+      for (const t of b.targets) {
+        const entry = byTarget.get(t.name) ?? { perBuild: [], misses: 0, tasks: 0 };
+        entry.misses += t.cacheMisses;
+        entry.tasks += t.cacheHits + t.cacheMisses;
+        byTarget.set(t.name, entry);
+        const cached = t.cacheHits + t.cacheMisses;
+        if (cached > 0) seen.set(t.name, (seen.get(t.name) ?? 0) + t.compileMs * (t.cacheMisses / cached) * factor);
+      }
+    }
+    for (const [name, entry] of byTarget) entry.perBuild.push(seen.get(name) ?? 0);
+  }
+  const worst = [...byTarget]
+    .map(([name, e]) => ({ name, save: median(e.perBuild), rate: e.tasks > 0 ? e.misses / e.tasks : 0, misses: e.misses }))
+    .filter((t) => t.rate >= 0.3 && t.save >= 10_000)
+    .sort((a, b) => b.save - a.save)
+    .slice(0, 5);
+  if (worst.length === 0) return [];
+  return [
+    {
+      kind: "cache-misses",
+      title: `${plural(worst.length, "target")} miss the cache in builds that otherwise hit`,
+      detail: `Across ${plural(warmReports.length, "warm build")}, these targets recompile while the rest come from the cache.`,
+      fix: "Something these targets compile changes on every build: a generated source, a build number or date stamped into code, or a build setting with a per-run value. Keep generated inputs stable, or move them into a small target of their own.",
+      saveMs: Math.round(sum(worst.map((w) => w.save))),
+      items: worst.map((w) => ({ name: w.name, value: `${Math.round(w.rate * 100)}% misses, about ${seconds(w.save)} per build` })),
+    },
+  ];
+};
+
+const slowModules = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  const per = new Map<string, Array<number>>();
+  for (const r of reports) {
+    const factor = compileParallelism(r);
+    const totals = new Map<string, number>();
+    for (const b of r.builds) for (const t of b.targets) totals.set(t.name, (totals.get(t.name) ?? 0) + t.compileMs * factor);
+    for (const [name, ms] of totals) per.set(name, [...(per.get(name) ?? []), ms]);
+  }
+  const top = [...per]
+    .map(([name, xs]) => ({ name, ms: median(xs) }))
+    .filter((t) => t.ms >= 60_000)
+    .sort((a, b) => b.ms - a.ms)
+    .slice(0, 5);
+  if (top.length === 0) return [];
+  return [
+    {
+      kind: "slow-module",
+      title: `${top[0]!.name} is the slowest module to compile`,
+      detail: `Compiling it takes about ${seconds(top[0]!.ms)} of the build when it misses the cache (its task time, scaled by how parallel the build's compilation is).`,
+      fix: "Split the module so its parts compile in parallel and a change recompiles less; or keep it out of the change path so it comes from the cache. The saving assumes a split in two halves its compile time.",
+      saveMs: Math.round(top[0]!.ms / 2),
+      items: top.map((t) => ({ name: t.name, value: seconds(t.ms) })),
+    },
+  ];
+};
+
+const casesOf = (r: CiReport) => r.tests.flatMap((t) => t.cases);
+
+const slowTests = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  const per = new Map<string, Array<number>>();
+  for (const r of reports) for (const c of casesOf(r)) per.set(c.id, [...(per.get(c.id) ?? []), c.ms / Math.max(1, c.runs)]);
+  const top = [...per]
+    .map(([id, xs]) => ({ id, ms: median(xs) }))
+    .filter((t) => t.ms >= 5_000)
+    .sort((a, b) => b.ms - a.ms)
+    .slice(0, 8);
+  if (top.length === 0) return [];
+  const total = sum(top.map((t) => t.ms));
+  return [
+    {
+      kind: "slow-tests",
+      title: `The ${plural(top.length, "slowest test")} take ${seconds(total)} per run`,
+      detail: "Median time per run over the recent builds.",
+      fix: "Look for fixed waits (sleep, long timeouts, waitForExistence with large timeouts), real network or disk work, and app launches a unit test could avoid. The saving assumes these tests get twice as fast.",
+      saveMs: Math.round(total / 2),
+      items: top.map((t) => ({ name: t.id, value: seconds(t.ms) })),
+    },
+  ];
+};
+
+const flakyTests = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  const stats = new Map<string, { flaky: number; failed: number; passed: number; retryMs: number }>();
+  for (const r of reports) {
+    for (const c of casesOf(r)) {
+      const s = stats.get(c.id) ?? { flaky: 0, failed: 0, passed: 0, retryMs: 0 };
+      if (c.failures > 0 && c.result === "Passed") {
+        s.flaky++;
+        s.retryMs += (c.ms / Math.max(1, c.runs)) * c.failures;
+      } else if (c.result === "Failed") s.failed++;
+      else if (c.result === "Passed") s.passed++;
+      stats.set(c.id, s);
+    }
+  }
+  const flaky = [...stats]
+    .filter(([, s]) => s.flaky > 0 || (s.failed > 0 && s.passed > 0))
+    .map(([id, s]) => ({ id, ...s }))
+    .sort((a, b) => b.flaky + b.failed - (a.flaky + a.failed))
+    .slice(0, 8);
+  if (flaky.length === 0) return [];
+  return [
+    {
+      kind: "flaky-tests",
+      title: `${plural(flaky.length, "flaky test")}`,
+      detail: `These tests failed and passed for the same code: on a retry in the same run, or across the last ${plural(reports.length, "build")}.`,
+      fix: "Fix or quarantine them. Each flaky failure costs a retry at best and a rerun of the whole job at worst; the saving counts only the retries.",
+      saveMs: Math.round(sum(flaky.map((f) => f.retryMs)) / reports.length),
+      items: flaky.map((f) => ({ name: f.id, value: `${f.flaky} retried, ${f.failed} failed, ${f.passed} passed` })),
+    },
+  ];
+};
+
+const simulator = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  const runs = reports.flatMap((r) => r.tests.filter((t) => /Simulator/i.test(t.destination)));
+  if (runs.length === 0) return [];
+  const out: Array<Finding> = [];
+  const wait = median(runs.map((t) => t.waitMs));
+  if (wait >= 20_000) {
+    out.push({
+      kind: "simulator-wait",
+      title: `Tests wait ${seconds(wait)} for the Simulator after the build`,
+      detail: "Time from the end of the build to the first test: booting the Simulator, installing and launching the test runner.",
+      fix: "Boot the Simulator in the background before the build starts (xcrun simctl boot <udid>, or xcrun simctl bootstatus <udid> -b &), so it is ready when the build ends. The saving assumes about 10 s remain for install and launch.",
+      saveMs: Math.round(Math.max(0, wait - 10_000)),
+      items: [...new Set(runs.map((t) => t.destination))].slice(0, 5).map((d) => ({ name: d, value: seconds(median(runs.filter((t) => t.destination === d).map((t) => t.waitMs))) })),
+    });
+  }
+  const after = median(runs.map((t) => t.afterMs));
+  if (after >= 30_000) {
+    out.push({
+      kind: "test-teardown",
+      title: `xcodebuild spends ${seconds(after)} after the last test`,
+      detail: "Time from the last test to the end of the test action: collecting diagnostics and logs, writing the result bundle, shutting down.",
+      fix: "Pass -collect-test-diagnostics never to xcodebuild test unless you read those diagnostics (on a GitHub macOS runner it cut this from 129 s to 25 s). The saving assumes about 10 s remain to write the result bundle.",
+      saveMs: Math.round(Math.max(0, after - 10_000)),
+      items: [],
+    });
+  }
+  return out;
+};
+
+const statCache = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  const ms = median(reports.map((r) => sum(r.builds.flatMap((b) => b.rules.filter((x) => x.rule === "ClangStatCache").map((x) => x.taskMs)))));
+  if (ms < 10_000) return [];
+  return [
+    {
+      kind: "stat-cache",
+      title: `Every build first spends ${seconds(ms)} indexing the SDK`,
+      detail: "Build stat cache (ClangStatCache) runs when DerivedData has no SDKStatCaches.noindex, as on every fresh runner.",
+      fix: "Restore DerivedData/SDKStatCaches.noindex with actions/cache, keyed on the Xcode version.",
+      saveMs: Math.round(ms),
+      items: [],
+    },
+  ];
+};
+
+export const findings = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  if (reports.length === 0) return [];
+  const recent = reports.slice(0, 30);
+  return [
+    ...assets(recent),
+    ...targetMisses(recent),
+    ...slowModules(recent),
+    ...slowTests(recent),
+    ...flakyTests(recent),
+    ...simulator(recent),
+    ...statCache(recent),
+  ].sort((a, b) => (b.saveMs ?? -1) - (a.saveMs ?? -1));
+};
+
+// The dashboard's view of a repository: one row per job (newest first), the median split, findings.
+const jobRow = (id: number, createdAt: number, r: CiReport) => ({
+    id,
+    createdAt,
+    workflow: r.job.workflow,
+    job: r.job.job,
+    runId: r.job.runId,
+    runAttempt: r.job.runAttempt,
+    ref: r.job.ref,
+    sha: r.job.sha,
+    event: r.job.event,
+    pr: r.job.pr,
+    wallMs: r.finishedAt - r.startedAt,
+    split: timeSplit(r),
+    cacheHits: sum(r.builds.map((b) => b.cacheHits)),
+    cacheMisses: sum(r.builds.map((b) => b.cacheMisses)),
+    passed: sum(r.tests.map((t) => t.passed)),
+    failed: sum(r.tests.map((t) => t.failed)),
+    flaky: sum(r.tests.map((t) => t.flaky)),
+});
+
+export const insightsOf = (repository: string, rows: ReadonlyArray<{ readonly id: number; readonly createdAt: number; readonly report: CiReport }>) => {
+  const jobs = rows.map((r) => jobRow(r.id, r.createdAt, r.report));
+  const split = Object.fromEntries(SplitKeys.map((k) => [k, Math.round(median(jobs.map((j) => j.split[k] ?? 0)))]));
+  return {
+    repository,
+    jobs,
+    split,
+    findings: findings(rows.map((r) => r.report)),
+    latest: rows[0]?.report ?? null,
+  };
+};

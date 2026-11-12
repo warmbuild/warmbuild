@@ -1,0 +1,127 @@
+import { Schema } from "effect";
+
+// What the Action's post step learns about one CI job from the files Xcode left behind: build logs,
+// result bundles and asset catalogs. Only names, durations, counts and sizes; never source code,
+// command lines or log text.
+
+export const Categories = ["compile", "cache", "assets", "link", "scripts", "other"] as const;
+export type Category = (typeof Categories)[number];
+
+const Ms = Schema.Number;
+const Name = Schema.String.check(Schema.isMaxLength(300));
+
+// Task time per kind of work. `taskMs` adds up every task (parallel tasks count each); `wallMs` is
+// the time at least one such task ran; `soleMs` the time only such tasks ran, which is about what
+// the build would save without them; `shareMs` its part of the build's wall time, the time several
+// kinds run at once split evenly (idle time counts as other), so the shares add up to the build.
+export const CategoryTime = Schema.Struct({ tasks: Schema.Int, taskMs: Ms, wallMs: Ms, soleMs: Ms, shareMs: Ms });
+export type CategoryTime = typeof CategoryTime.Type;
+
+export const TargetTime = Schema.Struct({
+  name: Name,
+  tasks: Schema.Int,
+  taskMs: Ms,
+  compileMs: Ms,
+  cacheHits: Schema.Int,
+  cacheMisses: Schema.Int,
+});
+export type TargetTime = typeof TargetTime.Type;
+
+export const SlowTask = Schema.Struct({
+  // The task's rule, e.g. SwiftCompile, CompileAssetCatalogVariant, Ld.
+  rule: Name,
+  target: Name,
+  // The file or product name the task works on, without its directory.
+  item: Name,
+  ms: Ms,
+});
+export type SlowTask = typeof SlowTask.Type;
+
+export const BuildLog = Schema.Struct({
+  // The log's title, e.g. "Build Fixture" or "Test FixtureTests".
+  title: Name,
+  startedAt: Ms,
+  wallMs: Ms,
+  status: Schema.String,
+  categories: Schema.Record(Schema.String, CategoryTime),
+  // Time per rule, the way -showBuildTimingSummary lists it.
+  rules: Schema.Array(Schema.Struct({ rule: Name, tasks: Schema.Int, taskMs: Ms })),
+  targets: Schema.Array(TargetTime),
+  slowTasks: Schema.Array(SlowTask),
+  cacheHits: Schema.Int,
+  cacheMisses: Schema.Int,
+});
+export type BuildLog = typeof BuildLog.Type;
+
+export const TestCase = Schema.Struct({
+  // target/class/method as -only-testing takes it.
+  id: Name,
+  ms: Ms,
+  result: Schema.String,
+  // Runs of the test in this job, and how many failed: failed, then passed is a flaky test.
+  runs: Schema.Int,
+  failures: Schema.Int,
+});
+export type TestCase = typeof TestCase.Type;
+
+export const TestRun = Schema.Struct({
+  title: Name,
+  destination: Name,
+  startedAt: Ms,
+  wallMs: Ms,
+  // From the end of the build to the first test: Simulator boot, install, launch.
+  waitMs: Ms,
+  // From the last test to the end of the action: collecting results, shutting down.
+  afterMs: Ms,
+  testMs: Ms,
+  passed: Schema.Int,
+  failed: Schema.Int,
+  skipped: Schema.Int,
+  flaky: Schema.Int,
+  total: Schema.Int,
+  // The slowest tests, every failed and every flaky one.
+  cases: Schema.Array(TestCase),
+});
+export type TestRun = typeof TestRun.Type;
+
+export const AssetCatalog = Schema.Struct({
+  // Relative to the checkout.
+  path: Name,
+  images: Schema.Int,
+  svg: Schema.Int,
+  pdf: Schema.Int,
+  // Images with "Preserve Vector Data": actool renders each of them at every scale and size.
+  vectorPreserved: Schema.Int,
+  bytes: Schema.Number,
+});
+export type AssetCatalog = typeof AssetCatalog.Type;
+
+export const CiReport = Schema.Struct({
+  version: Schema.Literal(1),
+  job: Schema.Struct({
+    workflow: Name,
+    job: Name,
+    runId: Name,
+    runAttempt: Schema.Int,
+    sha: Name,
+    ref: Name,
+    event: Name,
+    // Pull request number, when the job ran for one.
+    pr: Schema.NullOr(Schema.Int),
+    runner: Name,
+    xcode: Name,
+  }),
+  startedAt: Ms,
+  finishedAt: Ms,
+  cache: Schema.NullOr(Schema.Struct({ hits: Schema.Int, misses: Schema.Int, bytesDown: Schema.Number, bytesUp: Schema.Number })),
+  builds: Schema.Array(BuildLog).check(Schema.isMaxLength(20)),
+  tests: Schema.Array(TestRun).check(Schema.isMaxLength(20)),
+  catalogs: Schema.Array(AssetCatalog).check(Schema.isMaxLength(50)),
+  // Compiled asset catalogs in the build products: product name and size.
+  cars: Schema.Array(Schema.Struct({ product: Name, bytes: Schema.Number })).check(Schema.isMaxLength(50)),
+  // What could not be read, for support; never contents.
+  problems: Schema.Array(Schema.String.check(Schema.isMaxLength(300))).check(Schema.isMaxLength(20)),
+});
+export type CiReport = typeof CiReport.Type;
+
+export const MAX_REPORT_BYTES = 256 * 1024;

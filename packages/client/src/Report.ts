@@ -1,0 +1,252 @@
+import { type BuildLog, type CiReport, MAX_REPORT_BYTES } from "@warmbuild/api/CiReport";
+import { findings, seconds, timeSplit, type Finding } from "@warmbuild/api/Findings";
+import { spawnSync } from "node:child_process";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { parseActivityLog } from "./ActivityLog.ts";
+import { activityLogFromXcresult, summarizeBuild, type XcresultBuildLog } from "./BuildSummary.ts";
+import { findCars, findDirs, scanCatalogs } from "./Catalogs.ts";
+import { summarizeTests, type XcresultJson } from "./TestSummary.ts";
+
+// Collects the CI report for the builds and tests that ran since `since`, from the files Xcode
+// wrote: DerivedData logs and result bundles below `roots`, asset catalogs in `workspace`.
+
+export interface CollectOptions {
+  readonly since: number;
+  readonly workspace: string;
+  readonly roots: ReadonlyArray<string>;
+  readonly statsFile?: string | undefined;
+  readonly env?: NodeJS.ProcessEnv;
+  // Runs xcrun; replaced in tests.
+  readonly xcrun?: (args: ReadonlyArray<string>) => string | undefined;
+  readonly now?: number;
+}
+
+const MAX_LOGS = 12;
+const MAX_BUNDLES = 10;
+const SKIP = new Set([".git", "node_modules", "Intermediates.noindex", "Products", "SourcePackages", "Index.noindex", "ModuleCache.noindex", "CompilationCache.noindex", "SDKStatCaches.noindex", "Data"]);
+
+const mtime = (path: string) => {
+  try {
+    return statSync(path).mtimeMs;
+  } catch {
+    return 0;
+  }
+};
+
+const realpath = (p: string) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
+};
+
+const entries = (dir: string) => {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+};
+
+export const defaultRoots = (env: NodeJS.ProcessEnv, workspace: string) =>
+  [env.RUNNER_TEMP, join(homedir(), "Library/Developer/Xcode/DerivedData"), workspace].filter((x): x is string => !!x);
+
+// DerivedData directories (those with Logs/Build or Logs/Test) below the roots.
+export const findDerivedData = (roots: ReadonlyArray<string>): Array<string> => {
+  const out = new Set<string>();
+  for (const root of roots) {
+    for (const logs of findDirs(root, "Logs", { maxDepth: 4, skip: SKIP, limit: 100 })) {
+      const names = entries(logs);
+      if (names.includes("Build") || names.includes("Test")) out.add(realpath(join(logs, "..")));
+    }
+  }
+  return [...out];
+};
+
+const defaultXcrun = (args: ReadonlyArray<string>) => {
+  const r = spawnSync("xcrun", args, { encoding: "utf8", timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
+  return r.status === 0 ? r.stdout : undefined;
+};
+
+const json = (text: string | undefined): unknown => {
+  if (!text) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
+// A result bundle's tests (absent for `xcodebuild build`) and build log.
+export const readXcresult = (
+  bundle: string,
+  xcrun: NonNullable<CollectOptions["xcrun"]>,
+): { readonly tests: XcresultJson | undefined; readonly buildLog: XcresultBuildLog | undefined } => {
+  const get = (...args: Array<string>) => json(xcrun(["xcresulttool", "get", ...args, "--path", bundle, "--compact"]));
+  const buildLog = get("log", "--type", "build") as XcresultBuildLog | undefined;
+  const summary = get("test-results", "summary") as { totalTestCount?: number } | undefined;
+  const tests = summary ? (get("test-results", "tests") as { testNodes?: ReadonlyArray<unknown> } | undefined) : undefined;
+  // xcresulttool describes a build-only bundle as a test run without tests.
+  const ran = (summary?.totalTestCount ?? 0) > 0 || (tests?.testNodes?.length ?? 0) > 0;
+  return {
+    buildLog,
+    tests:
+      summary && tests && ran
+        ? {
+            summary: summary as XcresultJson["summary"],
+            tests: tests as XcresultJson["tests"],
+            actionLog: get("log", "--type", "action") as XcresultJson["actionLog"],
+            buildLog: buildLog as XcresultJson["buildLog"],
+          }
+        : undefined,
+  };
+};
+
+const jobOf = (env: NodeJS.ProcessEnv, xcode: string): CiReport["job"] => {
+  const pr = /^refs\/pull\/(\d+)\//.exec(env.GITHUB_REF ?? "")?.[1];
+  return {
+    workflow: (env.GITHUB_WORKFLOW ?? "").slice(0, 300),
+    job: (env.GITHUB_JOB ?? "").slice(0, 300),
+    runId: env.GITHUB_RUN_ID ?? "",
+    runAttempt: Number(env.GITHUB_RUN_ATTEMPT ?? 1) || 1,
+    sha: env.GITHUB_SHA ?? "",
+    ref: env.GITHUB_REF ?? "",
+    event: env.GITHUB_EVENT_NAME ?? "",
+    pr: pr ? Number(pr) : null,
+    runner: [env.RUNNER_ENVIRONMENT, env.RUNNER_OS, env.RUNNER_ARCH, env.ImageVersion].filter(Boolean).join(" ").slice(0, 300),
+    xcode: xcode.slice(0, 300),
+  };
+};
+
+const cacheOf = (statsFile: string | undefined): CiReport["cache"] => {
+  if (!statsFile) return null;
+  try {
+    const s = JSON.parse(readFileSync(statsFile, "utf8")) as Record<string, number>;
+    return {
+      hits: (s.kvLocalHits ?? 0) + (s.kvRemoteHits ?? 0) + (s.kvBundleHits ?? 0),
+      misses: s.kvMisses ?? 0,
+      bytesDown: s.bytesDown ?? 0,
+      bytesUp: s.bytesUp ?? 0,
+    };
+  } catch {
+    return null;
+  }
+};
+
+export const collect = (options: CollectOptions): CiReport => {
+  const env = options.env ?? process.env;
+  const xcrun = options.xcrun ?? defaultXcrun;
+  const problems: Array<string> = [];
+  const derived = findDerivedData(options.roots);
+
+  const logs = derived
+    .flatMap((dd) => entries(join(dd, "Logs/Build")).filter((f) => f.endsWith(".xcactivitylog")).map((f) => join(dd, "Logs/Build", f)))
+    .filter((f) => mtime(f) >= options.since)
+    .sort((a, b) => mtime(a) - mtime(b))
+    .slice(-MAX_LOGS);
+  const builds: Array<BuildLog> = logs.flatMap((file) => {
+    try {
+      return [summarizeBuild(parseActivityLog(readFileSync(file)))];
+    } catch (e) {
+      problems.push(`build log ${file.split("/").pop()}: ${String(e instanceof Error ? e.message : e).slice(0, 200)}`);
+      return [];
+    }
+  });
+
+  const bundles = new Set<string>();
+  for (const dd of derived) for (const f of entries(join(dd, "Logs/Test"))) if (f.endsWith(".xcresult")) bundles.add(realpath(join(dd, "Logs/Test", f)));
+  for (const root of options.roots) for (const b of findDirs(root, ".xcresult", { maxDepth: 3, skip: SKIP, limit: 50 })) bundles.add(realpath(b));
+  const recent = [...bundles].filter((b) => mtime(b) >= options.since).sort((a, b) => mtime(a) - mtime(b)).slice(-MAX_BUNDLES);
+  const tests = recent.flatMap((bundle) => {
+    const name = bundle.split("/").pop();
+    const data = readXcresult(bundle, xcrun);
+    if (!data.tests && !data.buildLog) {
+      problems.push(`result bundle ${name}: xcresulttool could not read it`);
+      return [];
+    }
+    try {
+      // The build of a test action is also in Logs/Build; a build-only bundle's is not.
+      if (data.buildLog?.subsections?.length) {
+        const build = summarizeBuild(activityLogFromXcresult(data.buildLog));
+        if (!builds.some((b) => b.title === build.title && Math.abs(b.startedAt - build.startedAt) < 5_000)) builds.push(build);
+      }
+      return data.tests ? [summarizeTests(data.tests)] : [];
+    } catch (e) {
+      problems.push(`result bundle ${name}: ${String(e instanceof Error ? e.message : e).slice(0, 200)}`);
+      return [];
+    }
+  });
+  builds.sort((a, b) => a.startedAt - b.startedAt);
+
+  const xcode = (xcrun(["xcodebuild", "-version"]) ?? "").trim().split("\n").join(" ");
+  const report: CiReport = {
+    version: 1,
+    job: jobOf(env, xcode),
+    // Without a start time (outside the Action) the job starts with its first build.
+    startedAt: Math.round(options.since || Math.min(...builds.map((b) => b.startedAt), ...tests.map((t) => t.startedAt), options.now ?? Date.now())),
+    finishedAt: Math.round(options.now ?? Date.now()),
+    cache: cacheOf(options.statsFile),
+    builds,
+    tests,
+    catalogs: scanCatalogs(options.workspace),
+    cars: findCars(derived.map((dd) => join(dd, "Build/Products"))),
+    problems: problems.slice(0, 20),
+  };
+  return fit(report);
+};
+
+// Drops detail until the report fits the upload limit.
+export const fit = (report: CiReport): CiReport => {
+  const size = (r: CiReport) => Buffer.byteLength(JSON.stringify(r));
+  let r = report;
+  if (size(r) <= MAX_REPORT_BYTES) return r;
+  r = { ...r, builds: r.builds.map((b) => ({ ...b, slowTasks: b.slowTasks.slice(0, 10), rules: b.rules.slice(0, 20), targets: b.targets.slice(0, 30) })) };
+  if (size(r) <= MAX_REPORT_BYTES) return r;
+  r = { ...r, tests: r.tests.map((t) => ({ ...t, cases: t.cases.slice(0, 20) })) };
+  if (size(r) <= MAX_REPORT_BYTES) return r;
+  return { ...r, builds: r.builds.slice(-5), tests: r.tests.slice(-5), catalogs: r.catalogs.slice(0, 10) };
+};
+
+const SPLIT_LABELS: Record<string, string> = {
+  compile: "Compile",
+  cache: "Cache",
+  assets: "Asset catalogs",
+  link: "Link",
+  scripts: "Scripts",
+  other: "Other build tasks",
+  tests: "Tests",
+  waiting: "Waiting (Simulator, teardown)",
+  outside: "Outside Xcode",
+};
+
+// The job summary: where the time went and what to fix, from this job alone.
+export const markdown = (report: CiReport, extra: ReadonlyArray<Finding> = findings([report])): string => {
+  const split = timeSplit(report);
+  const total = report.finishedAt - report.startedAt;
+  const lines = ["### Where this job's minutes went", "", "| | Time | Share |", "| --- | ---: | ---: |"];
+  for (const [k, v] of Object.entries(split)) {
+    if (v < 500) continue;
+    lines.push(`| ${SPLIT_LABELS[k] ?? k} | ${seconds(v)} | ${total > 0 ? Math.round((v / total) * 100) : 0}% |`);
+  }
+  lines.push(`| **Job (from the Warmbuild step)** | **${seconds(total)}** | |`, "");
+  const hits = report.builds.reduce((a, b) => a + b.cacheHits, 0);
+  const misses = report.builds.reduce((a, b) => a + b.cacheMisses, 0);
+  if (hits + misses > 0) lines.push(`Xcode compilation cache: ${hits} hits, ${misses} misses (${Math.round((hits / (hits + misses)) * 100)}%).`, "");
+  for (const t of report.tests) {
+    lines.push(`${t.title} on ${t.destination || "?"}: ${t.passed} passed, ${t.failed} failed, ${t.skipped} skipped${t.flaky ? `, ${t.flaky} flaky` : ""}; tests ${seconds(t.testMs)}, waiting ${seconds(t.waitMs)} before and ${seconds(t.afterMs)} after.`);
+  }
+  if (report.tests.length) lines.push("");
+  if (extra.length) {
+    lines.push("#### Findings", "");
+    for (const f of extra) {
+      lines.push(`- **${f.title}**${f.saveMs ? ` — fix it and save about ${seconds(f.saveMs)} per build` : ""}. ${f.detail} ${f.fix}`);
+      for (const i of f.items.slice(0, 5)) lines.push(`  - \`${i.name}\`: ${i.value}`);
+    }
+    lines.push("");
+  }
+  if (report.problems.length) lines.push(`<details><summary>Not read</summary>\n\n${report.problems.map((p) => `- ${p}`).join("\n")}\n\n</details>`, "");
+  return lines.join("\n");
+};

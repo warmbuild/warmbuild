@@ -10,6 +10,8 @@ import {
   WebApi,
   type UserClaims,
 } from "@warmbuild/api";
+import { Findings } from "@warmbuild/api";
+import { CiReports } from "@warmbuild/backend/CiReports";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
@@ -24,6 +26,7 @@ const CLI_TOKEN_DAYS = 90;
 const GiB = 1024 ** 3;
 
 const storeDown = Effect.die;
+const INSIGHT_JOBS = 60;
 
 export const DEFAULT_ACTION_REF = "mikitahimpel/warmbuild-action@v1";
 const actionRef = (env: { readonly ACTION_REF?: string }) => env.ACTION_REF || DEFAULT_ACTION_REF;
@@ -67,6 +70,7 @@ const AccountLive = HttpApiBuilder.group(
     const env = yield* WebEnv;
     const store = yield* Store;
     const stats = yield* UsageStats;
+    const reports = yield* CiReports;
     return handlers
       .handle("me", () =>
         Effect.gen(function* () {
@@ -135,6 +139,19 @@ const AccountLive = HttpApiBuilder.group(
         Effect.gen(function* () {
           yield* tenantFor(store, yield* CurrentUser, params.tenantId);
           return yield* stats.forTenant(params.tenantId, 30);
+        }),
+      )
+      .handle("repositories", ({ params }) =>
+        Effect.gen(function* () {
+          yield* tenantFor(store, yield* CurrentUser, params.tenantId);
+          return yield* reports.repositories(params.tenantId).pipe(Effect.catch(storeDown));
+        }),
+      )
+      .handle("insights", ({ params, query }) =>
+        Effect.gen(function* () {
+          yield* tenantFor(store, yield* CurrentUser, params.tenantId);
+          const rows = yield* reports.recent(params.tenantId, query.repository, INSIGHT_JOBS).pipe(Effect.catch(storeDown));
+          return Findings.insightsOf(query.repository, rows);
         }),
       );
   }),

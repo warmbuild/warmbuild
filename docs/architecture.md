@@ -148,18 +148,57 @@ start of the month (egress, ops). It writes them to `tenants.usage_*` and sets `
 Egress or ops over quota stop the tenant's cache (429), storage stops only its writes. It runs from
 a cron trigger on the web Worker and needs an Analytics read token.
 
-## Later: test insights and selective testing
+## CI report
 
-Two features wait until after the MVP: flaky-test detection and selecting tests from cache misses.
-These choices make them cheaper later:
+Where a CI job's minutes go, from files Xcode writes anyway. The Action's post step runs
+`warmbuild report` after the cache server stops:
 
-- Every usage row carries the build id (`repo/run_id/attempt`), repository and ref, so per-build
-  history needs no new schema.
-- A cache miss is a changed compilation input. The client already counts misses per build. Logging
-  the missed KV keys per module in the build report would give "modules that changed in this build",
-  which is the input selective testing needs.
-- The build report goes through its own endpoint (`POST /v1/report`), which can take a test result
-  summary later without touching the hot path.
+- **Build logs.** Every `Logs/Build/*.xcactivitylog` written since the main step, in DerivedData
+  below `$RUNNER_TEMP`, `~/Library/Developer/Xcode/DerivedData` and the checkout (so
+  `-derivedDataPath` anywhere there is found). `ActivityLog.ts` reads the gzipped SLF0 format
+  (format 12, Xcode 26) into a flat list of sections; a log Xcode had not finished is read up to
+  its last complete task. Each top-level section is a task: its rule (`SwiftCompile`, `Ld`,
+  `CompileAssetCatalogVariant`…, the first word of its signature), its target (`in target '…'`),
+  its wall-clock time (the `TaskMetrics` attachment) and, for compile tasks, `Cache hit` or
+  `Cache miss` (the first line of its text, the same lines xcodebuild prints). `xcodebuild build`
+  (unlike `test`) leaves no `.xcactivitylog` behind, only the build log inside a result bundle when
+  given `-resultBundlePath`; `get log --type build` has the same tasks, which `BuildSummary.ts`
+  reads too. A test bundle's build log repeats its `.xcactivitylog` and is counted once.
+- **Kinds of work** (`BuildSummary.ts`): compile, cache (cache hits, key queries, materializing),
+  assets, link, scripts, other. Per kind: task time (parallel tasks each count), wall time (some
+  task of the kind ran), sole time (only that kind ran; about what the build saves without it) and
+  share (the build's wall time, time shared between kinds split evenly, idle time as other), so
+  the shares add up to the build.
+- **Result bundles.** `xcresulttool get test-results summary|tests` and `get log --type
+  action|build` per `.xcresult`: tests with their repetitions (failed then passed is flaky), the wait
+  from the end of the build to the first test (Simulator boot, install, launch) and the time after
+  the last test.
+- **Asset catalogs** in the checkout: image sets, SVG/PDF files and how many have *Preserve Vector
+  Data*; and `Assets.car` sizes in the build products.
+- **Privacy.** Only rule, target, test and file names (directories cut, long opaque tokens such as
+  cache keys replaced by `…`), durations, counts and sizes. Never source, command lines, log text or
+  environment. At most 256 KB; detail is dropped until it fits.
+
+The report goes to `POST /v1/ci-report` with the job's session (CI sessions only: the repository
+comes from the OIDC token, not the report) and lands in D1 `ci_reports`, one row per job, kept 90
+days (the web Worker's cron prunes). `packages/api/src/Findings.ts` turns a repository's recent
+reports into the time split and findings; the job summary uses the same code on the one job. Each
+finding states its estimate's assumption:
+
+| Finding | Estimated saving per build |
+| --- | --- |
+| Vector images with Preserve Vector Data | asset sole time × share of vector-preserved images |
+| Targets that miss in otherwise warm builds | their compile task time × miss rate × compile parallelism |
+| Slowest module (≥ 60 s) | half its compile time (split in two) |
+| Slowest tests (≥ 5 s) | half their time |
+| Flaky tests | the failed attempts' time (retries only, not reruns) |
+| Waiting for the Simulator (≥ 20 s) | the wait minus 10 s for install and launch |
+| Time after the last test (≥ 30 s) | that time minus 10 s |
+| SDK stat cache built on a fresh runner (≥ 10 s) | its task time |
+
+The nightly e2e checks the report on the fixture: three build logs, both result bundles, the
+deliberately flaky test, the Simulator wait and the 12 vector-preserved images in
+`fixtures/ios/App/Assets.xcassets`.
 
 ## GitHub Action
 
@@ -171,8 +210,8 @@ post step:
   the cache settings to an xcconfig and exports `XCODE_XCCONFIG_FILE`, so every later `xcodebuild`
   in the job uses the cache without changes to its command line. An xcconfig the job already set
   is `#include`d. If anything fails, it prints a warning, sets `enabled=false` and changes nothing.
-- **post** stops the server (waits up to 120 s for uploads; the build report is sent then) and
-  writes hits, misses and bytes to the job summary.
+- **post** stops the server (waits up to 120 s for uploads; the build report is sent then),
+  writes hits, misses and bytes to the job summary, then runs the CI report (below).
 - The client runs from `action/client/warmbuild.mjs`, a committed copy of the bundle
   (`pnpm --filter @warmbuild/client build:action`; CI fails when it is stale).
 
@@ -192,7 +231,7 @@ id so the first job writes new entries every night.
 | `GET /auth/github/callback` | Exchanges the code, reads `/user` and `/user/installations`, stores the user, tenants (new ones `pending`) and memberships (role from the org membership; a user account's owner is its admin), sets a 7-day session cookie |
 | `GET /setup` | GitHub's post-install redirect: back through sign-in, so a new installation is linked only when it appears in the user's `/user/installations` |
 | `POST /github/webhook` | HMAC-verified. `installation` created → pending tenant; deleted/suspended → installation dropped (status stays the admin's call) |
-| `/api/*` | `WebApi` (`packages/api/src/WebApi.ts`): account, tokens, write rules, stats, admin, CLI login |
+| `/api/*` | `WebApi` (`packages/api/src/WebApi.ts`): account, tokens, write rules, stats, CI reports (repositories, insights), admin, CLI login |
 
 - **Sessions:** HMAC-signed cookie (`HttpOnly`, `SameSite=Lax`, `Secure`), key derived from
   `SESSION_SECRET` with a purpose prefix, so cache and dashboard tokens never verify as each other.

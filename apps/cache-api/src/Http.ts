@@ -11,6 +11,8 @@ import {
   Unauthorized,
   type SessionClaims,
 } from "@warmbuild/api";
+import { MAX_REPORT_BYTES } from "@warmbuild/api/CiReport";
+import { CiReports } from "@warmbuild/backend/CiReports";
 import { sha256Hex } from "@warmbuild/backend/crypto";
 import { defaultRegions, ruleAllows, TenantDirectory, type TenantRecord } from "@warmbuild/backend/Tenants";
 import { Effect, Layer, Option, Redacted } from "effect";
@@ -147,6 +149,7 @@ const CacheLive = HttpApiBuilder.group(
     const tenants = yield* TenantDirectory;
     const usage = yield* Usage;
     const store = yield* ObjectStore;
+    const reports = yield* CiReports;
     const event = (session: SessionClaims, kind: "batch" | "build", counters: Parameters<typeof usage.record>[0]["counters"]) =>
       usage.record({
         kind,
@@ -191,6 +194,17 @@ const CacheLive = HttpApiBuilder.group(
             bytesOut: payload.bytesDown,
             bytesIn: payload.bytesUp,
           });
+        }),
+      )
+      .handle("ciReport", ({ payload }) =>
+        Effect.gen(function* () {
+          const session = yield* CurrentSession;
+          // Reports belong to a repository, which only a CI session names.
+          if (!session.repository) return yield* new BadBatch({ message: "CI reports come from GitHub Actions jobs" });
+          if (JSON.stringify(payload).length > MAX_REPORT_BYTES) return yield* new BadBatch({ message: "report too large" });
+          yield* reports
+            .save({ tenantId: session.tenantId, repository: session.repository, ref: session.ref, build: session.build, report: payload })
+            .pipe(Effect.mapError(() => new BadBatch({ message: "could not store the report, try again" })));
         }),
       );
   }),

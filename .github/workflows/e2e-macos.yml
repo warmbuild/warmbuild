@@ -36,6 +36,24 @@ jobs:
         id: warmbuild
       - name: Build and test
         run: .github/scripts/fixture-build.sh fill "$GITHUB_WORKSPACE"
+      - name: Check the CI report
+        run: |
+          node action/client/warmbuild.mjs report --workspace "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/report.json"
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP + "/report.json", "utf8"));
+            const fail = (m) => { console.log("::error::" + m); process.exit(1); };
+            const hits = r.builds.reduce((a, b) => a + b.cacheHits, 0);
+            const app = r.tests.find((t) => /FixtureAppTests/.test(t.title));
+            console.log(JSON.stringify({ builds: r.builds.map((b) => [b.title, b.wallMs, b.cacheHits, b.cacheMisses, b.categories.assets?.taskMs]), tests: r.tests.length, hits, catalogs: r.catalogs, app: app && { waitMs: app.waitMs, afterMs: app.afterMs, flaky: app.flaky }, problems: r.problems }));
+            if (r.builds.length !== 3) fail("expected the app build and the two test builds, got " + r.builds.length);
+            if (r.tests.length !== 2) fail("expected 2 test runs, got " + r.tests.length);
+            const assets = r.builds.reduce((a, b) => a + (b.categories.assets?.taskMs ?? 0), 0);
+            if (!(assets > 0)) fail("no asset catalog time in the app build");
+            if (!app || app.flaky !== 1) fail("the retried test is not reported as flaky");
+            if (!(app.waitMs > 0)) fail("no Simulator wait measured");
+            if (r.catalogs[0]?.vectorPreserved !== 12) fail("expected 12 vector-preserved images");
+            if (r.problems.length) fail("unreadable: " + r.problems.join("; "));
+          '
       - name: Check the cache was used
         if: steps.warmbuild.outputs.enabled != 'true'
         run: |

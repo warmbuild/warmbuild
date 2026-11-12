@@ -1,0 +1,232 @@
+import type { BuildLog, Category, CategoryTime, SlowTask, TargetTime } from "@warmbuild/api/CiReport";
+import { Categories } from "@warmbuild/api/CiReport";
+import type { ActivityLog, LogSection } from "./ActivityLog.ts";
+
+// The build log of a result bundle, as `xcresulttool get log --type build` prints it.
+export interface XcresultBuildLog {
+  readonly title?: string;
+  readonly startTime?: number;
+  readonly duration?: number;
+  readonly subsections?: ReadonlyArray<{
+    readonly title?: string;
+    readonly startTime?: number;
+    readonly duration?: number;
+    readonly commandInvocationDetails?: { readonly commandDetails?: string; readonly emittedOutput?: string };
+    readonly attachments?: ReadonlyArray<{ readonly uniformTypeIdentifier?: string; readonly data?: string }>;
+  }>;
+}
+
+const APPLE_EPOCH_SECONDS = 978_307_200;
+export const appleToUnixMs = (seconds: number) => (seconds + APPLE_EPOCH_SECONDS) * 1000;
+
+const firstLine = (text: string | undefined) => (text ?? "").split(/\r?\n/, 1)[0]!.slice(0, 2000).trim();
+
+// The same tasks as the .xcactivitylog, from a result bundle: `xcodebuild build` keeps a build log
+// only in a result bundle (-resultBundlePath).
+export const activityLogFromXcresult = (log: XcresultBuildLog): ActivityLog => {
+  const start = (log.startTime ?? 0) - APPLE_EPOCH_SECONDS;
+  return {
+    title: log.title ?? "",
+    start,
+    end: start + (log.duration ?? 0),
+    complete: true,
+    sections: (log.subsections ?? []).map((s) => ({
+      depth: 1,
+      title: s.title ?? "",
+      signature: firstLine(s.commandInvocationDetails?.commandDetails) || (s.title ?? ""),
+      start: (s.startTime ?? 0) - APPLE_EPOCH_SECONDS,
+      end: (s.startTime ?? 0) - APPLE_EPOCH_SECONDS + (s.duration ?? 0),
+      head: firstLine(s.commandInvocationDetails?.emittedOutput),
+      attachments: Object.fromEntries((s.attachments ?? []).filter((a) => a.uniformTypeIdentifier).map((a) => [a.uniformTypeIdentifier!, a.data ?? ""])),
+    })),
+  };
+};
+
+const COMPILE = new Set([
+  "SwiftCompile",
+  "SwiftEmitModule",
+  "CompileC",
+  "PrecompileModule",
+  "ScanDependencies",
+  "SwiftDriver",
+  "SwiftDriverJobDiscovery",
+  "SwiftMergeGeneratedHeaders",
+  "SwiftGeneratePch",
+  "SwiftExplicitDependencyGeneratePcm",
+  "SwiftExplicitDependencyCompileModuleFromInterface",
+  "CompileMetalFile",
+  "MetalLink",
+  "CompileSwiftSources",
+]);
+const LINK = new Set(["Ld", "Libtool", "CreateUniversalBinary", "GenerateDSYMFile", "GenerateTAPI", "CopySwiftLibs"]);
+const SCRIPTS = new Set(["PhaseScriptExecution", "RunScript"]);
+const ASSETS = /^(CompileAssetCatalog|CompileAssetCatalogVariant|LinkAssetCatalog|CompileStoryboard|LinkStoryboards|CompileXIB|CopyPNGFile|CompileIconComposer|CompileSKAdNetworkIdentifiers)$/;
+
+export const ruleOf = (signature: string) => {
+  const first = signature.split(" ", 1)[0]!.replace(/\\?:$/, "");
+  return /^[A-Z][A-Za-z]{1,60}$/.test(first) ? first : "Other";
+};
+
+const cacheResult = (head: string) => (head === "Cache hit" ? "hit" : head === "Cache miss" ? "miss" : undefined);
+
+export const categoryOf = (rule: string, section: Pick<LogSection, "title" | "signature" | "head">): Category => {
+  if (cacheResult(section.head) === "hit") return "cache";
+  if (rule.startsWith("SwiftCaching") || rule.startsWith("ClangCaching") || rule === "ValidateCAS") return "cache";
+  if (ASSETS.test(rule) || (rule === "ExecuteExternalTool" && /\/actool\b|asset/i.test(`${section.signature} ${section.title}`))) return "assets";
+  if (COMPILE.has(rule)) return "compile";
+  if (LINK.has(rule)) return "link";
+  if (SCRIPTS.has(rule)) return "scripts";
+  return "other";
+};
+
+const TARGET = /\(in target '([^']{1,200})' from project '[^']{0,200}'\)/;
+
+// A title with every absolute path cut down to its last component.
+// Long opaque tokens (cache keys, hashes) become an ellipsis.
+const shortTitle = (title: string) =>
+  title
+    .replace(/(?:\/[^\s/]+)+\/([^\s/]+)/g, "$1")
+    .replace(/[A-Za-z0-9_~+=-]{32,}/g, "…")
+    .slice(0, 200);
+
+interface Task {
+  readonly rule: string;
+  readonly category: Category;
+  readonly target: string;
+  readonly item: string;
+  readonly start: number;
+  readonly ms: number;
+  readonly cache: "hit" | "miss" | undefined;
+}
+
+const metricsOf = (s: LogSection): { start: number; ms: number } => {
+  const raw = s.attachments["com.apple.dt.ActivityLogSectionAttachment.TaskMetrics"];
+  if (raw) {
+    try {
+      const m = JSON.parse(raw) as { wcStartTime?: number; wcDuration?: number };
+      if (typeof m.wcStartTime === "number" && typeof m.wcDuration === "number") {
+        return { start: appleToUnixMs(m.wcStartTime / 1e6), ms: m.wcDuration / 1000 };
+      }
+    } catch {}
+  }
+  return { start: appleToUnixMs(s.start), ms: Math.max(0, (s.end - s.start) * 1000) };
+};
+
+const tasksOf = (log: ActivityLog): Array<Task> =>
+  log.sections
+    .filter((s) => s.depth === 1)
+    .map((s) => {
+      const rule = ruleOf(s.signature);
+      const { start, ms } = metricsOf(s);
+      return {
+        rule,
+        category: categoryOf(rule, s),
+        target: TARGET.exec(s.signature)?.[1] ?? "",
+        item: shortTitle(s.title),
+        start,
+        ms,
+        cache: cacheResult(s.head),
+      };
+    });
+
+// Per category: the time any of its tasks ran, the time only its tasks ran, and its share of the
+// build's wall time when the time several categories run at once is split between them.
+const timeline = (tasks: ReadonlyArray<Task>, from: number, to: number) => {
+  const events: Array<{ at: number; category: Category; delta: 1 | -1 }> = [];
+  for (const t of tasks) {
+    if (t.ms <= 0) continue;
+    events.push({ at: t.start, category: t.category, delta: 1 }, { at: t.start + t.ms, category: t.category, delta: -1 });
+  }
+  events.sort((a, b) => a.at - b.at || a.delta - b.delta);
+  const active = new Map<Category, number>();
+  const wall = new Map<Category, number>();
+  const sole = new Map<Category, number>();
+  const share = new Map<Category, number>();
+  let last = from;
+  let idle = 0;
+  const advance = (until: number) => {
+    const dt = Math.max(0, until - last);
+    if (dt > 0) {
+      const running = [...active].filter(([, n]) => n > 0).map(([c]) => c);
+      if (running.length === 0) idle += dt;
+      for (const c of running) {
+        wall.set(c, (wall.get(c) ?? 0) + dt);
+        share.set(c, (share.get(c) ?? 0) + dt / running.length);
+      }
+      if (running.length === 1) sole.set(running[0]!, (sole.get(running[0]!) ?? 0) + dt);
+    }
+    last = Math.max(last, until);
+  };
+  for (const e of events) {
+    advance(e.at);
+    active.set(e.category, (active.get(e.category) ?? 0) + e.delta);
+  }
+  advance(to);
+  return { wall, sole, share, idle };
+};
+
+const round = (n: number) => Math.round(n);
+
+export const summarizeBuild = (log: ActivityLog): BuildLog => {
+  const tasks = tasksOf(log);
+  const from = appleToUnixMs(log.start);
+  const to = Math.max(appleToUnixMs(log.end), ...tasks.map((t) => t.start + t.ms));
+  const { wall, sole, share, idle } = timeline(tasks, from, to);
+
+  const categories: Record<string, CategoryTime> = {};
+  for (const c of Categories) {
+    const mine = tasks.filter((t) => t.category === c);
+    categories[c] = {
+      tasks: mine.length,
+      taskMs: round(mine.reduce((a, t) => a + t.ms, 0)),
+      wallMs: round(wall.get(c) ?? 0),
+      soleMs: round(sole.get(c) ?? 0),
+      shareMs: round((share.get(c) ?? 0) + (c === "other" ? idle : 0)),
+    };
+  }
+
+  const rules = new Map<string, { tasks: number; taskMs: number }>();
+  for (const t of tasks) {
+    const r = rules.get(t.rule) ?? { tasks: 0, taskMs: 0 };
+    r.tasks++;
+    r.taskMs += t.ms;
+    rules.set(t.rule, r);
+  }
+
+  const targets = new Map<string, { tasks: number; taskMs: number; compileMs: number; cacheHits: number; cacheMisses: number }>();
+  for (const t of tasks) {
+    if (!t.target) continue;
+    const r = targets.get(t.target) ?? { tasks: 0, taskMs: 0, compileMs: 0, cacheHits: 0, cacheMisses: 0 };
+    r.tasks++;
+    r.taskMs += t.ms;
+    if (t.category === "compile" || t.cache) r.compileMs += t.ms;
+    if (t.cache === "hit") r.cacheHits++;
+    if (t.cache === "miss") r.cacheMisses++;
+    targets.set(t.target, r);
+  }
+
+  const slowTasks: Array<SlowTask> = [...tasks]
+    .filter((t) => t.ms >= 500 && t.category !== "cache")
+    .sort((a, b) => b.ms - a.ms)
+    .slice(0, 25)
+    .map((t) => ({ rule: t.rule, target: t.target, item: t.item, ms: round(t.ms) }));
+
+  return {
+    title: shortTitle(log.title) || "Build",
+    startedAt: round(from),
+    wallMs: round(to - from),
+    status: log.complete ? "complete" : "truncated",
+    categories,
+    rules: [...rules]
+      .map(([rule, r]) => ({ rule, tasks: r.tasks, taskMs: round(r.taskMs) }))
+      .sort((a, b) => b.taskMs - a.taskMs)
+      .slice(0, 40),
+    targets: [...targets]
+      .map(([name, r]) => ({ name, ...r, taskMs: round(r.taskMs), compileMs: round(r.compileMs) }) satisfies TargetTime)
+      .sort((a, b) => b.taskMs - a.taskMs)
+      .slice(0, 60),
+    slowTasks,
+    cacheHits: tasks.filter((t) => t.cache === "hit").length,
+    cacheMisses: tasks.filter((t) => t.cache === "miss").length,
+  };
+};

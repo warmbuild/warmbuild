@@ -1,4 +1,5 @@
 import { D1Client } from "@effect/sql-d1";
+import { CiReports } from "@warmbuild/backend/CiReports";
 import { TenantDirectory } from "@warmbuild/backend/Tenants";
 import { Context, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
@@ -20,6 +21,7 @@ export interface AppOverrides {
 
 export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
   const envLayer = Layer.succeed(WorkerEnv, env);
+  const d1 = D1Client.layer({ db: env.DB }).pipe(Layer.orDie);
   const services = Layer.mergeAll(
     ObjectStore.layer,
     Sessions.layer,
@@ -28,9 +30,8 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
     Oidc.layer({ issuer: overrides.issuer ?? GITHUB_ISSUER, audience: env.OIDC_AUDIENCE ?? "warmbuild" }).pipe(
       Layer.provide(overrides.jwks ?? JwksSource.github),
     ),
-    TenantDirectory.layer({ ttlMillis: overrides.tenantTtlMillis ?? 60_000 }).pipe(
-      Layer.provide(D1Client.layer({ db: env.DB }).pipe(Layer.orDie)),
-    ),
+    TenantDirectory.layer({ ttlMillis: overrides.tenantTtlMillis ?? 60_000 }).pipe(Layer.provide(d1)),
+    CiReports.layer.pipe(Layer.provide(d1)),
   ).pipe(Layer.provideMerge(envLayer));
 
   const app = HttpRouter.toWebHandler(

@@ -28,6 +28,11 @@ unchanged. Pushes to each repository's default branch write; everything else onl
 this under *Write rules*). If anything goes wrong, the build runs without the cache. Hits, misses
 and bytes appear in the job summary.
 
+After each job the Action also reports where its minutes went (compile, cache, asset catalogs,
+link, tests, waiting for the Simulator) with findings and an estimated saving for each, in the job
+summary and per repository on the dashboard's *CI report* tab. See
+[docs/architecture.md](docs/architecture.md#ci-report).
+
 On a Mac: `warmbuild login`, then `warmbuild run -- xcodebuild …`.
 
 ## Develop

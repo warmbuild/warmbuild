@@ -1,0 +1,213 @@
+import type { CiReport } from "@warmbuild/api/CiReport";
+import { findings, timeSplit } from "@warmbuild/api/Findings";
+import { describe, expect, it } from "@effect/vitest";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseActivityLog } from "../src/ActivityLog.ts";
+import { activityLogFromXcresult, categoryOf, ruleOf, summarizeBuild } from "../src/BuildSummary.ts";
+import { scanCatalogs } from "../src/Catalogs.ts";
+import { collect, fit, markdown } from "../src/Report.ts";
+import { summarizeTests } from "../src/TestSummary.ts";
+
+// Logs and xcresulttool output from a run of the fixture on a GitHub macOS runner with Xcode 26.6.
+const fixtures = join(import.meta.dirname, "fixtures");
+const log = (name: string) => readFileSync(join(fixtures, name));
+const xcresult = (name: string) => JSON.parse(readFileSync(join(fixtures, `xcresult-${name}.json`), "utf8"));
+
+describe("build logs", () => {
+  it("reads Xcode 26 logs and counts the same cache hits and misses xcodebuild printed", () => {
+    const macos = summarizeBuild(parseActivityLog(log("test-macos.xcactivitylog")));
+    expect(macos.title).toBe("Testing project Fixture with scheme FixtureTests");
+    expect(macos.status).toBe("complete");
+    expect([macos.cacheHits, macos.cacheMisses]).toEqual([108, 6]);
+    const ios = summarizeBuild(parseActivityLog(log("test-ios.xcactivitylog")));
+    expect([ios.cacheHits, ios.cacheMisses]).toEqual([7, 6]);
+    expect(ios.targets.map((t) => t.name).sort()).toEqual(["FixtureAppTests", "FixtureKit", "FixtureMath"]);
+  });
+
+  it("reads the same build from a result bundle's build log", () => {
+    const fromBundle = summarizeBuild(activityLogFromXcresult(JSON.parse(readFileSync(join(fixtures, "xcresult-build-FixtureTests.json"), "utf8"))));
+    const fromLog = summarizeBuild(parseActivityLog(log("test-macos.xcactivitylog")));
+    expect([fromBundle.cacheHits, fromBundle.cacheMisses]).toEqual([108, 6]);
+    expect(fromBundle.title).toBe(fromLog.title);
+    expect(Math.abs(fromBundle.startedAt - fromLog.startedAt)).toBeLessThan(1000);
+    expect(Math.abs(fromBundle.wallMs - fromLog.wallMs)).toBeLessThan(1000);
+  });
+
+  it("splits the build's wall time between kinds of work so the shares add up", () => {
+    const b = summarizeBuild(parseActivityLog(log("test-macos.xcactivitylog")));
+    const shares = Object.values(b.categories).reduce((a, c) => a + c.shareMs, 0);
+    expect(Math.abs(shares - b.wallMs)).toBeLessThan(5);
+    for (const c of Object.values(b.categories)) {
+      expect(c.soleMs).toBeLessThanOrEqual(c.wallMs + 1);
+      expect(c.wallMs).toBeLessThanOrEqual(b.wallMs + 1);
+    }
+  });
+
+  it("keeps the complete tasks of a log Xcode had not finished writing", () => {
+    const parsed = parseActivityLog(log("truncated.xcactivitylog"));
+    expect(parsed.complete).toBe(false);
+    expect(parsed.sections.length).toBeGreaterThan(50);
+    expect(summarizeBuild(parsed).status).toBe("truncated");
+  });
+
+  it("keeps file names, not paths or cache keys", () => {
+    const b = summarizeBuild(parseActivityLog(log("test-macos.xcactivitylog")));
+    const text = JSON.stringify(b);
+    expect(text).not.toContain("/Users/");
+    expect(text).not.toContain("/tmp/");
+    for (const t of b.slowTasks) expect(t.item).not.toMatch(/[A-Za-z0-9_-]{32,}/);
+  });
+
+  it("sorts tasks into kinds", () => {
+    const t = (signature: string, head = "", title = "") => categoryOf(ruleOf(signature), { signature, head, title });
+    expect(t("SwiftCompile normal arm64 x.swift", "Cache miss")).toBe("compile");
+    expect(t("SwiftCompile normal arm64 x.swift", "Cache hit")).toBe("cache");
+    expect(t("SwiftCachingKeyQuery abc")).toBe("cache");
+    expect(t("CompileAssetCatalogVariant thinned /x/App.app /x/Assets.xcassets")).toBe("assets");
+    expect(t("Ld /x/App normal")).toBe("link");
+    expect(t("PhaseScriptExecution Lint /x/script.sh")).toBe("scripts");
+    expect(t("eyJibHVlcHJpbnRQcm92aWRlcl9wcm92aWRlckZpbGVQYXRoU3RyaW5n")).toBe("other");
+  });
+});
+
+describe("result bundles", () => {
+  it("finds the Simulator wait, the teardown and a test that passed on retry", () => {
+    const run = summarizeTests(xcresult("FixtureAppTests"));
+    expect(run.destination).toBe("iPhone 17 Pro, iOS Simulator 26.5");
+    expect(run.waitMs).toBeGreaterThan(40_000);
+    expect(run.afterMs).toBeGreaterThan(60_000);
+    expect(run.testMs).toBeLessThan(10_000);
+    expect(run.flaky).toBe(1);
+    expect(run.cases[0]).toMatchObject({ id: "FixtureAppTests/CatalogTests/testPassesOnRetry", runs: 2, failures: 1, result: "Passed" });
+    expect(run.cases.find((c) => c.id.endsWith("testLargeSampleIsSlow"))!.ms).toBeGreaterThan(1900);
+  });
+
+  it("reads macOS test runs too", () => {
+    const run = summarizeTests(xcresult("FixtureTests"));
+    expect([run.passed, run.failed, run.flaky, run.total]).toEqual([2, 0, 0, 2]);
+    expect(run.waitMs).toBeLessThan(5_000);
+  });
+});
+
+describe("asset catalogs", () => {
+  it("counts vector images with Preserve Vector Data", () => {
+    const [catalog] = scanCatalogs(join(import.meta.dirname, "../../../fixtures/ios"));
+    expect(catalog).toMatchObject({ path: "App/Assets.xcassets", images: 12, svg: 12, pdf: 0, vectorPreserved: 12 });
+  });
+});
+
+const fakeXcrun = (args: ReadonlyArray<string>) => {
+  if (args[0] === "xcodebuild") return "Xcode 26.6\nBuild version 17F00\n";
+  const bundle = args[args.indexOf("--path") + 1]!;
+  if (bundle.includes("Build-Only")) {
+    if (args.includes("summary")) return JSON.stringify({ title: "Build", totalTestCount: 0, passedTests: 0 });
+    if (args.includes("tests")) return JSON.stringify({ testNodes: [] });
+    if (!args.includes("build")) return undefined;
+    const log = JSON.parse(readFileSync(join(fixtures, "xcresult-build-FixtureTests.json"), "utf8"));
+    const shift = (x: { startTime: number }) => ({ ...x, startTime: x.startTime - 120 });
+    return JSON.stringify({ ...shift(log), title: "Building project Fixture with scheme Fixture", subsections: log.subsections.map(shift) });
+  }
+  const data = xcresult(bundle.includes("FixtureAppTests") ? "FixtureAppTests" : "FixtureTests");
+  const what = args.slice(2, 4).join(" ");
+  if (what === "test-results summary") return JSON.stringify(data.summary);
+  if (what === "test-results tests") return JSON.stringify(data.tests);
+  if (args.includes("action")) return JSON.stringify(data.actionLog);
+  if (args.includes("build")) return bundle.includes("FixtureTests") ? readFileSync(join(fixtures, "xcresult-build-FixtureTests.json"), "utf8") : JSON.stringify(data.buildLog);
+  return undefined;
+};
+
+const collected = () => {
+  const temp = mkdtempSync(join(tmpdir(), "warmbuild-report-"));
+  const dd = join(temp, "dd");
+  mkdirSync(join(dd, "Logs/Build"), { recursive: true });
+  for (const f of ["test-macos.xcactivitylog", "test-ios.xcactivitylog"]) cpSync(join(fixtures, f), join(dd, "Logs/Build", f));
+  mkdirSync(join(temp, "Build-Only.xcresult"), { recursive: true });
+  for (const name of ["Test-FixtureTests-1.xcresult", "Test-FixtureAppTests-2.xcresult"]) mkdirSync(join(dd, "Logs/Test", name), { recursive: true });
+  const since = Date.now() - 60_000;
+  return collect({
+    since,
+    now: since + 10 * 60_000,
+    workspace: join(import.meta.dirname, "../../../fixtures/ios"),
+    roots: [temp],
+    env: { GITHUB_REF: "refs/pull/7/merge", GITHUB_JOB: "app", GITHUB_RUN_ID: "99", GITHUB_EVENT_NAME: "pull_request" },
+    xcrun: fakeXcrun,
+  });
+};
+
+describe("collect", () => {
+  it("assembles a report from DerivedData below the roots", () => {
+    const r = collected();
+    // Two .xcactivitylogs and a build-only bundle (-resultBundlePath); the FixtureTests bundle's
+    // build log is the same build as its .xcactivitylog and counts once.
+    expect(r.builds.map((b) => b.title)).toEqual([
+      "Building project Fixture with scheme Fixture",
+      "Testing project Fixture with scheme FixtureTests",
+      "Testing project Fixture with scheme FixtureAppTests",
+    ]);
+    expect(r.tests.map((t) => t.title).sort()).toEqual(["Test - FixtureAppTests", "Test - FixtureTests"]);
+    expect(r.catalogs[0]!.vectorPreserved).toBe(12);
+    expect(r.job).toMatchObject({ pr: 7, job: "app", runId: "99", xcode: "Xcode 26.6 Build version 17F00" });
+    expect(r.problems).toEqual([]);
+  });
+
+  it("puts every minute of the job somewhere", () => {
+    const r = collected();
+    const split = timeSplit(r);
+    const total = Object.values(split).reduce((a, b) => a + b, 0);
+    expect(split.waiting).toBeGreaterThan(100_000);
+    expect(Math.abs(total - (r.finishedAt - r.startedAt))).toBeLessThan(1000);
+  });
+
+  it("writes a summary with findings", () => {
+    const text = markdown(collected());
+    expect(text).toContain("Where this job's minutes went");
+    expect(text).toContain("Tests wait");
+    expect(text).toContain("flaky test");
+    expect(text).toContain("FixtureAppTests/CatalogTests/testPassesOnRetry");
+  });
+
+  it("drops detail until a report fits the upload limit", () => {
+    const r = collected();
+    const huge: CiReport = { ...r, tests: r.tests.map((t) => ({ ...t, cases: Array.from({ length: 60 }, (_, i) => ({ ...t.cases[0]!, id: `${"x".repeat(250)}${i}` })) })) };
+    const many: CiReport = { ...huge, builds: Array.from({ length: 20 }, () => r.builds[0]!), tests: Array.from({ length: 20 }, () => huge.tests[0]!) };
+    expect(Buffer.byteLength(JSON.stringify(fit(many)))).toBeLessThanOrEqual(256 * 1024);
+  });
+});
+
+const report = (overrides: Partial<CiReport> = {}): CiReport => ({ ...collected(), ...overrides });
+
+describe("findings", () => {
+  it("estimates the saving from vector images by their share of the catalog", () => {
+    const base = report();
+    const withAssets: CiReport = {
+      ...base,
+      builds: base.builds.map((b) => ({ ...b, categories: { ...b.categories, assets: { tasks: 2, taskMs: 300_000, wallMs: 120_000, soleMs: 100_000, shareMs: 110_000 } } })),
+      catalogs: [{ path: "App/Assets.xcassets", images: 250, svg: 195, pdf: 0, vectorPreserved: 195, bytes: 4e6 }],
+      cars: [{ product: "App.app", bytes: 31.6e6 }],
+    };
+    const f = findings([withAssets]).find((x) => x.kind === "assets")!;
+    expect(f.title).toContain("195 vector images");
+    // 100 s per build where only asset tasks ran, 195 of 250 images.
+    expect(f.saveMs).toBe(Math.round(base.builds.length * 100_000 * (195 / 250)));
+    expect(f.detail).toContain("31.6 MB");
+  });
+
+  it("flags targets that keep missing in otherwise warm builds", () => {
+    const base = report();
+    const b = base.builds[0]!;
+    const missing: CiReport = {
+      ...base,
+      builds: [{ ...b, cacheHits: 500, cacheMisses: 40, targets: [...b.targets, { name: "Generated", tasks: 40, taskMs: 90_000, compileMs: 90_000, cacheHits: 0, cacheMisses: 40 }] }],
+    };
+    const f = findings([missing, missing, missing]).find((x) => x.kind === "cache-misses")!;
+    expect(f.items[0]!.name).toBe("Generated");
+    expect(f.saveMs).toBeGreaterThan(10_000);
+  });
+
+  it("finds nothing to fix in a fast, clean job", () => {
+    const clean: CiReport = { ...report(), tests: [], catalogs: [], cars: [], builds: [] };
+    expect(findings([clean])).toEqual([]);
+  });
+});
