@@ -205,6 +205,31 @@ The nightly e2e checks the report on the fixture: three build logs, both result 
 deliberately flaky test, the Simulator wait and the 12 vector-preserved images in
 `fixtures/ios/App/Assets.xcassets`.
 
+## Test selection
+
+`packages/client/src/selection` (design and measurements in [test-selection.md](test-selection.md)).
+`warmbuild tests` builds the reference map from the checkout on every run, so there is no map to
+store or keep fresh:
+
+- `SwiftSource.ts` scans a Swift file (comments and strings blanked, brace depth tracked) for its
+  top-level declarations and extensions, the capitalised names it mentions, and its test suites
+  (XCTest classes with `test…()` methods, Swift Testing types holding `@Test` functions, free
+  `@Test` functions).
+- `Select.ts` links each file to the files declaring the types it names, from both the base and the
+  changed tree, and selects test files within two links of a changed file, plus the rules
+  (run-everything triggers, fixtures, UI tests, always-run suites, a seeded sample).
+- `Git.ts` finds the base: the merge commit's first parent in a pull-request job (fetching one more
+  commit when the checkout is shallow), else the merge base with the default branch.
+
+The Action's main step runs it on pull requests (`select-tests: true`) before starting the cache
+server, writes the selection to `$RUNNER_TEMP/warmbuild/selection.json`, and the post step's CI
+report carries it (`selection`; ids capped at 3000), with `merged`, the pull requests a push's
+commit messages name. The dashboard (`SelectionInsights.ts`) counts a miss when a default-branch
+job fails a test the job before it did not fail, the test never flaked in the window, and a pull
+request merged in between (pushes with no test run pass their `merged` on) skipped it.
+`GET /v1/test-hints` answers with suites that failed or flaked in the last ten default-branch jobs;
+`warmbuild tests` always runs those.
+
 ## GitHub Action
 
 `action.yml` at the repository root (`uses: ./` in this repo; it moves to a public repository at

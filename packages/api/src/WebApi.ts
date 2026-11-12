@@ -145,6 +145,19 @@ export const FindingView = Schema.Struct({
 });
 export type FindingView = typeof FindingView.Type;
 
+export const SelectionView = Schema.Struct({
+  jobs: Schema.Number,
+  ranAll: Schema.Number,
+  medianShare: Schema.Number,
+  medianSelected: Schema.Number,
+  medianTotal: Schema.Number,
+  savedMsPerJob: Schema.Number,
+  savedMs: Schema.Number,
+  checkedFailures: Schema.Number,
+  misses: Schema.Array(Schema.Struct({ test: Schema.String, sha: Schema.String, runId: Schema.String, at: Schema.Number, pr: Schema.Number })),
+});
+export type SelectionView = typeof SelectionView.Type;
+
 export const Insights = Schema.Struct({
   repository: Schema.String,
   jobs: Schema.Array(JobRow),
@@ -152,6 +165,8 @@ export const Insights = Schema.Struct({
   split: Split,
   findings: Schema.Array(FindingView),
   latest: Schema.NullOr(CiReport),
+  // Test selection on pull requests, when the repository uses it.
+  selection: Schema.NullOr(SelectionView),
 });
 export type Insights = typeof Insights.Type;
 

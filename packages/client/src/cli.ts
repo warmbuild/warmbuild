@@ -12,6 +12,7 @@ import { login } from "./Login.ts";
 import { collect, defaultRoots, markdown } from "./Report.ts";
 import { CredentialSource, httpTransport, Transport } from "./Transport.ts";
 import { selftest } from "./Selftest.ts";
+import { testsCommand } from "./selection/command.ts";
 import { serve } from "./Server.ts";
 import { supervise } from "./Supervisor.ts";
 
@@ -274,6 +275,7 @@ const root = Command.make("warmbuild").pipe(
     linkCommand,
     runCommand,
     reportCommand,
+    testsCommand,
     flagsCommand,
     daemonCommand,
     serveCommand,

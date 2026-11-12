@@ -1,9 +1,10 @@
-# Test selection (design, for review)
+# Test selection
 
 Issue #16. A pull request, and a coding agent running tests on a Mac, runs only the tests its change
 can reach. The default branch keeps running everything and catches what selection skipped. Opt-in
-per repository. Nothing here is built yet beyond `scripts/selection-replay.mjs`, which measures the
-cheap version of the map on a real repository's history.
+per repository. Version 1 is built (`warmbuild tests`, the Action's `select-tests` input, the
+dashboard's *Test selection* card); `scripts/selection-replay.mjs` measures it on a repository's
+history. How it is built: [architecture.md](architecture.md#test-selection).
 
 ## What has to hold
 
@@ -91,11 +92,14 @@ misses with links to the pull request and the commit, and the map's age.
 
 ## Where it lives
 
-The map is per repository and per default-branch commit, a few hundred KB compressed (test id →
-file ids, file id → path hash and content hash). It is stored in the tenant's existing R2 prefix
-(`t/<tenantId>/m/<repository hash>/<sha>`) through the cache API with the same CI session, and
-the latest pointer in D1 next to the CI reports. Opt-in is a per-repository setting in the
-dashboard plus an Action input (`select-tests: true`).
+Version 1 needs no stored map: the static map is built from the checkout in about half a second on
+every run, from the base and the changed tree together (so references the change adds or removes
+both count), and is never stale. What is stored is the outcome: each pull-request job's CI report
+carries its selection (ids, counts, the reason), and each default-branch job the pull requests its
+push merged; misses and minutes saved are computed from those. Recent default-branch failures come
+from the same reports (`GET /v1/test-hints`). Version 2's coverage map will need storage: per
+repository and default-branch commit, in the tenant's R2 prefix. Opt-in is the Action input
+(`select-tests: true`); a pull request without it runs as before.
 
 ## Measured
 
@@ -137,6 +141,11 @@ node scripts/selection-replay.mjs --repo <checkout> --commits 100 \
   and skipped on pull requests altogether today). Static references cannot select them; version 2's
   per-test app coverage can, and would let pull requests run the few UI tests their change
   reaches instead of none.
+
+With the shipped code (`warmbuild tests`: both trees, UI tests on any app change) on the same 100
+commits: 24 of 86 relevant commits run everything; the others run a median of 34 of 505 unit tests
+and 12 of 1,273 package tests, and the UI tests on 59 of 62 (any app change). Median test time
+saved per commit, unit and package tests: 9.0 min (mean 6.5 min).
 
 ## Proposal
 

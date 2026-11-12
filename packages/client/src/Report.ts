@@ -1,4 +1,4 @@
-import { type BuildLog, type CiReport, MAX_REPORT_BYTES } from "@warmbuild/api/CiReport";
+import { type BuildLog, type CiReport, MAX_REPORT_BYTES, MAX_SELECTION_IDS } from "@warmbuild/api/CiReport";
 import { findings, seconds, timeSplit, type Finding } from "@warmbuild/api/Findings";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -121,6 +121,35 @@ const jobOf = (env: NodeJS.ProcessEnv, xcode: string): CiReport["job"] => {
   };
 };
 
+// The selection the Action's main step made (`warmbuild tests --out`), when it made one.
+const selectionOf = (file: string | undefined): CiReport["selection"] => {
+  if (!file) return null;
+  try {
+    const s = JSON.parse(readFileSync(file, "utf8")) as NonNullable<CiReport["selection"]>;
+    return { ...s, reason: s.reason.slice(0, 300), ids: s.ids.slice(0, MAX_SELECTION_IDS), targets: s.targets.slice(0, 500) };
+  } catch {
+    return null;
+  }
+};
+
+// Pull request numbers in a push's commit messages: "Title (#12)" from a squash merge, "Merge pull
+// request #12" from a merge commit.
+export const mergedOf = (env: NodeJS.ProcessEnv): Array<number> => {
+  if (env.GITHUB_EVENT_NAME !== "push" || !env.GITHUB_EVENT_PATH) return [];
+  try {
+    const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8")) as { commits?: Array<{ message?: string }> };
+    const prs = new Set<number>();
+    for (const c of event.commits ?? []) {
+      const first = (c.message ?? "").split("\n")[0]!;
+      const m = /^Merge pull request #(\d+)/.exec(first) ?? /\(#(\d+)\)\s*$/.exec(first);
+      if (m) prs.add(Number(m[1]));
+    }
+    return [...prs].slice(0, 100);
+  } catch {
+    return [];
+  }
+};
+
 const cacheOf = (statsFile: string | undefined): CiReport["cache"] => {
   if (!statsFile) return null;
   try {
@@ -193,6 +222,8 @@ export const collect = (options: CollectOptions): CiReport => {
     tests,
     catalogs: scanCatalogs(options.workspace),
     cars: findCars(derived.map((dd) => join(dd, "Build/Products"))),
+    selection: selectionOf(env.WARMBUILD_SELECTION),
+    merged: mergedOf(env),
     problems: problems.slice(0, 20),
   };
   return fit(report);
@@ -207,7 +238,9 @@ export const fit = (report: CiReport): CiReport => {
   if (size(r) <= MAX_REPORT_BYTES) return r;
   r = { ...r, tests: r.tests.map((t) => ({ ...t, cases: t.cases.slice(0, 20) })) };
   if (size(r) <= MAX_REPORT_BYTES) return r;
-  return { ...r, builds: r.builds.slice(-5), tests: r.tests.slice(-5), catalogs: r.catalogs.slice(0, 10) };
+  r = { ...r, builds: r.builds.slice(-5), tests: r.tests.slice(-5), catalogs: r.catalogs.slice(0, 10) };
+  if (size(r) <= MAX_REPORT_BYTES || !r.selection) return r;
+  return { ...r, selection: null };
 };
 
 const SPLIT_LABELS: Record<string, string> = {

@@ -12,6 +12,7 @@ import {
   type SessionClaims,
 } from "@warmbuild/api";
 import { MAX_REPORT_BYTES } from "@warmbuild/api/CiReport";
+import { testHints } from "@warmbuild/api/SelectionInsights";
 import { CiReports } from "@warmbuild/backend/CiReports";
 import { sha256Hex } from "@warmbuild/backend/crypto";
 import { defaultRegions, ruleAllows, TenantDirectory, type TenantRecord } from "@warmbuild/backend/Tenants";
@@ -205,6 +206,18 @@ const CacheLive = HttpApiBuilder.group(
           yield* reports
             .save({ tenantId: session.tenantId, repository: session.repository, ref: session.ref, build: session.build, report: payload })
             .pipe(Effect.mapError(() => new BadBatch({ message: "could not store the report, try again" })));
+        }),
+      )
+      .handle("testHints", ({ query }) =>
+        Effect.gen(function* () {
+          const session = yield* CurrentSession;
+          // A CI session reads its own repository; a token (a developer's Mac) names one of its tenant's.
+          const repository = session.repository || query.repository;
+          if (!repository) return yield* new BadBatch({ message: "name a repository" });
+          const rows = yield* reports
+            .recent(session.tenantId, repository, 40)
+            .pipe(Effect.mapError(() => new BadBatch({ message: "could not read the reports, try again" })));
+          return testHints(rows.map((r) => r.report));
         }),
       );
   }),

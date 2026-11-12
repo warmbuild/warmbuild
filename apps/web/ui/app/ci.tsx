@@ -1,4 +1,4 @@
-import type { CiReport, FindingView, Insights, JobRow } from "@warmbuild/api";
+import type { CiReport, FindingView, Insights, JobRow, SelectionView } from "@warmbuild/api";
 import { useMemo, useState, type CSSProperties } from "react";
 
 // The CI page: where a repository's CI minutes go, the trend over its jobs, and what to fix.
@@ -185,6 +185,40 @@ const median = (xs: ReadonlyArray<number>) => {
   return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 };
 
+function TestSelection({ s, repository }: { s: SelectionView; repository: string }) {
+  return (
+    <div className="card">
+      <h2>Test selection</h2>
+      <p className="sub">
+        Pull requests run the tests their change can reach; the default branch runs everything. A miss is a default-branch failure in a test that a pull request merged since the job before skipped.
+      </p>
+      <div className="tiles">
+        <div className="tile"><div className="label">Pull-request jobs</div><div className="value">{s.jobs}</div></div>
+        <div className="tile"><div className="label">Median tests run</div><div className="value">{s.ranAll === s.jobs ? "all" : `${Math.round(s.medianShare * 100)}%`}</div></div>
+        <div className="tile"><div className="label">Test time saved</div><div className="value">{s.savedMs > 0 ? `~${ciDuration(s.savedMs)}` : "–"}</div></div>
+        <div className="tile"><div className="label">Misses</div><div className="value">{s.misses.length} of {s.checkedFailures}</div></div>
+      </div>
+      <p className="small muted">
+        Median {s.medianSelected} of {s.medianTotal} tests per job; {s.ranAll} of {s.jobs} ran everything (a manifest, a resource or many files changed). Saved time is estimated from jobs that ran everything: about {ciDuration(s.savedMsPerJob)} per job.
+      </p>
+      {s.misses.length > 0 && (
+        <table>
+          <thead><tr><th>Failed test</th><th>Skipped by</th><th>Failed on</th></tr></thead>
+          <tbody>
+            {s.misses.map((m) => (
+              <tr key={`${m.test}-${m.pr}-${m.runId}`}>
+                <td><code>{m.test}</code></td>
+                <td><a href={`https://github.com/${repository}/pull/${m.pr}`}>#{m.pr}</a></td>
+                <td><a href={`https://github.com/${repository}/actions/runs/${m.runId}`}>{m.sha.slice(0, 7)}</a> · {new Date(m.at).toLocaleDateString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
 export function CiInsights({ insights }: { insights: Insights }) {
   const jobNames = useMemo(() => {
     const counts = new Map<string, number>();
@@ -253,6 +287,7 @@ export function CiInsights({ insights }: { insights: Insights }) {
         <p className="sub">From the recent jobs of every workflow in this repository, biggest saving first. Each estimate says what it assumes.</p>
         {insights.findings.length === 0 ? <p className="muted small" style={{ margin: 0 }}>Nothing stands out yet.</p> : insights.findings.map((f) => <Finding key={f.kind} f={f} />)}
       </div>
+      {insights.selection && <TestSelection s={insights.selection} repository={insights.repository} />}
       {insights.latest && <Latest report={insights.latest} />}
     </div>
   );

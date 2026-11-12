@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+export const MAX_SELECTION_IDS = 3000;
+
 // What the Action's post step learns about one CI job from the files Xcode left behind: build logs,
 // result bundles and asset catalogs. Only names, durations, counts and sizes; never source code,
 // command lines or log text.
@@ -96,6 +98,21 @@ export const AssetCatalog = Schema.Struct({
 });
 export type AssetCatalog = typeof AssetCatalog.Type;
 
+// Which tests the job's `warmbuild tests` selection ran, for misses and minutes saved.
+export const TestSelection = Schema.Struct({
+  // Everything ran; `reason` names the change that made it so.
+  all: Schema.Boolean,
+  reason: Name,
+  base: Schema.NullOr(Name),
+  changed: Schema.Int,
+  selectedTests: Schema.Int,
+  totalTests: Schema.Int,
+  // target/suite, as -only-testing takes them.
+  ids: Schema.Array(Name).check(Schema.isMaxLength(MAX_SELECTION_IDS)),
+  targets: Schema.Array(Name).check(Schema.isMaxLength(500)),
+});
+export type TestSelection = typeof TestSelection.Type;
+
 export const CiReport = Schema.Struct({
   version: Schema.Literal(1),
   job: Schema.Struct({
@@ -119,6 +136,9 @@ export const CiReport = Schema.Struct({
   catalogs: Schema.Array(AssetCatalog).check(Schema.isMaxLength(50)),
   // Compiled asset catalogs in the build products: product name and size.
   cars: Schema.Array(Schema.Struct({ product: Name, bytes: Schema.Number })).check(Schema.isMaxLength(50)),
+  selection: Schema.optional(Schema.NullOr(TestSelection)),
+  // Pull requests a push to the default branch merged (from the push's commit messages).
+  merged: Schema.optional(Schema.Array(Schema.Int).check(Schema.isMaxLength(100))),
   // What could not be read, for support; never contents.
   problems: Schema.Array(Schema.String.check(Schema.isMaxLength(300))).check(Schema.isMaxLength(20)),
 });

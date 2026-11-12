@@ -48,6 +48,30 @@ describe("CI reports", () => {
     expect((await post(app, body.token, report())).status).toBe(400);
   });
 
+  it("stores the test selection and answers with suites that failed or flaked on the default branch", async () => {
+    const { app } = makeTestApp();
+    const pr = await session(app, { repository_owner_id: "2001", repository_owner: "reporters", repository: "reporters/hints", event_name: "pull_request", ref: "refs/pull/8/merge" });
+    const selection = { all: false, reason: "1 Swift file changed", base: "b", changed: 1, selectedTests: 3, totalTests: 30, ids: ["AppTests/CartTests"], targets: ["AppTests"] };
+    expect((await post(app, pr.token, report({ selection }))).status).toBe(204);
+    const main = await session(app, { repository_owner_id: "2001", repository_owner: "reporters", repository: "reporters/hints", event_name: "push", ref: "refs/heads/main" });
+    const cases = [
+      { id: "AppTests/PriceTests/testZero()", ms: 5, result: "Failed", runs: 1, failures: 1 },
+      { id: "AppTests/CartTests/testAdd()", ms: 5, result: "Passed", runs: 2, failures: 1 },
+      { id: "AppTests/CartTests/testSlow()", ms: 900, result: "Passed", runs: 1, failures: 0 },
+    ];
+    const run = { title: "Test", destination: "iPhone", startedAt: 0, wallMs: 1, waitMs: 0, afterMs: 0, testMs: 1, passed: 2, failed: 1, skipped: 0, flaky: 1, total: 3, cases };
+    const pushed = report({ job: { ...report().job, ref: "refs/heads/main", event: "push", pr: null }, tests: [run], merged: [8] });
+    expect((await post(app, main.token, pushed)).status).toBe(204);
+    const hints = await app.fetch(new Request("http://cache/v1/test-hints", { headers: { authorization: `Bearer ${pr.token}` } }));
+    expect(await hints.json()).toEqual({ failing: ["AppTests/PriceTests"], flaky: ["AppTests/CartTests"] });
+    const { body } = await exchange(app, { kind: "apiToken", token: "wbt_reporter" });
+    const byToken = await app.fetch(new Request("http://cache/v1/test-hints?repository=reporters/hints", { headers: { authorization: `Bearer ${body.token}` } }));
+    const byTokenBody = await byToken.json();
+    expect([byToken.status, byTokenBody]).toEqual([200, { failing: ["AppTests/PriceTests"], flaky: ["AppTests/CartTests"] }]);
+    const unnamed = await app.fetch(new Request("http://cache/v1/test-hints", { headers: { authorization: `Bearer ${body.token}` } }));
+    expect(unnamed.status).toBe(400);
+  });
+
   it("refuses malformed reports and reports without a session", async () => {
     const { app } = makeTestApp();
     const s = await session(app, { repository_owner_id: "2001", repository_owner: "reporters", repository: "reporters/app" });
