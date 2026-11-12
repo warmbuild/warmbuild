@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -26,6 +27,7 @@ export const devPaths = (home = devHome()) => ({
   pid: join(home, "warmbuild.pid"),
   log: join(home, "warmbuild.log"),
   mode: join(home, "mode.json"),
+  running: join(home, "running.json"),
 });
 export type DevPaths = ReturnType<typeof devPaths>;
 
@@ -139,25 +141,34 @@ export const xcconfigEnabled = (paths: DevPaths) => {
   }
 };
 
-// Copies the running bundle (and the protos it loads) to ~/.warmbuild/bin and writes a `warmbuild`
-// wrapper there with an absolute node path, so the LaunchAgent and Xcode scheme actions do not
-// depend on an npx cache or a shell's PATH.
+// Copies the running bundle to ~/.warmbuild/bin (install.sh puts it there already) and writes a
+// `warmbuild` wrapper with an absolute node path, so the LaunchAgent and Xcode scheme actions do not
+// depend on a shell's PATH.
 export const install = (paths: DevPaths, bundle = process.argv[1]!, node = process.execPath) => {
   const source = realpathSync(bundle);
   mkdirSync(paths.bin, { recursive: true });
-  let changed = false;
   if (source !== resolve(paths.bundle) && (!existsSync(paths.bundle) || source !== realpathSync(paths.bundle))) {
-    changed = !existsSync(paths.bundle) || !readFileSync(source).equals(readFileSync(paths.bundle));
-    cpSync(source, paths.bundle);
-    const protos = join(dirname(source), "protos");
-    if (existsSync(protos)) cpSync(protos, join(paths.bin, "protos"), { recursive: true });
+    const temp = `${paths.bundle}.${process.pid}.tmp`;
+    cpSync(source, temp);
+    renameSync(temp, paths.bundle);
   }
   const nodePath = realpathSync(node);
   writeFileSync(paths.wrapper, `#!/bin/sh\nexec "${nodePath}" "${paths.bundle}" "$@"\n`);
   chmodSync(paths.wrapper, 0o755);
-  // `changed`: a new version was installed, so a running server must restart to use it.
-  return { node: nodePath, changed };
+  return { node: nodePath };
 };
+
+// The installed bundle's hash. The daemon records the one it runs, so `start` after an update
+// (install.sh or a new copy) restarts it on the new version.
+export const bundleHash = (paths: DevPaths) => {
+  try {
+    return createHash("sha256").update(readFileSync(paths.bundle)).digest("hex");
+  } catch {
+    return "";
+  }
+};
+export const readRunningHash = (paths: DevPaths) => readJson<{ bundle?: string }>(paths.running)?.bundle ?? "";
+export const writeRunningHash = (paths: DevPaths, hash: string) => writeAtomic(paths.running, JSON.stringify({ bundle: hash }));
 
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 

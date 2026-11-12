@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { build } from "esbuild";
 
 mkdirSync("dist/protos", { recursive: true });
@@ -13,6 +13,12 @@ await build({
   minify: true,
   sourcemap: false,
   legalComments: "eof",
+  // The protos travel inside the bundle, so warmbuild.mjs runs as one downloaded file.
+  define: {
+    __WARMBUILD_PROTOS__: JSON.stringify(
+      Object.fromEntries(readdirSync("src/protos").filter((f) => f.endsWith(".proto")).sort().map((f) => [f, readFileSync(`src/protos/${f}`, "utf8")])),
+    ),
+  },
   banner: { js: "#!/usr/bin/env node\nimport { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
 

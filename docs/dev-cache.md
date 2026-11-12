@@ -1,7 +1,7 @@
 # The Warmbuild cache on a developer's Mac
 
-Local Xcode builds read the compiled modules CI wrote on the default branch. A clean build or a
-branch switch then compiles only what differs from `main`. Laptops only read; CI writes.
+Local Xcode builds read the compiled modules CI wrote on the default branch: a compilation whose key
+CI already produced is fetched instead of compiled. Laptops only read; CI writes.
 
 Needs: Xcode 26+, Node 20+, git, and a GitHub account that belongs to an approved Warmbuild account
 (the user or organisation that installed the Warmbuild GitHub App).
@@ -9,15 +9,23 @@ Needs: Xcode 26+, Node 20+, git, and a GitHub account that belongs to an approve
 ## Set up (once)
 
 ```sh
-cd ~/src/your-app                                       # the repository root
-npx -y github:mikitahimpel/warmbuild-action#v1 login    # GitHub device code; token goes to the Keychain
-npx -y github:mikitahimpel/warmbuild-action#v1 start    # LaunchAgent + xcconfig + link for this checkout
+curl -fsSL https://warmbuild-dev.mikitahimpel.com/install.sh | sh         # ~/.warmbuild/bin/warmbuild; needs macOS and Node 20+
 echo 'export PATH="$HOME/.warmbuild/bin:$PATH"' >> ~/.zshrc
 echo 'export XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"' >> ~/.zshrc
 exec zsh
+warmbuild login                  # GitHub device code; the token goes to the Keychain
+cd ~/src/your-app                # the repository root
+warmbuild start                  # LaunchAgent + xcconfig + link for this checkout
 ```
 
 Then quit and reopen Xcode once.
+
+The installer downloads `warmbuild.mjs` from a pinned release of
+[mikitahimpel/warmbuild-action](https://github.com/mikitahimpel/warmbuild-action/releases), checks
+it against the `warmbuild.mjs.sha256` published beside it, and writes `~/.warmbuild/bin/warmbuild`.
+It needs no sudo and changes no shell profile unless you add `| sh -s -- --add-to-path`. A copy is
+`install.sh` in the Action repository. Without Node 20+ or on another OS it stops with a message and
+installs nothing.
 
 `login` prints `Open https://github.com/login/device and enter the code XXXX-XXXX`, then
 `Signed in to <account>. The token is in the macOS Keychain (service warmbuild) (read-only, until …)`.
@@ -35,7 +43,8 @@ xcconfig: /Users/you/.warmbuild/warmbuild.xcconfig
 
 ## What `start` sets up
 
-- `~/.warmbuild/bin/warmbuild`: the CLI, copied out of the npx cache, with an absolute node path.
+- `~/.warmbuild/bin/warmbuild`: a wrapper that runs `warmbuild.mjs` with an absolute node path
+  (written by the installer, refreshed by `start`).
 - A LaunchAgent (`~/Library/LaunchAgents/com.warmbuild.cache.plist`) runs the cache server on
   `~/.warmbuild/warmbuild.sock`, restarts it when it crashes and starts it at login. It also runs
   `launchctl setenv XCODE_XCCONFIG_FILE ~/.warmbuild/warmbuild.xcconfig` at every login, which is
@@ -82,6 +91,8 @@ xcodebuild -scheme App -destination 'generic/platform=iOS Simulator' clean build
 warmbuild status
 ```
 
+The format (illustrative numbers; yours depend on the project and on what CI built):
+
 ```
 Warmbuild: on (read-only), pid 4242
 Account: acme (token until 2/10/2027)
@@ -92,9 +103,9 @@ Last build (12 s ago): hits 1840 (1795 from Warmbuild, 45 local), misses 31, hit
 
 `warmbuild status --json` prints the same for scripts; the exit code is 0 when the cache is on.
 
-What to expect: a clean build of a commit CI built on `main` hits well above 90%. A branch hits for
-everything it did not change and for what depends only on unchanged code. 0% or close means the
-keys differ from CI's:
+Reading the numbers: a hit is a compilation whose result came from this Mac's cache or from
+Warmbuild; a miss was compiled. How many hits a build gets depends on how much of it CI built with
+the same keys. Misses come from keys that differ from CI's:
 
 - **Another Xcode.** `xcodebuild -version` must match the CI runner's.
 - **Another configuration or destination.** CI's fill job builds e.g. `Debug` for
@@ -115,7 +126,7 @@ keys differ from CI's:
 | `warmbuild run -- xcodebuild …` | one build with its own short-lived server, no LaunchAgent |
 | `warmbuild login --write` | account admins only: a token that may upload; then `warmbuild start --write` |
 
-Update: `npx -y github:mikitahimpel/warmbuild-action#v1 start` again. Remove: `warmbuild stop`,
+Update: run the install line again, then `warmbuild start`. Remove: `warmbuild stop`,
 `rm -rf ~/.warmbuild`, `security delete-generic-password -s warmbuild`.
 
 ## Never fails a build
