@@ -3,7 +3,7 @@
 // Content owner: the dev-cache work (t22). Wording rules: say what each piece does; no speed claims;
 // no names of the infrastructure behind the service.
 
-export const ACTION_VERSION = "v1.4.0";
+export const ACTION_VERSION = "v1.5.0";
 export const SITE = "https://warmbuild-dev.mikitahimpel.com";
 
 export interface SetupBlock {
@@ -67,7 +67,7 @@ warmbuild status`,
   {
     id: "agents",
     title: "Coding agents: the skill",
-    intro: "Tells coding agents what the warmbuild commands do: status, start/stop, hits and misses, test selection.",
+    intro: "Tells coding agents what the warmbuild commands do: status, start/stop, hits and misses, test selection, and the CI report commands (builds, report, findings, why-miss).",
     file: "Claude Code",
     code: `mkdir -p ~/.claude/skills/warmbuild && curl -fsSL \\
   https://raw.githubusercontent.com/mikitahimpel/warmbuild-action/${ACTION_VERSION}/skills/warmbuild/SKILL.md \\

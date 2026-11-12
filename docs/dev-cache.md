@@ -129,6 +129,36 @@ the same keys. Misses come from keys that differ from CI's:
 Update: run the install line again, then `warmbuild start`. Remove: `warmbuild stop`,
 `rm -rf ~/.warmbuild`, `security delete-generic-password -s warmbuild`.
 
+## CI reports from the command line
+
+The same data as the dashboard's *CI report* tab, read with the login token (read-only, your
+account's repositories only). The repository defaults to this checkout's GitHub `origin`; pass
+`--repo owner/name` elsewhere. Reports hold names, durations, counts and sizes, never source or logs.
+
+| Command | Prints |
+| --- | --- |
+| `warmbuild builds [--branch main] [--limit 20]` | recent CI jobs: duration, cache hits, misses and rate, test results |
+| `warmbuild report [--job <id>]` | one job (default: the newest): time per category, targets by compile time with cache hits and misses, slowest tasks and tests |
+| `warmbuild findings` | the dashboard's findings, with the estimated time per job |
+| `warmbuild why-miss <target> [--jobs 10]` | the target's hits and misses in recent jobs, and which of Xcode, runner, ref, event and commit differ from the last job where it had no misses |
+
+Every command takes `--json`. Shapes (fields may be added, never renamed or removed):
+
+- `builds`: an array of jobs: `id`, `createdAt` (ms), `workflow`, `job`, `runId`, `runAttempt`,
+  `ref`, `sha`, `event`, `pr`, `wallMs`, `split` (category → ms), `cacheHits`, `cacheMisses`,
+  `passed`, `failed`, `flaky`.
+- `report`: `{id, repository, createdAt, report, view}`. `report` is the full stored report;
+  `view` is what the text shows: `job`, `wallMs`, `cache`, `categories`, `targets[]` (`name`,
+  `compileMs`, `taskMs`, `cacheHits`, `cacheMisses`), `slowTasks[]`, `slowTests[]`, `tests[]`.
+- `findings`: `{repository, jobs, split, findings[]}`, each finding with `kind`, `title`, `detail`,
+  `fix`, `saveMs` (or `null`), `items[]` (`name`, `value`).
+- `why-miss`: `{target, jobs[], lastFullHit, changed[]}`; `jobs[]` has `id`, `createdAt`, `sha`,
+  `ref`, `event`, `xcode`, `runner`, `hits`, `misses`; `changed[]` has `field`, `from`, `to`.
+
+Cache keys are hashes, so `why-miss` cannot name the input that changed inside a key; it shows
+which recorded circumstances of the jobs differ. A failed request prints `warmbuild: <reason>` on
+stderr and exits 1.
+
 ## Never fails a build
 
 - Server down or stopped: the xcconfig is empty, Xcode builds without the cache.

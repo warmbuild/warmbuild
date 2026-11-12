@@ -13,6 +13,7 @@ import { collect, defaultRoots, markdown } from "./Report.ts";
 import { CredentialSource, httpTransport, Transport } from "./Transport.ts";
 import { selftest } from "./Selftest.ts";
 import { testsCommand } from "./selection/command.ts";
+import { analyticsCommands } from "./AnalyticsCommands.ts";
 import { serve } from "./Server.ts";
 import { supervise } from "./Supervisor.ts";
 
@@ -212,8 +213,9 @@ const loginCommand = Command.make(
     ),
 ).pipe(Command.withDescription("Sign in with GitHub and keep a read-only API token in the macOS Keychain"));
 
-const reportCommand = Command.make(
-  "report",
+// The Action's post step: collect this job's report from Xcode's logs (`report` reads them back).
+const collectCommand = Command.make(
+  "ci-report",
   {
     url,
     workspace,
@@ -274,7 +276,8 @@ const root = Command.make("warmbuild").pipe(
     statusCommand,
     linkCommand,
     runCommand,
-    reportCommand,
+    collectCommand,
+    ...analyticsCommands,
     testsCommand,
     flagsCommand,
     daemonCommand,

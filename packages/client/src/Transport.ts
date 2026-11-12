@@ -1,6 +1,7 @@
 import { readCredentials } from "./Credentials.ts";
 import type { CiReport } from "@warmbuild/api/CiReport";
-import { CacheApi, type BuildReport, type Credential, Protocol, SessionAuth, type Session, type TestHints } from "@warmbuild/api";
+import type { Insights } from "@warmbuild/api/WebApi";
+import { CacheApi, type BuildReport, type Credential, Protocol, SessionAuth, type Session, type StoredCiReport, type TestHints } from "@warmbuild/api";
 import { Context, Effect, Layer, Redacted, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { HttpApiClient, HttpApiMiddleware } from "effect/http-api";
@@ -21,6 +22,10 @@ export class Transport extends Context.Service<
     readonly ciReport: (report: CiReport) => Effect.Effect<void, TransportError>;
     // Suites that failed or flaked on the default branch lately; `repository` for token sessions.
     readonly testHints: (repository: string | undefined) => Effect.Effect<TestHints, TransportError>;
+    // Read-only analytics for the CLI: the dashboard's CI report data.
+    readonly repositories: Effect.Effect<ReadonlyArray<{ readonly repository: string; readonly reports: number; readonly lastAt: number }>, TransportError>;
+    readonly insights: (repository: string | undefined, limit?: number) => Effect.Effect<Insights, TransportError>;
+    readonly ciReportById: (id: number) => Effect.Effect<StoredCiReport, TransportError>;
   }
 >()("warmbuild/Transport") {}
 
@@ -142,6 +147,9 @@ export const httpTransport = (baseUrl: string) =>
         report: (report) => authorized(plain.cache.report({ payload: report })),
         ciReport: (report) => authorized(plain.cache.ciReport({ payload: report })),
         testHints: (repository) => authorized(plain.cache.testHints({ query: { repository } })),
+        repositories: authorized(plain.cache.repositories()),
+        insights: (repository, limit) => authorized(plain.cache.insights({ query: { repository, limit } })),
+        ciReportById: (id) => authorized(plain.cache.ciReportById({ params: { id } })),
       };
     }),
   ).pipe(Layer.provide(FetchHttpClient.layer));
