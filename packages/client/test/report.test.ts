@@ -102,6 +102,8 @@ const fakeXcrun = (args: ReadonlyArray<string>) => {
   if (args[0] === "xcodebuild") return "Xcode 26.6\nBuild version 17F00\n";
   const bundle = args[args.indexOf("--path") + 1]!;
   if (bundle.includes("Build-Only")) {
+    if (args.includes("summary")) return JSON.stringify({ title: "Build", totalTestCount: 0, passedTests: 0 });
+    if (args.includes("tests")) return JSON.stringify({ testNodes: [] });
     if (!args.includes("build")) return undefined;
     const log = JSON.parse(readFileSync(join(fixtures, "xcresult-build-FixtureTests.json"), "utf8"));
     const shift = (x: { startTime: number }) => ({ ...x, startTime: x.startTime - 120 });

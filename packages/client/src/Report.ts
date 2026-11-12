@@ -87,12 +87,14 @@ export const readXcresult = (
 ): { readonly tests: XcresultJson | undefined; readonly buildLog: XcresultBuildLog | undefined } => {
   const get = (...args: Array<string>) => json(xcrun(["xcresulttool", "get", ...args, "--path", bundle, "--compact"]));
   const buildLog = get("log", "--type", "build") as XcresultBuildLog | undefined;
-  const summary = get("test-results", "summary");
-  const tests = summary ? get("test-results", "tests") : undefined;
+  const summary = get("test-results", "summary") as { totalTestCount?: number } | undefined;
+  const tests = summary ? (get("test-results", "tests") as { testNodes?: ReadonlyArray<unknown> } | undefined) : undefined;
+  // xcresulttool describes a build-only bundle as a test run without tests.
+  const ran = (summary?.totalTestCount ?? 0) > 0 || (tests?.testNodes?.length ?? 0) > 0;
   return {
     buildLog,
     tests:
-      summary && tests
+      summary && tests && ran
         ? {
             summary: summary as XcresultJson["summary"],
             tests: tests as XcresultJson["tests"],
