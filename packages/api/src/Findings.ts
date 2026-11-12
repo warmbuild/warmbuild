@@ -264,3 +264,35 @@ export const findings = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
   ].sort((a, b) => (b.saveMs ?? -1) - (a.saveMs ?? -1));
 };
 
+// The dashboard's view of a repository: one row per job (newest first), the median split, findings.
+const jobRow = (id: number, createdAt: number, r: CiReport) => ({
+    id,
+    createdAt,
+    workflow: r.job.workflow,
+    job: r.job.job,
+    runId: r.job.runId,
+    runAttempt: r.job.runAttempt,
+    ref: r.job.ref,
+    sha: r.job.sha,
+    event: r.job.event,
+    pr: r.job.pr,
+    wallMs: r.finishedAt - r.startedAt,
+    split: timeSplit(r),
+    cacheHits: sum(r.builds.map((b) => b.cacheHits)),
+    cacheMisses: sum(r.builds.map((b) => b.cacheMisses)),
+    passed: sum(r.tests.map((t) => t.passed)),
+    failed: sum(r.tests.map((t) => t.failed)),
+    flaky: sum(r.tests.map((t) => t.flaky)),
+});
+
+export const insightsOf = (repository: string, rows: ReadonlyArray<{ readonly id: number; readonly createdAt: number; readonly report: CiReport }>) => {
+  const jobs = rows.map((r) => jobRow(r.id, r.createdAt, r.report));
+  const split = Object.fromEntries(SplitKeys.map((k) => [k, Math.round(median(jobs.map((j) => j.split[k] ?? 0)))]));
+  return {
+    repository,
+    jobs,
+    split,
+    findings: findings(rows.map((r) => r.report)),
+    latest: rows[0]?.report ?? null,
+  };
+};

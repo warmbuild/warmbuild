@@ -14,6 +14,9 @@ start=$SECONDS
 xcodebuild build -project Fixture.xcodeproj -scheme Fixture -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath "$dd" "${common[@]}" > "$RUNNER_TEMP/build.log" 2>&1
 build_status=$?
+ls -la "$dd/Logs/Build" || true
+sleep 10
+ls -la "$dd/Logs/Build" || true
 xcodebuild test -project Fixture.xcodeproj -scheme FixtureTests -destination 'platform=macOS' \
   -derivedDataPath "$dd" "${common[@]}" > "$RUNNER_TEMP/test.log" 2>&1
 test_status=$?
