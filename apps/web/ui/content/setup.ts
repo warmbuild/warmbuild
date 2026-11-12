@@ -67,7 +67,7 @@ warmbuild status`,
   {
     id: "agents",
     title: "Coding agents: the skill",
-    intro: "Tells coding agents what the warmbuild commands do: status, start/stop, hits and misses, test selection, and the CI report commands (builds, report, findings, why-miss).",
+    intro: "Tells coding agents what the warmbuild commands do: status, start/stop, hits and misses, test selection, and the CI report commands (builds, report, findings, why-miss, tests --slow/--flaky).",
     file: "Claude Code",
     code: `mkdir -p ~/.claude/skills/warmbuild && curl -fsSL \\
   https://raw.githubusercontent.com/mikitahimpel/warmbuild-action/${ACTION_VERSION}/skills/warmbuild/SKILL.md \\

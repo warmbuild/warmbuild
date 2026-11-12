@@ -80,7 +80,8 @@ before the merge base:
    <sha>, skipped 1686".
 
 Locally, `warmbuild tests --changed` prints the same arguments for the working tree's diff, for a
-developer or an agent: `xcodebuild test … $(warmbuild tests --changed)`.
+developer or an agent: `xcodebuild test … $(warmbuild tests --changed)`. `warmbuild tests --slow`,
+`--flaky` and `--failing` list those tests from the repository's recent CI reports instead.
 
 ## Measuring misses
 
