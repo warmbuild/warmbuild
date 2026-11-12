@@ -15,14 +15,20 @@ import {
   devPaths,
   gitCheckout,
   guiDomain,
+  IDLE_MS,
+  readSeenBuilds,
+  seenBuildsPath,
+  type SeenBuild,
   install,
   launchAgentPlist,
   launchctl,
   linkRepo,
   type ProjectScans,
   readLastBuild,
+  readConfig,
   readMode,
   readRepos,
+  updateConfig,
   readStats,
   scanLinked,
   assignSlots,
@@ -41,13 +47,18 @@ import {
   xcconfigEnabled,
   type DevPaths,
 } from "./Dev.ts";
-import { runningXcodebuilds, worktreeOfBuild } from "./LocalBuilds.ts";
+import { compilersRunning, type RunningBuild, runningXcodebuilds, worktreeOfBuild } from "./LocalBuilds.ts";
+import { update, updateDue } from "./Update.ts";
+import { type Check, diagnose, firstProblem, formatChecks, lowHitRate } from "./Doctor.ts";
+import { resolve } from "node:path";
 import { linkSourceRoot, SOURCE_ROOT } from "./Flags.ts";
 import { repoOf } from "./Worktrees.ts";
+import { describePlan, ensureProjectInclude, INCLUDE_LINE, type IncludeScans, syncLinkedIncludes } from "./ProjectInclude.ts";
 
 const repoCommonDir = (dir: string) => repoOf(dir)?.commonDir;
 import { selftest } from "./Selftest.ts";
 import { supervise } from "./Supervisor.ts";
+import { VERSION } from "./Version.ts";
 
 type Print = (line: string) => void;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -59,18 +70,33 @@ const SELFTEST_MS = 10_000;
 // (`start` and `link` also write it at once), and looks for running xcodebuilds.
 const SCAN_MS = 5_000;
 
-// Points /tmp/warmbuild/src at the checkout of the newest xcodebuild running in a linked worktree:
-// keys do not depend on the link, but #filePath and the debugger follow it.
-const followBuilds = (worktrees: ReadonlyArray<string>, seen: Set<number>) => {
-  const running = runningXcodebuilds();
-  for (const pid of [...seen]) if (!running.some((b) => b.pid === pid)) seen.delete(pid);
+// Points /tmp/warmbuild/src at the checkout of the newest xcodebuild running in a linked worktree
+// (keys do not depend on the link, but #filePath and the debugger follow it), and records the builds.
+const watchBuilds = (paths: DevPaths, worktrees: ReadonlyArray<string>, running: ReadonlyArray<RunningBuild>, seen: Map<number, SeenBuild>, slots: Readonly<Record<string, number>>) => {
+  let changed = false;
   let newest: string | undefined;
-  for (const b of running) {
-    if (seen.has(b.pid)) continue;
-    seen.add(b.pid);
-    newest = worktreeOfBuild(b, worktrees) ?? newest;
+  const now = Date.now();
+  const finished: Array<SeenBuild> = [];
+  for (const [pid, b] of [...seen]) {
+    if (running.some((r) => r.pid === pid)) continue;
+    seen.delete(pid);
+    const built = b.worktree ? readWorktreeBuilds(paths)[b.worktree] : undefined;
+    const counted = b.worktree !== undefined && slots[b.worktree] !== undefined;
+    finished.push({ ...b, endedAt: now, asked: counted ? built !== undefined && built.endedAt >= b.startedAt : undefined });
+  }
+  for (const r of running) {
+    if (seen.has(r.pid)) continue;
+    const worktree = worktreeOfBuild(r, worktrees);
+    seen.set(r.pid, { pid: r.pid, worktree, project: r.project, derivedData: r.derivedData && r.cwd ? resolve(r.cwd, r.derivedData) : r.derivedData, xcconfigEnv: r.xcconfigEnv, startedAt: now });
+    newest = worktree ?? newest;
+    changed = true;
   }
   if (newest && !/\s/.test(newest)) linkSourceRoot(newest);
+  if (changed || finished.length) {
+    const kept = readSeenBuilds(paths).filter((b) => b.endedAt !== undefined);
+    const all = [...kept, ...finished, ...seen.values()].slice(-40);
+    writeFileSync(seenBuildsPath(paths), JSON.stringify(all));
+  }
 };
 
 export const runDaemon = async (options: { readonly url: string; readonly write: boolean }) => {
@@ -102,8 +128,16 @@ export const runDaemon = async (options: { readonly url: string; readonly write:
   let enabled = false;
   let scannedAt = 0;
   const scans: ProjectScans = new Map();
+  const includeScans: IncludeScans = new Map();
   let worktrees: ReadonlyArray<string> = [];
-  const seen = new Set<number>();
+  const seen = new Map<number, SeenBuild>();
+  let running: ReadonlyArray<RunningBuild> = [];
+  // Self-update: the daily check installs a newer bundle; the daemon restarts on it between builds.
+  let updating = false;
+  let updateCheckedAt = 0;
+  let bundleCheckedAt = Date.now();
+  let restartPending = false;
+  let restarting = false;
   let slots: Record<string, number> = {};
   const slotTracker: SlotTracker = { slots: new Map() };
   const tracker: Tracker = { changedAt: 0 };
@@ -128,8 +162,32 @@ export const runDaemon = async (options: { readonly url: string; readonly write:
         worktrees = linked.worktrees;
         slots = assignSlots(paths, worktrees);
         writeXcconfig(paths, true, linked.projects, slots);
+        // warmbuild.local.xcconfig in every worktree whose project includes it (new worktrees too).
+        syncLinkedIncludes(worktrees, paths.xcconfig, includeScans, now);
       }
-      if (enabled && isMac && worktrees.length > 0) followBuilds(worktrees, seen);
+      if (isMac) running = runningXcodebuilds();
+      if (enabled && isMac) watchBuilds(paths, worktrees, running, seen, slots);
+      if (!updating && now - updateCheckedAt > 10 * 60_000) {
+        updateCheckedAt = now;
+        if (readConfig(paths).autoUpdate !== false && updateDue(paths, now)) {
+          updating = true;
+          update(paths)
+            .then((r) => console.log(r.kind === "installed" ? `warmbuild: installed ${r.to} (sha256 ${r.sha256}); restarting on it between builds` : `warmbuild: ${r.version} is the latest release`))
+            .catch((e) => console.error(`warmbuild: update check failed: ${e instanceof Error ? e.message : String(e)}`))
+            .finally(() => (updating = false));
+        }
+      }
+      // A new bundle (the daily update, warmbuild update, or install.sh): restart on it once no build runs.
+      if (!restartPending && now - bundleCheckedAt > 30_000) {
+        bundleCheckedAt = now;
+        const installed = bundleHash(paths);
+        if (installed && installed !== bundle) restartPending = true;
+      }
+      if (restartPending && !restarting && enabled && running.length === 0 && now - tracker.changedAt > IDLE_MS && !(isMac && compilersRunning())) {
+        restarting = true;
+        console.log("warmbuild: restarting on the new version (no build is running)");
+        process.kill(process.pid, "SIGTERM");
+      }
       const stats = readStats(paths);
       if (stats && track(tracker, stats, now) && tracker.last) writeLastBuild(paths, tracker.last);
       const changed = stats?.tags ? trackSlots(slotTracker, stats.tags, now) : [];
@@ -158,6 +216,15 @@ export const runDaemon = async (options: { readonly url: string; readonly write:
     writeXcconfig(paths, false);
     rmSync(paths.ready, { force: true });
     rmSync(paths.pid, { force: true });
+  }
+  if (restarting) {
+    // launchd starts the LaunchAgent again by itself (KeepAlive); without it, start the new bundle here.
+    if (process.env.XPC_SERVICE_NAME !== AGENT_LABEL) {
+      const out = openSync(paths.log, "a");
+      spawn(process.execPath, [paths.bundle, "daemon", ...(options.write ? ["--write"] : [])], { detached: true, stdio: ["ignore", out, out] }).unref();
+      closeSync(out);
+    }
+    process.exit(0);
   }
   process.exit(code);
 };
@@ -251,7 +318,50 @@ const linkHere = (paths: DevPaths, dir: string, print: Print) => {
 
 const worktreesShare = (worktree: string, repo: { readonly commonDir: string } | undefined) => repo !== undefined && repoCommonDir(worktree) === repo.commonDir;
 
-export const devStart = async (options: { readonly write: boolean; readonly agent: boolean; readonly print: Print }) => {
+// What `start` does about the project's include line: add it, or (in a terminal) ask first.
+export type IncludeChoice = "add" | "ask" | "suggest";
+
+// Brings the include line into this checkout's projects, as `choice` says. Returns the lines to print.
+const projectInclude = async (
+  paths: DevPaths,
+  checkout: string,
+  repoRoot: string,
+  choice: IncludeChoice,
+  ask: ((question: string) => Promise<boolean>) | undefined,
+): Promise<{ readonly lines: Array<string>; readonly included: boolean }> => {
+  const lines: Array<string> = [];
+  const found = ensureProjectInclude(checkout, paths.xcconfig, { add: false });
+  const declined = (readConfig(paths).noInclude ?? []).includes(repoRoot);
+  let state = found;
+  if (found.todo.length) {
+    const what = found.todo.map(describePlan).join("; ");
+    let add = choice === "add";
+    if (!add && choice === "ask" && ask && !declined) {
+      add = await ask(`Add one line to ${what} so Xcode and xcodebuild use Warmbuild without XCODE_XCCONFIG_FILE? Commit it; Macs without Warmbuild build as before.`);
+      if (!add) updateConfig(paths, (c) => ({ ...c, noInclude: [...(c.noInclude ?? []), repoRoot] }));
+    }
+    if (add) {
+      state = ensureProjectInclude(checkout, paths.xcconfig, { add: true });
+      lines.push(`Added ${INCLUDE_LINE} to ${state.changed.join(", ")}: commit it.`);
+      if (found.todo.some((p) => p.project.endsWith("project.yml"))) lines.push("XcodeGen: run xcodegen once so the project picks it up.");
+    } else if (!declined) {
+      lines.push(`Builds here need XCODE_XCCONFIG_FILE. Without it: warmbuild start --add-include (adds ${INCLUDE_LINE} to ${what}).`);
+    }
+  }
+  for (const p of state.manual)
+    if (p.kind === "manual")
+      lines.push(`${p.project}: ${p.reason}. To use Warmbuild without XCODE_XCCONFIG_FILE, base its configurations on an xcconfig (Project > Info > Configurations) that contains: ${INCLUDE_LINE}`);
+  if (state.including.length) lines.unshift(`Project: includes Warmbuild through ${state.including.join(", ")} (no environment variable needed).`);
+  return { lines, included: state.including.length > 0 };
+};
+
+export const devStart = async (options: {
+  readonly write: boolean;
+  readonly agent: boolean;
+  readonly print: Print;
+  readonly include?: IncludeChoice;
+  readonly ask?: (question: string) => Promise<boolean>;
+}) => {
   const { print } = options;
   const paths = devPaths();
   mkdirSync(paths.home, { recursive: true });
@@ -322,10 +432,18 @@ export const devStart = async (options: { readonly write: boolean; readonly agen
     if (linked.conflicts.length) print(`Not mapped (one name at two places, as many worktrees each): ${linked.conflicts.join(", ")}`);
   }
   print(`xcconfig: ${paths.xcconfig}`);
+  // Every other worktree gets its local include from the daemon's next scan; these at once.
+  syncLinkedIncludes(linked.worktrees, paths.xcconfig, new Map());
+  const include = checkout && repo ? await projectInclude(paths, checkout, repo.root, options.include ?? "suggest", options.ask) : { lines: [], included: false };
+  for (const l of include.lines) print(l);
   print("");
-  print("xcodebuild: add this to ~/.zshrc (new shells pick it up):");
-  print(`  export XCODE_XCCONFIG_FILE="${paths.xcconfig}"`);
-  if (isMac) print("Xcode: quit and reopen it once; it reads XCODE_XCCONFIG_FILE from launchd, which Warmbuild set.");
+  if (include.included) {
+    print(`Xcode and xcodebuild read it through the project. Optional, for other projects: export XCODE_XCCONFIG_FILE="${paths.xcconfig}"`);
+  } else {
+    print("xcodebuild: add this to ~/.zshrc (new shells pick it up):");
+    print(`  export XCODE_XCCONFIG_FILE="${paths.xcconfig}"`);
+    if (isMac) print("Xcode: quit and reopen it once; it reads XCODE_XCCONFIG_FILE from launchd, which Warmbuild set.");
+  }
   if (!process.env.PATH?.split(":").includes(paths.bin)) print(`The warmbuild command: add ${paths.bin} to PATH, or call ${paths.wrapper}`);
   return 0;
 };
@@ -365,7 +483,7 @@ const ago = (ms: number) => {
 };
 
 // Exit code 0 when the cache serves builds, 1 when it is off: `warmbuild status || warmbuild start`.
-export const devStatus = async (options: { readonly json: boolean; readonly print: Print }) => {
+export const devStatus = async (options: { readonly json: boolean; readonly print: Print; readonly diagnose?: (network: boolean) => Promise<ReadonlyArray<Check>> }) => {
   const paths = devPaths();
   const pid = runningPid(paths);
   const serving = pid !== undefined && xcconfigEnabled(paths) && (await selftest(paths.socket, 2000));
@@ -393,8 +511,21 @@ export const devStatus = async (options: { readonly json: boolean; readonly prin
       lastBuild: b ? { ...b, hitRate: lookups === 0 ? 0 : b.hits / lookups } : null,
     };
   });
+  // The build to explain: this checkout's last one, else the last one overall.
+  const here = gitCheckout(process.cwd());
+  const mine = here ? builds[here] : undefined;
+  const judged = mine ? { hits: mine.hits, misses: mine.misses } : summary ? { hits: summary.hits, misses: summary.misses } : undefined;
+  let diagnosis: Check | undefined;
+  if (!serving || (judged && lowHitRate(judged.hits, judged.misses)) || (summary?.httpFailures ?? 0) > 0) {
+    try {
+      diagnosis = firstProblem(await (options.diagnose ?? ((network: boolean) => diagnose({ paths, cwd: process.cwd(), network })))(judged !== undefined && serving));
+    } catch {
+      diagnosis = undefined;
+    }
+  }
   const status = {
     running: serving,
+    version: VERSION,
     mode: readMode(paths).write ? "read-write" : "read-only",
     xcconfig: paths.xcconfig,
     account: signedIn ? account.tenant : null,
@@ -408,13 +539,15 @@ export const devStatus = async (options: { readonly json: boolean; readonly prin
     unmappable: linked.unmappable,
     worktrees,
     lastBuild: last && summary ? { startedAt: last.startedAt, endedAt: last.endedAt, ...summary } : null,
+    // The likely cause when the cache is off or the last build hit little, with its fix.
+    diagnosis: diagnosis ? { id: diagnosis.id, detail: diagnosis.detail, fix: diagnosis.fix ?? null } : null,
   };
   if (options.json) {
     options.print(JSON.stringify(status, null, 2));
     return serving ? 0 : 1;
   }
   const p = options.print;
-  p(serving ? `Warmbuild: on (${status.mode}), pid ${pid}` : "Warmbuild: off, builds run without the cache (warmbuild start)");
+  p(serving ? `Warmbuild ${VERSION}: on (${status.mode}), pid ${pid}` : "Warmbuild: off, builds run without the cache (warmbuild start)");
   p(signedIn ? `Account: ${account.tenant} (token until ${new Date(account.expiresAt).toLocaleDateString()})` : "Account: not signed in, only this Mac's cache is used (warmbuild login)");
   p(`Source root: ${SOURCE_ROOT} → ${link ?? "(no link)"} (for #filePath and the debugger; keys do not depend on it)`);
   if (status.repositories.length === 0) p("Repositories: none (run warmbuild start in your repository)");
@@ -437,5 +570,38 @@ export const devStatus = async (options: { readonly json: boolean; readonly prin
   }
   const uncounted = worktrees.filter((w) => !w.counted).length;
   if (uncounted) p(`  ${uncounted} worktree${uncounted === 1 ? "" : "s"} without a socket of their own: their builds count only in the total`);
+  if (diagnosis) {
+    p(`Why: ${diagnosis.detail}`);
+    if (diagnosis.fix) p(`  fix: ${diagnosis.fix}`);
+    p("  (warmbuild doctor runs every check)");
+  }
   return serving ? 0 : 1;
+};
+
+export const devDoctor = async (options: { readonly json: boolean; readonly offline: boolean; readonly print: Print }) => {
+  const checks = await diagnose({ paths: devPaths(), cwd: process.cwd(), network: !options.offline });
+  if (options.json) options.print(JSON.stringify(checks, null, 2));
+  else for (const l of formatChecks(checks)) options.print(l);
+  return checks.some((c) => !c.ok && !c.skipped) ? 1 : 0;
+};
+
+// Installs the latest release now; a running daemon restarts on it once no build runs.
+export const devUpdate = async (options: { readonly print: Print; readonly waitMs?: number }) => {
+  const paths = devPaths();
+  const result = await update(paths);
+  if (result.kind === "current") {
+    options.print(`Warmbuild ${result.version} is the latest release.`);
+    return 0;
+  }
+  options.print(`Installed warmbuild ${result.to} (was ${result.from}; sha256 ${result.sha256}).`);
+  const pid = runningPid(paths);
+  if (pid === undefined) {
+    options.print("The cache is not running; warmbuild start (in your repository) starts it on the new version.");
+    return 0;
+  }
+  options.print("The cache restarts on it as soon as no build is running…");
+  const hash = bundleHash(paths);
+  const ok = await waitUntil(options.waitMs ?? 10 * 60_000, () => readRunningHash(paths) === hash && daemonReady(paths, hash));
+  options.print(ok ? `The cache runs ${result.to}.` : "A build is still running; the cache switches when it ends (warmbuild status shows the version).");
+  return 0;
 };

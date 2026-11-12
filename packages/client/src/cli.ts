@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { devLink, devStart, devStatus, devStop, runDaemon } from "./DevCommands.ts";
+import { devDoctor, devLink, devStart, devStatus, devStop, devUpdate, runDaemon } from "./DevCommands.ts";
 import { tmpdir } from "node:os";
+import { createInterface } from "node:readline";
 import { join, resolve } from "node:path";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Deferred, Effect, Layer, Option } from "effect";
@@ -75,6 +76,17 @@ const waitForServer = async (sock: string, ms: number) => {
   return false;
 };
 
+// A yes/no question on the terminal; Enter means yes.
+const askYesNo = (question: string) =>
+  new Promise<boolean>((done) => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    rl.question(`${question} [Y/n] `, (answer) => {
+      rl.close();
+      done(/^\s*(y|yes)?\s*$/i.test(answer));
+    });
+    rl.on("close", () => done(false));
+  });
+
 const write = Flag.Boolean("write").pipe(Flag.withDefault(false), Flag.withDescription("Also upload what this Mac compiles (needs a write token: warmbuild login --write)"));
 
 // With --socket (the GitHub Action): one supervised server for the job. Without it (a developer's
@@ -89,12 +101,25 @@ const startCommand = Command.make(
     pid: pidFile,
     log,
     write,
+    addInclude: Flag.Boolean("add-include").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription('Add #include? "warmbuild.local.xcconfig" to this project\'s xcconfig (or project.yml) without asking, so builds need no XCODE_XCCONFIG_FILE'),
+    ),
     noAgent: Flag.Boolean("no-agent").pipe(Flag.withDefault(false), Flag.withDescription("Run in the background without a LaunchAgent (not restarted after a reboot)")),
   },
   (options) =>
   Effect.gen(function* () {
     if (Option.isNone(options.socket)) {
-      const code = yield* Effect.promise(() => devStart({ write: options.write, agent: !options.noAgent && process.platform === "darwin", print: (l) => console.log(l) }));
+      const interactive = process.stdin.isTTY === true && process.stdout.isTTY === true;
+      const code = yield* Effect.promise(() =>
+        devStart({
+          write: options.write,
+          agent: !options.noAgent && process.platform === "darwin",
+          print: (l) => console.log(l),
+          include: options.addInclude ? "add" : interactive ? "ask" : "suggest",
+          ask: askYesNo,
+        }),
+      );
       if (code !== 0) process.exitCode = code;
       return;
     }
@@ -288,6 +313,25 @@ const statusCommand = Command.make("status", { json: Flag.Boolean("json").pipe(F
   }),
 ).pipe(Command.withDescription("Is the cache running, who is signed in, and hits, misses and MB of the last build"));
 
+const doctorCommand = Command.make(
+  "doctor",
+  {
+    json: Flag.Boolean("json").pipe(Flag.withDefault(false), Flag.withDescription("Print JSON")),
+    offline: Flag.Boolean("offline").pipe(Flag.withDefault(false), Flag.withDescription("Only the checks on this Mac (not CI's last fill or the latest release)")),
+  },
+  (o) =>
+    Effect.promise(async () => {
+      const code = await devDoctor({ json: o.json, offline: o.offline, print: (l) => console.log(l) });
+      if (code !== 0) process.exitCode = code;
+    }),
+).pipe(Command.withDescription("Why builds miss: the server, sign-in, the xcconfig, DerivedData under /tmp, Xcode and CI's last fill, each with its fix"));
+
+const updateCommand = Command.make("update", {}, () =>
+  Effect.tryPromise(() => devUpdate({ print: (l) => console.log(l) })).pipe(
+    Effect.catch((e) => Console.error(`warmbuild: ${e.cause instanceof Error ? e.cause.message : String(e.cause)}`).pipe(Effect.andThen(Effect.sync(() => (process.exitCode = 1))))),
+  ),
+).pipe(Command.withDescription('Install the latest release now (checked against its SHA-256); the cache restarts on it between builds. The daemon does this daily unless ~/.warmbuild/config.json has "autoUpdate": false'));
+
 const linkCommand = Command.make("link", { dir: Argument.String("dir").pipe(Argument.withDefault(".")) }, (o) =>
   Effect.sync(() => {
     const code = devLink({ dir: o.dir, print: (l) => console.log(l) });
@@ -302,6 +346,8 @@ const root = Command.make("warmbuild").pipe(
     startCommand,
     stopCommand,
     statusCommand,
+    doctorCommand,
+    updateCommand,
     linkCommand,
     runCommand,
     collectCommand,

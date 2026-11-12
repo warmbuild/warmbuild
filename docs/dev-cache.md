@@ -70,10 +70,41 @@ is still starting, the server turns the cache on by itself once it answers.
   It points at the checkout of the newest `xcodebuild` the daemon saw start (or of the last
   `start` or `link`); cache keys do not depend on it.
 
-`xcodebuild` reads the xcconfig through `XCODE_XCCONFIG_FILE` in the shell. For a one-off without
-the shell profile: `XCODE_XCCONFIG_FILE=~/.warmbuild/warmbuild.xcconfig xcodebuild …`. If you
-already had your own `XCODE_XCCONFIG_FILE`, add `#include "/Users/you/.warmbuild/warmbuild.xcconfig"`
-to it instead.
+## How builds read the xcconfig
+
+Two ways; use either or both (the settings are the same).
+
+**One line in the project (no environment variable).** `start` offers, in a terminal, to add this
+to the project's own xcconfig; `warmbuild start --add-include` adds it without asking:
+
+```
+#include? "warmbuild.local.xcconfig"
+```
+
+- XcodeGen: the line goes into the xcconfigs named under `configFiles` in `project.yml`. Without
+  `configFiles`, `start` creates `Warmbuild.xcconfig` beside `project.yml` with the line and names it
+  under `configFiles` for every configuration (run `xcodegen` once afterwards).
+- A plain `.xcodeproj`: the line goes into the xcconfig its project configurations are based on.
+  Without one, `start` prints how to set one (Project > Info > Configurations); it does not edit
+  `project.pbxproj`.
+- Commit the change. Xcode reads an `#include` path literally, relative to the including file, so
+  the line cannot name your home directory. Instead `start` and the daemon write
+  `warmbuild.local.xcconfig` beside each including file, in every worktree of the linked
+  repositories (new ones within seconds), containing
+  `#include? "/Users/you/.warmbuild/warmbuild.xcconfig"`. Git ignores it (`.git/info/exclude`).
+- Both includes are optional (`#include?`): a Mac without Warmbuild, a fresh clone or CI builds
+  exactly as before, and the GitHub Action keeps using `XCODE_XCCONFIG_FILE`.
+- The settings apply at the project level: a target or project setting that sets the same names
+  (`COMPILATION_CACHE_*`, `*_PREFIX_MAPPING*`) wins over them. `warmbuild doctor` shows whether
+  the last builds used the cache. Swift packages built as dependencies may not inherit a project's
+  xcconfig; if their targets miss, keep `XCODE_XCCONFIG_FILE` as well.
+- Declining the question once is remembered per repository (`noInclude` in `~/.warmbuild/config.json`).
+
+**`XCODE_XCCONFIG_FILE`.** Without a repository change: `export
+XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"` in `~/.zshrc` (shells opened before that
+line do not have it), or per build `XCODE_XCCONFIG_FILE=~/.warmbuild/warmbuild.xcconfig xcodebuild …`.
+The LaunchAgent sets it for the Xcode app (`launchctl setenv`) at every login. If you already had
+your own `XCODE_XCCONFIG_FILE`, add `#include "/Users/you/.warmbuild/warmbuild.xcconfig"` to it.
 
 ## Worktrees and several repositories
 
@@ -122,7 +153,7 @@ warmbuild status
 The format (illustrative numbers; yours depend on the project and on what CI built):
 
 ```
-Warmbuild: on (read-only), pid 4242
+Warmbuild 1.10.0: on (read-only), pid 4242
 Account: acme (token until 2/10/2027)
 Source root: /tmp/warmbuild/src → /Users/you/src/your-app (for #filePath and the debugger; keys do not depend on it)
 Projects: App (ios), AppKit (Packages/AppKit)
@@ -133,6 +164,51 @@ Worktrees: 13, 2 built since the cache started
 ```
 
 `warmbuild status --json` prints the same for scripts; the exit code is 0 when the cache is on.
+
+When the cache is off, or this checkout's last build (else the last one overall) had at least 20
+lookups and fewer than half hit, `status` adds the likely cause and its fix (`diagnosis` in the
+JSON):
+
+```
+Why: xcodebuild ran with -derivedDataPath /tmp/dd (under /tmp): compilations that use the project's C modules, and the Swift code importing them, never hit there.
+  fix: Drop -derivedDataPath (Xcode's default works) or use a folder in your home directory, …
+  (warmbuild doctor runs every check)
+```
+
+## Why a build misses: `warmbuild doctor`
+
+Runs every check and prints `ok` or `!!` with the fix for each (exit 1 when something is wrong;
+`--offline` skips Warmbuild and GitHub, `--json` for scripts):
+
+| Check | Fix it prints |
+| --- | --- |
+| The server is not running, does not answer, or runs an older version than the one installed | `warmbuild start` |
+| A newer release is out | `warmbuild update` |
+| Not signed in, or the token expired | `warmbuild login` |
+| Requests to Warmbuild failed in the last build (account not approved, offline) | read `~/.warmbuild/warmbuild.log` |
+| A recent `xcodebuild` did not use the xcconfig (no `XCODE_XCCONFIG_FILE`, no include, no cache traffic), or this shell and project have neither | `warmbuild start --add-include`, or export `XCODE_XCCONFIG_FILE` |
+| This checkout is not linked | `warmbuild start` there |
+| DerivedData under `/tmp` or `/private/tmp` (a seen `-derivedDataPath`, or the Xcode app's Locations setting), or a worktree there | Xcode's default DerivedData, or a folder in your home directory |
+| This Mac's Xcode differs from the one in CI's last fill (by build version) | the same Xcode as CI (`xcode-select -s …`), or move CI |
+| CI has not reported a build, has not built the default branch since newer commits, the fill commit is not fetched, or this checkout differs from it in more than 50 files | add the Action / let CI build / `git fetch` / rebase |
+
+The daemon records each `xcodebuild` it sees (`~/.warmbuild/builds-seen.json`): its worktree,
+`-derivedDataPath`, whether `XCODE_XCCONFIG_FILE` was in its environment, and whether its worktree
+asked the cache anything while it ran. The CI checks read the newest push job's report with the
+login token.
+
+## Updates
+
+The daemon checks the latest release of the Action repository once a day (after a failed check,
+again an hour later). When it is newer, it downloads `warmbuild.mjs`, checks it against the
+published `warmbuild.mjs.sha256` exactly as `install.sh` does, replaces `~/.warmbuild/bin/warmbuild.mjs`
+and restarts itself on it once no build is running: no `xcodebuild` and no compiler process, and no
+cache traffic for 20 s. A build is never cut off; the restart takes a few seconds, during which a
+starting build runs without the cache. It never installs an older version.
+
+- `warmbuild update`: the same, now; it waits for the restart.
+- Turn the daily check off: `{ "autoUpdate": false }` in `~/.warmbuild/config.json`.
+- The install line still works as an update too.
 
 Each linked worktree talks to the server on a socket of its own (`~/.warmbuild/s/<n>.sock`, named
 in the xcconfig by checkout), which is how `status` counts each worktree's last build. It counts
@@ -160,14 +236,17 @@ the same keys. Misses come from keys that differ from CI's:
 
 | Command | |
 | --- | --- |
-| `warmbuild status` | on or off, account, linked repositories and projects, the last build's hits, misses and MB, each worktree's last build |
+| `warmbuild status` | on or off, version, account, linked repositories and projects, the last build's hits, misses and MB, each worktree's last build, and why a build hit little |
+| `warmbuild doctor` | every check for a low hit rate, each with its fix |
+| `warmbuild update` | install the latest release now; the cache restarts on it between builds |
+| `warmbuild start --add-include` | add `#include? "warmbuild.local.xcconfig"` to this project without asking |
 | `warmbuild link` | link this repository too (all its worktrees) and point `/tmp/warmbuild/src` here |
 | `warmbuild stop` | turn it off: unloads the LaunchAgent, empties the xcconfig; builds run plain |
 | `warmbuild start` | turn it on again (also after updating) |
 | `warmbuild run -- xcodebuild …` | one build with its own short-lived server, no LaunchAgent |
 | `warmbuild login --write` | account admins only: a token that may upload; then `warmbuild start --write` |
 
-Update: run the install line again, then `warmbuild start`. Remove: `warmbuild stop`,
+Update: automatic (see *Updates*), or `warmbuild update`. Remove: `warmbuild stop`,
 `rm -rf ~/.warmbuild`, `security delete-generic-password -s warmbuild`.
 
 ## CI reports from the command line
