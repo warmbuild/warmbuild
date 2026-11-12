@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { Crash, MAX_CRASHES } from "./Crashes.ts";
 
 export const MAX_SELECTION_IDS = 3000;
 
@@ -192,6 +193,8 @@ export const CiReport = Schema.Struct({
   // Pull requests a push to the default branch merged (from the push's commit messages).
   merged: Schema.optional(Schema.Array(Schema.Int).check(Schema.isMaxLength(100))),
   testCache: Schema.optional(Schema.NullOr(TestCache)),
+  // Apps and test runners that crashed during the job's tests (Crashes.ts).
+  crashes: Schema.optional(Schema.Array(Crash).check(Schema.isMaxLength(MAX_CRASHES))),
   // What could not be read, for support; never contents.
   problems: Schema.Array(Schema.String.check(Schema.isMaxLength(300))).check(Schema.isMaxLength(20)),
 });

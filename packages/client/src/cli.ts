@@ -12,6 +12,7 @@ import { githubRepository } from "./selection/Git.ts";
 import { linkSourceRoot, SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
 import { login } from "./Login.ts";
 import { collect, DEFAULT_BUDGET_MS, defaultRoots, markdown } from "./Report.ts";
+import { crashLog, crashSummary, type Uploaded } from "./crash/Summary.ts";
 import { CredentialSource, httpTransport, Transport } from "./Transport.ts";
 import { selftest } from "./Selftest.ts";
 import { testsCommand } from "./selection/command.ts";
@@ -300,16 +301,23 @@ const collectCommand = Command.make(
       if (Option.isSome(o.out)) writeFileSync(o.out.value, JSON.stringify(report));
       const summaryFile = Option.getOrUndefined(o.summary);
       if (summaryFile) appendFileSync(summaryFile, `${markdown(report)}\n`);
+      for (const l of crashLog(report, !!process.env.GITHUB_ACTIONS)) yield* Console.log(l);
+      let uploaded: Uploaded | undefined;
       if (o.upload && builds + tests > 0) {
         yield* Effect.gen(function* () {
           const transport = yield* Transport;
           yield* transport.ciReport(report);
+          yield* Console.log("warmbuild: CI report uploaded");
+          // With crashes: the earlier runs with the same crash, and the report's id for the link.
+          if (report.crashes?.length) {
+            uploaded = { insights: yield* transport.insights(undefined, 60), tenantId: yield* transport.tenantId, cacheUrl: o.url };
+          }
         }).pipe(
           Effect.provide(httpTransport(o.url).pipe(Layer.provide(CredentialSource.fromEnv))),
-          Effect.andThen(Console.log("warmbuild: CI report uploaded")),
-          Effect.catch((e) => Console.log(`warmbuild: CI report not uploaded: ${e.message}`)),
+          Effect.catch((e) => Console.log(`warmbuild: CI report not uploaded or crash history not read: ${e.message}`)),
         );
       }
+      if (summaryFile && report.crashes?.length) appendFileSync(summaryFile, `${crashSummary(report, process.env.GITHUB_REPOSITORY ?? "", uploaded)}\n`);
     }),
 ).pipe(Command.withDescription("Collect where the job's time went from Xcode's logs and result bundles"));
 

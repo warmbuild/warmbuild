@@ -25,6 +25,7 @@ import { Admin } from "./admin.tsx";
 import { call } from "./api.ts";
 import { Problem, useHash, useLoad } from "./hooks.tsx";
 import { CiInsights } from "./ci.tsx";
+import { CrashPage } from "./crashes.tsx";
 import { Overview } from "./overview.tsx";
 import { Rules, Tokens } from "./settings.tsx";
 import { RedeemInvite, Team } from "./team.tsx";
@@ -173,7 +174,11 @@ function TenantView({ me, tenantId, tab, rest }: { readonly me: Me; readonly ten
         </Callout>
       )}
       {tab === "ci" ? (
-        <CiTab tenantId={tenantId} repository={rest.length === 2 ? rest.map(decodeURIComponent).join("/") : undefined} />
+        rest.length === 5 && rest[2] === "crash" ? (
+          <CrashPage tenantId={tenantId} repository={rest.slice(0, 2).map(decodeURIComponent).join("/")} reportId={Number(rest[3])} index={Number(rest[4])} />
+        ) : (
+          <CiTab tenantId={tenantId} repository={rest.length >= 2 ? rest.slice(0, 2).map(decodeURIComponent).join("/") : undefined} />
+        )
       ) : tab === "team" ? (
         <Team tenantId={tenantId} tenantLogin={t.login} role={role} />
       ) : tab === "tokens" ? (
@@ -219,7 +224,7 @@ function CiTab({ tenantId, repository }: { readonly tenantId: string; readonly r
   );
   if (insights.error) return <Stack gap={6}>{picker}<Problem error={insights.error} onRetry={insights.reload} /></Stack>;
   if (!insights.data) return <Stack gap={6}>{picker}<SkeletonCard rows={5} label="Loading the CI report" /></Stack>;
-  return <CiInsights key={chosen} insights={insights.data} filters={picker} />;
+  return <CiInsights key={chosen} insights={insights.data} filters={picker} tenantId={tenantId} />;
 }
 
 createRoot(document.getElementById("root")!).render(

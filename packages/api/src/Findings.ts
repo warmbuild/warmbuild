@@ -1,4 +1,5 @@
 import type { CiReport } from "./CiReport.ts";
+import { crashGroups, withoutCrashTexts } from "./Crashes.ts";
 import { selectionSummary } from "./SelectionInsights.ts";
 import { testCacheSummary } from "./TestCacheInsights.ts";
 
@@ -295,8 +296,9 @@ export const insightsOf = (repository: string, rows: ReadonlyArray<{ readonly id
     jobs,
     split,
     findings: findings(rows.map((r) => r.report)),
-    latest: rows[0]?.report ?? null,
+    latest: rows[0] ? withoutCrashTexts(rows[0].report) : null,
     selection: selectionSummary(rows),
     testCache: testCacheSummary(rows),
+    crashes: crashGroups(rows),
   };
 };

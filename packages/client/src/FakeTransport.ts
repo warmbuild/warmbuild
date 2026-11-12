@@ -26,6 +26,7 @@ export class FakeStore {
     const store = this;
     return Layer.succeed(Transport, {
       canWrite: Effect.succeed(options.canWrite),
+      tenantId: Effect.succeed("fake"),
       report: (r) => Effect.sync(() => void store.reports.push(r)),
       ciReport: (r) => Effect.sync(() => void store.reports.push(r)),
       testHints: () => Effect.succeed({ failing: [], flaky: [] }),

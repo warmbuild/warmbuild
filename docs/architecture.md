@@ -189,6 +189,10 @@ Where a CI job's minutes go, from files Xcode writes anyway. The Action's post s
   running keeps a small runner's CPUs busy, and the first `xcrun` tool then waits minutes to start;
   `xcrun simctl shutdown all` after the tests avoids that. The Xcode version comes from the selected
   Xcode's `version.plist`, without starting `xcodebuild`.
+- **Crashes.** When a test crashed (a failure message says so) or macOS wrote a new crash report,
+  the `.ips` files from the result bundle and `~/Library/Logs/DiagnosticReports`, symbolicated on
+  the runner with `atos` against DerivedData (`dsymutil` only when a Debug binary's debug map gives
+  no lines), tied to the test, with the full text. See [crashes.md](crashes.md).
 - **Asset catalogs** in the checkout: image sets, SVG/PDF files and how many have *Preserve Vector
   Data*; and `Assets.car` sizes in the build products.
 - **Privacy.** Only rule, target, test and file names (directories cut, long opaque tokens such as

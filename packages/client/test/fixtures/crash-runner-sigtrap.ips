@@ -1,0 +1,1309 @@
+{"app_name": "OurioUITests-Runner", "timestamp": "2026-11-12 17:51:23.00 +0000", "app_version": "1.0", "slice_uuid": "cc1bbf6e-4dde-3789-8413-8995f0eab902", "build_version": "1", "platform": 7, "bundleID": "com.ourio.app.uitests.xctrunner", "bug_type": "309", "os_version": "macOS 27.0.1 (26A434)", "name": "OurioUITests-Runner", "incident_id": "F5901DE9-F720-4638-8A18-6F217C33BFB0"}
+{
+ "termination": {
+  "flags": 0,
+  "code": 5,
+  "namespace": "SIGNAL",
+  "indicator": "Trace/BPT trap: 5",
+  "byProc": "exc handler",
+  "byPid": 19924
+ },
+ "procName": "OurioUITests-Runner",
+ "bug_type": "309",
+ "usedImages": [
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4340891648,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.ourio.app.uitests.xctrunner",
+   "size": 32768,
+   "uuid": "cc1bbf6e-4dde-3789-8413-8995f0eab902",
+   "path": "/Users/USER/Library/Developer/CoreSimulator/Devices/A8CE73D2-F54C-4FB2-B688-BC6BD7612FA8/data/Containers/Bundle/Application/8AA4DFF3-A71E-4D6C-A12E-AC6AB97B56C9/OurioUITests-Runner.app/OurioUITests-Runner",
+   "name": "OurioUITests-Runner",
+   "CFBundleVersion": "1"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4341694464,
+   "size": 376832,
+   "uuid": "d753cba8-f4ed-3813-b91c-c6f04918fcf4",
+   "path": "/Volumes/VOLUME/*/dyld_sim",
+   "name": "dyld_sim"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4345331712,
+   "size": 638976,
+   "uuid": "73451ceb-28ee-3422-a7cf-86f046219718",
+   "path": "/Volumes/VOLUME/*/libRPAC.dylib",
+   "name": "libRPAC.dylib"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4352360448,
+   "size": 278528,
+   "uuid": "dc3e9cc1-ef52-361e-bd17-3e005c3414a3",
+   "path": "/Volumes/VOLUME/*/libMainThreadChecker.dylib",
+   "name": "libMainThreadChecker.dylib"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4341219328,
+   "CFBundleShortVersionString": "27.2",
+   "CFBundleIdentifier": "com.apple.dt.XCTest",
+   "size": 32768,
+   "uuid": "5e636743-53dc-3fb6-9d35-f870cd924e3e",
+   "path": "/Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCTest.framework/XCTest",
+   "name": "XCTest",
+   "CFBundleVersion": "25435"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4358160384,
+   "CFBundleShortVersionString": "27.2",
+   "CFBundleIdentifier": "com.apple.dt.XCTestCore",
+   "size": 1081344,
+   "uuid": "dcaf087e-5f44-3f2c-8dd4-11662c1d00b9",
+   "path": "/Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework/XCTestCore",
+   "name": "XCTestCore",
+   "CFBundleVersion": "25435"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4360388608,
+   "CFBundleShortVersionString": "27.2",
+   "CFBundleIdentifier": "com.apple.dt.XCUIAutomation",
+   "size": 901120,
+   "uuid": "d72f1dfd-42bf-322e-b421-bf71f1f18841",
+   "path": "/Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCUIAutomation.framework/XCUIAutomation",
+   "name": "XCUIAutomation",
+   "CFBundleVersion": "25435"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4342530048,
+   "CFBundleShortVersionString": "27.2",
+   "CFBundleIdentifier": "com.apple.dt.XCTAutomationSupport",
+   "size": 360448,
+   "uuid": "0b5e8ae5-af28-3ddf-964e-4252dcf43b41",
+   "path": "/Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework/XCTAutomationSupport",
+   "name": "XCTAutomationSupport",
+   "CFBundleVersion": "25435"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4353753088,
+   "CFBundleShortVersionString": "0",
+   "CFBundleIdentifier": "com.apple.metricmeasurement",
+   "size": 196608,
+   "uuid": "1818b643-559f-371c-82bc-3387d084331e",
+   "path": "/Volumes/VOLUME/*/MetricMeasurement.framework/MetricMeasurement",
+   "name": "MetricMeasurement",
+   "CFBundleVersion": "1"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4356571136,
+   "CFBundleShortVersionString": "27.2",
+   "CFBundleIdentifier": "com.apple.dt.ResultDataPublisher",
+   "size": 360448,
+   "uuid": "bd12c900-2394-3d10-ad64-d4166cfa4299",
+   "path": "/Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/ResultDataPublisher.framework/ResultDataPublisher",
+   "name": "ResultDataPublisher",
+   "CFBundleVersion": "25407"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4369301504,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.dt.swift-testing",
+   "size": 1458176,
+   "uuid": "af63e801-96f6-3081-86b0-3b25f202382f",
+   "path": "/Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/Testing.framework/Testing",
+   "name": "Testing",
+   "CFBundleVersion": "2403"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4341006336,
+   "CFBundleShortVersionString": "27.2",
+   "CFBundleIdentifier": "com.apple.dt.XCTestSupport",
+   "size": 49152,
+   "uuid": "9ab71bf2-f18d-3775-90a3-04d3b90dd772",
+   "path": "/Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestSupport.framework/XCTestSupport",
+   "name": "XCTestSupport",
+   "CFBundleVersion": "25435"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4343300096,
+   "CFBundleIdentifier": "com.apple.dt.instruments.DTXConnectionServices",
+   "size": 163840,
+   "uuid": "92775010-20b4-3b50-8e77-db8b4ac03a64",
+   "path": "/Volumes/VOLUME/*/DTXConnectionServices.framework/DTXConnectionServices",
+   "name": "DTXConnectionServices",
+   "CFBundleVersion": "64578.209.1"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4341481472,
+   "size": 16384,
+   "uuid": "25cf331d-f581-3a65-ad7e-7769422ccb37",
+   "path": "/Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/lib_TestingInterop.dylib",
+   "name": "lib_TestingInterop.dylib"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4343611392,
+   "size": 49152,
+   "uuid": "284a4cd2-a934-3ba7-9277-47f5ef53d245",
+   "path": "/usr/lib/system/libsystem_platform.dylib",
+   "name": "libsystem_platform.dylib"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4356112384,
+   "size": 262144,
+   "uuid": "b07862d0-c2de-3aed-898c-88190e38064e",
+   "path": "/usr/lib/system/libsystem_kernel.dylib",
+   "name": "libsystem_kernel.dylib"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4354949120,
+   "size": 65536,
+   "uuid": "08833bec-e49c-31b7-85fd-6ef2bac2b425",
+   "path": "/usr/lib/system/libsystem_pthread.dylib",
+   "name": "libsystem_pthread.dylib"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4354506752,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.dt.AutomationMode",
+   "size": 32768,
+   "uuid": "44d3ab8e-6030-3aac-915b-334e5bd44612",
+   "path": "/Volumes/VOLUME/*/AutomationMode.framework/AutomationMode",
+   "name": "AutomationMode",
+   "CFBundleVersion": "1"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4362190848,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.accessibility.AccessibilityAudit",
+   "size": 245760,
+   "uuid": "98e25a6f-2a50-3f6e-a976-e092123ba2f1",
+   "path": "/Volumes/VOLUME/*/AccessibilityAudit.framework/AccessibilityAudit",
+   "name": "AccessibilityAudit",
+   "CFBundleVersion": "192.4"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4362829824,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.UIUnderstanding",
+   "size": 458752,
+   "uuid": "bd5ae97f-1de4-364a-9801-06e9f9ff3806",
+   "path": "/Volumes/VOLUME/*/UIUnderstanding.framework/UIUnderstanding",
+   "name": "UIUnderstanding",
+   "CFBundleVersion": "1"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4354703360,
+   "CFBundleShortVersionString": "1.205",
+   "CFBundleIdentifier": "com.apple.performance.SignpostNotification",
+   "size": 16384,
+   "uuid": "d2a36b21-87bc-368e-bdfa-a363b35dfb40",
+   "path": "/Volumes/VOLUME/*/SignpostNotification.framework/SignpostNotification",
+   "name": "SignpostNotification",
+   "CFBundleVersion": "205"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4354850816,
+   "size": 49152,
+   "uuid": "bf507851-e630-36f9-a1c5-20afd2135a25",
+   "path": "/Volumes/VOLUME/*/libobjc-trampolines.dylib",
+   "name": "libobjc-trampolines.dylib"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4378279936,
+   "CFBundleShortVersionString": "0.1.0",
+   "CFBundleIdentifier": "com.ourio.app.uitests",
+   "size": 262144,
+   "uuid": "753113a6-94e0-33dd-b00b-786e0a794d82",
+   "path": "/Users/USER/Library/Developer/CoreSimulator/Devices/A8CE73D2-F54C-4FB2-B688-BC6BD7612FA8/data/Containers/Bundle/Application/8AA4DFF3-A71E-4D6C-A12E-AC6AB97B56C9/OurioUITests-Runner.app/PlugIns/OurioUITests.xctest/OurioUITests",
+   "name": "OurioUITests",
+   "CFBundleVersion": "23"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4427546624,
+   "size": 409600,
+   "uuid": "9f4c9927-c438-3e57-ba0f-76c4bfa2f4f4",
+   "path": "/Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib",
+   "name": "libXCTestSwiftSupport.dylib"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4355981312,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.dt.swift-testing.overlay.Foundation",
+   "size": 32768,
+   "uuid": "5a8856e2-8750-34e6-b122-b01f926fa073",
+   "path": "/Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/_Testing_Foundation.framework/_Testing_Foundation",
+   "name": "_Testing_Foundation",
+   "CFBundleVersion": "2403"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4357799936,
+   "CFBundleShortVersionString": "16.0",
+   "CFBundleIdentifier": "com.apple.dt.PreviewsServices",
+   "size": 65536,
+   "uuid": "03247355-b6af-380a-9753-c5332d405c9b",
+   "path": "/Volumes/VOLUME/*/PreviewsServices.framework/PreviewsServices",
+   "name": "PreviewsServices",
+   "CFBundleVersion": "24.20.10"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4368662528,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.RealityKit.axbundle",
+   "size": 16384,
+   "uuid": "37b7a43f-af83-379e-ade2-cc752b707426",
+   "path": "/Volumes/VOLUME/*/RealityKit",
+   "name": "RealityKit",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4355866624,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.GeoServices.axbundle",
+   "size": 16384,
+   "uuid": "79a79d85-7e7e-333a-90b7-af68a067ec05",
+   "path": "/Volumes/VOLUME/*/GeoServices",
+   "name": "GeoServices",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4433379328,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.MapKitFramework.axbundle",
+   "size": 98304,
+   "uuid": "0ae5d4a1-4a6b-3530-af51-273c7d0c8656",
+   "path": "/Volumes/VOLUME/*/MapKitFramework",
+   "name": "MapKitFramework",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4369055744,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.PrintKitUI.axbundle",
+   "size": 16384,
+   "uuid": "0b9c4168-a1c5-3b1a-b251-0589594a2b2a",
+   "path": "/Volumes/VOLUME/*/PrintKitUI",
+   "name": "PrintKitUI",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4369154048,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.PhotosFramework.axbundle",
+   "size": 32768,
+   "uuid": "d93c962a-fd04-3666-bef6-09abc7855448",
+   "path": "/Volumes/VOLUME/*/PhotosFramework",
+   "name": "PhotosFramework",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4428660736,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.SpringBoardFoundation.axbundle",
+   "size": 32768,
+   "uuid": "75dca6d1-9d66-3055-85ee-3c01a705ab09",
+   "path": "/Volumes/VOLUME/*/SpringBoardFoundation",
+   "name": "SpringBoardFoundation",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4433707008,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.WebCore.axbundle",
+   "size": 131072,
+   "uuid": "cc58ecdd-29a2-37ad-8cde-d9391ae23576",
+   "path": "/Volumes/VOLUME/*/WebCore",
+   "name": "WebCore",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4368760832,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.DocumentManager.axbundle",
+   "size": 16384,
+   "uuid": "6e9ca95e-8f03-30ce-83ef-9d5dab4c237e",
+   "path": "/Volumes/VOLUME/*/DocumentManager",
+   "name": "DocumentManager",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4368842752,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.SearchFoundation.axbundle",
+   "size": 16384,
+   "uuid": "3399172e-6b64-36a1-9972-6a15d3ec27c9",
+   "path": "/Volumes/VOLUME/*/SearchFoundation",
+   "name": "SearchFoundation",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4428791808,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.ARKit.axbundle",
+   "size": 16384,
+   "uuid": "ea70cbf7-0d6b-3c16-bf0b-d377ba464504",
+   "path": "/Volumes/VOLUME/*/ARKit",
+   "name": "ARKit",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4428873728,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.AuthenticationServices.axbundle",
+   "size": 16384,
+   "uuid": "e876decf-9ec3-34fa-84fa-4984cc0656fa",
+   "path": "/Volumes/VOLUME/*/AuthenticationServices",
+   "name": "AuthenticationServices",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4428955648,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.iTunesStoreFramework.axbundle",
+   "size": 16384,
+   "uuid": "dcddd096-d419-34fe-90df-c10ad1a01dc1",
+   "path": "/Volumes/VOLUME/*/iTunesStoreFramework",
+   "name": "iTunesStoreFramework",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4434034688,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.WebKit.axbundle",
+   "size": 32768,
+   "uuid": "fb74e44e-9105-3237-9078-f5e26be74ddf",
+   "path": "/Volumes/VOLUME/*/WebKit",
+   "name": "WebKit",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4429037568,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.AssistantServices.axbundle",
+   "size": 16384,
+   "uuid": "7eb8e646-ec96-37f4-b0ad-294f3ff654b5",
+   "path": "/Volumes/VOLUME/*/AssistantServices",
+   "name": "AssistantServices",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4434264064,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.ProxCardKit.axbundle",
+   "size": 16384,
+   "uuid": "55825387-3126-3588-9448-d776c127e856",
+   "path": "/Volumes/VOLUME/*/ProxCardKit",
+   "name": "ProxCardKit",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4434362368,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.TemplateKit.axbundle",
+   "size": 16384,
+   "uuid": "7e0e2013-af9c-3487-8fee-0b6c1d704b73",
+   "path": "/Volumes/VOLUME/*/TemplateKit",
+   "name": "TemplateKit",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4434165760,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.SafariSharedUI.axbundle",
+   "size": 16384,
+   "uuid": "e6c49f44-0b8c-3478-9a3a-06efe6bf1f2a",
+   "path": "/Volumes/VOLUME/*/SafariSharedUI",
+   "name": "SafariSharedUI",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4434591744,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.CameraEditKitFramework.axbundle",
+   "size": 32768,
+   "uuid": "74dfcddc-8b85-34c9-a31a-4d224d043521",
+   "path": "/Volumes/VOLUME/*/CameraEditKitFramework",
+   "name": "CameraEditKitFramework",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4434870272,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.QuickLook.axbundle",
+   "size": 32768,
+   "uuid": "40987d7b-bca3-3897-acce-91a6f531765d",
+   "path": "/Volumes/VOLUME/*/QuickLook",
+   "name": "QuickLook",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4434722816,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.LinkPresentation.axbundle",
+   "size": 32768,
+   "uuid": "894eaf6c-ba75-3669-9da3-dc9e3cd5ba66",
+   "path": "/Volumes/VOLUME/*/LinkPresentation",
+   "name": "LinkPresentation",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4435165184,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.VisionKitCore.axbundle",
+   "size": 32768,
+   "uuid": "d55e5447-6dfa-3e12-aaea-d9fd1b68d09f",
+   "path": "/Volumes/VOLUME/*/VisionKitCore",
+   "name": "VisionKitCore",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4434460672,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.MapKitSwiftUI.axbundle",
+   "size": 16384,
+   "uuid": "a891d1da-28e9-3de9-9807-0cc45d231a9a",
+   "path": "/Volumes/VOLUME/*/MapKitSwiftUI",
+   "name": "MapKitSwiftUI",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4435017728,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.FeedbackCore.axbundle",
+   "size": 16384,
+   "uuid": "cf12440f-bfbc-3d91-988b-d5589d8d8d38",
+   "path": "/Volumes/VOLUME/*/FeedbackCore",
+   "name": "FeedbackCore",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4435312640,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.BaseBoardUI.axbundle",
+   "size": 16384,
+   "uuid": "b963fddf-4453-3169-99b0-38f1c816e8e5",
+   "path": "/Volumes/VOLUME/*/BaseBoardUI",
+   "name": "BaseBoardUI",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4435394560,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.FrontBoard.axbundle",
+   "size": 16384,
+   "uuid": "4d9259c3-9bbf-3c10-9794-d017725b4070",
+   "path": "/Volumes/VOLUME/*/FrontBoard",
+   "name": "FrontBoard",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4435574784,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.SceneKit.axbundle",
+   "size": 16384,
+   "uuid": "544e0eee-0e96-3fe3-9d02-cfaed39a3e40",
+   "path": "/Volumes/VOLUME/*/SceneKit",
+   "name": "SceneKit",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4435476480,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.HelpKit.axbundle",
+   "size": 16384,
+   "uuid": "6bfbc6d2-4f2a-3b9d-816c-976c4163f041",
+   "path": "/Volumes/VOLUME/*/HelpKit",
+   "name": "HelpKit",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4435673088,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.RealityFoundation.axbundle",
+   "size": 16384,
+   "uuid": "283e209c-7f89-3842-b62f-94dfd37c2b9e",
+   "path": "/Volumes/VOLUME/*/RealityFoundation",
+   "name": "RealityFoundation",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4435853312,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.SpriteKit.axbundle",
+   "size": 16384,
+   "uuid": "82be96c4-055b-3cd8-a47d-509697570da2",
+   "path": "/Volumes/VOLUME/*/SpriteKit",
+   "name": "SpriteKit",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4435755008,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.IntentsUI.axbundle",
+   "size": 16384,
+   "uuid": "2a50da98-b54c-3db4-a1db-6b88ee42d097",
+   "path": "/Volumes/VOLUME/*/IntentsUI",
+   "name": "IntentsUI",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4435951616,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.accessibility.SiriUICore",
+   "size": 16384,
+   "uuid": "a42c25b3-109e-39c6-ba30-03b768da820a",
+   "path": "/Volumes/VOLUME/*/SiriUICore",
+   "name": "SiriUICore",
+   "CFBundleVersion": "1"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4445372416,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.MobileSafariFramework.axbundle",
+   "size": 98304,
+   "uuid": "58bdb4fc-78b5-35c2-94a7-db7635fa01d1",
+   "path": "/Volumes/VOLUME/*/MobileSafariFramework",
+   "name": "MobileSafariFramework",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4436033536,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.PhotoLibraryServices.axbundle",
+   "size": 16384,
+   "uuid": "e5be0607-123c-3087-81f4-88612b12d80f",
+   "path": "/Volumes/VOLUME/*/PhotoLibraryServices",
+   "name": "PhotoLibraryServices",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4436115456,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.WebUI.axbundle",
+   "size": 16384,
+   "uuid": "d460a1d3-28e6-3093-a976-7e204acf0e98",
+   "path": "/Volumes/VOLUME/*/WebUI",
+   "name": "WebUI",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4436328448,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.TelephonyUIFramework.axbundle",
+   "size": 32768,
+   "uuid": "6bc3b3c3-de0c-334c-b68d-2e632948cc70",
+   "path": "/Volumes/VOLUME/*/TelephonyUIFramework",
+   "name": "TelephonyUIFramework",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4584554496,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.MediaPlayerFramework.axbundle",
+   "size": 32768,
+   "uuid": "4d4235c9-ea02-3d16-bddf-b5b42f53b648",
+   "path": "/Volumes/VOLUME/*/MediaPlayerFramework",
+   "name": "MediaPlayerFramework",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4584701952,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.WebKitLegacy.axbundle",
+   "size": 49152,
+   "uuid": "acce0112-e383-3080-959c-607ee42ef813",
+   "path": "/Volumes/VOLUME/*/WebKitLegacy",
+   "name": "WebKitLegacy",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4436197376,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.StoreKitFramework.axbundle",
+   "size": 16384,
+   "uuid": "b5ec62a6-dc5d-3ef9-85cc-6d7fb782e2ef",
+   "path": "/Volumes/VOLUME/*/StoreKitFramework",
+   "name": "StoreKitFramework",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4584849408,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.SafariServices.axbundle",
+   "size": 49152,
+   "uuid": "354aba06-ed90-3b48-83eb-a16f19270490",
+   "path": "/Volumes/VOLUME/*/SafariServices",
+   "name": "SafariServices",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4585062400,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.PhotoLibraryFramework.axbundle",
+   "size": 49152,
+   "uuid": "94ead310-270f-3b9a-a134-66bd274b4b69",
+   "path": "/Volumes/VOLUME/*/PhotoLibraryFramework",
+   "name": "PhotoLibraryFramework",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4445732864,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.ActivityUIServices.axbundle",
+   "size": 16384,
+   "uuid": "51fb09d8-c208-32cf-ab8f-ddc489fd68bd",
+   "path": "/Volumes/VOLUME/*/ActivityUIServices",
+   "name": "ActivityUIServices",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4445814784,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.SocialLayer.axbundle",
+   "size": 16384,
+   "uuid": "464405cd-ba9a-3430-9526-0b687ef1804a",
+   "path": "/Volumes/VOLUME/*/SocialLayer",
+   "name": "SocialLayer",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4585340928,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.SocialFramework.axbundle",
+   "size": 16384,
+   "uuid": "0295e08b-f668-3c90-a6f4-d8fa3131af70",
+   "path": "/Volumes/VOLUME/*/SocialFramework",
+   "name": "SocialFramework",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4585242624,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.SharedWithYouFramework.axbundle",
+   "size": 16384,
+   "uuid": "7ad18c56-9355-339d-87d8-c72c5ea2e709",
+   "path": "/Volumes/VOLUME/*/SharedWithYouFramework",
+   "name": "SharedWithYouFramework",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4585635840,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.AnnotationKit.axbundle",
+   "size": 49152,
+   "uuid": "756fe5c0-f6ba-333f-b6e6-56dcacc000e7",
+   "path": "/Volumes/VOLUME/*/AnnotationKit",
+   "name": "AnnotationKit",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4585537536,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.BatteryCenterUI.axbundle",
+   "size": 16384,
+   "uuid": "6b401614-2b67-34c5-a818-0f92597f330c",
+   "path": "/Volumes/VOLUME/*/BatteryCenterUI",
+   "name": "BatteryCenterUI",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 4585439232,
+   "CFBundleShortVersionString": "1.0",
+   "CFBundleIdentifier": "com.apple.CoverSheetKit.axbundle",
+   "size": 16384,
+   "uuid": "38c691fd-a9b9-30d3-882c-faa28307ff21",
+   "path": "/Volumes/VOLUME/*/CoverSheetKit",
+   "name": "CoverSheetKit",
+   "CFBundleVersion": "1.0"
+  },
+  {
+   "source": "P",
+   "arch": "arm64e",
+   "base": 4343840768,
+   "size": 786432,
+   "uuid": "d341ddcb-7969-3a9c-8e03-0cf4751398a9",
+   "path": "/usr/lib/dyld",
+   "name": "dyld"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 7517548544,
+   "size": 3597168,
+   "uuid": "50d73769-a0a5-3256-8477-18b4323b5d09",
+   "path": "/Volumes/VOLUME/*/CoreFoundation.framework/CoreFoundation",
+   "name": "CoreFoundation"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 9080401920,
+   "size": 31996,
+   "uuid": "c24d8ed4-89bc-338b-8adf-798899dd47f0",
+   "path": "/Volumes/VOLUME/*/GraphicsServices.framework/GraphicsServices",
+   "name": "GraphicsServices"
+  },
+  {
+   "source": "P",
+   "arch": "arm64",
+   "base": 7578021888,
+   "size": 37290316,
+   "uuid": "dcd2fe69-e811-31f4-a724-f7f1a047154c",
+   "path": "/Volumes/VOLUME/*/UIKitCore.framework/UIKitCore",
+   "name": "UIKitCore"
+  },
+  {
+   "size": 0,
+   "source": "A",
+   "base": 0,
+   "uuid": "00000000-0000-0000-0000-000000000000"
+  }
+ ],
+ "modelCode": "VirtualMac2,1",
+ "bundleInfo": {
+  "CFBundleIdentifier": "com.ourio.app.uitests.xctrunner",
+  "CFBundleShortVersionString": "1.0",
+  "CFBundleVersion": "1"
+ },
+ "captureTime": "2026-11-12 17:51:17.5435 +0000",
+ "cpuType": "ARM-64",
+ "exception": {
+  "codes": "0x0000000000000001, 0x0000000103ce16a4",
+  "rawCodes": [
+   1,
+   4358805156
+  ],
+  "type": "EXC_BREAKPOINT",
+  "signal": "SIGTRAP"
+ },
+ "faultingThread": 0,
+ "osVersion": {
+  "train": "macOS 27.0.1",
+  "build": "26A434",
+  "releaseType": "User"
+ },
+ "procPath": "/Users/USER/Library/Developer/CoreSimulator/Devices/A8CE73D2-F54C-4FB2-B688-BC6BD7612FA8/data/Containers/Bundle/Application/8AA4DFF3-A71E-4D6C-A12E-AC6AB97B56C9/OurioUITests-Runner.app/OurioUITests-Runner",
+ "threads": [
+  {
+   "id": 63967,
+   "triggered": true,
+   "queue": "com.apple.main-thread",
+   "frames": [
+    {
+     "symbol": "closure #2 in XCTCrashLogTracker.waitForPendingCrashlogs()",
+     "imageIndex": 5,
+     "symbolLocation": 292,
+     "imageOffset": 644772
+    },
+    {
+     "symbolLocation": 332,
+     "imageOffset": 643416,
+     "symbol": "XCTCrashLogTracker.waitForPendingCrashlogs()",
+     "imageIndex": 5
+    },
+    {
+     "imageOffset": 644912,
+     "imageIndex": 5,
+     "symbolLocation": 32,
+     "symbol": "@objc XCTCrashLogTracker.waitForPendingCrashlogs()"
+    },
+    {
+     "symbol": "-[XCTestCase _waitForPendingCrashlogsIfNeeded]",
+     "imageOffset": 441940,
+     "symbolLocation": 136,
+     "imageIndex": 5
+    },
+    {
+     "symbolLocation": 76,
+     "imageOffset": 433432,
+     "symbol": "__45-[XCTestCase _invokeTestIfSupportedOSVersion]_block_invoke",
+     "imageIndex": 5
+    },
+    {
+     "symbol": "-[XCTestCase(XCTIssueHandling) _caughtUnhandledDeveloperExceptionPermittingControlFlowInterruptions:caughtInterruptionException:whileExecutingBlock:]",
+     "imageIndex": 5,
+     "symbolLocation": 144,
+     "imageOffset": 449480
+    },
+    {
+     "imageIndex": 5,
+     "symbolLocation": 156,
+     "symbol": "-[XCTestCase _invokeTestIfSupportedOSVersion]",
+     "imageOffset": 433092
+    },
+    {
+     "imageIndex": 5,
+     "symbolLocation": 324,
+     "imageOffset": 431804,
+     "symbol": "__26-[XCTestCase performTest:]_block_invoke.125"
+    },
+    {
+     "imageIndex": 5,
+     "symbolLocation": 152,
+     "symbol": "+[XCTContext _runInChildOfContext:forTestCase:markAsReportingBase:block:]",
+     "imageOffset": 42036
+    },
+    {
+     "imageOffset": 41816,
+     "imageIndex": 5,
+     "symbolLocation": 88,
+     "symbol": "+[XCTContext runInContextForTestCase:markAsReportingBase:block:]"
+    },
+    {
+     "symbolLocation": 236,
+     "symbol": "-[XCTestCase performTest:]",
+     "imageOffset": 430780,
+     "imageIndex": 5
+    },
+    {
+     "symbol": "-[XCTest runTest]",
+     "imageIndex": 5,
+     "imageOffset": 416336,
+     "symbolLocation": 44
+    },
+    {
+     "imageOffset": 473388,
+     "symbolLocation": 60,
+     "imageIndex": 5,
+     "symbol": "-[XCTestSuite runTestBasedOnRepetitionPolicy:testRun:]"
+    },
+    {
+     "symbol": "__27-[XCTestSuite performTest:]_block_invoke",
+     "imageOffset": 472932,
+     "imageIndex": 5,
+     "symbolLocation": 172
+    },
+    {
+     "symbol": "__59-[XCTestSuite _performProtectedSectionForTest:testSection:]_block_invoke",
+     "imageIndex": 5,
+     "symbolLocation": 40,
+     "imageOffset": 470636
+    },
+    {
+     "symbolLocation": 152,
+     "imageIndex": 5,
+     "imageOffset": 42036,
+     "symbol": "+[XCTContext _runInChildOfContext:forTestCase:markAsReportingBase:block:]"
+    },
+    {
+     "imageIndex": 5,
+     "symbol": "+[XCTContext runInContextForTestCase:markAsReportingBase:block:]",
+     "symbolLocation": 88,
+     "imageOffset": 41816
+    },
+    {
+     "imageOffset": 470508,
+     "imageIndex": 5,
+     "symbolLocation": 140,
+     "symbol": "-[XCTestSuite _performProtectedSectionForTest:testSection:]"
+    },
+    {
+     "symbol": "-[XCTestSuite performTest:]",
+     "imageOffset": 471716,
+     "symbolLocation": 208,
+     "imageIndex": 5
+    },
+    {
+     "symbolLocation": 44,
+     "symbol": "-[XCTest runTest]",
+     "imageOffset": 416336,
+     "imageIndex": 5
+    },
+    {
+     "symbol": "-[XCTestSuite runTestBasedOnRepetitionPolicy:testRun:]",
+     "imageOffset": 473388,
+     "imageIndex": 5,
+     "symbolLocation": 60
+    },
+    {
+     "symbol": "__27-[XCTestSuite performTest:]_block_invoke",
+     "imageOffset": 472932,
+     "symbolLocation": 172,
+     "imageIndex": 5
+    },
+    {
+     "symbol": "__59-[XCTestSuite _performProtectedSectionForTest:testSection:]_block_invoke",
+     "imageOffset": 470636,
+     "symbolLocation": 40,
+     "imageIndex": 5
+    },
+    {
+     "symbolLocation": 152,
+     "imageOffset": 42036,
+     "symbol": "+[XCTContext _runInChildOfContext:forTestCase:markAsReportingBase:block:]",
+     "imageIndex": 5
+    },
+    {
+     "symbol": "+[XCTContext runInContextForTestCase:markAsReportingBase:block:]",
+     "symbolLocation": 88,
+     "imageOffset": 41816,
+     "imageIndex": 5
+    },
+    {
+     "symbol": "-[XCTestSuite _performProtectedSectionForTest:testSection:]",
+     "imageOffset": 470508,
+     "imageIndex": 5,
+     "symbolLocation": 140
+    },
+    {
+     "imageOffset": 471716,
+     "symbolLocation": 208,
+     "symbol": "-[XCTestSuite performTest:]",
+     "imageIndex": 5
+    },
+    {
+     "symbolLocation": 44,
+     "imageIndex": 5,
+     "imageOffset": 416336,
+     "symbol": "-[XCTest runTest]"
+    },
+    {
+     "symbol": "-[XCTestSuite runTestBasedOnRepetitionPolicy:testRun:]",
+     "imageIndex": 5,
+     "symbolLocation": 60,
+     "imageOffset": 473388
+    },
+    {
+     "symbol": "__27-[XCTestSuite performTest:]_block_invoke",
+     "symbolLocation": 172,
+     "imageIndex": 5,
+     "imageOffset": 472932
+    },
+    {
+     "symbolLocation": 40,
+     "imageOffset": 470636,
+     "imageIndex": 5,
+     "symbol": "__59-[XCTestSuite _performProtectedSectionForTest:testSection:]_block_invoke"
+    },
+    {
+     "imageIndex": 5,
+     "imageOffset": 42036,
+     "symbolLocation": 152,
+     "symbol": "+[XCTContext _runInChildOfContext:forTestCase:markAsReportingBase:block:]"
+    },
+    {
+     "imageIndex": 5,
+     "symbol": "+[XCTContext runInContextForTestCase:markAsReportingBase:block:]",
+     "symbolLocation": 88,
+     "imageOffset": 41816
+    },
+    {
+     "symbol": "-[XCTestSuite _performProtectedSectionForTest:testSection:]",
+     "symbolLocation": 140,
+     "imageIndex": 5,
+     "imageOffset": 470508
+    },
+    {
+     "imageIndex": 5,
+     "symbol": "-[XCTestSuite performTest:]",
+     "imageOffset": 471716,
+     "symbolLocation": 208
+    },
+    {
+     "imageOffset": 416336,
+     "symbolLocation": 44,
+     "symbol": "-[XCTest runTest]",
+     "imageIndex": 5
+    },
+    {
+     "imageOffset": 149588,
+     "symbolLocation": 100,
+     "imageIndex": 5,
+     "symbol": "__89-[XCTTestRunSession executeTestsWithIdentifiers:skippingTestsWithIdentifiers:completion:]_block_invoke"
+    },
+    {
+     "imageIndex": 5,
+     "imageOffset": 42036,
+     "symbol": "+[XCTContext _runInChildOfContext:forTestCase:markAsReportingBase:block:]",
+     "symbolLocation": 152
+    },
+    {
+     "symbolLocation": 88,
+     "symbol": "+[XCTContext runInContextForTestCase:markAsReportingBase:block:]",
+     "imageIndex": 5,
+     "imageOffset": 41816
+    },
+    {
+     "imageOffset": 149268,
+     "imageIndex": 5,
+     "symbol": "-[XCTTestRunSession executeTestsWithIdentifiers:skippingTestsWithIdentifiers:completion:]",
+     "symbolLocation": 288
+    },
+    {
+     "imageOffset": 111660,
+     "symbolLocation": 116,
+     "symbol": "__72-[XCTExecutionWorker enqueueTestIdentifiersToRun:testIdentifiersToSkip:]_block_invoke_2",
+     "imageIndex": 5
+    },
+    {
+     "symbol": "__XCTAsyncEnumerateWithWaiter_block_invoke",
+     "imageIndex": 5,
+     "imageOffset": 115260,
+     "symbolLocation": 212
+    },
+    {
+     "symbol": "__XCTAsyncEnumerate_block_invoke.99",
+     "symbolLocation": 52,
+     "imageIndex": 5,
+     "imageOffset": 115624
+    },
+    {
+     "imageIndex": 5,
+     "symbolLocation": 464,
+     "imageOffset": 111300,
+     "symbol": "XCTAsyncEnumerateWithWaiter"
+    },
+    {
+     "imageOffset": 110760,
+     "imageIndex": 5,
+     "symbol": "__72-[XCTExecutionWorker enqueueTestIdentifiersToRun:testIdentifiersToSkip:]_block_invoke",
+     "symbolLocation": 108
+    },
+    {
+     "imageOffset": 111932,
+     "imageIndex": 5,
+     "symbol": "-[XCTExecutionWorker runWithError:]",
+     "symbolLocation": 68
+    },
+    {
+     "imageIndex": 5,
+     "imageOffset": 103596,
+     "symbolLocation": 52,
+     "symbol": "__25-[XCTestDriver _runTests]_block_invoke.324"
+    },
+    {
+     "symbol": "-[XCTestObservationCenter _observeTestExecutionForTestBundle:inBlock:]",
+     "imageIndex": 5,
+     "symbolLocation": 92,
+     "imageOffset": 169012
+    },
+    {
+     "symbolLocation": 932,
+     "imageIndex": 5,
+     "symbol": "-[XCTestDriver _runTests]",
+     "imageOffset": 102376
+    },
+    {
+     "symbol": "_XCTestMain",
+     "imageIndex": 5,
+     "imageOffset": 110016,
+     "symbolLocation": 84
+    },
+    {
+     "symbolLocation": 372,
+     "symbol": "_XCTRunnerRunTests",
+     "imageIndex": 0,
+     "imageOffset": 7668
+    },
+    {
+     "imageIndex": 0,
+     "imageOffset": 7296,
+     "symbol": "_XCTRunnerRunTests",
+     "symbolLocation": 12
+    },
+    {
+     "symbol": "__CFRUNLOOP_IS_CALLING_OUT_TO_A_BLOCK__",
+     "symbolLocation": 20,
+     "imageOffset": 633356,
+     "imageIndex": 74
+    },
+    {
+     "imageIndex": 74,
+     "symbolLocation": 340,
+     "symbol": "__CFRunLoopDoBlocks",
+     "imageOffset": 631192
+    },
+    {
+     "symbol": "__CFRunLoopRun",
+     "imageOffset": 627984,
+     "imageIndex": 74,
+     "symbolLocation": 744
+    },
+    {
+     "symbolLocation": 496,
+     "symbol": "_CFRunLoopRunSpecificWithOptions",
+     "imageOffset": 607444,
+     "imageIndex": 74
+    },
+    {
+     "symbolLocation": 116,
+     "symbol": "GSEventRunModal",
+     "imageIndex": 75,
+     "imageOffset": 10668
+    },
+    {
+     "imageOffset": 26510548,
+     "symbol": "UIApplicationMain",
+     "symbolLocation": 124,
+     "imageIndex": 76
+    },
+    {
+     "imageOffset": 8472,
+     "symbol": "main",
+     "symbolLocation": 160,
+     "imageIndex": 0
+    },
+    {
+     "imageIndex": 1,
+     "symbolLocation": 20,
+     "imageOffset": 66516,
+     "symbol": "start_sim"
+    },
+    {
+     "imageOffset": 204416,
+     "imageIndex": 73,
+     "symbolLocation": 6688,
+     "symbol": "start"
+    }
+   ]
+  }
+ ],
+ "legacyInfo": {
+  "threadTriggered": {
+   "queue": "com.apple.main-thread"
+  }
+ }
+}

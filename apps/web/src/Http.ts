@@ -231,6 +231,15 @@ const AccountLive = HttpApiBuilder.group(
           const rows = yield* reports.recent(params.tenantId, query.repository, INSIGHT_JOBS).pipe(Effect.catch(storeDown));
           return Findings.insightsOf(query.repository, rows);
         }),
+      )
+      .handle("crash", ({ params }) =>
+        Effect.gen(function* () {
+          yield* tenantFor(store, yield* CurrentUser, params.tenantId);
+          const row = yield* reports.get(params.tenantId, params.reportId).pipe(Effect.catch(storeDown));
+          const crash = row?.report.crashes?.[params.index];
+          if (!row || !crash) return yield* new NotFound({ message: `no crash ${params.index} in report ${params.reportId}` });
+          return { repository: row.repository, reportId: row.id, index: params.index, job: row.report.job, crash };
+        }),
       );
   }),
 );

@@ -144,6 +144,39 @@ describe("tenants", () => {
     expect((await as.eve("GET", "/api/tenants/500/repositories")).status).toBe(404);
   });
 
+  it("groups crashes across jobs and serves one crash's full report, to members only", async () => {
+    const frames = [
+      { module: "libsystem_kernel.dylib", symbol: "__pthread_kill", file: null, line: null, own: false },
+      { module: "App.debug.dylib", symbol: "CartStore.applyCoupon(_:)", file: "CartStore.swift", line: 88, own: true },
+    ];
+    const crash = { process: "App", bundleId: "com.acme.app", version: "1 (1)", at: 1, exception: "EXC_BREAKPOINT (SIGTRAP)", reason: "Fatal error: Index out of range", thread: "com.apple.main-thread", frames, test: "AppTests/CartTests/testCoupon", signature: "x", source: "result bundle", symbolication: { status: "full", ms: 10, dsymutil: false, note: "" }, text: "Thread 0 Crashed:\n0 App.debug.dylib CartStore.applyCoupon(_:) (CartStore.swift:88)" };
+    const report = (n: number, pr: number | null) => ({
+      version: 1,
+      job: { workflow: "iOS", job: "app", runId: String(200 + n), runAttempt: 1, sha: "s", ref: pr ? `refs/pull/${pr}/merge` : "refs/heads/main", event: "push", pr, runner: "", xcode: "Xcode 26.6" },
+      startedAt: 1_700_000_000_000 + n, finishedAt: 1_700_000_600_000 + n, cache: null, builds: [], tests: [], catalogs: [], cars: [], problems: [],
+      crashes: [{ ...crash, frames: frames.map((f) => (f.line ? { ...f, line: f.line + n } : f)) }],
+    });
+    for (const [n, pr] of [[1, null], [2, 7]] as const) {
+      await testEnv.DB.prepare(
+        "INSERT INTO ci_reports (tenant_id, repository, ref, build, job, sha, event, pr, started_at, wall_ms, data, created_at) VALUES ('500', 'acme/crashy', 'r', ?, 'app', 's', 'push', NULL, ?, 600000, ?, ?)",
+      ).bind(`acme/crashy/${n}/1`, n, JSON.stringify(report(n, pr)), 1_700_000_000_000 + n).run();
+    }
+    const insights = await as.bob("GET", "/api/tenants/500/insights?repository=acme%2Fcrashy");
+    expect(insights.status).toBe(200);
+    expect(insights.body.crashes).toHaveLength(1);
+    expect(insights.body.crashes[0]).toMatchObject({ process: "App", jobs: 2, onPullRequests: 1, tests: ["AppTests/CartTests/testCoupon"] });
+    expect(insights.body.crashes[0].occurrences.map((o: { runId: string }) => o.runId)).toEqual(["202", "201"]);
+    // Lists carry no crash texts; the crash route does.
+    expect(insights.body.latest.crashes[0].text).toBeUndefined();
+    const id = insights.body.jobs[0].id;
+    const one = await as.bob("GET", `/api/tenants/500/ci-reports/${id}/crashes/0`);
+    expect(one.status).toBe(200);
+    expect(one.body).toMatchObject({ repository: "acme/crashy", index: 0, job: { runId: "202" }, crash: { process: "App" } });
+    expect(one.body.crash.text).toContain("CartStore.swift:88");
+    expect((await as.bob("GET", `/api/tenants/500/ci-reports/${id}/crashes/3`)).status).toBe(404);
+    expect((await as.eve("GET", `/api/tenants/500/ci-reports/${id}/crashes/0`)).status).toBe(404);
+  });
+
   it("returns usage stats", async () => {
     const stats = await as.bob("GET", "/api/tenants/500/stats");
     expect(stats.body.timeSavedMs).toBe(2000);
