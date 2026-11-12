@@ -81,8 +81,9 @@ restores them.
 **`warmbuild init`**, once, by whoever owns the repository, then commit what it changed:
 
 1. the optional include (`#include? "warmbuild.local.xcconfig"`, see
-   [How builds read the xcconfig](#how-builds-read-the-xcconfig)), so Macs with Warmbuild use the
-   cache in Xcode and `xcodebuild` without an environment variable;
+   [How builds read the xcconfig](#how-builds-read-the-xcconfig)), so on Macs with Warmbuild the
+   project's own targets use the cache without an environment variable (Swift package targets still
+   need `XCODE_XCCONFIG_FILE`);
 2. a build step named *Warmbuild* in the app target (XcodeGen: `preBuildScripts` in `project.yml`;
    a plain project: a script phase, first in the app target). On a Mac without Warmbuild each
    build shows one Xcode warning:
@@ -142,10 +143,22 @@ is still starting, the server turns the cache on by itself once it answers.
 
 ## How builds read the xcconfig
 
-Two ways; use either or both (the settings are the same).
+Two ways, with the same settings. `XCODE_XCCONFIG_FILE` reaches every target; the include line
+reaches only the project's own targets. A project that builds Swift packages (local ones, as in a
+modular app, or remote ones) needs `XCODE_XCCONFIG_FILE` for them, include or not.
 
-**One line in the project (no environment variable).** `start` offers, in a terminal, to add this
-to the project's own xcconfig; `warmbuild start --add-include` adds it without asking:
+| | The project's own targets | Swift package targets | Project or target settings with the same names |
+| --- | --- | --- | --- |
+| `XCODE_XCCONFIG_FILE` | yes | yes | lose to it |
+| `#include? "warmbuild.local.xcconfig"` | yes | no | win over it |
+
+The Xcode app always has `XCODE_XCCONFIG_FILE` (the LaunchAgent sets it through `launchctl setenv`;
+quit and reopen Xcode once after the first `start`). For `xcodebuild`, export it in `~/.zshrc`
+unless the project has no Swift packages. `warmbuild start` and `warmbuild doctor` say which case a
+project is.
+
+**One line in the project.** `start` offers, in a terminal, to add this to the project's own
+xcconfig; `warmbuild start --add-include` adds it without asking:
 
 ```
 #include? "warmbuild.local.xcconfig"
@@ -164,13 +177,18 @@ to the project's own xcconfig; `warmbuild start --add-include` adds it without a
   `#include? "/Users/you/.warmbuild/warmbuild.xcconfig"`. Git ignores it (`.git/info/exclude`).
 - Both includes are optional (`#include?`): a Mac without Warmbuild, a fresh clone or CI builds
   exactly as before, and the GitHub Action keeps using `XCODE_XCCONFIG_FILE`.
-- The settings apply at the project level: a target or project setting that sets the same names
-  (`COMPILATION_CACHE_*`, `*_PREFIX_MAPPING*`) wins over them. `warmbuild doctor` shows whether
-  the last builds used the cache. Swift packages built as dependencies may not inherit a project's
-  xcconfig; if their targets miss, keep `XCODE_XCCONFIG_FILE` as well.
+- Xcode builds each Swift package's targets in a project of its own, which never reads the app
+  project's base xcconfig, so the include gives them nothing: they build with Xcode's local cache
+  only and miss everything CI compiled, and the app targets that import them miss too. Measured on
+  a modular app (seven projects, six of them local packages): 33% hits with the include alone,
+  95% with `XCODE_XCCONFIG_FILE`.
+- The include sits at the lowest level of the project's settings: a project or target setting with
+  the same name (`COMPILATION_CACHE_*`, `*_PREFIX_MAPPING*`) wins over it. Another
+  `COMPILATION_CACHE_CAS_PATH` only moves Xcode's on-disk copy; `start` and `doctor` name the
+  others, which cost hits.
 - Declining the question once is remembered per repository (`noInclude` in `~/.warmbuild/config.json`).
 
-**`XCODE_XCCONFIG_FILE`.** Without a repository change: `export
+**`XCODE_XCCONFIG_FILE`.** Every target, without a repository change: `export
 XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"` in `~/.zshrc` (shells opened before that
 line do not have it), or per build `XCODE_XCCONFIG_FILE=~/.warmbuild/warmbuild.xcconfig xcodebuild …`.
 The LaunchAgent sets it for the Xcode app (`launchctl setenv`) at every login. If you already had
@@ -257,6 +275,8 @@ Runs every check and prints `ok` or `!!` with the fix for each (exit 1 when some
 | Not signed in, or the token expired | `warmbuild login` |
 | Requests to Warmbuild failed in the last build (account not approved, offline) | read `~/.warmbuild/warmbuild.log` |
 | A recent `xcodebuild` did not use the xcconfig (no `XCODE_XCCONFIG_FILE`, no include, no cache traffic), or this shell and project have neither | `warmbuild start --add-include`, or export `XCODE_XCCONFIG_FILE` |
+| The project includes the xcconfig but builds Swift packages, and this shell (or the last build here) has no `XCODE_XCCONFIG_FILE` | export `XCODE_XCCONFIG_FILE` |
+| A project in this checkout is not mapped to `/tmp/warmbuild/src` (the linked worktrees disagree on where it is) | `warmbuild status`; check out the default branch in the other worktrees |
 | This checkout is not linked | `warmbuild start` there |
 | DerivedData under `/tmp` or `/private/tmp` (a seen `-derivedDataPath`, or the Xcode app's Locations setting), or a worktree there | Xcode's default DerivedData, or a folder in your home directory |
 | This Mac's Xcode differs from the one in CI's last fill (by build version) | the same Xcode as CI (`xcode-select -s …`), or move CI |
@@ -309,7 +329,7 @@ the same keys. Misses come from keys that differ from CI's:
 | `warmbuild status` | on or off, version, account, linked repositories and projects, the last build's hits, misses and MB, each worktree's last build, and why a build hit little |
 | `warmbuild doctor` | every check for a low hit rate, each with its fix |
 | `warmbuild update` | install the latest release now; the cache restarts on it between builds |
-| `warmbuild start --add-include` | add `#include? "warmbuild.local.xcconfig"` to this project without asking |
+| `warmbuild start --add-include` | add `#include? "warmbuild.local.xcconfig"` to this project without asking (its own targets; packages need `XCODE_XCCONFIG_FILE`) |
 | `warmbuild link` | link this repository too (all its worktrees) and point `/tmp/warmbuild/src` here |
 | `warmbuild stop` | turn it off: unloads the LaunchAgent, empties the xcconfig; builds run plain |
 | `warmbuild start` | turn it on again (also after updating) |

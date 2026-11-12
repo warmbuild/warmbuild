@@ -3,13 +3,13 @@ import { homedir } from "node:os";
 import { Effect, Layer } from "effect";
 import { readAccount } from "./Credentials.ts";
 import { bundleHash, type DevPaths, readLastBuild, readRunningHash, readSeenBuilds, runningPid, scanLinked, type SeenBuild, summarize, xcconfigEnabled } from "./Dev.ts";
-import { includePlans, planDone } from "./ProjectInclude.ts";
+import { cacheOverrides, harmfulOverrides, includePlans, packageDependencies, packagesNote, planDone } from "./ProjectInclude.ts";
 import { selftest } from "./Selftest.ts";
 import { githubRepository } from "./selection/Git.ts";
 import { CredentialSource, httpTransport, Transport } from "./Transport.ts";
 import { compareVersions, latestVersion } from "./Update.ts";
 import { VERSION } from "./Version.ts";
-import { repoOf } from "./Worktrees.ts";
+import { projectsOf, repoOf } from "./Worktrees.ts";
 
 // Why a build's hit rate is low, one check per known cause, each with the exact fix. `warmbuild
 // doctor` prints them all; `warmbuild status` prints the first failing one when the last build hit
@@ -148,11 +148,27 @@ export const diagnose = async (input: DoctorInput): Promise<Array<Check>> => {
   const includes = checkout ? includePlans(checkout) : [];
   const projectIncludes = includes.length > 0 && includes.every(planDone);
   const shellEnv = env.XCODE_XCCONFIG_FILE === paths.xcconfig;
+  const packages = checkout && projectIncludes ? packageDependencies(checkout) : [];
+  const harmful = checkout && projectIncludes ? harmfulOverrides(cacheOverrides(checkout)) : [];
   const seen = readSeenBuilds(paths).filter((b) => b.endedAt !== undefined);
   const recent = (b: SeenBuild) => Date.now() - (b.endedAt ?? b.startedAt) < 7 * 86_400_000;
+  const lastHere = checkout ? [...seen].reverse().find((b) => recent(b) && b.worktree === checkout) : undefined;
   const unasked = [...seen].reverse().find((b) => recent(b) && b.asked === false && b.xcconfigEnv === false);
   if (checkout && !linked.worktrees.includes(checkout))
     add({ id: "linked", ok: false, detail: `${tilde(checkout)} is not linked, so its paths are not mapped like CI's.`, fix: `cd ${tilde(checkout)} && warmbuild start` });
+  else if (checkout) {
+    // A project the xcconfig has no WARMBUILD_ROOT_ for keeps its real paths in every cache key.
+    const mine = projectsOf(checkout);
+    const unmapped = [...mine].filter(([name, dir]) => linked.projects.get(name) !== dir).map(([name]) => name);
+    if (unmapped.length)
+      add({
+        id: "mapped",
+        ok: false,
+        detail: `${unmapped.join(", ")} ${unmapped.length === 1 ? "is" : "are"} not mapped to /tmp/warmbuild/src here (${unmapped.some((n) => linked.conflicts.includes(n)) ? "the linked worktrees disagree on where the project is" : "not where the linked worktrees have it"}): their keys hold this checkout's path, and nothing from CI hits.`,
+        fix: "warmbuild status lists the projects; check out the default branch in the other worktrees, or warmbuild start in this one",
+      });
+    else if (mine.size) add({ id: "mapped", ok: true, detail: `Every project here maps to /tmp/warmbuild/src (${[...mine.keys()].join(", ")}).` });
+  }
   if (unasked && !(unasked.worktree && unasked.worktree === checkout && projectIncludes))
     add({
       id: "xcconfig",
@@ -169,8 +185,36 @@ export const diagnose = async (input: DoctorInput): Promise<Array<Check>> => {
       detail: "xcodebuild in this shell does not use Warmbuild: XCODE_XCCONFIG_FILE is not set here and the project does not include it.",
       fix: `warmbuild start --add-include   (adds #include? "warmbuild.local.xcconfig" to the project; commit it) — or: export XCODE_XCCONFIG_FILE="${paths.xcconfig}"`,
     });
+  else if (checkout && projectIncludes && !shellEnv && packages.length)
+    // The include covers the project's own targets; Swift package targets never read it.
+    add({
+      id: "xcconfig",
+      ok: false,
+      detail: `The project includes the Warmbuild xcconfig, but only its own targets read it. ${packagesNote(packages, paths.xcconfig)} XCODE_XCCONFIG_FILE is not set in this shell.`,
+      fix: `export XCODE_XCCONFIG_FILE="${paths.xcconfig}"   (in ~/.zshrc; the Xcode app gets it from launchd)`,
+    });
+  else if (checkout && projectIncludes && lastHere?.xcconfigEnv === false && packages.length)
+    add({
+      id: "xcconfig",
+      ok: false,
+      detail: `The last xcodebuild here (${new Date(lastHere.startedAt).toLocaleTimeString()}) ran without XCODE_XCCONFIG_FILE: the project's own targets used the cache, its Swift packages (${packages.join(", ")}) did not.`,
+      fix: `Build with XCODE_XCCONFIG_FILE="${paths.xcconfig}" (this shell has it now).`,
+    });
+  else if (checkout && projectIncludes && !shellEnv && harmful.length)
+    add({
+      id: "xcconfig",
+      ok: false,
+      detail: `${harmful.map((o) => `${o.file} sets ${o.names.join(", ")}`).join("; ")} for the project or its targets, which wins over the include.`,
+      fix: `Remove those settings, or export XCODE_XCCONFIG_FILE="${paths.xcconfig}" (it wins over them)`,
+    });
   else
-    add({ id: "xcconfig", ok: true, detail: projectIncludes ? "The project includes the Warmbuild xcconfig." : "XCODE_XCCONFIG_FILE points at the Warmbuild xcconfig in this shell." });
+    add({
+      id: "xcconfig",
+      ok: true,
+      detail: shellEnv
+        ? "XCODE_XCCONFIG_FILE points at the Warmbuild xcconfig in this shell."
+        : "The project includes the Warmbuild xcconfig, and it has no Swift packages the include would miss.",
+    });
 
   // DerivedData and worktrees under /tmp: Swift compilations never hit there.
   const tmpBuilds = seen.filter((b) => recent(b) && b.derivedData && inTmp(b.derivedData));

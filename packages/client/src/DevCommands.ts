@@ -53,7 +53,7 @@ import { type Check, diagnose, firstProblem, formatChecks, lowHitRate } from "./
 import { resolve } from "node:path";
 import { linkSourceRoot, SOURCE_ROOT } from "./Flags.ts";
 import { repoOf } from "./Worktrees.ts";
-import { describePlan, ensureProjectInclude, INCLUDE_LINE, type IncludeScans, syncLinkedIncludes } from "./ProjectInclude.ts";
+import { describePlan, ensureProjectInclude, harmfulOverrides, INCLUDE_LINE, type IncludeScans, packagesNote, syncLinkedIncludes } from "./ProjectInclude.ts";
 import { STEP_NAME } from "./Reminder.ts";
 import { addProjectSetup } from "./TeamCommands.ts";
 
@@ -330,7 +330,7 @@ const projectInclude = async (
   repoRoot: string,
   choice: IncludeChoice,
   ask: ((question: string) => Promise<boolean>) | undefined,
-): Promise<{ readonly lines: Array<string>; readonly included: boolean }> => {
+): Promise<{ readonly lines: Array<string>; readonly included: boolean; readonly packages: ReadonlyArray<string> }> => {
   const lines: Array<string> = [];
   const found = ensureProjectInclude(checkout, paths.xcconfig, { add: false });
   const declined = (readConfig(paths).noInclude ?? []).includes(repoRoot);
@@ -339,7 +339,10 @@ const projectInclude = async (
     const what = found.todo.map(describePlan).join("; ");
     let add = choice === "add";
     if (!add && choice === "ask" && ask && !declined) {
-      add = await ask(`Add one line to ${what} so Xcode and xcodebuild use Warmbuild without XCODE_XCCONFIG_FILE, and a build step that tells Macs without Warmbuild how to get it? Commit them; those Macs build as before.`);
+      const reach = found.packages.length
+        ? "so Xcode and xcodebuild use Warmbuild for the project's own targets without XCODE_XCCONFIG_FILE (its Swift package targets still need it)"
+        : "so Xcode and xcodebuild use Warmbuild without XCODE_XCCONFIG_FILE";
+      add = await ask(`Add one line to ${what} ${reach}, and a build step that tells Macs without Warmbuild how to get it? Commit them; those Macs build as before.`);
       if (!add) updateConfig(paths, (c) => ({ ...c, noInclude: [...(c.noInclude ?? []), repoRoot] }));
     }
     if (add) {
@@ -354,8 +357,13 @@ const projectInclude = async (
   for (const p of state.manual)
     if (p.kind === "manual")
       lines.push(`${p.project}: ${p.reason}. To use Warmbuild without XCODE_XCCONFIG_FILE, base its configurations on an xcconfig (Project > Info > Configurations) that contains: ${INCLUDE_LINE}`);
-  if (state.including.length) lines.unshift(`Project: includes Warmbuild through ${state.including.join(", ")} (no environment variable needed).`);
-  return { lines, included: state.including.length > 0 };
+  if (state.including.length) {
+    for (const o of harmfulOverrides(state.overrides))
+      lines.push(`${o.file} sets ${o.names.join(", ")} for the project or its targets, which wins over the include: without XCODE_XCCONFIG_FILE, builds use those values.`);
+    if (state.packages.length) lines.unshift(`Project: includes Warmbuild through ${state.including.join(", ")}, for the project's own targets only.`, packagesNote(state.packages, paths.xcconfig));
+    else lines.unshift(`Project: includes Warmbuild through ${state.including.join(", ")}; xcodebuild needs no environment variable.`);
+  }
+  return { lines, included: state.including.length > 0, packages: state.packages };
 };
 
 export const devStart = async (options: {
@@ -437,13 +445,13 @@ export const devStart = async (options: {
   print(`xcconfig: ${paths.xcconfig}`);
   // Every other worktree gets its local include from the daemon's next scan; these at once.
   syncLinkedIncludes(linked.worktrees, paths.xcconfig, new Map());
-  const include = checkout && repo ? await projectInclude(paths, checkout, repo.root, options.include ?? "suggest", options.ask) : { lines: [], included: false };
+  const include = checkout && repo ? await projectInclude(paths, checkout, repo.root, options.include ?? "suggest", options.ask) : { lines: [], included: false, packages: [] };
   for (const l of include.lines) print(l);
   print("");
-  if (include.included) {
+  if (include.included && include.packages.length === 0) {
     print(`Xcode and xcodebuild read it through the project. Optional, for other projects: export XCODE_XCCONFIG_FILE="${paths.xcconfig}"`);
   } else {
-    print("xcodebuild: add this to ~/.zshrc (new shells pick it up):");
+    print(include.included ? "xcodebuild, for the Swift packages too: add this to ~/.zshrc (new shells pick it up):" : "xcodebuild: add this to ~/.zshrc (new shells pick it up):");
     print(`  export XCODE_XCCONFIG_FILE="${paths.xcconfig}"`);
     if (isMac) print("Xcode: quit and reopen it once; it reads XCODE_XCCONFIG_FILE from launchd, which Warmbuild set.");
   }

@@ -61,6 +61,23 @@ describe("doctor", () => {
     expect(byId(fixed, "derived-data")).toMatchObject({ ok: false, fix: expect.stringContaining("Derived Data: Default") });
   });
 
+  it("an include does not reach Swift package targets: xcodebuild still needs XCODE_XCCONFIG_FILE", async () => {
+    const paths = devPaths(temp());
+    const dir = app({ "project.yml": "name: App\nconfigFiles:\n  Debug: Warmbuild.xcconfig\npackages:\n  Core:\n    path: Core\n", "Warmbuild.xcconfig": `${INCLUDE_LINE}\n` });
+    linkRepo(paths, dir);
+    writeXcconfig(paths, true);
+    const bare = await diagnose({ paths, cwd: dir, network: false, env: {}, answers: async () => true, xcodeDerivedData: () => undefined });
+    expect(byId(bare, "xcconfig")).toMatchObject({ ok: false, detail: expect.stringContaining("Swift packages (Core)"), fix: expect.stringContaining("export XCODE_XCCONFIG_FILE") });
+    expect(byId(bare, "mapped")).toMatchObject({ ok: true });
+    const env = { XCODE_XCCONFIG_FILE: paths.xcconfig };
+    expect(byId(await diagnose({ paths, cwd: dir, network: false, env, answers: async () => true, xcodeDerivedData: () => undefined }), "xcconfig")).toMatchObject({ ok: true });
+    // The shell has it now, but the last build here ran without it.
+    const now = Date.now();
+    writeFileSync(seenBuildsPath(paths), JSON.stringify([{ pid: 3, worktree: dir, xcconfigEnv: false, startedAt: now - 40_000, endedAt: now - 30_000, asked: true }]));
+    const last = await diagnose({ paths, cwd: dir, network: false, env, answers: async () => true, xcodeDerivedData: () => undefined });
+    expect(byId(last, "xcconfig")).toMatchObject({ ok: false, detail: expect.stringContaining("its Swift packages (Core) did not") });
+  });
+
   it("compares Xcode and the commit with CI's last fill", async () => {
     const paths = devPaths(temp());
     const dir = app();

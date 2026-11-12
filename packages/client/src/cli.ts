@@ -106,7 +106,7 @@ const startCommand = Command.make(
     write,
     addInclude: Flag.Boolean("add-include").pipe(
       Flag.withDefault(false),
-      Flag.withDescription('Add #include? "warmbuild.local.xcconfig" to this project\'s xcconfig (or project.yml) without asking, so builds need no XCODE_XCCONFIG_FILE'),
+      Flag.withDescription('Add #include? "warmbuild.local.xcconfig" to this project\'s xcconfig (or project.yml) without asking: the project\'s own targets then need no XCODE_XCCONFIG_FILE (Swift package targets still do)'),
     ),
     noAgent: Flag.Boolean("no-agent").pipe(Flag.withDefault(false), Flag.withDescription("Run in the background without a LaunchAgent (not restarted after a reboot)")),
   },
