@@ -17,6 +17,14 @@ if [ -n "$(git -C "$root" status --porcelain -- action action.yml packages/clien
   exit 1
 fi
 
+# install.sh downloads exactly this release, so it must name it before the release is made.
+installer="$root/apps/web/ui/public/install.sh"
+pinned="$(sed -n 's/^version="\(.*\)"$/\1/p' "$installer")"
+if [ "$pinned" != "$version" ]; then
+  echo "apps/web/ui/public/install.sh pins version $pinned; set it to $version, merge, then publish" >&2
+  exit 1
+fi
+
 pnpm --dir "$root" --filter @warmbuild/client build:action
 
 work="$(mktemp -d)"
@@ -39,6 +47,7 @@ cp "$root/action/main.mjs" "$root/action/post.mjs" action/
 cp -R "$root/action/client" action/client
 cp -R "$root/skills/warmbuild" skills/warmbuild
 cp "$root/scripts/action-repo/README.md" "$root/scripts/action-repo/LICENSE" .
+cp "$installer" install.sh
 cat > package.json <<JSON
 {
   "name": "warmbuild",
@@ -73,4 +82,19 @@ git tag -a "v$version" -m "v$version (warmbuild $source_sha)"
 git tag -f -a "$major" -m "$major → v$version"
 git push --quiet origin HEAD:main "v$version"
 git push --quiet --force origin "refs/tags/$major"
-echo "published $repo v$version ($major) at $(git rev-parse HEAD)"
+
+# The installer's download: the single-file CLI and its SHA-256, as release assets.
+assets="$work/assets"
+mkdir -p "$assets"
+cp action/client/warmbuild.mjs "$assets/warmbuild.mjs"
+(cd "$assets" && shasum -a 256 warmbuild.mjs 2> /dev/null || sha256sum warmbuild.mjs) > "$assets/warmbuild.mjs.sha256.tmp"
+awk '{print $1 "  warmbuild.mjs"}' "$assets/warmbuild.mjs.sha256.tmp" > "$assets/warmbuild.mjs.sha256"
+rm "$assets/warmbuild.mjs.sha256.tmp"
+if gh release view "v$version" --repo "$repo" > /dev/null 2>&1; then
+  gh release upload "v$version" --repo "$repo" --clobber "$assets/warmbuild.mjs" "$assets/warmbuild.mjs.sha256"
+else
+  gh release create "v$version" --repo "$repo" --verify-tag --title "v$version" \
+    --notes "Warmbuild v$version (warmbuild $source_sha). Install the CLI on a Mac: see install.sh; the Action: mikitahimpel/warmbuild-action@$major." \
+    "$assets/warmbuild.mjs" "$assets/warmbuild.mjs.sha256"
+fi
+echo "published $repo v$version ($major) at $(git rev-parse HEAD), warmbuild.mjs sha256 $(awk '{print $1}' "$assets/warmbuild.mjs.sha256")"

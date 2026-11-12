@@ -1,4 +1,7 @@
-import { existsSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import * as grpc from "@grpc/grpc-js";
@@ -24,9 +27,23 @@ interface CasBytes {
 type Callback = (error: grpc.ServiceError | null, value?: unknown) => void;
 type Call = { readonly request: any };
 
+// The bundle carries the protos (build.mjs defines __WARMBUILD_PROTOS__), so warmbuild.mjs works as
+// a single downloaded file; proto-loader wants a path, so they are written to a temp directory
+// named after their content. From source, the files next to this module are used.
+declare const __WARMBUILD_PROTOS__: Record<string, string> | undefined;
+
 export const protoPath = (file: string) => {
-  const beside = fileURLToPath(new URL(`./protos/${file}`, import.meta.url));
-  return beside;
+  const embedded = typeof __WARMBUILD_PROTOS__ === "undefined" ? undefined : __WARMBUILD_PROTOS__[file];
+  if (embedded === undefined) return fileURLToPath(new URL(`./protos/${file}`, import.meta.url));
+  const dir = join(tmpdir(), `warmbuild-protos-${createHash("sha256").update(embedded).digest("hex").slice(0, 16)}`);
+  const path = join(dir, file);
+  if (!existsSync(path)) {
+    mkdirSync(dir, { recursive: true });
+    const temp = `${path}.${process.pid}.tmp`;
+    writeFileSync(temp, embedded);
+    renameSync(temp, path);
+  }
+  return path;
 };
 
 export const loadServices = () => {

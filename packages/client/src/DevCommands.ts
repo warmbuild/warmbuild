@@ -3,6 +3,9 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync,
 import { readAccount } from "./Credentials.ts";
 import {
   addRepo,
+  bundleHash,
+  readRunningHash,
+  writeRunningHash,
   AGENT_LABEL,
   agentPlistPath,
   devPaths,
@@ -41,6 +44,7 @@ export const runDaemon = async (options: { readonly url: string; readonly write:
   mkdirSync(paths.home, { recursive: true });
   writeFileSync(paths.pid, String(process.pid));
   rmSync(paths.stats, { force: true });
+  writeRunningHash(paths, bundleHash(paths));
   // launchctl setenv does not survive a reboot; the LaunchAgent sets it again at every login.
   if (isMac) launchctl(["setenv", "XCODE_XCCONFIG_FILE", paths.xcconfig]);
   const url = readAccount()?.cacheUrl || options.url;
@@ -117,12 +121,13 @@ export const devStart = async (options: { readonly write: boolean; readonly agen
   const { print } = options;
   const paths = devPaths();
   mkdirSync(paths.home, { recursive: true });
-  const { node, changed } = install(paths);
+  const { node } = install(paths);
   const checkout = linkHere(process.cwd(), print);
   if (!checkout) print("warmbuild: not in a git checkout, so no checkout is mapped yet; run warmbuild link in your repository");
 
   const running = runningPid(paths);
-  const modeChanged = readMode(paths).write !== options.write || changed;
+  // Another mode, or a new version installed since the daemon started: restart it.
+  const modeChanged = readMode(paths).write !== options.write || (running !== undefined && readRunningHash(paths) !== bundleHash(paths));
   writeMode(paths, options.write);
   if (options.agent) {
     const plist = launchAgentPlist(paths, node, options.write);
