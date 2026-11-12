@@ -1,5 +1,6 @@
 import type { CiReport, FindingView, Insights, JobRow, SelectionView, TestCacheView } from "@warmbuild/api";
 import { entriesOf } from "@warmbuild/api/Typecheck";
+import { partFolders, type ModulesView } from "@warmbuild/api/Modules";
 import { useMemo, useState } from "react";
 import {
   Badge,
@@ -228,6 +229,65 @@ function TestCache({ t }: { readonly t: TestCacheView }) {
   );
 }
 
+function Modules({ m }: { readonly m: ModulesView }) {
+  const rows = m.modules.slice(0, 8);
+  return (
+    <Card
+      title="Modules"
+      description="Which targets recompile most, from the build logs: a change to any file of a module recompiles all of it, and the targets that depend on it with it."
+    >
+      <Stack gap={4}>
+        <Table
+          caption="Targets by compile time spent on misses"
+          rows={rows}
+          rowKey={(r) => r.target}
+          columns={[
+            {
+              key: "target",
+              header: "Target",
+              truncate: true,
+              cell: (r) => <TwoLine top={<Text as="span" weight="medium">{r.target}</Text>} bottom={r.pulls.length ? `with ${r.pulls.slice(0, 3).map((p) => p.target).join(", ")}` : ""} />,
+            },
+            { key: "miss", header: "Missed in", numeric: true, cell: (r) => `${count(r.missJobs)} of ${count(r.jobs)} jobs` },
+            { key: "prs", header: "PRs", numeric: true, hideOnMobile: true, cell: (r) => count(r.prs) },
+            { key: "per", header: "Per miss", numeric: true, hideOnMobile: true, cell: (r) => duration(r.compileMs) },
+            { key: "total", header: "Total", numeric: true, cell: (r) => duration(r.totalMs) },
+          ]}
+        />
+        {m.advice.map((a) => (
+          <Stack key={a.target} gap={2}>
+            <Text as="h3" size="md" weight="semibold">Where {a.target} could split</Text>
+            <Text tone="muted" size="sm">
+              {count(a.fileCount)} files, {count(a.lines)} lines; {count(a.touched)} of {count(a.changes)} pull requests changed it. Each part below needs nothing else from {a.target}.
+            </Text>
+            <Table
+              caption={`Parts of ${a.target} that could move into a package`}
+              dense
+              rows={a.splits}
+              rowKey={(x) => x.folder}
+              columns={[
+                {
+                  key: "part",
+                  header: "Part",
+                  truncate: true,
+                  cell: (x) => (
+                    <Tooltip content={<code>{x.files.join("\n")}</code>} block>
+                      <TwoLine top={<Text as="span" mono size="sm">{x.folder}</Text>} bottom={partFolders(a.root, x.files).slice(0, 4).map((f) => `${f.folder} (${f.files})`).join(", ")} />
+                    </Tooltip>
+                  ),
+                },
+                { key: "files", header: "Files", numeric: true, hideOnMobile: true, cell: (x) => count(x.fileCount) },
+                { key: "spared", header: "PRs spared", numeric: true, cell: (x) => percent(x.spared, a.touched) },
+                { key: "save", header: "Saves", numeric: true, cell: (x) => (a.compileMs !== null ? `~${duration(x.saveMs)}` : "–") },
+              ]}
+            />
+          </Stack>
+        ))}
+      </Stack>
+    </Card>
+  );
+}
+
 // "Compiling A.swift, B.swift, C.swift" → first file plus a count; the tooltip lists them all.
 const taskItem = (item: string) => {
   const files = item.replace(/^Compiling\s+/, "").split(/,\s*/).filter(Boolean);
@@ -427,6 +487,7 @@ export function CiInsights({ insights, filters, tenantId }: { readonly insights:
       <Findings findings={insights.findings} />
       {insights.selection && <TestSelection s={insights.selection} repository={insights.repository} />}
       {insights.testCache && <TestCache t={insights.testCache} />}
+      {insights.modules && insights.modules.modules.length > 0 && <Modules m={insights.modules} />}
       {insights.latest && <Latest report={insights.latest} />}
     </Stack>
   );

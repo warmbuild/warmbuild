@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 import { Crash, MAX_CRASHES } from "./Crashes.ts";
+
+import { Changes, ModuleStructure } from "./Modules.ts";
 import { MAX_TYPECHECK_ENTRIES, TypecheckEntry, TypecheckRun } from "./Typecheck.ts";
 
 export const MAX_SELECTION_IDS = 3000;
@@ -201,6 +203,9 @@ export const CiReport = Schema.Struct({
   crashes: Schema.optional(Schema.Array(Crash).check(Schema.isMaxLength(MAX_CRASHES))),
   // Which targets had type-check timing (pull requests only), or why none did.
   typecheck: Schema.optional(Schema.NullOr(TypecheckRun)),
+  // Pull requests: the Swift files they change. Default-branch jobs: the biggest modules' structure.
+  changes: Schema.optional(Schema.NullOr(Changes)),
+  modules: Schema.optional(Schema.NullOr(Schema.Array(ModuleStructure).check(Schema.isMaxLength(10)))),
   // What could not be read, for support; never contents.
   problems: Schema.Array(Schema.String.check(Schema.isMaxLength(300))).check(Schema.isMaxLength(20)),
 });

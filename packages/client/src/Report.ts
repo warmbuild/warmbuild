@@ -12,6 +12,7 @@ import { type BundleTests, collectCrashes } from "./crash/Collect.ts";
 import { summarizeTests, type XcresultJson } from "./TestSummary.ts";
 import { PLAN_VERSION, type Plan } from "./testcache/Plan.ts";
 import { finishTypecheck } from "./typecheck/Collect.ts";
+import { moduleStructure } from "./modules/Structure.ts";
 import { typecheckMarkdown } from "./typecheck/Summary.ts";
 import type { TypecheckBaseline } from "@warmbuild/api/Typecheck";
 
@@ -326,12 +327,33 @@ export const collect = (options: CollectOptions): CiReport => {
     testCache: testCacheOf(env.WARMBUILD_TEST_CACHE, tests),
     ...(crash.crashes.length > 0 ? { crashes: crash.crashes } : {}),
     typecheck: typecheck.run,
+    changes: typecheck.changed ? { swift: typecheck.changed } : null,
+    modules: env.GITHUB_EVENT_NAME === "push" ? modulesOf(options.workspace, problems) : null,
     problems: problems.slice(0, 20),
   };
   return fit(report);
 };
 
 const withoutText = ({ text: _text, ...c }: Crash): Crash => c;
+
+// The biggest modules' structure, from the checkout as it is (no history needed).
+const modulesOf = (workspace: string, problems: Array<string>) => {
+  try {
+    const r = spawnSync("git", ["-C", workspace, "ls-files", "-z"], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: 30_000 });
+    if (r.status !== 0) return null;
+    const read = (p: string) => {
+      try {
+        return readFileSync(join(workspace, p), "utf8");
+      } catch {
+        return null;
+      }
+    };
+    return moduleStructure(r.stdout.split("\0").filter(Boolean), read);
+  } catch (e) {
+    problems.push(`module structure: ${String(e instanceof Error ? e.message : e).slice(0, 200)}`);
+    return null;
+  }
+};
 
 // Drops detail until the report fits the upload limit.
 export const fit = (report: CiReport): CiReport => {
@@ -350,6 +372,8 @@ export const fit = (report: CiReport): CiReport => {
   r = { ...r, tests: r.tests.map((t) => ({ ...t, cases: t.cases.slice(0, 20) })) };
   if (size(r) <= MAX_REPORT_BYTES) return r;
   r = { ...r, builds: r.builds.slice(-5), tests: r.tests.slice(-5), catalogs: r.catalogs.slice(0, 10) };
+  if (size(r) <= MAX_REPORT_BYTES) return r;
+  r = { ...r, modules: r.modules ? r.modules.slice(0, 3).map((m) => ({ ...m, candidates: m.candidates.slice(0, 6) })) : null };
   if (size(r) <= MAX_REPORT_BYTES || !r.selection) return r;
   return { ...r, selection: null };
 };

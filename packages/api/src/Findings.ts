@@ -3,6 +3,7 @@ import { crashGroups, withoutCrashTexts } from "./Crashes.ts";
 import { selectionSummary } from "./SelectionInsights.ts";
 import { testCacheSummary } from "./TestCacheInsights.ts";
 import { entriesOf, typecheckView } from "./Typecheck.ts";
+import { modulesView, partFolders } from "./Modules.ts";
 
 // What to fix in a repository's CI, from its recent reports (newest first). Estimates are per build
 // and deliberately conservative: each says what it assumes.
@@ -12,7 +13,7 @@ export type SplitKey = (typeof SplitKeys)[number];
 export type TimeSplit = Record<SplitKey, number>;
 
 export interface Finding {
-  readonly kind: "assets" | "cache-misses" | "slow-module" | "slow-tests" | "flaky-tests" | "simulator-wait" | "test-teardown" | "stat-cache" | "slow-typecheck" | "typecheck-errors";
+  readonly kind: "assets" | "cache-misses" | "slow-module" | "slow-tests" | "flaky-tests" | "simulator-wait" | "test-teardown" | "stat-cache" | "slow-typecheck" | "typecheck-errors" | "module-split";
   readonly title: string;
   readonly detail: string;
   readonly fix: string;
@@ -286,6 +287,32 @@ const typecheck = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
   return out;
 };
 
+const moduleSplit = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  const view = modulesView(reports);
+  const a = view?.advice[0];
+  const best = a?.splits[0];
+  if (!view || !a || !best || a.compileMs === null) return [];
+  const stat = view.modules.find((m) => m.target === a.target);
+  // Per job: the saving on a pull request that touches the module but not the part, times how often
+  // that happens among the pull requests looked at.
+  const perJob = a.changes > 0 ? best.saveMs * (best.spared / a.changes) : 0;
+  if (perJob < 2_000) return [];
+  const from = partFolders(a.root, best.files).slice(0, 4).map((f) => `${f.folder} (${f.files})`).join(", ");
+  return [
+    {
+      kind: "module-split",
+      title: `${a.target} recompiles whole on ${plural(a.touched, "pull request")} out of ${a.changes}`,
+      detail:
+        `Any change to one of its ${a.fileCount} files recompiles all ${a.lines.toLocaleString("en")} lines (${seconds(a.compileMs)} when it misses` +
+        (stat ? `; it missed in ${stat.missJobs} of ${stat.jobs} jobs${stat.pulls.length ? `, and ${stat.pulls.slice(0, 3).map((p) => p.target).join(", ")} recompiled with it` : ""}` : "") +
+        `). ${best.fileCount} of its files (${from}) need nothing else from it, and ${best.spared} of those ${a.touched} pull requests changed none of them.`,
+      fix: `Move ${best.folder}${best.pulledIn ? " and the files it uses" : ""} into a Swift package that ${a.target} imports. The saving assumes compile time scales with lines and counts only pull requests that would not touch the package.`,
+      saveMs: Math.round(perJob),
+      items: a.splits.map((x) => ({ name: x.folder, value: `${x.fileCount} files, ~${seconds(x.saveMs)} on ${Math.round(x.sparedShare * 100)}% of the PRs that touch ${a.target}` })),
+    },
+  ];
+};
+
 export const findings = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
   if (reports.length === 0) return [];
   const recent = reports.slice(0, 30);
@@ -298,6 +325,7 @@ export const findings = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
     ...simulator(recent),
     ...statCache(recent),
     ...typecheck(recent),
+    ...moduleSplit(reports.slice(0, 60)),
   ].sort((a, b) => (b.saveMs ?? -1) - (a.saveMs ?? -1));
 };
 
@@ -335,5 +363,6 @@ export const insightsOf = (repository: string, rows: ReadonlyArray<{ readonly id
     testCache: testCacheSummary(rows),
     crashes: crashGroups(rows),
     typecheck: typecheckView(rows.map((r) => r.report)),
+    modules: modulesView(rows.map((r) => r.report)),
   };
 };

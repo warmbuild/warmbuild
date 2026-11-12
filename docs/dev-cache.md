@@ -354,6 +354,7 @@ account's repositories only). The repository defaults to this checkout's GitHub 
 | `warmbuild findings` | the dashboard's findings, with the estimated time per job |
 | `warmbuild tests --slow\|--flaky\|--failing [--limit 20]` | the slowest tests (median and max), tests that failed and then passed on a retry, or tests that failed every run of a job, over the last 60 jobs |
 | `warmbuild why-miss <target> [--jobs 10]` | the target's hits and misses in recent jobs, and which of Xcode, runner, ref, event and commit differ from the last job where it had no misses |
+| `warmbuild insights [--local] [--commits 300]` | the modules that recompile most (misses, pull requests, minutes, what recompiles with them) and the parts of a big module that could move into a package, with the share of pull requests (or, with `--local`, commits of this checkout) each would spare and the time it saves |
 
 Every command takes `--json`. Shapes (fields may be added, never renamed or removed):
 
@@ -371,6 +372,11 @@ Every command takes `--json`. Shapes (fields may be added, never renamed or remo
   recorded the test.
 - `why-miss`: `{target, jobs[], lastFullHit, changed[]}`; `jobs[]` has `id`, `createdAt`, `sha`,
   `ref`, `event`, `xcode`, `runner`, `hits`, `misses`; `changed[]` has `field`, `from`, `to`.
+- `insights`: `{repository, modules, local?}`. `modules` is `{modules[], advice[]}` or `null`:
+  `modules[]` has `target`, `jobs`, `missJobs`, `prs`, `compileMs`, `totalMs`, `pulls[]` (`target`,
+  `share`); `advice[]` (and `local[]`) has `target`, `root`, `fileCount`, `lines`, `changes`,
+  `touched`, `compileMs`, `splits[]` (`folder`, `files[]`, `fileCount`, `lines`, `pulledIn`,
+  `usedBy[]`, `spared`, `sparedShare`, `saveMs`).
 
 Cache keys are hashes, so `why-miss` cannot name the input that changed inside a key; it shows
 which recorded circumstances of the jobs differ. A failed request prints `warmbuild: <reason>` on

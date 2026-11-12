@@ -374,7 +374,8 @@ describe("type-check report", () => {
         ]),
       ),
     );
-    const { builds, run } = finishTypecheck([raw], repo, plan);
+    const { builds, run, changed } = finishTypecheck([raw], repo, plan);
+    expect(changed).toEqual(["packages/ios/features/Sources/FeatureUs/ListScreen.swift"]);
     const byLine = Object.fromEntries(builds[0]!.typecheck!.map((e) => [`${e.file}:${e.line}`, e]));
     expect(byLine["packages/ios/features/Sources/FeatureUs/ListScreen.swift:19"]).toMatchObject({ changed: true, added: false, nth: 1 });
     expect(byLine["packages/ios/features/Sources/FeatureUs/ListScreen.swift:4"]).toMatchObject({ changed: false, nth: 0 });
