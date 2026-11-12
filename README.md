@@ -33,7 +33,14 @@ link, tests, waiting for the Simulator) with findings and an estimated saving fo
 summary and per repository on the dashboard's *CI report* tab. See
 [docs/architecture.md](docs/architecture.md#ci-report).
 
-On a Mac: `warmbuild login`, then `warmbuild run -- xcodebuild …`.
+On a developer's Mac, local builds read what CI filled (read-only):
+
+```sh
+npx -y github:mikitahimpel/warmbuild-action#v1 login
+npx -y github:mikitahimpel/warmbuild-action#v1 start   # in the repository; then warmbuild status
+```
+
+See [docs/dev-cache.md](docs/dev-cache.md), also for the agent skill in `skills/warmbuild`.
 
 ## Develop
 
@@ -52,4 +59,5 @@ nightly and on manual dispatch.
 | [docs/architecture.md](docs/architecture.md) | packages, store layout, bundles, expiry, auth, regions, web |
 | [docs/runbook.md](docs/runbook.md) | deploy, kill switch, approve tenants, rotate secrets, prod |
 | [docs/costs.md](docs/costs.md) | what a build costs and what the quotas bound |
+| [docs/dev-cache.md](docs/dev-cache.md) | the cache on developers' Macs: setup, worktrees, status, agents |
 | [AGENTS.md](AGENTS.md) | rules for agents: secrets, Cloudflare, repository |

@@ -1,32 +1,6 @@
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { credentialsPath, defaultStore, saveCredentials, type SecretStore } from "./Credentials.ts";
 
-export const credentialsPath = () =>
-  process.env.WARMBUILD_CREDENTIALS ?? join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "warmbuild", "credentials.json");
-
-export interface StoredCredentials {
-  readonly token: string;
-  readonly tenant: string;
-  readonly expiresAt: number;
-  readonly cacheUrl: string;
-}
-
-export const readCredentials = (): StoredCredentials | undefined => {
-  try {
-    const c = JSON.parse(readFileSync(credentialsPath(), "utf8")) as StoredCredentials;
-    return typeof c.token === "string" && c.expiresAt > Date.now() ? c : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
-const writeCredentials = (c: StoredCredentials) => {
-  const path = credentialsPath();
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  writeFileSync(path, JSON.stringify(c, null, 2), { mode: 0o600 });
-  chmodSync(path, 0o600);
-};
+export { readCredentials } from "./Credentials.ts";
 
 const form = (values: Record<string, string>) => new URLSearchParams(values).toString();
 
@@ -41,14 +15,17 @@ const postForm = async (url: string, values: Record<string, string>) => {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// GitHub's device flow for the Warmbuild GitHub App, then a read-only Warmbuild API token for one
-// account. The GitHub token is used once and not kept.
+// GitHub's device flow for the Warmbuild GitHub App, then a Warmbuild API token for one account,
+// read-only unless `write` is set. The GitHub token is used once and not kept.
 export const login = async (options: {
   readonly web: string;
   readonly tenant?: string | undefined;
   readonly print: (line: string) => void;
   readonly github?: string;
   readonly minIntervalMs?: number;
+  // A token that may also write (account admins only). Off by default: laptops read what CI filled.
+  readonly write?: boolean;
+  readonly store?: SecretStore;
 }) => {
   const github = options.github ?? "https://github.com";
   const config = (await (await fetch(`${options.web}/api/cli/config`)).json()) as { githubClientId: string | null; cacheUrl: string };
@@ -74,11 +51,14 @@ export const login = async (options: {
   const response = await fetch(`${options.web}/api/cli/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ githubToken, ...(options.tenant ? { tenant: options.tenant } : {}) }),
+    body: JSON.stringify({ githubToken, ...(options.tenant ? { tenant: options.tenant } : {}), ...(options.write ? { write: true } : {}) }),
   });
   const body = (await response.json()) as { token?: string; tenant?: string; expiresAt?: number; tenants?: Array<string>; message?: string; _tag?: string };
   if (body._tag === "ChooseTenant") throw new Error(`you belong to several accounts; pass --tenant with one of: ${body.tenants?.join(", ")}`);
   if (!response.ok || !body.token) throw new Error(body.message ?? `login failed (${response.status})`);
-  writeCredentials({ token: body.token, tenant: body.tenant!, expiresAt: body.expiresAt!, cacheUrl: config.cacheUrl });
-  options.print(`Signed in to ${body.tenant}. The token is in ${credentialsPath()} (read-only, until ${new Date(body.expiresAt!).toLocaleDateString()}).`);
+  const store = options.store ?? defaultStore();
+  saveCredentials({ token: body.token, tenant: body.tenant!, expiresAt: body.expiresAt!, cacheUrl: config.cacheUrl }, store);
+  const where = store.kind === "keychain" ? "the macOS Keychain (service warmbuild)" : credentialsPath();
+  const until = new Date(body.expiresAt!).toLocaleDateString();
+  options.print(`Signed in to ${body.tenant}. The token is in ${where} (${options.write ? "read and write" : "read-only"}, until ${until}).`);
 };

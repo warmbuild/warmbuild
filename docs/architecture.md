@@ -129,6 +129,11 @@ is one R2 bucket, `warmbuild-store-<region>-<stage>`, bound as `STORE_<REGION>`.
   keys depend on the checkout path). Xcode's own project prefix mapping is off: it maps the project
   to a path that does not exist. One build per machine at a time: two concurrent checkouts on one
   Mac would fight over the link.
+- **Developers' Macs** ([dev-cache.md](dev-cache.md)). `warmbuild start` without `--socket`
+  installs a LaunchAgent that runs `daemon`: the supervised server (read-only unless `--write`),
+  `~/.warmbuild/warmbuild.xcconfig` (enabled only while the server answers, emptied when it stops),
+  the worktrees of every registered repository mapped to `/tmp/warmbuild/src`, and the last
+  build's counters (a burst of cache traffic after 20 s of quiet) for `warmbuild status`.
 - **Supervision.** `warmbuild start` launches `supervise`, which restarts a crashed `serve` with
   backoff on the same socket and directory.
 
@@ -243,9 +248,11 @@ id so the first job writes new entries every night.
   create read-only tokens and see everything else. The site admin (`ADMIN_GITHUB_ID`) acts as admin
   on every tenant. Every admin action is written to `admin_audit`.
 - **CLI:** `warmbuild login` runs GitHub's device flow and trades the user token at
-  `POST /api/cli/login` for a read-only API token (90 days) for one account. The token goes to
-  `~/.config/warmbuild/credentials.json` (mode 600), which the client reads when
-  `WARMBUILD_TOKEN` is unset.
+  `POST /api/cli/login` for an API token (90 days) for one account the user belongs to: read-only,
+  or with `--write` read-write for an admin of the account. On macOS the token goes to the login
+  Keychain (generic password, service `warmbuild`, written through `security -i` on stdin), and
+  `~/.config/warmbuild/credentials.json` keeps only the account, expiry and cache URL; elsewhere
+  that file (mode 600) holds the token too. The client reads it when `WARMBUILD_TOKEN` is unset.
 - **Cron (every 15 min):** the quota sweep. **Stats:** build reports from Analytics Engine per day;
   time saved = hits × the tenant's average cost of a miss, measured on builds that were mostly
   misses (200 ms when none exist).

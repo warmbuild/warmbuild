@@ -215,13 +215,15 @@ const CliLive = HttpApiBuilder.group(
           yield* store.signIn(user, memberships).pipe(Effect.catch(storeDown));
           const tenants = memberships.map((m) => m.installation.account);
           const chosen = payload.tenant ? tenants.find((t) => t.login.toLowerCase() === payload.tenant!.toLowerCase()) : tenants.length === 1 ? tenants[0] : undefined;
+          const role = chosen ? memberships.find((m) => m.installation.account.id === chosen.id)?.role : undefined;
+          if (chosen && payload.write) yield* requireTenantAdmin(role ?? "member", "create write tokens");
           if (!chosen) {
             if (tenants.length === 0) return yield* new Forbidden({ message: "install the Warmbuild GitHub App on your account or organisation first" });
             return yield* new ChooseTenant({ tenants: tenants.map((t) => t.login) });
           }
           const expiresAt = Date.now() + CLI_TOKEN_DAYS * 86_400_000;
           const created = yield* store
-            .createToken(chosen.id, user.id, { name: payload.name ?? `warmbuild login (${user.login})`, canWrite: false, expiresAt })
+            .createToken(chosen.id, user.id, { name: payload.name ?? `warmbuild login (${user.login})${payload.write ? ", write" : ""}`, canWrite: payload.write === true, expiresAt })
             .pipe(Effect.catch(storeDown));
           return { token: created.token, tenant: chosen.login, expiresAt };
         }),

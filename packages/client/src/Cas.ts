@@ -32,7 +32,8 @@ export class Cas extends Context.Service<
     readonly writer: Effect.Effect<boolean>;
   }
 >()("warmbuild/Cas") {
-  static readonly layer = (bundleLimits: BundleLimits = defaultBundleLimits) =>
+  // `readOnly` keeps a session that may write from uploading: developers' Macs read what CI filled.
+  static readonly layer = (bundleLimits: BundleLimits = defaultBundleLimits, options: { readonly readOnly?: boolean } = {}) =>
     Layer.effect(
       Cas,
       Effect.gen(function* () {
@@ -40,7 +41,9 @@ export class Cas extends Context.Service<
         const remote = yield* Remote;
         const stats = yield* Stats;
         const transport = yield* Transport;
-        const writer = yield* Effect.cached(transport.canWrite.pipe(Effect.orElseSucceed(() => false)));
+        const writer = yield* Effect.cached(
+          options.readOnly ? Effect.succeed(false) : transport.canWrite.pipe(Effect.orElseSucceed(() => false)),
+        );
 
         const uploads = new Map<string, Deferred.Deferred<boolean>>();
         const background = new Set<Deferred.Deferred<boolean>>();
