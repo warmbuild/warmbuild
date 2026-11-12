@@ -1,9 +1,14 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { readAccount } from "./Credentials.ts";
 import {
+  alive,
   bundleHash,
+  daemonReady,
+  ownsPidFile,
+  readProjects,
   readRunningHash,
+  writeReady,
   writeRunningHash,
   AGENT_LABEL,
   agentPlistPath,
@@ -47,6 +52,9 @@ import { supervise } from "./Supervisor.ts";
 type Print = (line: string) => void;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const isMac = process.platform === "darwin";
+// How long a selftest call may take: on a Mac under heavy load (swapping, load average in the
+// hundreds) a healthy server can take seconds to answer.
+const SELFTEST_MS = 10_000;
 // How often the daemon lists the linked repositories' worktrees and projects into the xcconfig
 // (`start` and `link` also write it at once), and looks for running xcodebuilds.
 const SCAN_MS = 5_000;
@@ -69,8 +77,10 @@ export const runDaemon = async (options: { readonly url: string; readonly write:
   const paths = devPaths();
   mkdirSync(paths.home, { recursive: true });
   writeFileSync(paths.pid, String(process.pid));
+  rmSync(paths.ready, { force: true });
   rmSync(paths.stats, { force: true });
-  writeRunningHash(paths, bundleHash(paths));
+  const bundle = bundleHash(paths);
+  writeRunningHash(paths, bundle);
   // launchctl setenv does not survive a reboot; the LaunchAgent sets it again at every login.
   if (isMac) launchctl(["setenv", "XCODE_XCCONFIG_FILE", paths.xcconfig]);
   const url = readAccount()?.cacheUrl || options.url;
@@ -103,9 +113,13 @@ export const runDaemon = async (options: { readonly url: string; readonly write:
     busy = true;
     try {
       const now = Date.now();
-      if (!enabled && (await selftest(paths.socket, 2000))) {
+      if (!enabled && (await selftest(paths.socket, SELFTEST_MS))) {
         enabled = true;
         scannedAt = 0;
+        // Point builds at the server at once, with the projects and slots last found: scanning many
+        // worktrees on a busy Mac can take minutes, and the scan below refreshes them.
+        writeXcconfig(paths, true, readProjects(paths), readSlots(paths));
+        writeReady(paths, { pid: process.pid, bundle });
         console.log(`warmbuild: serving on ${paths.socket} (${options.write ? "read-write" : "read-only"}), ${url}`);
       }
       if (enabled && now - scannedAt >= SCAN_MS) {
@@ -139,8 +153,12 @@ export const runDaemon = async (options: { readonly url: string; readonly write:
   void tick();
   const code = await done;
   clearInterval(timer);
-  writeXcconfig(paths, false);
-  rmSync(paths.pid, { force: true });
+  // A newer daemon that replaced this one owns the xcconfig and the pid file now.
+  if (ownsPidFile(paths)) {
+    writeXcconfig(paths, false);
+    rmSync(paths.ready, { force: true });
+    rmSync(paths.pid, { force: true });
+  }
   process.exit(code);
 };
 
@@ -153,16 +171,72 @@ const waitUntil = async (ms: number, check: () => Promise<boolean> | boolean) =>
   return false;
 };
 
-const stopRunning = async (paths: ReturnType<typeof devPaths>) => {
-  if (isMac) launchctl(["bootout", `${guiDomain()}/${AGENT_LABEL}`]);
+const kill = (pid: number, signal: NodeJS.Signals) => {
+  try {
+    process.kill(pid, signal);
+  } catch {}
+};
+
+// `serve` processes on this Mac's socket that no daemon stops any more: an older daemon's server
+// left behind when the daemon was killed.
+const strayServers = (paths: DevPaths) =>
+  (spawnSync("pgrep", ["-f", `serve --socket ${paths.socket}`], { encoding: "utf8", timeout: 10_000 }).stdout ?? "")
+    .split("\n")
+    .map(Number)
+    .filter((p) => Number.isInteger(p) && p > 0 && p !== process.pid);
+
+// Stops the running daemon, whichever version it is, and waits until it and its server are gone.
+const stopRunning = async (paths: DevPaths) => {
   const pid = runningPid(paths);
+  if (isMac) launchctl(["bootout", `${guiDomain()}/${AGENT_LABEL}`]);
   if (pid) {
-    try {
-      process.kill(pid, "SIGTERM");
-    } catch {}
+    kill(pid, "SIGTERM");
+    // The server flushes before it exits; with read-only that is quick.
+    if (!(await waitUntil(150_000, () => !alive(pid)))) {
+      // Its process group holds its server too.
+      kill(-pid, "SIGKILL");
+      kill(pid, "SIGKILL");
+      await waitUntil(10_000, () => !alive(pid));
+    }
   }
-  // The server flushes before it exits; with read-only that is quick.
-  await waitUntil(150_000, () => runningPid(paths) === undefined);
+  const stray = strayServers(paths);
+  for (const p of stray) kill(p, "SIGTERM");
+  if (!(await waitUntil(15_000, () => stray.every((p) => !alive(p))))) for (const p of stray) kill(p, "SIGKILL");
+  rmSync(paths.ready, { force: true });
+  if (runningPid(paths) === undefined) rmSync(paths.pid, { force: true });
+};
+
+// Waits for the daemon's ready signal for as long as a daemon is alive to give it: a busy Mac can
+// take minutes to start node, the server and the first scan. Gives up after `maxMs`, or when no
+// daemon has been running for `deadMs`.
+export const waitForDaemon = async (
+  paths: DevPaths,
+  print: Print,
+  options: {
+    readonly maxMs?: number;
+    readonly deadMs?: number;
+    readonly noticeMs?: number;
+    readonly pollMs?: number;
+    readonly answers?: (socket: string) => Promise<boolean>;
+  } = {},
+): Promise<"ready" | "starting" | "dead"> => {
+  const { maxMs = 15 * 60_000, deadMs = 120_000, noticeMs = 30_000, pollMs = 500, answers = (socket) => selftest(socket, SELFTEST_MS) } = options;
+  const bundle = bundleHash(paths);
+  const started = Date.now();
+  let seenAt = started;
+  let noticed = false;
+  for (;;) {
+    const now = Date.now();
+    if (runningPid(paths) !== undefined) seenAt = now;
+    if (daemonReady(paths, bundle) && (await answers(paths.socket))) return "ready";
+    if (now - seenAt > deadMs) return "dead";
+    if (now - started > maxMs) return "starting";
+    if (!noticed && now - started > noticeMs) {
+      noticed = true;
+      print("warmbuild: the cache server is still starting (this Mac is busy); waiting for it…");
+    }
+    await sleep(pollMs);
+  }
 };
 
 // Adds this repository (all its worktrees) to the mapped ones and points the link here.
@@ -217,8 +291,12 @@ export const devStart = async (options: { readonly write: boolean; readonly agen
     closeSync(out);
   }
 
-  const ready = await waitUntil(30_000, async () => xcconfigEnabled(paths) && (await selftest(paths.socket, 2000)));
-  if (!ready) {
+  const ready = await waitForDaemon(paths, print);
+  if (ready === "starting") {
+    print(`warmbuild: the cache server is still starting; it turns the cache on by itself when it is ready (warmbuild status shows it). See ${paths.log}`);
+    return 1;
+  }
+  if (ready === "dead") {
     print(`warmbuild: the cache server did not start; builds run without it. See ${paths.log}`);
     return 1;
   }

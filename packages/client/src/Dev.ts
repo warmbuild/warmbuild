@@ -4,7 +4,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readlinkSync, r
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
-import { projectsOf, repoOf, worktreesOf } from "./Worktrees.ts";
+import { projectsOf, repoOf, repoRoot, worktreesOf } from "./Worktrees.ts";
 import { statNames, type StatName, type TagCounters } from "./Stats.ts";
 
 // The cache on a developer's Mac: one long-running server (a LaunchAgent), one xcconfig that every
@@ -34,6 +34,8 @@ export const devPaths = (home = devHome()) => ({
   log: join(home, "warmbuild.log"),
   mode: join(home, "mode.json"),
   running: join(home, "running.json"),
+  // Written by the daemon once its server answers and the xcconfig points at it: what `start` waits on.
+  ready: join(home, "ready.json"),
   // The repositories `start` and `link` ran in; every worktree of each is mapped.
   repos: join(home, "repos.json"),
   // The projects of those repositories, as the daemon last wrote them into the xcconfig.
@@ -75,15 +77,32 @@ export const gitCheckout = (dir: string): string | undefined => {
   }
 };
 
-// The repositories whose worktrees are mapped, by their shared git directory.
-export const readRepos = (paths: DevPaths): Array<string> => readJson<{ repos?: Array<string> }>(paths.repos)?.repos?.filter((r) => existsSync(r)) ?? [];
+// The repositories whose worktrees are mapped, each once by its main checkout. Entries naming a
+// shared git directory (as 1.9.0 wrote them) or a worktree count as their repository.
+export const readRepos = (paths: DevPaths): Array<string> => {
+  const repos: Array<string> = [];
+  for (const entry of readJson<{ repos?: Array<string> }>(paths.repos)?.repos ?? []) {
+    const root = typeof entry === "string" && existsSync(entry) ? repoRoot(entry) : undefined;
+    if (root && !repos.includes(root)) repos.push(root);
+  }
+  return repos;
+};
 
-// Adds the repository `dir` belongs to; returns it, or undefined outside a git checkout.
+// Adds the repository `dir` belongs to; returns it, or undefined outside a git checkout. Also
+// rewrites older entries in the same form.
 export const linkRepo = (paths: DevPaths, dir: string) => {
   const repo = repoOf(dir);
   if (!repo) return undefined;
   const repos = readRepos(paths);
-  if (!repos.includes(repo.commonDir)) writeAtomic(paths.repos, JSON.stringify({ repos: [...repos, repo.commonDir] }, null, 2));
+  if (!repos.includes(repo.root)) repos.push(repo.root);
+  const text = JSON.stringify({ repos }, null, 2);
+  let current: string | undefined;
+  try {
+    current = readFileSync(paths.repos, "utf8");
+  } catch {
+    current = undefined;
+  }
+  if (current !== text) writeAtomic(paths.repos, text);
   return repo;
 };
 
@@ -396,6 +415,42 @@ export const writeWorktreeBuilds = (paths: DevPaths, builds: Record<string, Work
 
 export const readMode = (paths: DevPaths) => readJson<{ write: boolean }>(paths.mode) ?? { write: false };
 export const writeMode = (paths: DevPaths, write: boolean) => writeAtomic(paths.mode, JSON.stringify({ write }));
+
+// The daemon's ready signal: its pid and bundle, so `start` does not take an older daemon's (or a
+// stale file) for the one it just started.
+export interface Ready {
+  readonly pid: number;
+  readonly bundle: string;
+}
+export const writeReady = (paths: DevPaths, ready: Ready) => writeAtomic(paths.ready, JSON.stringify(ready));
+export const readReady = (paths: DevPaths) => readJson<Ready>(paths.ready);
+
+export const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    // EPERM: it exists, under another user.
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+
+// True while `pid` is the daemon the pid file names: a daemon that a newer one replaced must not
+// empty the xcconfig or remove the pid file on its way out.
+export const ownsPidFile = (paths: DevPaths, pid = process.pid) => {
+  try {
+    return Number(readFileSync(paths.pid, "utf8")) === pid;
+  } catch {
+    return false;
+  }
+};
+
+// Whether the installed bundle's daemon is up: the ready signal names a live process running this
+// bundle, which is the one in the pid file.
+export const daemonReady = (paths: DevPaths, bundle = bundleHash(paths)) => {
+  const ready = readReady(paths);
+  return ready !== undefined && ready.bundle === bundle && alive(ready.pid) && ownsPidFile(paths, ready.pid) && xcconfigEnabled(paths);
+};
 
 export const runningPid = (paths: DevPaths) => {
   try {
