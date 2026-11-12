@@ -12,7 +12,7 @@ repo="${ACTION_REPO:-mikitahimpel/warmbuild-action}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 source_sha="$(git -C "$root" rev-parse --short HEAD)"
 
-if [ -n "$(git -C "$root" status --porcelain -- action action.yml packages/client)" ]; then
+if [ -n "$(git -C "$root" status --porcelain -- action action.yml test-cache packages/client)" ]; then
   echo "commit the Action and client changes first" >&2
   exit 1
 fi
@@ -38,12 +38,13 @@ cd "$work/repo"
 git config user.name "$(git -C "$root" config user.name)"
 git config user.email "$(git -C "$root" config user.email)"
 
-# Only the Action (the manifest, the two entry scripts and the bundled client), a package.json so
+# Only the Action (the manifests, the entry scripts and the bundled client), a package.json so
 # `npx github:<repo>#vX <command>` runs the same bundle as the developer CLI, and the agent skill.
 find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-mkdir -p action skills
+mkdir -p action skills test-cache
 cp "$root/action.yml" .
-cp "$root/action/main.mjs" "$root/action/post.mjs" action/
+cp "$root/test-cache/action.yml" test-cache/
+cp "$root/action/main.mjs" "$root/action/post.mjs" "$root/action/test-cache.mjs" action/
 cp -R "$root/action/client" action/client
 cp -R "$root/skills/warmbuild" skills/warmbuild
 cp "$root/scripts/action-repo/README.md" "$root/scripts/action-repo/LICENSE" .
@@ -56,7 +57,7 @@ cat > package.json <<JSON
   "license": "MIT",
   "type": "module",
   "bin": { "warmbuild": "action/client/warmbuild.mjs" },
-  "files": ["action", "skills"],
+  "files": ["action", "skills", "test-cache"],
   "engines": { "node": ">=20" }
 }
 JSON

@@ -1,6 +1,7 @@
 import { D1Client } from "@effect/sql-d1";
 import { CiReports } from "@warmbuild/backend/CiReports";
 import { TenantDirectory } from "@warmbuild/backend/Tenants";
+import { TestResults } from "@warmbuild/backend/TestResults";
 import { Context, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { type Env, ExecutionCtx, WorkerEnv } from "./env.ts";
@@ -32,6 +33,7 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
     ),
     TenantDirectory.layer({ ttlMillis: overrides.tenantTtlMillis ?? 60_000 }).pipe(Layer.provide(d1)),
     CiReports.layer.pipe(Layer.provide(d1)),
+    TestResults.layer.pipe(Layer.provide(d1)),
   ).pipe(Layer.provideMerge(envLayer));
 
   const app = HttpRouter.toWebHandler(

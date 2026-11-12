@@ -66,6 +66,18 @@ export const TestCase = Schema.Struct({
 });
 export type TestCase = typeof TestCase.Type;
 
+// One test bundle's outcome in a test run, for the test-result cache.
+export const TestBundle = Schema.Struct({
+  name: Name,
+  total: Schema.Int,
+  passed: Schema.Int,
+  failed: Schema.Int,
+  skipped: Schema.Int,
+  flaky: Schema.Int,
+  ms: Ms,
+});
+export type TestBundle = typeof TestBundle.Type;
+
 export const TestRun = Schema.Struct({
   title: Name,
   destination: Name,
@@ -83,6 +95,7 @@ export const TestRun = Schema.Struct({
   total: Schema.Int,
   // The slowest tests, every failed and every flaky one.
   cases: Schema.Array(TestCase),
+  bundles: Schema.optional(Schema.Array(TestBundle).check(Schema.isMaxLength(100))),
 });
 export type TestRun = typeof TestRun.Type;
 
@@ -113,6 +126,45 @@ export const TestSelection = Schema.Struct({
 });
 export type TestSelection = typeof TestSelection.Type;
 
+export const TestCacheKey = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
+
+// The earlier passing run a reused test target's result comes from.
+export const TestResultSource = Schema.Struct({
+  runId: Name,
+  runAttempt: Schema.Int,
+  sha: Name,
+  ref: Name,
+  at: Ms,
+  tests: Schema.Int,
+  durationMs: Ms,
+});
+export type TestResultSource = typeof TestResultSource.Type;
+
+// What the test-result cache did with one test target (one test configuration's .xctest bundle).
+// reused: not run, an earlier pass of the same products covers it; passed / failed: ran whole;
+// partial: ran narrowed by -only-testing or -skip-testing, never recorded; unread: planned to run
+// whole, but no result bundle of this job has it.
+export const TestCacheStatus = Schema.Literals(["reused", "passed", "failed", "partial", "unread"]);
+export type TestCacheStatus = typeof TestCacheStatus.Type;
+
+export const TestCacheTarget = Schema.Struct({
+  target: Name,
+  configuration: Name,
+  key: TestCacheKey,
+  status: TestCacheStatus,
+  tests: Schema.Int,
+  durationMs: Ms,
+  from: Schema.NullOr(TestResultSource),
+});
+export type TestCacheTarget = typeof TestCacheTarget.Type;
+
+export const TestCache = Schema.Struct({
+  // Why every target ran without looking (the input, a commit message token), or null.
+  off: Schema.NullOr(Name),
+  targets: Schema.Array(TestCacheTarget).check(Schema.isMaxLength(200)),
+});
+export type TestCache = typeof TestCache.Type;
+
 export const CiReport = Schema.Struct({
   version: Schema.Literal(1),
   job: Schema.Struct({
@@ -139,6 +191,7 @@ export const CiReport = Schema.Struct({
   selection: Schema.optional(Schema.NullOr(TestSelection)),
   // Pull requests a push to the default branch merged (from the push's commit messages).
   merged: Schema.optional(Schema.Array(Schema.Int).check(Schema.isMaxLength(100))),
+  testCache: Schema.optional(Schema.NullOr(TestCache)),
   // What could not be read, for support; never contents.
   problems: Schema.Array(Schema.String.check(Schema.isMaxLength(300))).check(Schema.isMaxLength(20)),
 });

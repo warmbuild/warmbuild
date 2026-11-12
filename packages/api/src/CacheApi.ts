@@ -1,6 +1,6 @@
 import { Context, Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api";
-import { CiReport } from "./CiReport.ts";
+import { CiReport, TestCacheKey, TestResultSource } from "./CiReport.ts";
 import { TestKinds, TestStat } from "./TestStats.ts";
 import { Insights, NotFound, Repository } from "./WebApi.ts";
 
@@ -49,6 +49,11 @@ export type Session = typeof Session.Type;
 
 export const TestHints = Schema.Struct({ failing: Schema.Array(Schema.String), flaky: Schema.Array(Schema.String) });
 export type TestHints = typeof TestHints.Type;
+
+// Earlier passes of test targets, by test-result cache key (CiReport.ts TestCacheTarget).
+export const TestResultsQuery = Schema.Struct({ keys: Schema.Array(TestCacheKey).check(Schema.isMaxLength(200)) });
+export const TestResult = Schema.Struct({ key: TestCacheKey, target: Schema.String, ...TestResultSource.fields });
+export type TestResult = typeof TestResult.Type;
 
 export const BuildReport = Schema.Struct({
   hits: Schema.Int,
@@ -122,6 +127,14 @@ export class CacheGroup extends HttpApiGroup.make("cache")
     HttpApiEndpoint.get("testHints", "/v1/test-hints", {
       query: { repository: Schema.optional(Schema.String) },
       success: TestHints,
+      error: BadBatch,
+    }),
+    // The test-result cache: a CI job asks which of its test targets passed before with the same
+    // products. Results recorded by a job that may write the cache count for every job; any other job's
+    // only for later runs on its own ref.
+    HttpApiEndpoint.post("testResults", "/v1/test-results", {
+      payload: TestResultsQuery,
+      success: Schema.Struct({ results: Schema.Array(TestResult) }),
       error: BadBatch,
     }),
     // Read routes for the CLI, the same data as the dashboard's CI report tab.

@@ -158,6 +158,16 @@ export const SelectionView = Schema.Struct({
 });
 export type SelectionView = typeof SelectionView.Type;
 
+export const TestCacheView = Schema.Struct({
+  jobs: Schema.Number,
+  nothingRan: Schema.Number,
+  reusedTargets: Schema.Number,
+  ranTargets: Schema.Number,
+  savedMs: Schema.Number,
+  savedMsPerJob: Schema.Number,
+});
+export type TestCacheView = typeof TestCacheView.Type;
+
 export const Insights = Schema.Struct({
   repository: Schema.String,
   jobs: Schema.Array(JobRow),
@@ -167,6 +177,8 @@ export const Insights = Schema.Struct({
   latest: Schema.NullOr(CiReport),
   // Test selection on pull requests, when the repository uses it.
   selection: Schema.NullOr(SelectionView),
+  // Test targets skipped because the same products passed before, when the repository uses it.
+  testCache: Schema.optional(Schema.NullOr(TestCacheView)),
 });
 export type Insights = typeof Insights.Type;
 

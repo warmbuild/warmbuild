@@ -1,4 +1,4 @@
-import { type BuildLog, type CiReport, MAX_REPORT_BYTES, MAX_SELECTION_IDS } from "@warmbuild/api/CiReport";
+import { type BuildLog, type CiReport, MAX_REPORT_BYTES, MAX_SELECTION_IDS, type TestCacheTarget, type TestRun } from "@warmbuild/api/CiReport";
 import { findings, seconds, timeSplit, type Finding } from "@warmbuild/api/Findings";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -8,6 +8,7 @@ import { parseActivityLog } from "./ActivityLog.ts";
 import { activityLogFromXcresult, summarizeBuild, type XcresultBuildLog } from "./BuildSummary.ts";
 import { findCars, findDirs, scanCatalogs } from "./Catalogs.ts";
 import { summarizeTests, type XcresultJson } from "./TestSummary.ts";
+import { PLAN_VERSION, type Plan } from "./testcache/Plan.ts";
 
 // Collects the CI report for the builds and tests that ran since `since`, from the files Xcode
 // wrote: DerivedData logs and result bundles below `roots`, asset catalogs in `workspace`.
@@ -98,7 +99,7 @@ const budgeted = (run: NonNullable<CollectOptions["xcrun"]>, budgetMs: number) =
 
 // "Xcode 27.2 Build version 27B52" from the selected Xcode's version.plist, without starting
 // xcodebuild.
-const xcodeFromPlist = (env: NodeJS.ProcessEnv): string | undefined => {
+export const xcodeFromPlist = (env: NodeJS.ProcessEnv): string | undefined => {
   const developer = env.DEVELOPER_DIR || spawnSync("xcode-select", ["-p"], { encoding: "utf8", timeout: 10_000 }).stdout?.trim();
   if (!developer) return undefined;
   const plist = join(developer, "..", "version.plist");
@@ -168,6 +169,36 @@ const selectionOf = (file: string | undefined): CiReport["selection"] => {
   } catch {
     return null;
   }
+};
+
+// What the test-result cache did with each planned target, from the plan (`warmbuild test-cache
+// plan --out`) and the test runs that started after it. A target counts as passed only when it ran
+// whole in every result bundle that has it, with tests that passed and none that failed or flaked.
+export const testCacheOf = (file: string | undefined, tests: ReadonlyArray<TestRun>): CiReport["testCache"] => {
+  if (!file) return null;
+  let p: Plan;
+  try {
+    p = JSON.parse(readFileSync(file, "utf8")) as Plan;
+  } catch {
+    return null;
+  }
+  if (p.version !== PLAN_VERSION) return null;
+  const after = tests.filter((t) => t.startedAt >= p.createdAt);
+  const targets = p.targets.slice(0, 200).map((t): TestCacheTarget => {
+    const base = { target: t.target.slice(0, 300), configuration: t.configuration.slice(0, 300), key: t.key };
+    if (t.reused) {
+      const { key: _key, target: _target, ...from } = t.reused;
+      return { ...base, status: "reused", tests: t.reused.tests, durationMs: t.reused.durationMs, from };
+    }
+    const runs = after.flatMap((r) => (r.bundles ?? []).filter((b) => b.name === t.bundle));
+    const tests = runs.reduce((a, b) => Math.max(a, b.total), 0);
+    const durationMs = runs.reduce((a, b) => a + b.ms, 0);
+    if (t.scope === "partial") return { ...base, status: "partial", tests, durationMs, from: null };
+    if (runs.length === 0) return { ...base, status: "unread", tests: 0, durationMs: 0, from: null };
+    const passed = runs.every((b) => b.failed === 0 && b.flaky === 0 && b.passed > 0 && b.passed + b.skipped === b.total);
+    return { ...base, status: passed ? "passed" : "failed", tests, durationMs, from: null };
+  });
+  return { off: p.off ? p.off.slice(0, 300) : null, targets };
 };
 
 // Pull request numbers in a push's commit messages: "Title (#12)" from a squash merge, "Merge pull
@@ -270,6 +301,7 @@ export const collect = (options: CollectOptions): CiReport => {
     cars: findCars(derived.map((dd) => join(dd, "Build/Products"))),
     selection: selectionOf(env.WARMBUILD_SELECTION),
     merged: mergedOf(env),
+    testCache: testCacheOf(env.WARMBUILD_TEST_CACHE, tests),
     problems: problems.slice(0, 20),
   };
   return fit(report);

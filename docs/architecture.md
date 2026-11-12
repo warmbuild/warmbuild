@@ -254,6 +254,20 @@ request merged in between (pushes with no test run pass their `merged` on) skipp
 `GET /v1/test-hints` answers with suites that failed or flaked in the last ten default-branch jobs;
 `warmbuild tests` always runs those.
 
+## Test-result cache
+
+[test-cache.md](test-cache.md) has the design and the measurements. `packages/client/src/testcache`:
+`Products.ts` hashes product trees (Mach-O UUID, debug-map times and signature zeroed; App Intents
+metadata as canonical JSON; a Metal library with debug info by its strings and sources), `Plan.ts`
+reads the `.xctestrun`, keys each test target and decides what to skip, `command.ts` is
+`warmbuild test-cache plan|keys`. The Action repository's `test-cache/action.yml` (a composite step
+running `action/test-cache.mjs`) writes the plan to `$RUNNER_TEMP/warmbuild/test-cache.json` and
+`WARMBUILD_TEST_CACHE`; the post step's CI report turns it into `testCache` with each target's
+status from the result bundles (`TestRun.bundles`). The cache API stores passed targets in D1
+`test_results` when it stores the report (`TestResults.ts`, `trusted` from the session's
+`canWrite`), and answers `POST /v1/test-results {keys}` with the newest usable pass per key. The
+web Worker's sweep deletes rows after 30 days. `TestCacheInsights.ts` feeds the dashboard card.
+
 ## GitHub Action
 
 `action.yml` at the repository root (`uses: ./` in this repo; it moves to a public repository at

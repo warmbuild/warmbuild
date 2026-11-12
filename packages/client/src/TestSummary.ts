@@ -1,4 +1,4 @@
-import type { TestCase, TestRun } from "@warmbuild/api/CiReport";
+import type { TestBundle, TestCase, TestRun } from "@warmbuild/api/CiReport";
 
 // Reads what `xcresulttool get test-results summary|tests` and `get log --type action|build` print
 // for one result bundle. Times there are Unix seconds.
@@ -72,6 +72,29 @@ const casesOf = (nodes: ReadonlyArray<TestNode>, bundle = "", out: Array<TestCas
 
 export const isFlaky = (c: TestCase) => c.failures > 0 && c.result === "Passed";
 
+// Outcomes per test bundle, from every case (not only the ones the report keeps).
+const bundlesOf = (nodes: ReadonlyArray<TestNode>): Array<TestBundle> => {
+  const out: Array<TestBundle> = [];
+  const walk = (ns: ReadonlyArray<TestNode>) => {
+    for (const n of ns) {
+      if (n.nodeType === "Unit test bundle" || n.nodeType === "UI test bundle") {
+        const cases = casesOf([n]);
+        out.push({
+          name: (n.name ?? "").slice(0, 300),
+          total: cases.length,
+          passed: cases.filter((c) => c.result === "Passed").length,
+          failed: cases.filter((c) => c.result === "Failed").length,
+          skipped: cases.filter((c) => c.result === "Skipped").length,
+          flaky: cases.filter(isFlaky).length,
+          ms: Math.round(n.durationInSeconds !== undefined ? n.durationInSeconds * 1000 : cases.reduce((a, c) => a + c.ms, 0)),
+        });
+      } else walk(n.children ?? []);
+    }
+  };
+  walk(nodes);
+  return out.slice(0, 100);
+};
+
 export const summarizeTests = (json: XcresultJson): TestRun => {
   const s = json.summary;
   const start = (s.startTime ?? json.actionLog?.startTime ?? 0) * 1000;
@@ -107,5 +130,6 @@ export const summarizeTests = (json: XcresultJson): TestRun => {
     flaky: flaky.length,
     total: all.length,
     cases: [...keep.values()],
+    bundles: bundlesOf(json.tests.testNodes ?? []),
   };
 };

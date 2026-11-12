@@ -1,5 +1,6 @@
 import { D1Client } from "@effect/sql-d1";
 import { CiReports } from "@warmbuild/backend/CiReports";
+import { TestResults } from "@warmbuild/backend/TestResults";
 import { sweepQuotas, UsageSource } from "@warmbuild/backend/QuotaSweep";
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
@@ -55,7 +56,10 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
   };
 
   const usage = overrides.usage ?? (analytics ? UsageSource.analyticsEngine(analytics) : undefined);
-  const prune = CiReports.use((r) => r.prune(Date.now())).pipe(Effect.provide(CiReports.layer.pipe(Layer.provide(sql))), Effect.ignore);
+  const prune = Effect.all([
+    CiReports.use((r) => r.prune(Date.now())).pipe(Effect.provide(CiReports.layer.pipe(Layer.provide(sql))), Effect.ignore),
+    TestResults.use((r) => r.prune(Date.now())).pipe(Effect.provide(TestResults.layer.pipe(Layer.provide(sql))), Effect.ignore),
+  ]);
   const sweep = () =>
     Effect.runPromise(
       Effect.gen(function* () {

@@ -18,6 +18,7 @@ import { testHints } from "@warmbuild/api/SelectionInsights";
 import { testStats } from "@warmbuild/api/TestStats";
 import { CiReports } from "@warmbuild/backend/CiReports";
 import { sha256Hex } from "@warmbuild/backend/crypto";
+import { TestResults } from "@warmbuild/backend/TestResults";
 import { defaultRegions, ruleAllows, TenantDirectory, type TenantRecord } from "@warmbuild/backend/Tenants";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
@@ -167,6 +168,7 @@ const CacheLive = HttpApiBuilder.group(
     const usage = yield* Usage;
     const store = yield* ObjectStore;
     const reports = yield* CiReports;
+    const testResults = yield* TestResults;
     const event = (session: SessionClaims, kind: "batch" | "build", counters: Parameters<typeof usage.record>[0]["counters"]) =>
       usage.record({
         kind,
@@ -222,6 +224,19 @@ const CacheLive = HttpApiBuilder.group(
           yield* reports
             .save({ tenantId: session.tenantId, repository: session.repository, ref: session.ref, build: session.build, report: payload })
             .pipe(Effect.mapError(() => new BadBatch({ message: "could not store the report, try again" })));
+          yield* testResults
+            .record({ tenantId: session.tenantId, repository: session.repository, ref: session.ref, trusted: session.canWrite }, payload)
+            .pipe(Effect.mapError(() => new BadBatch({ message: "could not record the passed test targets, try again" })));
+        }),
+      )
+      .handle("testResults", ({ payload }) =>
+        Effect.gen(function* () {
+          const session = yield* CurrentSession;
+          if (!session.repository) return yield* new BadBatch({ message: "test results belong to GitHub Actions jobs" });
+          const results = yield* testResults
+            .lookup({ tenantId: session.tenantId, repository: session.repository, ref: session.ref }, payload.keys)
+            .pipe(Effect.mapError(readFailed));
+          return { results };
         }),
       )
       .handle("testHints", ({ query }) =>

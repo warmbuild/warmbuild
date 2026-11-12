@@ -1,5 +1,6 @@
 import type { CiReport } from "./CiReport.ts";
 import { selectionSummary } from "./SelectionInsights.ts";
+import { testCacheSummary } from "./TestCacheInsights.ts";
 
 // What to fix in a repository's CI, from its recent reports (newest first). Estimates are per build
 // and deliberately conservative: each says what it assumes.
@@ -296,5 +297,6 @@ export const insightsOf = (repository: string, rows: ReadonlyArray<{ readonly id
     findings: findings(rows.map((r) => r.report)),
     latest: rows[0]?.report ?? null,
     selection: selectionSummary(rows),
+    testCache: testCacheSummary(rows),
   };
 };

@@ -64,7 +64,8 @@ accessibility identifiers, not types, so static references from a UI test file r
 Given the diff against the merge base and the map from the newest default-branch build at or
 before the merge base:
 
-1. **Run everything** when a project or package manifest, `Package.resolved`, an `.xcconfig`, a
+1. **Run everything** (an XcodeGen `project.yml` whose change stays inside target blocks excepted:
+   it runs the tests of the changed targets and of their dependents) when a project or package manifest, `Package.resolved`, an `.xcconfig`, a
    test plan, entitlements, `Info.plist`, the toolchain pin or a workflow changes; when more than
    X files change (default 40); when a non-Swift file outside a test directory changes (assets,
    models, strings, JSON); or when the map is older than D days or missing.

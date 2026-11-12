@@ -1,4 +1,4 @@
-import type { CiReport, FindingView, Insights, JobRow, SelectionView } from "@warmbuild/api";
+import type { CiReport, FindingView, Insights, JobRow, SelectionView, TestCacheView } from "@warmbuild/api";
 import { useMemo, useState } from "react";
 import {
   Badge,
@@ -206,6 +206,26 @@ function TestSelection({ s, repository }: { readonly s: SelectionView; readonly 
   );
 }
 
+function TestCache({ t }: { readonly t: TestCacheView }) {
+  return (
+    <Card
+      title="Test cache"
+      description="A test target whose built products, destination and Xcode match an earlier passing run is not run again; the job reports that run's result. Counted apart from test selection."
+    >
+      <Stack gap={4}>
+        <Stats label="Test cache">
+          <Stat label="Jobs" value={count(t.jobs)} sub={`${count(t.nothingRan)} ran no tests`} />
+          <Stat label="Targets reused" value={`${count(t.reusedTargets)} of ${count(t.reusedTargets + t.ranTargets)}`} />
+          <Stat label="Test time saved" value={t.savedMs > 0 ? duration(t.savedMs) : "–"} sub={`${duration(t.savedMsPerJob)} per job (median)`} />
+        </Stats>
+        <Text size="sm" tone="muted">
+          Saved time is what the reused targets took when they passed. Simulator boots the job skipped are not counted.
+        </Text>
+      </Stack>
+    </Card>
+  );
+}
+
 // "Compiling A.swift, B.swift, C.swift" → first file plus a count; the tooltip lists them all.
 const taskItem = (item: string) => {
   const files = item.replace(/^Compiling\s+/, "").split(/,\s*/).filter(Boolean);
@@ -369,6 +389,7 @@ export function CiInsights({ insights, filters }: { readonly insights: Insights;
       <Trend jobs={jobs} repository={insights.repository} />
       <Findings findings={insights.findings} />
       {insights.selection && <TestSelection s={insights.selection} repository={insights.repository} />}
+      {insights.testCache && <TestCache t={insights.testCache} />}
       {insights.latest && <Latest report={insights.latest} />}
     </Stack>
   );
