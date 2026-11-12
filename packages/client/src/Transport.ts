@@ -1,6 +1,6 @@
 import { readCredentials } from "./Credentials.ts";
 import type { CiReport } from "@warmbuild/api/CiReport";
-import { CacheApi, type BuildReport, type Credential, Protocol, SessionAuth, type Session } from "@warmbuild/api";
+import { CacheApi, type BuildReport, type Credential, Protocol, SessionAuth, type Session, type TestHints } from "@warmbuild/api";
 import { Context, Effect, Layer, Redacted, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { HttpApiClient, HttpApiMiddleware } from "effect/http-api";
@@ -19,6 +19,8 @@ export class Transport extends Context.Service<
     readonly send: (ops: ReadonlyArray<Protocol.BatchOp>) => Effect.Effect<ReadonlyArray<Protocol.BatchResult>, TransportError>;
     readonly report: (report: BuildReport) => Effect.Effect<void, TransportError>;
     readonly ciReport: (report: CiReport) => Effect.Effect<void, TransportError>;
+    // Suites that failed or flaked on the default branch lately; `repository` for token sessions.
+    readonly testHints: (repository: string | undefined) => Effect.Effect<TestHints, TransportError>;
   }
 >()("warmbuild/Transport") {}
 
@@ -139,6 +141,7 @@ export const httpTransport = (baseUrl: string) =>
           ),
         report: (report) => authorized(plain.cache.report({ payload: report })),
         ciReport: (report) => authorized(plain.cache.ciReport({ payload: report })),
+        testHints: (repository) => authorized(plain.cache.testHints({ query: { repository } })),
       };
     }),
   ).pipe(Layer.provide(FetchHttpClient.layer));

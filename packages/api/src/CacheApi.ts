@@ -45,6 +45,9 @@ export const Session = Schema.Struct({
 });
 export type Session = typeof Session.Type;
 
+export const TestHints = Schema.Struct({ failing: Schema.Array(Schema.String), flaky: Schema.Array(Schema.String) });
+export type TestHints = typeof TestHints.Type;
+
 export const BuildReport = Schema.Struct({
   hits: Schema.Int,
   misses: Schema.Int,
@@ -103,6 +106,12 @@ export class CacheGroup extends HttpApiGroup.make("cache")
     HttpApiEndpoint.post("ciReport", "/v1/ci-report", {
       payload: CiReport,
       success: HttpApiSchema.NoContent,
+      error: BadBatch,
+    }),
+    // Suites that failed or flaked on the default branch lately, for test selection to always run.
+    HttpApiEndpoint.get("testHints", "/v1/test-hints", {
+      query: { repository: Schema.optional(Schema.String) },
+      success: TestHints,
       error: BadBatch,
     }),
   )

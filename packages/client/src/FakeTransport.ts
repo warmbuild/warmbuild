@@ -28,6 +28,7 @@ export class FakeStore {
       canWrite: Effect.succeed(options.canWrite),
       report: (r) => Effect.sync(() => void store.reports.push(r)),
       ciReport: (r) => Effect.sync(() => void store.reports.push(r)),
+      testHints: () => Effect.succeed({ failing: [], flaky: [] }),
       send: (ops) =>
         Effect.gen(function* () {
           if (store.latencyMs) yield* Effect.sleep(store.latencyMs);

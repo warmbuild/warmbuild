@@ -33,6 +33,10 @@ link, tests, waiting for the Simulator) with findings and an estimated saving fo
 summary and per repository on the dashboard's *CI report* tab. See
 [docs/architecture.md](docs/architecture.md#ci-report).
 
+With `select-tests: true`, pull requests run only the tests their change can reach (the default
+branch runs everything), and `warmbuild tests --changed` does the same for a local diff. See
+[docs/test-selection.md](docs/test-selection.md).
+
 On a developer's Mac, local builds read what CI filled (read-only):
 
 ```sh
