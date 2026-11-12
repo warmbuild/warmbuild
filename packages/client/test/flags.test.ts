@@ -53,8 +53,17 @@ describe("xcodebuild settings", () => {
 
   it("maps the workspace to the linked root in Swift and Clang alike, after the build products", () => {
     const s = settings(SOURCE_ROOT);
-    const maps = "$(PROJECT_TEMP_DIR)=/tmp/warmbuild/derived/temp $(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products $(OBJROOT)/../..=/tmp/warmbuild/derived/root /Users/runner/work/app/app=/tmp/warmbuild/src";
+    const maps = [
+      "$(PROJECT_TEMP_DIR)=/tmp/warmbuild/derived/temp",
+      "$(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products",
+      "$(MODULE_CACHE_DIR)=/tmp/warmbuild/derived/root/ModuleCache.noindex",
+      "$(WARMBUILD_DERIVED_DATA)=/tmp/warmbuild/derived/root",
+      "/Users/runner/work/app/app=/tmp/warmbuild/src",
+    ].join(" ");
     expect(s.SWIFT_OTHER_PREFIX_MAPPINGS).toBe(maps);
+    // The compilers match prefixes as text: DerivedData without `..` in it.
+    expect(s.WARMBUILD_DERIVED_DATA).toBe("$(WARMBUILD_DERIVED_DATA_RAW:standardizepath)");
+    expect(s.WARMBUILD_DERIVED_DATA_RAW).toBe("$(OBJROOT)/../..");
     expect(s.CLANG_OTHER_PREFIX_MAPPINGS).toBe(maps);
     expect(s.SWIFT_ENABLE_PROJECT_PREFIX_MAPPING).toBe("NO");
     expect(s.CLANG_ENABLE_PROJECT_PREFIX_MAPPING).toBe("NO");

@@ -15,13 +15,17 @@ on:
       xcode:
         description: Xcode version to select (e.g. 27.2); empty keeps the runner's default
         required: false
+      suite:
+        description: "'e2e' (fill and hit against the dev stage) or 'worktrees' (cache keys across checkouts and DerivedData paths on one runner)"
+        required: false
+        default: e2e
 
 permissions:
   contents: read
   id-token: write
 
 concurrency:
-  group: e2e-macos
+  group: e2e-macos-${{ inputs.suite || 'e2e' }}
   cancel-in-progress: false
 
 env:
@@ -30,6 +34,7 @@ env:
 
 jobs:
   fill:
+    if: inputs.suite != 'worktrees'
     runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 30
     steps:
@@ -183,3 +188,30 @@ jobs:
           [ "$HITS" -gt 0 ] || { echo "::error::no cache hits"; exit 1; }
           [ "$MISSES" -eq 0 ] || { echo "::error::$MISSES cache misses on a fresh runner"; exit 1; }
           [ "$kv_misses" -eq 0 ] || { echo "::error::$kv_misses remote misses"; exit 1; }
+
+  # Several checkouts of one repository at other paths, each with its own DerivedData, two of them
+  # built at the same time: every build after the first must hit what the first compiled.
+  worktrees:
+    if: inputs.suite == 'worktrees'
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install XcodeGen
+        run: .github/scripts/install-xcodegen.sh
+      - name: Select Xcode
+        if: inputs.xcode != ''
+        run: sudo xcode-select -s "/Applications/Xcode_${{ inputs.xcode }}.app"
+      - run: xcodebuild -version
+      - name: The client on main, for CI builds of the previous version
+        run: |
+          git fetch --depth 1 origin main
+          git show FETCH_HEAD:action/client/warmbuild.mjs > "$RUNNER_TEMP/old-warmbuild.mjs"
+      - name: Worktrees
+        run: .github/scripts/worktrees-e2e.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/worktrees" "$RUNNER_TEMP/old-warmbuild.mjs"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: worktrees
+          retention-days: 7
+          path: ${{ runner.temp }}/worktrees
