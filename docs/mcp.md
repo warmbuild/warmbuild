@@ -22,8 +22,9 @@ All read; none writes. They mirror the CLI's read routes (`/v1/repositories`, `/
 ## Sign-in
 
 OAuth 2.1 by `@cloudflare/workers-oauth-provider`: discovery, dynamic client registration, Client ID
-Metadata Documents, PKCE, and tokens in the `warmbuild-mcp-oauth-<stage>` KV namespace (access 1 h,
-refresh 30 days). Users are the dashboard's, signed in with GitHub there, so the GitHub App needs
+Metadata Documents, PKCE (access tokens 1 h, refresh 30 days). The provider expects a KV namespace;
+it gets the `mcp_oauth` table in D1 behind the same interface (`src/OAuthStore.ts`), so the stack
+needs no KV and the deploy token no KV permission. Users are the dashboard's, signed in with GitHub there, so the GitHub App needs
 no extra callback URL:
 
 1. `GET /authorize`: a consent page (client name, where the tokens go). The provider binds it to the

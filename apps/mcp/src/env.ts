@@ -3,7 +3,7 @@ import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 // Must match the bindings `alchemy.run.ts` gives the Mcp Worker.
 export interface Env {
   readonly DB: D1Database;
-  // Clients, grants and tokens of the OAuth provider.
+  // Clients, grants and tokens of the OAuth provider: the D1 store from OAuthStore.ts, set in worker.ts.
   readonly OAUTH_KV: KVNamespace;
   readonly STAGE: string;
   // Shared with the web Worker: it signs the sign-in it hands back (purpose-prefixed, see Grant.ts).

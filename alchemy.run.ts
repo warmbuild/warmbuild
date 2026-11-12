@@ -135,14 +135,12 @@ export default Alchemy.Stack(
       dev: { host: "0.0.0.0", port: 8788 },
     });
     // The remote MCP server for agents without a shell (apps/mcp): OAuth with the dashboard's GitHub
-    // sign-in, read-only tools over the CI reports. Its OAuth clients, grants and tokens live in KV.
-    const oauthKv = yield* Cloudflare.KV.Namespace("McpOAuth", { title: `warmbuild-mcp-oauth-${stage}` });
+    // sign-in, read-only tools over the CI reports. Its OAuth clients, grants and tokens live in D1.
     const mcp = yield* Cloudflare.Worker("Mcp", {
       name: `warmbuild-mcp-${stage}`,
       main: "./apps/mcp/src/worker.ts",
       env: {
         DB: db,
-        OAUTH_KV: oauthKv,
         STAGE: stage,
         SESSION_SECRET: sessionSecret,
         PUBLIC_URL: mcpUrl,

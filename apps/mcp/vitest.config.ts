@@ -11,7 +11,6 @@ export default defineConfig(async () => {
           compatibilityDate: "2026-10-01",
           compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
           d1Databases: ["DB"],
-          kvNamespaces: ["OAUTH_KV"],
           bindings: {
             STAGE: "test",
             SESSION_SECRET: "test-session-secret-0123456789abcdef",
