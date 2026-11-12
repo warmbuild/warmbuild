@@ -1,0 +1,20 @@
+/* Text: the type scale. Sizes xs-3xl, tones, mono, and one-line truncation. */
+.text { margin: 0; }
+.text[data-size="xs"] { font-size: var(--t-xs); }
+.text[data-size="sm"] { font-size: var(--t-sm); }
+.text[data-size="md"] { font-size: var(--t-md); }
+.text[data-size="lg"] { font-size: var(--t-lg); }
+.text[data-size="xl"] { font-size: var(--t-xl); letter-spacing: -0.015em; }
+.text[data-size="2xl"] { font-size: var(--t-2xl); letter-spacing: -0.025em; line-height: 1.2; }
+.text[data-weight="medium"] { font-weight: 500; }
+.text[data-weight="semibold"] { font-weight: 600; }
+.text[data-tone="muted"] { color: var(--text-2); }
+.text[data-tone="subtle"] { color: var(--text-3); }
+.text[data-tone="error"] { color: var(--error-text); }
+.text[data-tone="success"] { color: var(--success); }
+.text[data-mono] { font-family: var(--mono); }
+.text[data-truncate] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.text[data-num] { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.text code { padding: 1px 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2); font-size: 0.88em; }
+.text a, a.link { color: var(--text); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.text a:hover, a.link:hover { text-decoration-color: currentColor; }

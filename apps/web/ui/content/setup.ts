@@ -1,0 +1,80 @@
+// Setup instructions shown on the landing page (#setup) and on /docs/. One source for both: the
+// build renders them into the static HTML (see vite.config.ts), so they need no JavaScript.
+// Content owner: the dev-cache work (t22). Wording rules: say what each piece does; no speed claims;
+// no names of the infrastructure behind the service.
+
+export const ACTION_VERSION = "v1.4.0";
+export const SITE = "https://warmbuild-dev.mikitahimpel.com";
+
+export interface SetupBlock {
+  readonly id: string;
+  readonly title: string;
+  /** One or two sentences: what this piece does. */
+  readonly intro: string;
+  /** Shown in the code block's bar. */
+  readonly file: string;
+  readonly code: string;
+  /** 1-based lines to mark as added (for the workflow). */
+  readonly added?: ReadonlyArray<number>;
+  /** Short facts under the block. Inline `code` in backticks. */
+  readonly notes: ReadonlyArray<string>;
+}
+
+export const MAC_DOCS = "https://github.com/mikitahimpel/warmbuild-action#on-a-developers-mac";
+
+export const SETUP: ReadonlyArray<SetupBlock> = [
+  {
+    id: "ci",
+    title: "CI: the GitHub Action",
+    intro:
+      "Add one step before xcodebuild. The Action starts a cache server and exports XCODE_XCCONFIG_FILE, so xcodebuild stays unchanged. Pushes to the default branch write; everything else reads.",
+    file: ".github/workflows/build.yml",
+    code: `permissions:
+  id-token: write
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - uses: mikitahimpel/warmbuild-action@${ACTION_VERSION}
+        with:
+          select-tests: true   # optional
+      - run: xcodebuild build -scheme App -destination 'generic/platform=iOS Simulator'`,
+    added: [2, 9, 10, 11],
+    notes: [
+      "`id-token: write` lets the Action sign in with the job's GitHub OIDC token; there is no secret to paste.",
+      "Optional: `select-tests: true` selects the tests a pull request can reach; pushes and other events run everything. Pass `$WARMBUILD_ONLY_TESTING` to `xcodebuild test`.",
+      "After the job, the summary shows hits, misses and where the job's time went; the dashboard keeps the history per repository.",
+    ],
+  },
+  {
+    id: "mac",
+    title: "Mac: the CLI",
+    intro: "Local Xcode builds read what CI compiled on the default branch. Laptops only read.",
+    file: "Terminal",
+    code: `curl -fsSL ${SITE}/install.sh | sh
+warmbuild login
+cd your-app && warmbuild start
+warmbuild status`,
+    notes: [
+      "Needs macOS and Node 20 or newer. The installer checks the download against its published SHA-256 and installs to `~/.warmbuild/bin` without sudo.",
+      'Add `~/.warmbuild/bin` to PATH and `export XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"` for xcodebuild; restart Xcode once.',
+      "`warmbuild stop` turns it off.",
+      `[More detail on the Mac setup](${MAC_DOCS}).`,
+    ],
+  },
+  {
+    id: "agents",
+    title: "Coding agents: the skill",
+    intro: "Tells coding agents what the warmbuild commands do: status, start/stop, hits and misses, test selection.",
+    file: "Claude Code",
+    code: `mkdir -p ~/.claude/skills/warmbuild && curl -fsSL \\
+  https://raw.githubusercontent.com/mikitahimpel/warmbuild-action/${ACTION_VERSION}/skills/warmbuild/SKILL.md \\
+  -o ~/.claude/skills/warmbuild/SKILL.md`,
+    notes: [
+      "For one repository, use `.claude/skills/warmbuild/` instead.",
+      `For other agents (Codex, Cursor), paste [the AGENTS.md snippet](https://github.com/mikitahimpel/warmbuild-action/blob/${ACTION_VERSION}/skills/warmbuild/AGENTS-snippet.md) into AGENTS.md.`,
+    ],
+  },
+];

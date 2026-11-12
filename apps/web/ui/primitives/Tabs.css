@@ -1,0 +1,14 @@
+/* Tabs: a row of labels over a hairline; the current one is underlined in the text colour. */
+.tabs { display: flex; gap: var(--s-1); border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 var(--s-3);
+  border: 0; background: none; color: var(--text-2); font: 500 var(--t-md) / 1 var(--sans);
+  text-decoration: none; white-space: nowrap; cursor: pointer; border-radius: var(--r-sm) var(--r-sm) 0 0;
+}
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"], .tab[aria-current="page"] { color: var(--text); }
+.tab[aria-selected="true"]::after, .tab[aria-current="page"]::after { content: ""; position: absolute; left: var(--s-2); right: var(--s-2); bottom: -1px; height: 2px; background: var(--text); border-radius: 2px; }
+.tab-count { min-width: 20px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); font: 500 11px / 16px var(--sans); text-align: center; font-variant-numeric: tabular-nums; }
+.tabs[data-size="sm"] .tab { height: 34px; font-size: var(--t-sm); }
+.tabs[data-inset] { padding: 0 var(--s-3); }

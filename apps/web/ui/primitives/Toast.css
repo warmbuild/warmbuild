@@ -1,0 +1,9 @@
+/* Toast: short confirmations, bottom right, announced politely, gone after four seconds. */
+.toasts { position: fixed; right: var(--s-4); bottom: var(--s-4); z-index: 70; display: grid; gap: var(--s-2); width: min(360px, calc(100vw - 32px)); }
+.toast { display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow-pop); font-size: var(--t-md); animation: toast-in 160ms var(--ease); }
+.toast > span { flex: 1; padding-top: 5px; }
+.toast[data-tone="error"] { box-shadow: 0 4px 16px rgb(0 0 0 / 0.08), 0 0 0 1px color-mix(in srgb, var(--error) 50%, var(--border)); }
+.toast .dot { margin-top: 12px; }
+.toast[data-tone="success"] .dot { color: var(--success); }
+.toast[data-tone="error"] .dot { color: var(--error); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }

@@ -1,0 +1,7 @@
+/* Dialog: a native modal <dialog>, so focus is trapped and Escape closes it. */
+.dlg { width: min(440px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text); box-shadow: 0 16px 48px rgb(0 0 0 / 0.2); }
+.dlg::backdrop { background: rgb(0 0 0 / 0.4); }
+.dlg-body { display: grid; gap: var(--s-2); padding: var(--s-5); }
+.dlg-title { font-size: var(--t-lg); font-weight: 600; }
+.dlg-desc { color: var(--text-2); }
+.dlg-foot { display: flex; justify-content: flex-end; gap: var(--s-2); padding: var(--s-3) var(--s-5); border-top: 1px solid var(--border); background: var(--surface-2); border-radius: 0 0 var(--r) var(--r); }

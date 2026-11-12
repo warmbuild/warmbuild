@@ -1,0 +1,3 @@
+/* Skeleton: placeholder blocks while data loads. */
+.skel { display: block; border-radius: var(--r-sm); background: linear-gradient(90deg, var(--gray-3) 0%, var(--gray-4) 50%, var(--gray-3) 100%); background-size: 200% 100%; animation: skel 1.4s linear infinite; }
+@keyframes skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }

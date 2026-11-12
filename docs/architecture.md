@@ -252,8 +252,8 @@ id so the first job writes new entries every night.
 
 ## Web Worker
 
-`apps/web`: the landing page (`/`) and the dashboard (`/app/`, React + Vite, built into
-`apps/web/dist` and served as static assets), plus the Worker routes, which run first:
+`apps/web`: the landing page (`/`), the docs (`/docs/`) and the dashboard (`/app/`, React + Vite,
+built into `apps/web/dist` and served as static assets), plus the Worker routes, which run first:
 
 | Route | What |
 | --- | --- |
@@ -267,6 +267,16 @@ id so the first job writes new entries every night.
   `SESSION_SECRET` with a purpose prefix, so cache and dashboard tokens never verify as each other.
   Every API call that changes something must carry `x-warmbuild: 1`, which a cross-site form
   cannot set.
+- **Signed-in hint:** next to the session, the callback sets `wb_signed_in=1` (not `HttpOnly`, no
+  credential in it; cleared on logout). The static pages render the signed-out header and only when
+  the hint is present ask `/api/me` and swap in *Dashboard* and the account menu, so most visitors
+  make no API request.
+- **UI:** `apps/web/ui/primitives/` holds the design tokens (`tokens.css`: gray scale, one accent,
+  semantic colours, 4px spacing, light and dark) and one file per primitive (Button, Input, Select,
+  Badge, Card, Table, Tabs, Tooltip, Dialog, Toast, CodeBlock, EmptyState, Skeleton, Stat, Meter,
+  Chart, Shell). Dashboard pages compose them and carry no CSS of their own; the landing page and the
+  docs use the same classes in plain HTML (`ui/site/`). The setup instructions on both come from
+  `ui/content/setup.ts`, rendered into the HTML at build time.
 - **GitHub tokens are never stored.** A user token is used during the callback (or a CLI login)
   and then dropped, so expiring user tokens and refresh tokens need no handling.
 - **Roles:** an account admin creates write tokens, revokes tokens and edits write rules. Members

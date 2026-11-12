@@ -5,7 +5,7 @@ import { Effect } from "effect";
 import type { Env } from "./env.ts";
 import { GitHub } from "./GitHub.ts";
 import { membershipsOf } from "./Http.ts";
-import { cookie, readCookie, SESSION_DAYS, signSession, signState, verifyState } from "./Sessions.ts";
+import { cookie, readCookie, SESSION_DAYS, SIGNED_IN_HINT, signSession, signState, verifyState } from "./Sessions.ts";
 import { Store } from "./Store.ts";
 
 const STATE_COOKIE = "wb_oauth";
@@ -65,6 +65,7 @@ export const finishLogin = async (env: Env, request: Request, run: Run) => {
     const session = await signSession(env.SESSION_SECRET, { userId: user.id, login: user.login, isAdmin: user.id === env.ADMIN_GITHUB_ID });
     return redirect(state.next, [
       cookie(SESSION_COOKIE, session, { maxAge: SESSION_DAYS * 86_400, secure }),
+      cookie(SIGNED_IN_HINT, "1", { maxAge: SESSION_DAYS * 86_400, secure, script: true }),
       cookie(STATE_COOKIE, "", { maxAge: 0, secure, path: "/auth" }),
     ]);
   } catch {
@@ -72,7 +73,10 @@ export const finishLogin = async (env: Env, request: Request, run: Run) => {
   }
 };
 
-export const logout = (env: Env) => redirect("/", [cookie(SESSION_COOKIE, "", { maxAge: 0, secure: env.PUBLIC_URL.startsWith("https:") })]);
+export const logout = (env: Env) => {
+  const secure = env.PUBLIC_URL.startsWith("https:");
+  return redirect("/", [cookie(SESSION_COOKIE, "", { maxAge: 0, secure }), cookie(SIGNED_IN_HINT, "", { maxAge: 0, secure, script: true })]);
+};
 
 // GET /setup: GitHub sends the user here after installing or changing the app, with
 // installation_id and setup_action but no user code. Warmbuild keeps no GitHub tokens, so the user

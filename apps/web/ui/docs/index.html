@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Docs · Warmbuild</title>
+    <meta name="description" content="Set up Warmbuild on GitHub Actions, on a Mac and for coding agents; what the CI report shows; test selection; write rules; security and privacy." />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ea580c' d='M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z'/%3E%3C/svg%3E" />
+    <script>try{var t=localStorage.getItem("warmbuild-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="nav">
+      <div class="wrap nav-in">
+        <a class="logo" href="/" aria-label="Warmbuild home"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#flame" /></svg><span>Warmbuild</span></a>
+        <nav class="nav-links" aria-label="Site">
+          <a href="/#what">What it does</a>
+          <a href="/#example">Example report</a>
+          <a href="/docs/" aria-current="page">Docs</a>
+        </nav>
+        <div class="nav-side">
+          <button type="button" class="btn" data-variant="ghost" data-size="sm" data-icon="" data-theme-toggle aria-label="Switch theme">
+            <svg class="i-moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 9.6A5.75 5.75 0 0 1 6.4 2.5a5.75 5.75 0 1 0 7.1 7.1Z" /></svg>
+            <svg class="i-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.06 1.06M11.54 11.54l1.06 1.06M3.4 12.6l1.06-1.06M11.54 4.46l1.06-1.06M10.75 8a2.75 2.75 0 1 1-5.5 0 2.75 2.75 0 0 1 5.5 0Z" /></svg>
+          </button>
+          <div class="nav-session" data-session>
+            <a class="btn" data-variant="primary" data-size="sm" href="/auth/github/login?next=%2Fdocs%2F">Sign in with GitHub</a>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="wrap docs">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#start">Before you start</a>
+        <a href="#ci">CI: the GitHub Action</a>
+        <a href="#mac">Mac: the CLI</a>
+        <a href="#agents">Coding agents</a>
+        <a href="#report">The CI report</a>
+        <a href="#selection">Test selection</a>
+        <a href="#rules">Write rules</a>
+        <a href="#security">Security and privacy</a>
+        <a href="#trouble">When something is off</a>
+        <a href="#case-billet">Case note: billet</a>
+      </nav>
+
+      <main id="main" class="prose">
+        <section aria-labelledby="docs-title">
+          <p class="eyebrow">Docs</p>
+          <h1 id="docs-title" class="h2">Set up Warmbuild</h1>
+          <p>
+            Warmbuild is a remote compilation cache for Xcode 26 and later. A GitHub Actions job and a developer’s Mac
+            share what earlier builds compiled; after each CI job you get a report of where its time went; and pull
+            requests can run only the tests their change reaches. Each part below is independent: start with CI.
+          </p>
+        </section>
+
+        <section id="start" aria-labelledby="start-title">
+          <h2 id="start-title">Before you start</h2>
+          <ul>
+            <li><a href="/auth/github/login?next=%2Fapp%2F">Sign in with GitHub</a> and install the Warmbuild GitHub App on the user or organisation that owns the repositories. It asks for metadata, organisation members and your email address; never for code.</li>
+            <li>Accounts are approved by hand during the beta. Until then the cache answers “not approved” and builds run as before. Nothing fails.</li>
+            <li>Xcode 26 or later on the runner or Mac. GitHub-hosted <code>macos-26</code> runners have it.</li>
+          </ul>
+        </section>
+
+        <div class="setup"><!--setup:docs--></div>
+
+        <section id="report" aria-labelledby="report-title">
+          <h2 id="report-title">The CI report</h2>
+          <p>
+            After each job, the Action’s post step reads the build logs and result bundles Xcode left behind and uploads a
+            summary. The job summary on GitHub shows it at once; the dashboard’s <em>CI report</em> tab keeps the history per
+            repository.
+          </p>
+          <ul>
+            <li><b>Where the minutes go:</b> the median job split into compile, cache, asset catalogs, link, tests, waiting for the Simulator, and other work. Time that several kinds of work share is split between them, so the parts add up to the job.</li>
+            <li><b>Trend:</b> one column per job, so a regression shows up as a step.</li>
+            <li><b>Findings:</b> patterns across recent jobs (Simulator boot before tests, vector images rendered at every scale, dSYMs nobody uploads) with an estimate of what each would save and what the estimate assumes.</li>
+            <li><b>Latest job:</b> targets by compile time, the slowest tasks and the slowest tests.</li>
+          </ul>
+          <p>What is uploaded: task names, target names, file names of slow tasks, test identifiers, durations, counts and sizes. Never source code, command lines or logs. Set <code>report: false</code> on the Action to turn it off.</p>
+        </section>
+
+        <section id="selection" aria-labelledby="selection-title">
+          <h2 id="selection-title">Test selection</h2>
+          <p>
+            With <code>select-tests: true</code>, pull requests run only the tests their change can reach. Pushes to the
+            default branch run everything, so a test that selection skipped and that would have failed is found one push
+            later; the dashboard counts those misses and names the pull request.
+          </p>
+          <ul>
+            <li>The Action exports the arguments in <code>$WARMBUILD_ONLY_TESTING</code>; pass them to <code>xcodebuild test</code>. Empty means run everything.</li>
+            <li>Changes to the project, a package manifest, resources or many files at once run everything.</li>
+            <li><code>select-tests-always</code> lists tests to run on every pull request; <code>select-tests-ignore</code> lists paths that never affect tests.</li>
+            <li>On a Mac, <code>xcodebuild test … $(warmbuild tests --changed)</code> does the same for your local diff.</li>
+          </ul>
+        </section>
+
+        <section id="rules" aria-labelledby="rules-title">
+          <h2 id="rules-title">Write rules</h2>
+          <p>
+            A CI run writes to the cache when a rule matches its repository and ref; every other run only reads. With no
+            rules, each repository’s default branch writes. Pull requests and Macs never write. Account admins edit the
+            rules on the dashboard’s <em>Write rules</em> tab: <code>@default</code> is the repository’s default branch and
+            <code>*</code> matches anything, e.g. <code>owner/app</code> on <code>refs/heads/release/*</code>.
+          </p>
+        </section>
+
+        <section id="security" aria-labelledby="security-title">
+          <h2 id="security-title">Security and privacy</h2>
+          <ul>
+            <li><b>What is stored:</b> compiler outputs, addressed by their hash, and the CI report’s build metadata. No source code, no logs.</li>
+            <li><b>Who can read it:</b> runs and Macs of the same account. Each account has its own keys; nothing is shared or deduplicated across accounts.</li>
+            <li><b>Sign-in:</b> on CI, the job’s short-lived GitHub OIDC token (hence <code>id-token: write</code>). On a Mac, GitHub’s device sign-in; the token stays in the macOS Keychain. Self-hosted runners without OIDC can use an API token from the dashboard.</li>
+            <li><b>Integrity:</b> every object is checked against its hash on read; a mismatch counts as a miss.</li>
+            <li><b>Retention:</b> a cache entry is served for at most 7 days after it was written.</li>
+          </ul>
+        </section>
+
+        <section id="trouble" aria-labelledby="trouble-title">
+          <h2 id="trouble-title">When something is off</h2>
+          <ul>
+            <li><b>No hits on CI:</b> the default branch has to run once with the Action before pull requests can read anything. Check the job summary for hits and misses.</li>
+            <li><b>Few hits on a Mac:</b> use the same Xcode, configuration and destination as CI; a branch far from the default branch shares less.</li>
+            <li><b>The cache is unreachable or the account is not approved:</b> builds run without it, as before. <code>warmbuild status</code> on a Mac says which.</li>
+            <li><b>Turn it off:</b> remove the step on CI; <code>warmbuild stop</code> on a Mac.</li>
+          </ul>
+        </section>
+
+        <section id="case-billet" aria-labelledby="case-title">
+          <h2 id="case-title">Case note: billet, November 2026</h2>
+          <p>
+            billet is an iOS app with about 100k lines of Swift, built with Xcode 27.2 on GitHub-hosted macOS runners. One
+            data point, with how it was measured, so you can judge it; your own numbers appear in the CI report after your
+            first jobs.
+          </p>
+          <div class="card">
+            <div class="tbl-wrap"><table class="tbl">
+              <caption class="sr-only">billet measurements</caption>
+              <thead><tr><th scope="col">What</th><th scope="col">Result</th><th scope="col">How it was measured</th></tr></thead>
+              <tbody>
+                <tr><td>Build step</td><td class="num">521&nbsp;s → 212&nbsp;s</td><td>One pull request, built without the cache and then with it. The <code>xcodebuild build</code> step only, not the whole job. Hosted runners vary from run to run.</td></tr>
+                <tr><td>Cache lookups</td><td class="num">97% hits</td><td>The same build with the cache: hits over all cache lookups.</td></tr>
+                <tr><td>Tests on pull requests</td><td class="num">34 of 505</td><td>Median unit tests selected per commit, replaying 100 default-branch commits with the shipped selection; 24 of the 86 commits that touched code ran everything.</td></tr>
+              </tbody>
+            </table></div>
+          </div>
+          <p>What this does not say: how a different app, a different runner type or a whole job would change. The report shows where your job’s time goes, so you can see which part the cache can touch.</p>
+        </section>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <div class="wrap foot-in">
+        <a class="logo" href="/" aria-label="Warmbuild home"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#flame" /></svg><span>Warmbuild</span></a>
+        <span>Beta</span>
+        <span class="spacer"></span>
+        <a href="/docs/">Docs</a>
+        <a href="/app/">Dashboard</a>
+        <a href="https://github.com/mikitahimpel/warmbuild-action" rel="noopener">GitHub Action</a>
+      </div>
+    </footer>
+
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <defs>
+        <symbol id="flame" viewBox="0 0 24 24"><path fill="currentColor" d="M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z" /></symbol>
+      </defs>
+    </svg>
+  </body>
+</html>
