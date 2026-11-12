@@ -62,5 +62,6 @@ nightly and on manual dispatch.
 | [docs/architecture.md](docs/architecture.md) | packages, store layout, bundles, expiry, auth, regions, web |
 | [docs/runbook.md](docs/runbook.md) | deploy, kill switch, approve tenants, rotate secrets, prod |
 | [docs/costs.md](docs/costs.md) | what a build costs and what the quotas bound |
+| [docs/crashes.md](docs/crashes.md) | crashes during CI tests: collected, symbolicated on the runner, grouped on the dashboard |
 | [docs/dev-cache.md](docs/dev-cache.md) | the cache on developers' Macs: setup, worktrees, status, agents |
 | [AGENTS.md](AGENTS.md) | rules for agents: secrets, Cloudflare, repository |

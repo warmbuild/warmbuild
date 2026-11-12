@@ -1,6 +1,7 @@
 import { Context, Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api";
 import { CiReport } from "./CiReport.ts";
+import { Crash, CrashGroup } from "./Crashes.ts";
 
 export class SignedOut extends Schema.TaggedError<SignedOut>()("SignedOut", {}, { httpApiStatus: 401 }) {}
 
@@ -179,8 +180,19 @@ export const Insights = Schema.Struct({
   selection: Schema.NullOr(SelectionView),
   // Test targets skipped because the same products passed before, when the repository uses it.
   testCache: Schema.optional(Schema.NullOr(TestCacheView)),
+  // Crashes during the tests, grouped by their top frames (Crashes.ts), newest first.
+  crashes: Schema.optional(Schema.Array(CrashGroup)),
 });
 export type Insights = typeof Insights.Type;
+
+export const CrashView = Schema.Struct({
+  repository: Schema.String,
+  reportId: Schema.Number,
+  index: Schema.Number,
+  job: CiReport.fields.job,
+  crash: Crash,
+});
+export type CrashView = typeof CrashView.Type;
 
 export const AdminTenant = Schema.Struct({ ...Tenant.fields, members: Schema.Number });
 
@@ -351,6 +363,12 @@ export class AccountGroup extends HttpApiGroup.make("account")
       params: TenantParams,
       query: { repository: Schema.String },
       success: Insights,
+      error: [NotFound],
+    }),
+    // One crash of one job's report, with its full symbolicated text.
+    HttpApiEndpoint.get("crash", "/api/tenants/:tenantId/ci-reports/:reportId/crashes/:index", {
+      params: { ...TenantParams, reportId: Schema.NumberFromString, index: Schema.NumberFromString },
+      success: CrashView,
       error: [NotFound],
     }),
   )

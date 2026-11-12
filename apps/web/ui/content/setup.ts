@@ -3,7 +3,7 @@
 // Content owner: the dev-cache work (t22). Wording rules: say what each piece does; no speed claims;
 // no names of the infrastructure behind the service.
 
-export const ACTION_VERSION = "v1.11.0";
+export const ACTION_VERSION = "v1.12.0";
 export const SITE = "https://warmbuild-dev.mikitahimpel.com";
 export const MCP_URL = "https://warmbuild-mcp-dev.mikitahimpel.com/mcp";
 

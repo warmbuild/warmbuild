@@ -9,6 +9,7 @@
 //   ?preview=error    every call after /api/me fails
 //   ?preview=loading  every call after /api/me never answers
 import type { ApiToken, CiReport, DayStats, Developer, Insights, Invite, JobRow, Me, Tenant, WriteRule } from "@warmbuild/api";
+import { type Crash, crashGroups, crashSignature } from "@warmbuild/api/Crashes";
 import { Effect } from "effect";
 import type { Client } from "./api.ts";
 
@@ -149,7 +150,30 @@ const latest: CiReport = {
   catalogs: [], cars: [], problems: [],
 };
 
+const crashFrames: Crash["frames"] = [
+  { module: "libsystem_kernel.dylib", symbol: "__pthread_kill", file: null, line: null, own: false },
+  { module: "libsystem_c.dylib", symbol: "abort", file: null, line: null, own: false },
+  { module: "libswiftCore.dylib", symbol: "_assertionFailure(_:_:file:line:flags:)", file: null, line: null, own: false },
+  { module: "App.debug.dylib", symbol: "CartStore.applyCoupon(_:)", file: "CartStore.swift", line: 88, own: true },
+  { module: "App.debug.dylib", symbol: "closure #1 in CheckoutView.body.getter", file: "CheckoutView.swift", line: 41, own: true },
+  { module: "SwiftUICore", symbol: "ButtonAction.callAsFunction()", file: null, line: null, own: false },
+];
+const crash: Crash = {
+  process: "App", bundleId: "com.acme.app", version: "3.2 (412)", at: NOW - 3600_000, exception: "EXC_BREAKPOINT (SIGTRAP)",
+  reason: "Fatal error: Index out of range", thread: "com.apple.main-thread", frames: crashFrames,
+  test: "AppUITests/CheckoutFlowTests/testApplyingTwoCouponsKeepsTheCheaperOneAndShowsAWarning",
+  signature: crashSignature("EXC_BREAKPOINT (SIGTRAP)", crashFrames), source: "result bundle",
+  symbolication: { status: "full", ms: 2400, dsymutil: false, note: "" },
+  text: ["Process:             App", "Identifier:          com.acme.app", "", "Exception Type:      EXC_BREAKPOINT (SIGTRAP)", "", "Thread 0 Crashed:: Dispatch queue: com.apple.main-thread",
+    ...crashFrames.map((f, i) => `${String(i).padEnd(4)}${f.module.padEnd(32)} ${f.symbol}${f.file ? ` (${f.file}:${f.line})` : ""}`)].join("\n"),
+};
+const crashRows = [
+  { id: 1036, createdAt: NOW - 3600_000, report: { job: { runId: "9000036", runAttempt: 1, ref: "refs/pull/1190/merge", pr: 1190, sha: "abc" }, crashes: [crash] } },
+  { id: 1030, createdAt: NOW - 2 * DAY, report: { job: { runId: "9000030", runAttempt: 1, ref: "refs/heads/main", pr: null, sha: "def" }, crashes: [crash] } },
+];
+
 const insights: Insights = {
+  crashes: empty ? [] : crashGroups(crashRows),
   repository: REPO,
   jobs: Array.from({ length: 36 }, (_, i) => job(i)),
   split: {},
@@ -236,6 +260,7 @@ const client = {
     setRules: ({ payload }: P & { payload: { rules: Array<WriteRule> } }) => answer(() => ((rules = [...payload.rules]), { rules })),
     repositories: () => answer(() => (empty ? [] : [{ repository: REPO, reports: 36, lastAt: NOW }, { repository: `acme-ios/${LONG}`, reports: 2, lastAt: NOW - DAY }])),
     insights: () => answer(() => insights, 500),
+    crash: () => answer(() => ({ repository: REPO, reportId: 1036, index: 0, job: { ...latest.job, runId: "9000036", ref: "refs/pull/1190/merge", pr: 1190 }, crash })),
   },
   admin: {
     tenants: () => answer(() => adminTenants),

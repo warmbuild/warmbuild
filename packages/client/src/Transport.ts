@@ -18,6 +18,8 @@ export class Transport extends Context.Service<
   Transport,
   {
     readonly canWrite: Effect.Effect<boolean, TransportError>;
+    // The session's tenant, for links to the dashboard.
+    readonly tenantId: Effect.Effect<string, TransportError>;
     readonly send: (ops: ReadonlyArray<Protocol.BatchOp>) => Effect.Effect<ReadonlyArray<Protocol.BatchResult>, TransportError>;
     readonly report: (report: BuildReport) => Effect.Effect<void, TransportError>;
     readonly ciReport: (report: CiReport) => Effect.Effect<void, TransportError>;
@@ -135,6 +137,7 @@ export const httpTransport = (baseUrl: string) =>
 
       return {
         canWrite: current.pipe(Effect.map((s) => s.canWrite)),
+        tenantId: current.pipe(Effect.map((s) => s.tenantId)),
         send: (ops) =>
           authorized(plain.cache.batch({ payload: Protocol.encodeBatch(ops) })).pipe(
             Effect.flatMap((bytes) =>

@@ -20,6 +20,7 @@ import {
   Truncate,
   TwoLine,
 } from "../primitives/index.ts";
+import { Crashes } from "./crashes.tsx";
 import { count, dateTime, duration, percent, plural } from "./format.ts";
 
 // The CI page: where a repository's CI minutes go, the trend over its jobs, and what to fix.
@@ -349,7 +350,7 @@ function Latest({ report }: { readonly report: CiReport }) {
 }
 
 /** `filters` (the repository picker) shares a row with the job picker. */
-export function CiInsights({ insights, filters }: { readonly insights: Insights; readonly filters?: React.ReactNode | undefined }) {
+export function CiInsights({ insights, filters, tenantId }: { readonly insights: Insights; readonly filters?: React.ReactNode | undefined; readonly tenantId?: string | undefined }) {
   const jobNames = useMemo(() => {
     const counts = new Map<string, number>();
     for (const j of insights.jobs) counts.set(`${j.workflow} / ${j.job}`, (counts.get(`${j.workflow} / ${j.job}`) ?? 0) + 1);
@@ -387,6 +388,7 @@ export function CiInsights({ insights, filters }: { readonly insights: Insights;
       </Stats>
       <Split split={split} total={total} jobs={jobs.length} />
       <Trend jobs={jobs} repository={insights.repository} />
+      {tenantId && insights.crashes && insights.crashes.length > 0 && <Crashes groups={insights.crashes} repository={insights.repository} tenantId={tenantId} jobs={insights.jobs.length} />}
       <Findings findings={insights.findings} />
       {insights.selection && <TestSelection s={insights.selection} repository={insights.repository} />}
       {insights.testCache && <TestCache t={insights.testCache} />}

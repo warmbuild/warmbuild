@@ -1,12 +1,14 @@
 import { type BuildLog, type CiReport, MAX_REPORT_BYTES, MAX_SELECTION_IDS, type TestCacheTarget, type TestRun } from "@warmbuild/api/CiReport";
+import type { Crash } from "@warmbuild/api/Crashes";
 import { findings, seconds, timeSplit, type Finding } from "@warmbuild/api/Findings";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseActivityLog } from "./ActivityLog.ts";
 import { activityLogFromXcresult, summarizeBuild, type XcresultBuildLog } from "./BuildSummary.ts";
 import { findCars, findDirs, scanCatalogs } from "./Catalogs.ts";
+import { type BundleTests, collectCrashes } from "./crash/Collect.ts";
 import { summarizeTests, type XcresultJson } from "./TestSummary.ts";
 import { PLAN_VERSION, type Plan } from "./testcache/Plan.ts";
 
@@ -24,6 +26,8 @@ export interface CollectOptions {
   // Time all xcrun calls may take together; what does not fit is skipped and named in `problems`.
   readonly budgetMs?: number | undefined;
   readonly now?: number;
+  // Where macOS writes crash reports (default ~/Library/Logs/DiagnosticReports); replaced in tests.
+  readonly diagnosticReports?: ReadonlyArray<string>;
 }
 
 const MAX_LOGS = 12;
@@ -261,9 +265,11 @@ export const collect = (options: CollectOptions): CiReport => {
   for (const root of options.roots) for (const b of findDirs(root, ".xcresult", { maxDepth: 3, skip: SKIP, limit: 50 })) bundles.add(realpath(b));
   // Newest first, so a short budget goes to the last test run.
   const recent = [...bundles].filter((b) => mtime(b) >= options.since).sort((a, b) => mtime(b) - mtime(a)).slice(0, MAX_BUNDLES);
+  const bundleTests: Array<BundleTests> = [];
   const tests = recent.flatMap((bundle) => {
     const name = bundle.split("/").pop();
     const data = readXcresult(bundle, xcrun);
+    if (data.tests) bundleTests.push({ path: bundle, tests: data.tests.tests });
     if (!data.tests && !data.buildLog) {
       problems.push(
         tools.slow
@@ -287,6 +293,18 @@ export const collect = (options: CollectOptions): CiReport => {
   builds.sort((a, b) => a.startedAt - b.startedAt);
   tests.sort((a, b) => a.startedAt - b.startedAt);
 
+  // Crash reports, symbolicated here; nothing runs when no test crashed and macOS wrote no report.
+  const crash = collectCrashes({
+    since: options.since,
+    bundles: bundleTests,
+    products: derived.map((dd) => join(dd, "Build/Products")),
+    tmp: join(env.RUNNER_TEMP || tmpdir(), `warmbuild-crashes-${process.pid}`),
+    xcrun,
+    ...(options.diagnosticReports ? { diagnosticReports: options.diagnosticReports } : {}),
+  });
+  problems.push(...crash.problems);
+  if (crash.crashes.length > 0 && tools.slow) problems.push("crash reports: symbolication cut short: report budget used up (raise report-budget)");
+
   const xcode = ((options.xcrun ? undefined : xcodeFromPlist(env)) ?? xcrun(["xcodebuild", "-version"]) ?? "").trim().split("\n").join(" ");
   const report: CiReport = {
     version: 1,
@@ -302,16 +320,26 @@ export const collect = (options: CollectOptions): CiReport => {
     selection: selectionOf(env.WARMBUILD_SELECTION),
     merged: mergedOf(env),
     testCache: testCacheOf(env.WARMBUILD_TEST_CACHE, tests),
+    ...(crash.crashes.length > 0 ? { crashes: crash.crashes } : {}),
     problems: problems.slice(0, 20),
   };
   return fit(report);
 };
+
+const withoutText = ({ text: _text, ...c }: Crash): Crash => c;
 
 // Drops detail until the report fits the upload limit.
 export const fit = (report: CiReport): CiReport => {
   const size = (r: CiReport) => Buffer.byteLength(JSON.stringify(r));
   let r = report;
   if (size(r) <= MAX_REPORT_BYTES) return r;
+  // Crash texts are the largest part; the first two stay longest.
+  if (r.crashes?.some((c) => c.text)) {
+    r = { ...r, crashes: r.crashes.map((c, i) => (i < 2 ? c : withoutText(c))) };
+    if (size(r) <= MAX_REPORT_BYTES) return r;
+    r = { ...r, crashes: r.crashes!.map(withoutText) };
+    if (size(r) <= MAX_REPORT_BYTES) return r;
+  }
   r = { ...r, builds: r.builds.map((b) => ({ ...b, slowTasks: b.slowTasks.slice(0, 10), rules: b.rules.slice(0, 20), targets: b.targets.slice(0, 30) })) };
   if (size(r) <= MAX_REPORT_BYTES) return r;
   r = { ...r, tests: r.tests.map((t) => ({ ...t, cases: t.cases.slice(0, 20) })) };
