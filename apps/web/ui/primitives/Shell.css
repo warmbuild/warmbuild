@@ -1,0 +1,17 @@
+/* App shell: a 56px header with the logo and account controls, then a centred page column. */
+.shell-bar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: saturate(1.4) blur(8px); border-bottom: 1px solid var(--border); }
+.shell-bar-in, .shell-main { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 var(--s-6); }
+.shell-bar-in { display: flex; align-items: center; gap: var(--s-3); height: 56px; }
+.shell-main { padding-top: var(--s-8); padding-bottom: var(--s-16); }
+.shell-sep { width: 1px; height: 20px; background: var(--border-strong); transform: rotate(18deg); flex-shrink: 0; }
+.logo { display: inline-flex; align-items: center; gap: var(--s-2); font-weight: 600; font-size: var(--t-lg); letter-spacing: -0.02em; text-decoration: none; color: var(--text); flex-shrink: 0; }
+.logo svg { width: 22px; height: 22px; color: var(--accent); }
+.page-head { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; margin-bottom: var(--s-6); }
+.page-head h1 { font-size: var(--t-2xl); letter-spacing: -0.03em; }
+.page-head-actions { margin-left: auto; display: flex; gap: var(--s-2); }
+@media (max-width: 640px) {
+  .shell-bar-in, .shell-main { padding-left: var(--s-4); padding-right: var(--s-4); }
+  .shell-main { padding-top: var(--s-6); }
+  .logo span { display: none; }
+  .hide-sm { display: none; }
+}

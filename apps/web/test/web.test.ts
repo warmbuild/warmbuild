@@ -32,6 +32,19 @@ describe("sign-in", () => {
     expect((await as.admin("GET", "/api/me")).body.isAdmin).toBe(true);
   });
 
+  it("sets a script-readable signed-in hint with no credential in it, and clears it on logout", async () => {
+    const start = await app.fetch(new Request(`${BASE}/auth/github/login`));
+    const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
+    const nonce = start.headers.getSetCookie().find((c) => c.startsWith("wb_oauth="))!.split(";")[0]!.split("=")[1];
+    const r = await app.fetch(new Request(`${BASE}/auth/github/callback?code=code-alice&state=${encodeURIComponent(state)}`, { headers: { cookie: `wb_oauth=${nonce}` } }));
+    const hint = r.headers.getSetCookie().find((c) => c.startsWith("wb_signed_in="));
+    expect(hint).toMatch(/^wb_signed_in=1; /);
+    expect(hint).not.toContain("HttpOnly");
+    expect(r.headers.getSetCookie().find((c) => c.startsWith("wb_session="))).toContain("HttpOnly");
+    const out = await app.fetch(new Request(`${BASE}/auth/logout`));
+    expect(out.headers.getSetCookie()).toEqual(expect.arrayContaining([expect.stringMatching(/^wb_signed_in=; .*Max-Age=0/), expect.stringMatching(/^wb_session=; .*Max-Age=0/)]));
+  });
+
   it("refuses a callback whose state does not match the browser's cookie", async () => {
     const start = await app.fetch(new Request(`${BASE}/auth/github/login`));
     const state = new URL(start.headers.get("location")!).searchParams.get("state")!;

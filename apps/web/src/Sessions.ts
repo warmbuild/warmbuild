@@ -26,8 +26,12 @@ export const verifyState = async (secret: string, token: string) => {
   return value && value.exp >= Date.now() ? value : undefined;
 };
 
-export const cookie = (name: string, value: string, options: { maxAge: number; secure: boolean; path?: string }) =>
-  [`${name}=${value}`, `Path=${options.path ?? "/"}`, `Max-Age=${options.maxAge}`, "HttpOnly", "SameSite=Lax", ...(options.secure ? ["Secure"] : [])].join("; ");
+export const cookie = (name: string, value: string, options: { maxAge: number; secure: boolean; path?: string; script?: boolean }) =>
+  [`${name}=${value}`, `Path=${options.path ?? "/"}`, `Max-Age=${options.maxAge}`, ...(options.script ? [] : ["HttpOnly"]), "SameSite=Lax", ...(options.secure ? ["Secure"] : [])].join("; ");
+
+// A hint the static landing page can read to show "Dashboard" instead of "Sign in". It carries no
+// credential (always "1"); the page confirms the session with /api/me before trusting it.
+export const SIGNED_IN_HINT = "wb_signed_in";
 
 export const readCookie = (request: Request, name: string) => {
   for (const part of (request.headers.get("cookie") ?? "").split(";")) {
