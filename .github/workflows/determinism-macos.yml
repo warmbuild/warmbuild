@@ -1,0 +1,82 @@
+name: Build determinism (macOS)
+
+# Builds a repository twice on two fresh runners with the Action on and compares the built
+# products file by file: the test-result cache keys test targets by their built content, which
+# only works when two clean builds of one commit give the same bytes. By hand only.
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: owner/name of a public repository to build
+        required: true
+      ref:
+        description: Commit or branch
+        required: true
+      runner:
+        description: Runner image label
+        required: false
+        default: macos-26
+      setup:
+        description: Shell commands run in the checkout before the build (select Xcode, install tools, generate the project)
+        required: false
+        default: ""
+      build:
+        description: The build command, run in the checkout; it must write to $DERIVED_DATA
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [a, b]
+    env:
+      DERIVED_DATA: ${{ runner.temp }}/dd
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: warmbuild
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          path: src
+          persist-credentials: false
+      - name: Set up
+        if: inputs.setup != ''
+        working-directory: src
+        env:
+          SETUP: ${{ inputs.setup }}
+        run: bash -euo pipefail -c "$SETUP"
+      - uses: ./warmbuild
+        with:
+          workspace: ${{ github.workspace }}/src
+          report: "false"
+      - name: Build
+        working-directory: src
+        env:
+          BUILD: ${{ inputs.build }}
+        run: |
+          set -o pipefail
+          bash -euo pipefail -c "$BUILD" > "$RUNNER_TEMP/build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/build.log"; exit 1; }
+          tail -n 5 "$RUNNER_TEMP/build.log"
+      - name: Hash the products
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          cd "$DERIVED_DATA/Build/Products"
+          find . -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$RUNNER_TEMP/out/files.sha256"
+          find . -type l -print0 | sort -z | while IFS= read -r -d '' l; do printf '%s -> %s\n' "$l" "$(readlink "$l")"; done > "$RUNNER_TEMP/out/links.txt"
+          wc -l "$RUNNER_TEMP/out/files.sha256" "$RUNNER_TEMP/out/links.txt"
+          cp ./*.xctestrun "$RUNNER_TEMP/out/" 2>/dev/null || true
+          node "$GITHUB_WORKSPACE/warmbuild/action/client/warmbuild.mjs" test-cache keys --derived-data "$DERIVED_DATA" --json > "$RUNNER_TEMP/out/keys.json" 2> "$RUNNER_TEMP/out/keys.err" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: products-${{ matrix.copy }}
+          path: ${{ runner.temp }}/out
+          retention-days: 7
