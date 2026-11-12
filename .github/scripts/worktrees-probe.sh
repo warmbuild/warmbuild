@@ -68,7 +68,8 @@ old_config() { # $1 cas $2 checkout
   echo 'CLANG_OTHER_PREFIX_MAPPINGS = $(WB_MAPS)'
 }
 # new: DerivedData standardized; checkout literal (CI) or from SRCROOT and the project's depth (Mac).
-new_config() { # $1 cas $2 checkout ("" = from SRCROOT)
+# $3: extra maps: "mc" maps Xcode's shared module cache, "priv" adds /private variants.
+new_config() { # $1 cas $2 checkout ("" = from SRCROOT) $3 extras
   common_settings "$1"
   echo 'WB_DD_RAW = $(OBJROOT)/../..'
   echo 'WB_DD = $(WB_DD_RAW:standardizepath)'
@@ -80,7 +81,11 @@ new_config() { # $1 cas $2 checkout ("" = from SRCROOT)
     echo 'WB_CHECKOUT_RAW = $(SRCROOT)$(WB_UP_$(PROJECT_NAME))'
     echo 'WB_CHECKOUT = $(WB_CHECKOUT_RAW:standardizepath)'
   fi
-  echo 'WB_MAPS = $(PROJECT_TEMP_DIR)=/tmp/warmbuild/derived/temp $(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products $(WB_DD)=/tmp/warmbuild/derived/root $(WB_CHECKOUT)=/tmp/warmbuild/src'
+  local maps='$(PROJECT_TEMP_DIR)=/tmp/warmbuild/derived/temp $(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products'
+  case "$3" in *mc*) maps="$maps \$(MODULE_CACHE_DIR)=/tmp/warmbuild/derived/root/ModuleCache.noindex" ;; esac
+  maps="$maps \$(WB_DD)=/tmp/warmbuild/derived/root \$(WB_CHECKOUT)=/tmp/warmbuild/src"
+  case "$3" in *priv*) maps="$maps /private\$(PROJECT_TEMP_DIR)=/tmp/warmbuild/derived/temp /private\$(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products /private\$(MODULE_CACHE_DIR)=/tmp/warmbuild/derived/root/ModuleCache.noindex /private\$(WB_DD)=/tmp/warmbuild/derived/root /private\$(WB_CHECKOUT)=/tmp/warmbuild/src" ;; esac
+  echo "WB_MAPS = $maps"
   echo 'SWIFT_OTHER_PREFIX_MAPPINGS = $(WB_MAPS)'
   echo 'CLANG_OTHER_PREFIX_MAPPINGS = $(WB_MAPS)'
 }
@@ -97,22 +102,28 @@ build() { # $1 name $2 checkout $3 xcconfig $4 derived data ("" = Xcode's defaul
   awk '/^Cache hit/{h[t]++;next} /^Cache miss/{m[t]++;next} /^[A-Z][A-Za-z]+ /{t=$1} END{for(k in h)print "    hit  " k, h[k]; for(k in m)print "    miss " k, m[k]}' "$out/$1.log" | sort | tee -a "$out/summary.txt"
 }
 
-for variant in old new; do
+# control: one checkout, one DerivedData path, a clean rebuild.
+cas="$RUNNER_TEMP/cas-control"
+new_config "$cas" "$repo" "" > "$out/control.xcconfig"
+echo "== control" | tee -a "$out/summary.txt"
+build control-1 "$repo" "$out/control.xcconfig" "$RUNNER_TEMP/dd-control"
+rm -rf "$RUNNER_TEMP/dd-control"
+build control-2 "$repo" "$out/control.xcconfig" "$RUNNER_TEMP/dd-control"
+
+for variant in mc priv mc,priv; do
   cas="$RUNNER_TEMP/cas-$variant"
-  rm -rf "$cas" "$HOME/Library/Developer/Xcode/DerivedData" "$RUNNER_TEMP/dd-a-$variant" /tmp/dd-c
-  ln -sfn "$repo" /tmp/warmbuild/src 2>/dev/null || { mkdir -p /tmp/warmbuild && ln -sfn "$repo" /tmp/warmbuild/src; }
-  "${variant}_config" "$cas" "$repo" > "$out/$variant-a.xcconfig"
-  if [ "$variant" = old ]; then
-    old_config "$cas" "$HOME/wt/b" > "$out/$variant-b.xcconfig"
-    old_config "$cas" /tmp/wt-c > "$out/$variant-c.xcconfig"
-  else
-    new_config "$cas" "" > "$out/$variant-b.xcconfig"
-    cp "$out/$variant-b.xcconfig" "$out/$variant-c.xcconfig"
-  fi
+  rm -rf "$HOME/Library/Developer/Xcode/DerivedData" /tmp/dd-c
+  new_config "$cas" "$repo" "$variant" > "$out/$variant-a.xcconfig"
+  new_config "$cas" "" "$variant" > "$out/$variant-b.xcconfig"
   echo "== $variant" | tee -a "$out/summary.txt"
   build "$variant-a" "$repo" "$out/$variant-a.xcconfig" "$RUNNER_TEMP/dd-a-$variant"
   build "$variant-b" "$HOME/wt/b" "$out/$variant-b.xcconfig" "" &
-  build "$variant-c" /tmp/wt-c "$out/$variant-c.xcconfig" /tmp/dd-c &
+  build "$variant-c" /tmp/wt-c "$out/$variant-b.xcconfig" /tmp/dd-c &
   wait
+  # What Xcode leaves in each DerivedData: build logs and the workspace it belongs to.
+  for dd in "$RUNNER_TEMP/dd-a-$variant" "$HOME"/Library/Developer/Xcode/DerivedData/Fixture-* /tmp/dd-c; do
+    echo "  $dd: $(ls "$dd/Logs/Build" 2>/dev/null | tr '\n' ' ')" >> "$out/summary.txt"
+    plutil -p "$dd/info.plist" >> "$out/summary.txt" 2>&1 || true
+  done
 done
 cat "$out/summary.txt"
