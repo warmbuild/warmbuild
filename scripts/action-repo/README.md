@@ -25,7 +25,9 @@ result bundles Xcode wrote during the job (`Logs/Build/*.xcactivitylog`, `*.xcre
 catalogs in the checkout, writes a summary with findings to the job summary, and uploads it to the
 dashboard. The report holds task and target names, file names without their directories, test
 names, durations, counts and sizes. It never holds source code, command lines, log output or
-environment variables. Set `report: false` to turn it off.
+environment variables. Set `report: false` to turn it off. `xcodebuild test` always leaves what the
+report needs; a build-only step (`xcodebuild build`) keeps its log only in a result bundle, so pass
+it `-resultBundlePath "$RUNNER_TEMP/build.xcresult"` to have it counted.
 
 Your GitHub account or organisation needs the Warmbuild GitHub App and an approved account. Sign in
 and set it up at the [Warmbuild dashboard](https://warmbuild-dev.mikitahimpel.com) (early access).

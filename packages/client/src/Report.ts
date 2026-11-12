@@ -1,11 +1,11 @@
-import { type CiReport, MAX_REPORT_BYTES } from "@warmbuild/api/CiReport";
+import { type BuildLog, type CiReport, MAX_REPORT_BYTES } from "@warmbuild/api/CiReport";
 import { findings, seconds, timeSplit, type Finding } from "@warmbuild/api/Findings";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseActivityLog } from "./ActivityLog.ts";
-import { summarizeBuild } from "./BuildSummary.ts";
+import { activityLogFromXcresult, summarizeBuild, type XcresultBuildLog } from "./BuildSummary.ts";
 import { findCars, findDirs, scanCatalogs } from "./Catalogs.ts";
 import { summarizeTests, type XcresultJson } from "./TestSummary.ts";
 
@@ -80,16 +80,26 @@ const json = (text: string | undefined): unknown => {
   }
 };
 
-export const readXcresult = (bundle: string, xcrun: NonNullable<CollectOptions["xcrun"]>): XcresultJson | undefined => {
+// A result bundle's tests (absent for `xcodebuild build`) and build log.
+export const readXcresult = (
+  bundle: string,
+  xcrun: NonNullable<CollectOptions["xcrun"]>,
+): { readonly tests: XcresultJson | undefined; readonly buildLog: XcresultBuildLog | undefined } => {
   const get = (...args: Array<string>) => json(xcrun(["xcresulttool", "get", ...args, "--path", bundle, "--compact"]));
+  const buildLog = get("log", "--type", "build") as XcresultBuildLog | undefined;
   const summary = get("test-results", "summary");
-  const tests = get("test-results", "tests");
-  if (!summary || !tests) return undefined;
+  const tests = summary ? get("test-results", "tests") : undefined;
   return {
-    summary: summary as XcresultJson["summary"],
-    tests: tests as XcresultJson["tests"],
-    actionLog: get("log", "--type", "action") as XcresultJson["actionLog"],
-    buildLog: get("log", "--type", "build") as XcresultJson["buildLog"],
+    buildLog,
+    tests:
+      summary && tests
+        ? {
+            summary: summary as XcresultJson["summary"],
+            tests: tests as XcresultJson["tests"],
+            actionLog: get("log", "--type", "action") as XcresultJson["actionLog"],
+            buildLog: buildLog as XcresultJson["buildLog"],
+          }
+        : undefined,
   };
 };
 
@@ -135,7 +145,7 @@ export const collect = (options: CollectOptions): CiReport => {
     .filter((f) => mtime(f) >= options.since)
     .sort((a, b) => mtime(a) - mtime(b))
     .slice(-MAX_LOGS);
-  const builds = logs.flatMap((file) => {
+  const builds: Array<BuildLog> = logs.flatMap((file) => {
     try {
       return [summarizeBuild(parseActivityLog(readFileSync(file)))];
     } catch (e) {
@@ -149,18 +159,25 @@ export const collect = (options: CollectOptions): CiReport => {
   for (const root of options.roots) for (const b of findDirs(root, ".xcresult", { maxDepth: 3, skip: SKIP, limit: 50 })) bundles.add(realpath(b));
   const recent = [...bundles].filter((b) => mtime(b) >= options.since).sort((a, b) => mtime(a) - mtime(b)).slice(-MAX_BUNDLES);
   const tests = recent.flatMap((bundle) => {
+    const name = bundle.split("/").pop();
     const data = readXcresult(bundle, xcrun);
-    if (!data) {
-      problems.push(`result bundle ${bundle.split("/").pop()}: xcresulttool could not read it`);
+    if (!data.tests && !data.buildLog) {
+      problems.push(`result bundle ${name}: xcresulttool could not read it`);
       return [];
     }
     try {
-      return [summarizeTests(data)];
+      // The build of a test action is also in Logs/Build; a build-only bundle's is not.
+      if (data.buildLog?.subsections?.length) {
+        const build = summarizeBuild(activityLogFromXcresult(data.buildLog));
+        if (!builds.some((b) => b.title === build.title && Math.abs(b.startedAt - build.startedAt) < 5_000)) builds.push(build);
+      }
+      return data.tests ? [summarizeTests(data.tests)] : [];
     } catch (e) {
-      problems.push(`result bundle ${bundle.split("/").pop()}: ${String(e instanceof Error ? e.message : e).slice(0, 200)}`);
+      problems.push(`result bundle ${name}: ${String(e instanceof Error ? e.message : e).slice(0, 200)}`);
       return [];
     }
   });
+  builds.sort((a, b) => a.startedAt - b.startedAt);
 
   const xcode = (xcrun(["xcodebuild", "-version"]) ?? "").trim().split("\n").join(" ");
   const report: CiReport = {

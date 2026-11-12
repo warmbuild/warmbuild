@@ -160,7 +160,10 @@ Where a CI job's minutes go, from files Xcode writes anyway. The Action's post s
   its last complete task. Each top-level section is a task: its rule (`SwiftCompile`, `Ld`,
   `CompileAssetCatalogVariant`…, the first word of its signature), its target (`in target '…'`),
   its wall-clock time (the `TaskMetrics` attachment) and, for compile tasks, `Cache hit` or
-  `Cache miss` (the first line of its text, the same lines xcodebuild prints).
+  `Cache miss` (the first line of its text, the same lines xcodebuild prints). `xcodebuild build`
+  (unlike `test`) leaves no `.xcactivitylog` behind, only the build log inside a result bundle when
+  given `-resultBundlePath`; `get log --type build` has the same tasks, which `BuildSummary.ts`
+  reads too. A test bundle's build log repeats its `.xcactivitylog` and is counted once.
 - **Kinds of work** (`BuildSummary.ts`): compile, cache (cache hits, key queries, materializing),
   assets, link, scripts, other. Per kind: task time (parallel tasks each count), wall time (some
   task of the kind ran), sole time (only that kind ran; about what the build saves without it) and

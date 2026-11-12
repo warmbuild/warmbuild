@@ -2,8 +2,45 @@ import type { BuildLog, Category, CategoryTime, SlowTask, TargetTime } from "@wa
 import { Categories } from "@warmbuild/api/CiReport";
 import type { ActivityLog, LogSection } from "./ActivityLog.ts";
 
+// The build log of a result bundle, as `xcresulttool get log --type build` prints it.
+export interface XcresultBuildLog {
+  readonly title?: string;
+  readonly startTime?: number;
+  readonly duration?: number;
+  readonly subsections?: ReadonlyArray<{
+    readonly title?: string;
+    readonly startTime?: number;
+    readonly duration?: number;
+    readonly commandInvocationDetails?: { readonly commandDetails?: string; readonly emittedOutput?: string };
+    readonly attachments?: ReadonlyArray<{ readonly uniformTypeIdentifier?: string; readonly data?: string }>;
+  }>;
+}
+
 const APPLE_EPOCH_SECONDS = 978_307_200;
 export const appleToUnixMs = (seconds: number) => (seconds + APPLE_EPOCH_SECONDS) * 1000;
+
+const firstLine = (text: string | undefined) => (text ?? "").split(/\r?\n/, 1)[0]!.slice(0, 2000).trim();
+
+// The same tasks as the .xcactivitylog, from a result bundle: `xcodebuild build` keeps a build log
+// only in a result bundle (-resultBundlePath).
+export const activityLogFromXcresult = (log: XcresultBuildLog): ActivityLog => {
+  const start = (log.startTime ?? 0) - APPLE_EPOCH_SECONDS;
+  return {
+    title: log.title ?? "",
+    start,
+    end: start + (log.duration ?? 0),
+    complete: true,
+    sections: (log.subsections ?? []).map((s) => ({
+      depth: 1,
+      title: s.title ?? "",
+      signature: firstLine(s.commandInvocationDetails?.commandDetails) || (s.title ?? ""),
+      start: (s.startTime ?? 0) - APPLE_EPOCH_SECONDS,
+      end: (s.startTime ?? 0) - APPLE_EPOCH_SECONDS + (s.duration ?? 0),
+      head: firstLine(s.commandInvocationDetails?.emittedOutput),
+      attachments: Object.fromEntries((s.attachments ?? []).filter((a) => a.uniformTypeIdentifier).map((a) => [a.uniformTypeIdentifier!, a.data ?? ""])),
+    })),
+  };
+};
 
 const COMPILE = new Set([
   "SwiftCompile",

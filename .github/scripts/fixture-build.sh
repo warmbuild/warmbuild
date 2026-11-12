@@ -11,12 +11,11 @@ dd="$RUNNER_TEMP/dd"
 common=(CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO)
 
 start=$SECONDS
+# xcodebuild build keeps its log only in a result bundle; the CI report reads it from there.
+rm -rf "$RUNNER_TEMP/$name-build.xcresult"
 xcodebuild build -project Fixture.xcodeproj -scheme Fixture -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath "$dd" "${common[@]}" > "$RUNNER_TEMP/build.log" 2>&1
+  -derivedDataPath "$dd" -resultBundlePath "$RUNNER_TEMP/$name-build.xcresult" "${common[@]}" > "$RUNNER_TEMP/build.log" 2>&1
 build_status=$?
-ls -la "$dd/Logs/Build" || true
-sleep 10
-ls -la "$dd/Logs/Build" || true
 xcodebuild test -project Fixture.xcodeproj -scheme FixtureTests -destination 'platform=macOS' \
   -derivedDataPath "$dd" "${common[@]}" > "$RUNNER_TEMP/test.log" 2>&1
 test_status=$?

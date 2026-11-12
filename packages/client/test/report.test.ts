@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseActivityLog } from "../src/ActivityLog.ts";
-import { categoryOf, ruleOf, summarizeBuild } from "../src/BuildSummary.ts";
+import { activityLogFromXcresult, categoryOf, ruleOf, summarizeBuild } from "../src/BuildSummary.ts";
 import { scanCatalogs } from "../src/Catalogs.ts";
 import { collect, fit, markdown } from "../src/Report.ts";
 import { summarizeTests } from "../src/TestSummary.ts";
@@ -24,6 +24,15 @@ describe("build logs", () => {
     const ios = summarizeBuild(parseActivityLog(log("test-ios.xcactivitylog")));
     expect([ios.cacheHits, ios.cacheMisses]).toEqual([7, 6]);
     expect(ios.targets.map((t) => t.name).sort()).toEqual(["FixtureAppTests", "FixtureKit", "FixtureMath"]);
+  });
+
+  it("reads the same build from a result bundle's build log", () => {
+    const fromBundle = summarizeBuild(activityLogFromXcresult(JSON.parse(readFileSync(join(fixtures, "xcresult-build-FixtureTests.json"), "utf8"))));
+    const fromLog = summarizeBuild(parseActivityLog(log("test-macos.xcactivitylog")));
+    expect([fromBundle.cacheHits, fromBundle.cacheMisses]).toEqual([108, 6]);
+    expect(fromBundle.title).toBe(fromLog.title);
+    expect(Math.abs(fromBundle.startedAt - fromLog.startedAt)).toBeLessThan(1000);
+    expect(Math.abs(fromBundle.wallMs - fromLog.wallMs)).toBeLessThan(1000);
   });
 
   it("splits the build's wall time between kinds of work so the shares add up", () => {
@@ -92,12 +101,18 @@ describe("asset catalogs", () => {
 const fakeXcrun = (args: ReadonlyArray<string>) => {
   if (args[0] === "xcodebuild") return "Xcode 26.6\nBuild version 17F00\n";
   const bundle = args[args.indexOf("--path") + 1]!;
+  if (bundle.includes("Build-Only")) {
+    if (!args.includes("build")) return undefined;
+    const log = JSON.parse(readFileSync(join(fixtures, "xcresult-build-FixtureTests.json"), "utf8"));
+    const shift = (x: { startTime: number }) => ({ ...x, startTime: x.startTime - 120 });
+    return JSON.stringify({ ...shift(log), title: "Building project Fixture with scheme Fixture", subsections: log.subsections.map(shift) });
+  }
   const data = xcresult(bundle.includes("FixtureAppTests") ? "FixtureAppTests" : "FixtureTests");
   const what = args.slice(2, 4).join(" ");
   if (what === "test-results summary") return JSON.stringify(data.summary);
   if (what === "test-results tests") return JSON.stringify(data.tests);
   if (args.includes("action")) return JSON.stringify(data.actionLog);
-  if (args.includes("build")) return JSON.stringify(data.buildLog);
+  if (args.includes("build")) return bundle.includes("FixtureTests") ? readFileSync(join(fixtures, "xcresult-build-FixtureTests.json"), "utf8") : JSON.stringify(data.buildLog);
   return undefined;
 };
 
@@ -106,6 +121,7 @@ const collected = () => {
   const dd = join(temp, "dd");
   mkdirSync(join(dd, "Logs/Build"), { recursive: true });
   for (const f of ["test-macos.xcactivitylog", "test-ios.xcactivitylog"]) cpSync(join(fixtures, f), join(dd, "Logs/Build", f));
+  mkdirSync(join(temp, "Build-Only.xcresult"), { recursive: true });
   for (const name of ["Test-FixtureTests-1.xcresult", "Test-FixtureAppTests-2.xcresult"]) mkdirSync(join(dd, "Logs/Test", name), { recursive: true });
   const since = Date.now() - 60_000;
   return collect({
@@ -121,7 +137,13 @@ const collected = () => {
 describe("collect", () => {
   it("assembles a report from DerivedData below the roots", () => {
     const r = collected();
-    expect(r.builds).toHaveLength(2);
+    // Two .xcactivitylogs and a build-only bundle (-resultBundlePath); the FixtureTests bundle's
+    // build log is the same build as its .xcactivitylog and counts once.
+    expect(r.builds.map((b) => b.title)).toEqual([
+      "Building project Fixture with scheme Fixture",
+      "Testing project Fixture with scheme FixtureTests",
+      "Testing project Fixture with scheme FixtureAppTests",
+    ]);
     expect(r.tests.map((t) => t.title).sort()).toEqual(["Test - FixtureAppTests", "Test - FixtureTests"]);
     expect(r.catalogs[0]!.vectorPreserved).toBe(12);
     expect(r.job).toMatchObject({ pr: 7, job: "app", runId: "99", xcode: "Xcode 26.6 Build version 17F00" });
@@ -165,8 +187,8 @@ describe("findings", () => {
     };
     const f = findings([withAssets]).find((x) => x.kind === "assets")!;
     expect(f.title).toContain("195 vector images");
-    // Two builds with 100 s each where only asset tasks ran, 195 of 250 images.
-    expect(f.saveMs).toBe(Math.round(200_000 * (195 / 250)));
+    // 100 s per build where only asset tasks ran, 195 of 250 images.
+    expect(f.saveMs).toBe(Math.round(base.builds.length * 100_000 * (195 / 250)));
     expect(f.detail).toContain("31.6 MB");
   });
 
