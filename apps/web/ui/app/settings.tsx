@@ -1,6 +1,6 @@
 import type { ApiToken, WriteRule } from "@warmbuild/api";
 import { useEffect, useState } from "react";
-import { Badge, Button, Callout, Card, Checkbox, CodeBlock, EmptyState, Icon, Input, Select, SkeletonCard, Stack, Table, Text, useConfirm, useToast } from "../primitives/index.ts";
+import { Badge, Button, Callout, Card, Checkbox, CodeBlock, EmptyState, Icon, Input, Select, Skeleton, SkeletonCard, Stack, Table, Text, Truncate, useConfirm, useToast } from "../primitives/index.ts";
 import { call } from "./api.ts";
 import { date } from "./format.ts";
 import { Problem, useLoad } from "./hooks.tsx";
@@ -64,7 +64,7 @@ export function Tokens({ tenantId, role }: { readonly tenantId: string; readonly
                   options={[{ value: "30", label: "30 days" }, { value: "90", label: "90 days" }, { value: "365", label: "1 year" }, { value: "never", label: "No expiry" }]}
                 />
               {role === "admin" && <Checkbox label="Can write" checked={canWrite} onChange={(e) => setCanWrite(e.target.checked)} />}
-              <Button type="submit" variant="primary" disabled={!name.trim() || busy}>Create token</Button>
+              <Button type="submit" variant="primary" disabled={!name.trim() || busy}>{busy ? "Creating…" : "Create token"}</Button>
             </Stack>
             {created && (
               <Stack gap={2}>
@@ -78,26 +78,28 @@ export function Tokens({ tenantId, role }: { readonly tenantId: string; readonly
       </Card>
       <Card flush title="Active tokens">
         {tokens.error ? (
-          <Problem error={tokens.error} />
+          <div className="card-pad"><Problem error={tokens.error} onRetry={tokens.reload} /></div>
         ) : !tokens.data ? (
-          <SkeletonCard rows={2} />
+          <div className="card-pad" role="status" aria-busy="true" aria-label="Loading tokens"><Stack gap={3}><Skeleton width="60%" /><Skeleton width="45%" /></Stack></div>
         ) : tokens.data.length === 0 ? (
-          <EmptyState title="No tokens yet" description="Create one above for a Mac or a self-hosted runner." />
+          <EmptyState icon="key" title="No tokens yet" description="Create one above for a Mac or a self-hosted runner." />
         ) : (
           <Table
             caption="Active tokens"
+            stackOnMobile
             rows={tokens.data}
             rowKey={(t) => t.id}
             columns={[
-              { key: "name", header: "Name", truncate: true, cell: (t) => <Text as="span" truncate title={t.name}>{t.name}</Text> },
+              { key: "name", header: "Name", truncate: true, cell: (t) => <Truncate text={t.name} /> },
               { key: "access", header: "Access", shrink: true, cell: (t) => (t.canWrite ? <Badge tone="accent">Read + write</Badge> : <Badge>Read</Badge>) },
-              { key: "by", header: "Created by", shrink: true, hideOnMobile: true, cell: (t) => t.createdBy },
-              { key: "used", header: "Last used", numeric: true, hideOnMobile: true, cell: (t) => date(t.lastUsedAt) },
-              { key: "expires", header: "Expires", numeric: true, cell: (t) => (t.expiresAt ? date(t.expiresAt) : "Never") },
+              { key: "by", header: "Created by", hideOnMobile: true, cell: (t) => <span className="tbl-trunc" style={{ maxWidth: 180 }} title={t.createdBy}>{t.createdBy}</span> },
+              { key: "used", header: "Last used", numeric: true, hideOnMobile: true, cell: (t) => (t.lastUsedAt === null ? <Text as="span" tone="subtle">Never</Text> : date(t.lastUsedAt)) },
+              { key: "expires", header: "Expires", numeric: true, cell: (t) => (t.expiresAt ? date(t.expiresAt) : <Text as="span" tone="subtle">Never</Text>) },
               {
                 key: "actions",
                 header: <span className="sr-only">Actions</span>,
                 shrink: true,
+                align: "right",
                 hidden: role !== "admin",
                 cell: (t) => <Button size="sm" variant="danger" onClick={() => revoke(t)} aria-label={`Revoke ${t.name}`}>Revoke</Button>,
               },
@@ -117,8 +119,8 @@ export function Rules({ tenantId, role }: { readonly tenantId: string; readonly 
   useEffect(() => {
     if (rules.data) setDraft([...rules.data.rules]);
   }, [rules.data]);
-  if (rules.error) return <Problem error={rules.error} />;
-  if (!draft) return <SkeletonCard rows={3} />;
+  if (rules.error) return <Problem error={rules.error} onRetry={rules.reload} />;
+  if (!draft) return <SkeletonCard rows={3} label="Loading write rules" />;
   const editable = role === "admin";
   const set = (i: number, patch: Partial<WriteRule>) => setDraft(draft.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const save = async () => {

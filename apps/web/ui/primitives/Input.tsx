@@ -16,7 +16,7 @@ export function Field({ label, hideLabel, hint, error, width, children }: FieldP
   const id = useId();
   const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
   return (
-    <div className="field" data-grow={width === "grow" ? "" : undefined} style={typeof width === "number" ? { width } : undefined}>
+    <div className="field" data-grow={width === "grow" ? "" : undefined} style={typeof width === "number" ? { width, maxWidth: "100%" } : undefined}>
       <label className={hideLabel ? "sr-only" : "field-label"} htmlFor={id}>{label}</label>
       {children(id, describedBy)}
       {error ? <p className="field-error" id={`${id}-error`}>{error}</p> : hint ? <p className="field-hint" id={`${id}-hint`}>{hint}</p> : null}

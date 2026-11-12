@@ -9,12 +9,14 @@ export interface StackProps {
   readonly align?: "start" | "center" | "end" | "baseline" | "stretch" | undefined;
   readonly justify?: "start" | "between" | "end" | undefined;
   readonly wrap?: boolean | undefined;
+  /** A hairline between children (a column of findings, say). */
+  readonly divided?: boolean | undefined;
   readonly className?: string | undefined;
   readonly children?: ReactNode | undefined;
   readonly "aria-label"?: string | undefined;
 }
 
-export function Stack({ as: As = "div", direction = "column", gap = 4, align, justify, wrap, className, children, ...aria }: StackProps) {
+export function Stack({ as: As = "div", direction = "column", gap = 4, align, justify, wrap, divided, className, children, ...aria }: StackProps) {
   return (
     <As
       className={className ? `stack ${className}` : "stack"}
@@ -22,6 +24,7 @@ export function Stack({ as: As = "div", direction = "column", gap = 4, align, ju
       data-align={align}
       data-justify={justify}
       data-wrap={wrap ? "" : undefined}
+      data-divided={divided ? "" : undefined}
       style={{ "--gap": gap } as CSSProperties}
       {...aria}
     >

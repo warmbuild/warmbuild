@@ -30,3 +30,24 @@
   .tbl th:last-child, .tbl td:last-child { padding-right: var(--s-4); }
 }
 .tbl-wrap + .tbl-wrap { border-top: 1px solid var(--border); }
+/* Links in cells read as names, not prose: underlined on hover and focus only. */
+.tbl a.link { text-decoration-color: transparent; font-weight: 500; }
+.tbl a.link:hover, .tbl a.link:focus-visible { text-decoration-color: currentColor; }
+.tbl-sub[data-tone="warning"] { color: var(--warning); }
+.tbl-sub[data-tone="error"] { color: var(--error-text); }
+@media (max-width: 640px) {
+  /* A scrolling table keeps a readable name column instead of squeezing it to a few letters. */
+  .tbl td[data-truncate] { min-width: 160px; }
+  .tbl[data-stack], .tbl[data-stack] tbody { display: block; }
+  .tbl[data-stack] thead { display: none; }
+  .tbl[data-stack] tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--border); }
+  .tbl[data-stack] tbody tr:last-child { border-bottom: 0; }
+  .card-head + .card-body .tbl[data-stack] tbody tr:first-child { border-top: 1px solid var(--border); }
+  .tbl[data-stack] td { display: block; height: auto; width: auto; max-width: none; min-width: 0; padding: 0 !important; border: 0; background: none !important; }
+  .tbl[data-stack] td[data-hide-sm] { display: none; }
+  .tbl[data-stack] td[data-truncate] { flex: 1 1 100%; }
+  .tbl[data-stack] td[data-label]::before { content: attr(data-label) " "; color: var(--text-3); font-size: var(--t-xs); }
+  .tbl[data-stack] td[data-label] { text-align: left; }
+  .tbl[data-stack] .mini-meter { justify-items: start; }
+  .tbl[data-stack] td[data-shrink][data-align="right"]:last-child { margin-left: auto; }
+}

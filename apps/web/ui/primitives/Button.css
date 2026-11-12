@@ -23,3 +23,5 @@
 .btn svg { width: 16px; height: 16px; flex-shrink: 0; }
 .btn[data-size="sm"] svg { width: 14px; height: 14px; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+.btn[data-wide] { min-width: 76px; }
+.btn[data-variant="ghost"][aria-current="page"] { color: var(--text); background: var(--hover); }

@@ -9,7 +9,7 @@ export function Overview({ tenant, actionRef }: { readonly tenant: Tenant; reado
   const stats = useLoad(() => call((c) => c.account.stats({ params: { tenantId: tenant.id } })), [tenant.id]);
   return (
     <Stack gap={6}>
-      {stats.error ? <Problem error={stats.error} /> : stats.data ? <StatsView stats={stats.data} /> : <SkeletonCard rows={3} label="Loading build statistics" />}
+      {stats.error ? <Problem error={stats.error} onRetry={stats.reload} /> : stats.data ? <StatsView stats={stats.data} /> : <SkeletonCard rows={3} label="Loading build statistics" />}
       <Card
         title="Add the Action to a workflow"
         description={<>Put the step before <code>xcodebuild</code>. The job needs <code>id-token: write</code> to sign in.</>}
@@ -38,7 +38,7 @@ steps:
 }
 
 function StatsView({ stats }: { readonly stats: StatsData }) {
-  if (!stats.available) return <EmptyState title="Build statistics are not available on this stage" />;
+  if (!stats.available) return <EmptyState icon="chart" level={2} title="Build statistics are not available on this stage" />;
   const total = stats.days.reduce(
     (a, d) => ({ builds: a.builds + d.builds, hits: a.hits + d.hits, misses: a.misses + d.misses, down: a.down + d.bytesDown }),
     { builds: 0, hits: 0, misses: 0, down: 0 },
@@ -52,7 +52,7 @@ function StatsView({ stats }: { readonly stats: StatsData }) {
         <Stat label="Time saved" value={duration(stats.timeSavedMs)} sub="estimate: hits × average miss cost" />
       </Stats>
       <Card title="Builds per day" description="Hover a day for its hits and misses.">
-        {stats.days.length === 0 ? <EmptyState title="No builds yet" description="Builds appear here after the first job that uses the Action." /> : <DayChart days={stats.days} />}
+        {stats.days.length === 0 ? <EmptyState icon="chart" title="No builds yet" description="Builds appear here after the first job that uses the Action." /> : <DayChart days={stats.days} />}
       </Card>
     </Stack>
   );

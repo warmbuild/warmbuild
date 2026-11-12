@@ -6,8 +6,9 @@ import {
   Avatar,
   Badge,
   Callout,
-  Card,
   EmptyState,
+  GitHubIcon,
+  HideOnMobile,
   LinkButton,
   Menu,
   PageHeader,
@@ -35,7 +36,7 @@ function App() {
     window.location.href = `/auth/github/login?next=${encodeURIComponent("/app/" + window.location.hash)}`;
     return null;
   }
-  if (me.error) return <Shell><Problem error={me.error} /></Shell>;
+  if (me.error) return <Shell><Problem error={me.error} onRetry={me.reload} /></Shell>;
   if (!me.data) return <Shell><SkeletonCard rows={4} label="Loading your account" /></Shell>;
 
   const data = me.data;
@@ -66,9 +67,9 @@ function App() {
 
 function Shell({ me, children }: { readonly me?: Me; readonly children: ReactNode }) {
   const route = useHash();
+  const onAdmin = route[0] === "admin";
   const nav = me && me.tenants.length > 0 && (
     <Select
-        width={180}
       label="Account"
       hideLabel
       size="sm"
@@ -79,13 +80,23 @@ function Shell({ me, children }: { readonly me?: Me; readonly children: ReactNod
   );
   const actions = (
     <Stack direction="row" gap={1}>
-      {me?.isAdmin && <LinkButton variant="ghost" size="sm" href="#/admin">Admin</LinkButton>}
-      <LinkButton variant="ghost" size="sm" href="/docs/">Docs</LinkButton>
+      <HideOnMobile>
+        <Stack direction="row" gap={1}>
+          {me?.isAdmin && <LinkButton variant="ghost" size="sm" href="#/admin" aria-current={onAdmin ? "page" : undefined}>Admin</LinkButton>}
+          <LinkButton variant="ghost" size="sm" href="/docs/">Docs</LinkButton>
+        </Stack>
+      </HideOnMobile>
       <ThemeToggle />
       {me && (
-        <Menu label={`Account menu for ${me.user.login}`} trigger={<Avatar src={me.user.avatarUrl} login={me.user.login} />} heading={`Signed in as ${me.user.login}`}>
-          <a href="/">Home</a>
+        <Menu
+          label={`Account menu for ${me.user.login}`}
+          trigger={<Avatar src={me.user.avatarUrl} login={me.user.login} />}
+          heading={<>Signed in as<b>{me.user.login}</b></>}
+        >
+          {me.isAdmin && <a href="#/admin" aria-current={onAdmin ? "page" : undefined}>Admin</a>}
           <a href="/docs/">Docs</a>
+          <a href="/">Home</a>
+          <hr />
           <a href="/auth/logout">Sign out</a>
         </Menu>
       )}
@@ -96,14 +107,25 @@ function Shell({ me, children }: { readonly me?: Me; readonly children: ReactNod
 
 function NoTenants({ me }: { readonly me: Me }) {
   return (
-    <Card title="Install the GitHub App">
+    <div>
+      <PageHeader title={`Welcome, ${me.user.login}`} description="Connect a GitHub account to start caching its Xcode builds." />
       <EmptyState
-        title="No account yet"
+        icon="inbox"
+        level={2}
+        title="Install the GitHub App"
         description="Warmbuild works per GitHub account: your user or an organisation. Install the app on the account whose repositories build with Xcode. It asks only for metadata, organisation members and your email address."
-        action={me.installUrl ? <LinkButton variant="primary" href={me.installUrl}>Install on GitHub</LinkButton> : <Text tone="muted">The GitHub App is not configured for this stage yet.</Text>}
+        action={
+          <>
+            {me.installUrl ? (
+              <LinkButton variant="primary" href={me.installUrl}><GitHubIcon />Install on GitHub</LinkButton>
+            ) : (
+              <Text tone="muted">The GitHub App is not configured for this stage yet.</Text>
+            )}
+            {me.isAdmin && <LinkButton href="#/admin">Open the admin panel</LinkButton>}
+          </>
+        }
       />
-      {me.isAdmin && <Text size="sm"><a className="link" href="#/admin">Go to the admin panel</a></Text>}
-    </Card>
+    </div>
   );
 }
 
@@ -118,8 +140,8 @@ function TenantView({ me, tenantId, tab, rest }: { readonly me: Me; readonly ten
   const tenant = useLoad(() => call((c) => c.account.tenant({ params: { tenantId } })), [tenantId]);
   const summary = me.tenants.find((t) => t.id === tenantId);
   const role = me.isAdmin ? "admin" : (summary?.role ?? "member");
-  if (tenant.error) return <Problem error={tenant.error} />;
-  if (!tenant.data) return <SkeletonCard rows={3} />;
+  if (tenant.error) return <Problem error={tenant.error} onRetry={tenant.reload} />;
+  if (!tenant.data) return <SkeletonCard rows={3} label="Loading the account" />;
   const t = tenant.data;
   return (
     <Stack gap={6}>
@@ -130,6 +152,7 @@ function TenantView({ me, tenantId, tab, rest }: { readonly me: Me; readonly ten
             <>
               <TenantStatus status={t.status} />
               {!t.installed && <Badge tone="error">App not installed</Badge>}
+              {t.accountType === "User" && <Badge>Personal</Badge>}
             </>
           }
         />
@@ -166,30 +189,32 @@ function CiTab({ tenantId, repository }: { readonly tenantId: string; readonly r
     () => (chosen ? call((c) => c.account.insights({ params: { tenantId }, query: { repository: chosen } })) : Promise.resolve(undefined)),
     [tenantId, chosen],
   );
-  if (repos.error) return <Problem error={repos.error} />;
-  if (!repos.data) return <SkeletonCard rows={4} />;
+  if (repos.error) return <Problem error={repos.error} onRetry={repos.reload} />;
+  if (!repos.data) return <SkeletonCard rows={4} label="Loading repositories" />;
   if (repos.data.length === 0) {
     return (
       <EmptyState
+        icon="chart"
+        level={2}
         title="No CI reports yet"
         description="After each job, the Action reads Xcode’s build logs and result bundles and uploads a summary: task names, target names, durations, counts and sizes, never source code or logs. Reports appear here after the first job finishes."
         action={<LinkButton href="/docs/#ci" size="sm">Set up the Action</LinkButton>}
       />
     );
   }
-  return (
-    <Stack gap={6}>
-      <Select
-          width={360}
-          label="Repository"
-          size="sm"
-          value={chosen}
-          onChange={(e) => (window.location.hash = `#/t/${tenantId}/ci/${e.target.value.split("/").map(encodeURIComponent).join("/")}`)}
-          options={repos.data.map((r) => ({ value: r.repository, label: `${r.repository} (${r.reports} reports)` }))}
-        />
-      {insights.error ? <Problem error={insights.error} /> : insights.data ? <CiInsights key={chosen} insights={insights.data} /> : <SkeletonCard rows={5} />}
-    </Stack>
+  const picker = (
+    <Select
+      width={320}
+      label="Repository"
+      size="sm"
+      value={chosen}
+      onChange={(e) => (window.location.hash = `#/t/${tenantId}/ci/${e.target.value.split("/").map(encodeURIComponent).join("/")}`)}
+      options={repos.data.map((r) => ({ value: r.repository, label: `${r.repository} (${r.reports} reports)` }))}
+    />
   );
+  if (insights.error) return <Stack gap={6}>{picker}<Problem error={insights.error} onRetry={insights.reload} /></Stack>;
+  if (!insights.data) return <Stack gap={6}>{picker}<SkeletonCard rows={5} label="Loading the CI report" /></Stack>;
+  return <CiInsights key={chosen} insights={insights.data} filters={picker} />;
 }
 
 createRoot(document.getElementById("root")!).render(

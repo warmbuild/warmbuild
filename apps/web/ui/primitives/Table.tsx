@@ -28,9 +28,12 @@ export interface TableProps<R> {
   readonly dense?: boolean | undefined;
   /** A line under the table, e.g. why a column is missing. */
   readonly note?: ReactNode | undefined;
+  /** Below 640px wide, show each row as a block: the truncating column on its own line, the other
+      cells wrapped under it with their header as a label. Otherwise the table scrolls in its card. */
+  readonly stackOnMobile?: boolean | undefined;
 }
 
-export function Table<R>({ caption, columns, rows, rowKey, dense, note }: TableProps<R>) {
+export function Table<R>({ caption, columns, rows, rowKey, dense, note, stackOnMobile }: TableProps<R>) {
   const cols = columns.filter((c) => !c.hidden);
   const attrs = (c: Column<R>) => ({
     "data-align": c.numeric || c.align === "right" ? "right" : undefined,
@@ -41,7 +44,7 @@ export function Table<R>({ caption, columns, rows, rowKey, dense, note }: TableP
   return (
     <>
       <div className="tbl-wrap">
-        <table className="tbl" data-dense={dense ? "" : undefined}>
+        <table className="tbl" data-dense={dense ? "" : undefined} data-stack={stackOnMobile ? "" : undefined}>
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
@@ -51,7 +54,11 @@ export function Table<R>({ caption, columns, rows, rowKey, dense, note }: TableP
           <tbody>
             {rows.map((r, i) => (
               <tr key={rowKey(r, i)}>
-                {cols.map((c) => <td key={c.key} {...attrs(c)} data-truncate={c.truncate ? "" : undefined}>{c.cell(r)}</td>)}
+                {cols.map((c) => (
+                  <td key={c.key} {...attrs(c)} data-truncate={c.truncate ? "" : undefined} data-label={c.numeric && typeof c.header === "string" ? c.header : undefined}>
+                    {c.cell(r)}
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>

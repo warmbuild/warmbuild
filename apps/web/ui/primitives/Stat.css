@@ -6,3 +6,8 @@
 .stat-sub { font-size: var(--t-xs); color: var(--text-3); }
 @media (max-width: 640px) { .stats { grid-template-columns: 1fr 1fr; } .stat { padding: var(--s-3) var(--s-4); } .stat-value { font-size: var(--t-xl); } }
 .stats dd { margin: 0; }
+/* Dashboard stats: values on one line whether or not a neighbour has a sub line. */
+.stats[data-top] { margin: 0; }
+.stats[data-top] .stat { align-content: start; }
+.stat-value[data-tone="warning"] { color: var(--warning); }
+.stat-value[data-tone="error"] { color: var(--error-text); }

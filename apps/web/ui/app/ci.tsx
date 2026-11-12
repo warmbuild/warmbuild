@@ -165,7 +165,7 @@ function Findings({ findings }: { readonly findings: ReadonlyArray<FindingView> 
       {findings.length === 0 ? (
         <EmptyState title="Nothing stands out yet" description="Findings appear when a pattern repeats across jobs." />
       ) : (
-        <Stack gap={6}>{findings.map((f) => <Finding key={f.kind} f={f} />)}</Stack>
+        <Stack gap={5} divided>{findings.map((f) => <Finding key={f.kind} f={f} />)}</Stack>
       )}
     </Card>
   );
@@ -328,7 +328,8 @@ function Latest({ report }: { readonly report: CiReport }) {
   );
 }
 
-export function CiInsights({ insights }: { readonly insights: Insights }) {
+/** `filters` (the repository picker) shares a row with the job picker. */
+export function CiInsights({ insights, filters }: { readonly insights: Insights; readonly filters?: React.ReactNode | undefined }) {
   const jobNames = useMemo(() => {
     const counts = new Map<string, number>();
     for (const j of insights.jobs) counts.set(`${j.workflow} / ${j.job}`, (counts.get(`${j.workflow} / ${j.job}`) ?? 0) + 1);
@@ -336,7 +337,12 @@ export function CiInsights({ insights }: { readonly insights: Insights }) {
   }, [insights]);
   const [job, setJob] = useState("");
   if (insights.jobs.length === 0) {
-    return <EmptyState title="No CI reports yet" description="The Action uploads one when a job that uses it finishes." />;
+    return (
+      <Stack gap={6}>
+        {filters}
+        <EmptyState icon="chart" level={2} title="No CI reports yet" description="The Action uploads one when a job that uses it finishes." />
+      </Stack>
+    );
   }
   const jobs = job ? insights.jobs.filter((j) => `${j.workflow} / ${j.job}` === job) : insights.jobs;
   const split: Record<string, number> = {};
@@ -347,9 +353,12 @@ export function CiInsights({ insights }: { readonly insights: Insights }) {
   const misses = jobs.reduce((a, j) => a + j.cacheMisses, 0);
   return (
     <Stack gap={6}>
-      {jobNames.length > 1 && (
-          <Select width={320} label="Job" size="sm" value={job} onChange={(e) => setJob(e.target.value)} options={[{ value: "", label: "All jobs" }, ...jobNames.map((n) => ({ value: n, label: n }))]} />
-      )}
+      <Stack direction="row" gap={3} align="end" wrap>
+        {filters}
+        {jobNames.length > 1 && (
+          <Select width={280} label="Job" size="sm" value={job} onChange={(e) => setJob(e.target.value)} options={[{ value: "", label: "All jobs" }, ...jobNames.map((n) => ({ value: n, label: n }))]} />
+        )}
+      </Stack>
       <Stats label="CI summary">
         <Stat label="Median job" value={duration(median(jobs.map((j) => j.wallMs)))} />
         <Stat label="Jobs reported" value={count(jobs.length)} />
