@@ -227,7 +227,7 @@ const simulator = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
       kind: "test-teardown",
       title: `xcodebuild spends ${seconds(after)} after the last test`,
       detail: "Time from the last test to the end of the test action: collecting diagnostics and logs, writing the result bundle, shutting down.",
-      fix: "Pass -collect-test-diagnostics never (or on-failure) to xcodebuild test unless you read those diagnostics. The saving assumes about 10 s remain to write the result bundle.",
+      fix: "Pass -collect-test-diagnostics never to xcodebuild test unless you read those diagnostics (on a GitHub macOS runner it cut this from 129 s to 25 s). The saving assumes about 10 s remain to write the result bundle.",
       saveMs: Math.round(Math.max(0, after - 10_000)),
       items: [],
     });
