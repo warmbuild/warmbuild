@@ -1,4 +1,4 @@
-import { readCredentials } from "./Login.ts";
+import { readCredentials } from "./Credentials.ts";
 import type { CiReport } from "@warmbuild/api/CiReport";
 import { CacheApi, type BuildReport, type Credential, Protocol, SessionAuth, type Session } from "@warmbuild/api";
 import { Context, Effect, Layer, Redacted, Schema } from "effect";

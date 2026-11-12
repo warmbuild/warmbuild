@@ -7,7 +7,7 @@ import { dirname, resolve } from "node:path";
 export const SOURCE_ROOT = "/tmp/warmbuild/src";
 // Build products are mapped the same way. These paths only appear in debug info and diagnostics,
 // so they need no link.
-const DERIVED_ROOT = "/tmp/warmbuild/derived";
+export const DERIVED_ROOT = "/tmp/warmbuild/derived";
 
 export type LinkResult = { readonly linked: true } | { readonly linked: false; readonly reason: string };
 
@@ -44,12 +44,23 @@ export const xcodebuildSettings = (options: {
   readonly casPath: string;
   readonly workspace: string;
   readonly sourceRoot?: string | undefined;
+  // More checkouts mapped to the same root: a developer's other worktrees. The prefix maps are not
+  // part of the cache keys, only how paths in them are rewritten, so extra entries change nothing
+  // for builds in other directories.
+  readonly otherWorkspaces?: ReadonlyArray<string> | undefined;
 }) => {
+  const sourceRoot = options.sourceRoot;
+  // Longest first: a worktree nested inside another checkout must match before its parent.
+  const workspaces = sourceRoot
+    ? [...new Set([options.workspace, ...(options.otherWorkspaces ?? [])])]
+        .filter((w) => w !== sourceRoot)
+        .sort((a, b) => b.length - a.length)
+    : [];
   const maps = [
     `$(PROJECT_TEMP_DIR)=${DERIVED_ROOT}/temp`,
     `$(BUILT_PRODUCTS_DIR)=${DERIVED_ROOT}/products`,
     `$(OBJROOT)/../..=${DERIVED_ROOT}/root`,
-    ...(options.sourceRoot && options.sourceRoot !== options.workspace ? [`${options.workspace}=${options.sourceRoot}`] : []),
+    ...workspaces.map((w) => `${w}=${sourceRoot}`),
   ].join(" ");
   return [
     "COMPILATION_CACHE_ENABLE_CACHING=YES",

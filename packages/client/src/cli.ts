@@ -1,10 +1,12 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { devLink, devStart, devStatus, devStop, runDaemon } from "./DevCommands.ts";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Deferred, Effect, Layer, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { gitCheckout } from "./Dev.ts";
 import { linkSourceRoot, SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
 import { login } from "./Login.ts";
 import { collect, defaultRoots, markdown } from "./Report.ts";
@@ -27,6 +29,8 @@ const stats = Flag.String("stats").pipe(Flag.withDescription("Write counters to 
 const pidFile = Flag.String("pid").pipe(Flag.withDefault(join(home, "warmbuild.pid")));
 const log = Flag.String("log").pipe(Flag.withDefault(join(home, "warmbuild.log")));
 
+const readOnly = Flag.Boolean("read-only").pipe(Flag.withDefault(false), Flag.withDescription("Never upload, even when the credential may write"));
+
 const serveArgs = (o: { socket: string; dir: string; url: string; stats: Option.Option<string> }) => [
   "--socket",
   o.socket,
@@ -37,9 +41,9 @@ const serveArgs = (o: { socket: string; dir: string; url: string; stats: Option.
   ...(Option.isSome(o.stats) ? ["--stats", o.stats.value] : []),
 ];
 
-const serveCommand = Command.make("serve", { socket, dir, url, stats }, (o) =>
+const serveCommand = Command.make("serve", { socket, dir, url, stats, readOnly }, (o) =>
   serve(
-    { socket: o.socket, dir: o.dir, url: o.url, statsFile: Option.getOrUndefined(o.stats) },
+    { socket: o.socket, dir: o.dir, url: o.url, statsFile: Option.getOrUndefined(o.stats), readOnly: o.readOnly },
     Effect.sync(() => process.exit(0)),
   ),
 ).pipe(Command.withDescription("Run the cache server in the foreground"));
@@ -62,8 +66,30 @@ const waitForServer = async (sock: string, ms: number) => {
   return false;
 };
 
-const startCommand = Command.make("start", { socket, dir, url, stats, pid: pidFile, log }, (o) =>
+const write = Flag.Boolean("write").pipe(Flag.withDefault(false), Flag.withDescription("Also upload what this Mac compiles (needs a write token: warmbuild login --write)"));
+
+// With --socket (the GitHub Action): one supervised server for the job. Without it (a developer's
+// Mac): the LaunchAgent, the shared xcconfig and the link for this checkout.
+const startCommand = Command.make(
+  "start",
+  {
+    socket: Flag.String("socket").pipe(Flag.withDescription("Unix socket the server listens on (the Action's mode)"), Flag.optional),
+    dir,
+    url,
+    stats,
+    pid: pidFile,
+    log,
+    write,
+    noAgent: Flag.Boolean("no-agent").pipe(Flag.withDefault(false), Flag.withDescription("Run in the background without a LaunchAgent (not restarted after a reboot)")),
+  },
+  (options) =>
   Effect.gen(function* () {
+    if (Option.isNone(options.socket)) {
+      const code = yield* Effect.promise(() => devStart({ write: options.write, agent: !options.noAgent && process.platform === "darwin", print: (l) => console.log(l) }));
+      if (code !== 0) process.exitCode = code;
+      return;
+    }
+    const o = { ...options, socket: options.socket.value };
     const ok = yield* Effect.promise(async () => {
       for (const p of [o.socket, o.dir, o.pid, o.log]) mkdirSync(resolve(p, ".."), { recursive: true });
       const out = openSync(o.log, "a");
@@ -81,10 +107,12 @@ const startCommand = Command.make("start", { socket, dir, url, stats, pid: pidFi
       process.exitCode = 1;
     }
   }),
-).pipe(Command.withDescription("Start the supervised server in the background and wait until it answers"));
+).pipe(Command.withDescription("Start the cache for local builds (in a checkout), or with --socket the supervised server for a CI job"));
 
-const stopCommand = Command.make("stop", { pid: pidFile }, (o) =>
+const stopCommand = Command.make("stop", { pid: Flag.String("pid").pipe(Flag.withDescription("The server's pid file (the Action's mode)"), Flag.optional) }, (options) =>
   Effect.promise(async () => {
+    if (Option.isNone(options.pid)) return devStop({ print: (l) => console.log(l) });
+    const o = { pid: options.pid.value };
     if (!existsSync(o.pid)) return;
     const pid = Number(readFileSync(o.pid, "utf8"));
     try {
@@ -104,7 +132,7 @@ const stopCommand = Command.make("stop", { pid: pidFile }, (o) =>
       await new Promise((r) => setTimeout(r, 250));
     }
   }),
-).pipe(Command.withDescription("Stop the server after its uploads finish"));
+).pipe(Command.withDescription("Stop the cache (local builds then run without it), or with --pid a CI job's server after its uploads finish"));
 
 const casPath = Flag.String("cas-path").pipe(Flag.withDefault(join(home, "cas")));
 const workspace = Flag.String("workspace").pipe(Flag.withDefault(process.cwd()));
@@ -138,7 +166,7 @@ const selftestCommand = Command.make("selftest", { socket }, (o) =>
 
 const runCommand = Command.make(
   "run",
-  { socket, dir, url, casPath, command: Argument.String("command").pipe(Argument.variadic()) },
+  { socket, dir, url, casPath, write, command: Argument.String("command").pipe(Argument.variadic()) },
   (o) =>
     Effect.gen(function* () {
       const [program, ...args] = o.command;
@@ -146,11 +174,13 @@ const runCommand = Command.make(
       const finished = yield* Deferred.make<void>();
       let code = 0;
       yield* Effect.forkChild(
-        serve({ socket: o.socket, dir: o.dir, url: o.url }, Effect.sync(() => process.exit(code)), Deferred.await(finished)),
+        serve({ socket: o.socket, dir: o.dir, url: o.url, readOnly: !o.write }, Effect.sync(() => process.exit(code)), Deferred.await(finished)),
       );
       const ready = yield* Effect.promise(() => waitForServer(o.socket, 15_000));
-      const sourceRoot = ready ? yield* sourceRootFor(process.cwd()) : undefined;
-      const settings = ready ? xcodebuildSettings({ socket: o.socket, casPath: o.casPath, workspace: process.cwd(), sourceRoot }) : [];
+      // CI maps the repository root, so map the checkout, not the directory the build starts in.
+      const checkout = gitCheckout(process.cwd()) ?? process.cwd();
+      const sourceRoot = ready ? yield* sourceRootFor(checkout) : undefined;
+      const settings = ready ? xcodebuildSettings({ socket: o.socket, casPath: o.casPath, workspace: checkout, sourceRoot }) : [];
       if (!ready) yield* Console.error("warmbuild: cache server did not start; building without the cache");
       code = yield* Effect.promise(
         () =>
@@ -173,12 +203,13 @@ const loginCommand = Command.make(
   {
     web: Flag.String("web").pipe(Flag.withDescription("Warmbuild web URL"), Flag.withDefault(process.env.WARMBUILD_WEB ?? DEFAULT_WEB)),
     tenant: Flag.String("tenant").pipe(Flag.withDescription("Account (GitHub user or organisation) when you belong to several"), Flag.optional),
+    write: Flag.Boolean("write").pipe(Flag.withDefault(false), Flag.withDescription("A token that may also upload (account admins only)")),
   },
   (o) =>
-    Effect.tryPromise(() => login({ web: o.web.replace(/\/$/, ""), tenant: Option.getOrUndefined(o.tenant), print: (l) => console.log(l) })).pipe(
+    Effect.tryPromise(() => login({ web: o.web.replace(/\/$/, ""), tenant: Option.getOrUndefined(o.tenant), write: o.write, print: (l) => console.log(l) })).pipe(
       Effect.catch((e) => Console.error(`warmbuild: ${e.cause instanceof Error ? e.cause.message : String(e.cause)}`).pipe(Effect.andThen(Effect.sync(() => (process.exitCode = 1))))),
     ),
-).pipe(Command.withDescription("Sign in with GitHub and store a read-only API token for this Mac"));
+).pipe(Command.withDescription("Sign in with GitHub and keep a read-only API token in the macOS Keychain"));
 
 const reportCommand = Command.make(
   "report",
@@ -215,9 +246,40 @@ const reportCommand = Command.make(
     }),
 ).pipe(Command.withDescription("Collect where the job's time went from Xcode's logs and result bundles"));
 
+const daemonCommand = Command.make("daemon", { url, write }, (o) =>
+  Effect.promise(() => runDaemon({ url: o.url, write: o.write })).pipe(Effect.uninterruptible),
+).pipe(Command.withDescription("What the LaunchAgent runs: the supervised server and the xcconfig it keeps current"));
+
+const statusCommand = Command.make("status", { json: Flag.Boolean("json").pipe(Flag.withDefault(false), Flag.withDescription("Print JSON")) }, (o) =>
+  Effect.promise(async () => {
+    const code = await devStatus({ json: o.json, print: (l) => console.log(l) });
+    if (code !== 0) process.exitCode = code;
+  }),
+).pipe(Command.withDescription("Is the cache running, who is signed in, and hits, misses and MB of the last build"));
+
+const linkCommand = Command.make("link", { dir: Argument.String("dir").pipe(Argument.withDefault(".")) }, (o) =>
+  Effect.sync(() => {
+    const code = devLink({ dir: o.dir, print: (l) => console.log(l) });
+    if (code !== 0) process.exitCode = code;
+  }),
+).pipe(Command.withDescription(`Point ${SOURCE_ROOT} at this checkout (for #filePath and the debugger) and map its worktrees`));
+
 const root = Command.make("warmbuild").pipe(
   Command.withDescription("Warmbuild: a remote compilation cache for Xcode"),
-  Command.withSubcommands([loginCommand, runCommand, reportCommand, startCommand, stopCommand, flagsCommand, serveCommand, superviseCommand, selftestCommand]),
+  Command.withSubcommands([
+    loginCommand,
+    startCommand,
+    stopCommand,
+    statusCommand,
+    linkCommand,
+    runCommand,
+    reportCommand,
+    flagsCommand,
+    daemonCommand,
+    serveCommand,
+    superviseCommand,
+    selftestCommand,
+  ]),
 );
 
 root.pipe(Command.run({ version: "0.1.0" }), Effect.provide(NodeServices.layer), NodeRuntime.runMain);

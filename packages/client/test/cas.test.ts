@@ -12,12 +12,12 @@ import { Stats } from "../src/Stats.ts";
 
 const text = (s: string) => new TextEncoder().encode(s);
 
-const client = (store: FakeStore, options: { canWrite: boolean; dir?: string }) => {
+const client = (store: FakeStore, options: { canWrite: boolean; dir?: string; readOnly?: boolean }) => {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), "warmbuild-"));
   const transport = store.layer({ canWrite: options.canWrite });
   const base = Layer.mergeAll(LocalStore.layer(dir), Stats.layer, transport);
   const remote = Remote.layer({ ...defaultRemoteOptions, cooldown: "1 minute" }).pipe(Layer.provide(base));
-  return Cas.layer().pipe(Layer.provideMerge(Layer.mergeAll(base, remote)));
+  return Cas.layer(undefined, { readOnly: options.readOnly === true }).pipe(Layer.provideMerge(Layer.mergeAll(base, remote)));
 };
 
 const run = <A>(layer: ReturnType<typeof client>, f: (cas: Cas["Service"], stats: Stats["Service"]) => Effect.Effect<A>) =>
@@ -51,6 +51,19 @@ describe("client store", () => {
       }),
     );
     expect(ids.root).toHaveLength(32);
+    expect(store.objects.size + store.kv.size + store.bundles.size).toBe(0);
+  });
+
+  it("does not upload with --read-only even when the credential may write", async () => {
+    const store = new FakeStore();
+    const writer = await run(client(store, { canWrite: true, readOnly: true }), (cas) =>
+      Effect.gen(function* () {
+        yield* fill(cas, "a");
+        yield* cas.flush("5 seconds");
+        return yield* cas.writer;
+      }),
+    );
+    expect(writer).toBe(false);
     expect(store.objects.size + store.kv.size + store.bundles.size).toBe(0);
   });
 

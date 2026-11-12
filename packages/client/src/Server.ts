@@ -12,6 +12,8 @@ export interface ServeOptions {
   readonly dir: string;
   readonly url: string;
   readonly statsFile?: string | undefined;
+  // Never upload, even when the credential may write.
+  readonly readOnly?: boolean | undefined;
 }
 
 export const serverLayer = (options: ServeOptions, transport?: Layer.Layer<Transport>) => {
@@ -20,7 +22,7 @@ export const serverLayer = (options: ServeOptions, transport?: Layer.Layer<Trans
     Stats.layer,
     transport ?? httpTransport(options.url).pipe(Layer.provide(CredentialSource.fromEnv)),
   );
-  const cas = Cas.layer().pipe(Layer.provideMerge(Layer.mergeAll(base, Remote.layer(defaultRemoteOptions).pipe(Layer.provide(base)))));
+  const cas = Cas.layer(undefined, { readOnly: options.readOnly === true }).pipe(Layer.provideMerge(Layer.mergeAll(base, Remote.layer(defaultRemoteOptions).pipe(Layer.provide(base)))));
   return GrpcServer.layer(options.socket).pipe(Layer.provideMerge(cas));
 };
 

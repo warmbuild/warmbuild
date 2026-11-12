@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Publishes the GitHub Action to its public repository: builds the client bundle, copies only
-# the Action's files, checks them, commits, tags vX.Y.Z and moves the major tag vX.
+# Publishes the GitHub Action (and the developer CLI and agent skill it carries) to its public
+# repository: builds the client bundle, copies only those files, checks them, commits, tags vX.Y.Z and moves the major tag vX.
 #   scripts/publish-action.sh 1.0.0
 # Uses the gh CLI's own login; needs push access to the target repository.
 set -euo pipefail
@@ -30,13 +30,27 @@ cd "$work/repo"
 git config user.name "$(git -C "$root" config user.name)"
 git config user.email "$(git -C "$root" config user.email)"
 
-# Only the Action: the manifest, the two entry scripts and the bundled client.
+# Only the Action (the manifest, the two entry scripts and the bundled client), a package.json so
+# `npx github:<repo>#vX <command>` runs the same bundle as the developer CLI, and the agent skill.
 find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-mkdir -p action
+mkdir -p action skills
 cp "$root/action.yml" .
 cp "$root/action/main.mjs" "$root/action/post.mjs" action/
 cp -R "$root/action/client" action/client
+cp -R "$root/skills/warmbuild" skills/warmbuild
 cp "$root/scripts/action-repo/README.md" "$root/scripts/action-repo/LICENSE" .
+cat > package.json <<JSON
+{
+  "name": "warmbuild",
+  "version": "$version",
+  "description": "Warmbuild: remote compilation cache for Xcode, for CI and developers' Macs",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "warmbuild": "action/client/warmbuild.mjs" },
+  "files": ["action", "skills"],
+  "engines": { "node": ">=20" }
+}
+JSON
 
 # Nothing secret or internal may ship: credentials, vault references, other hosts.
 if grep -rIlE 'pass://|BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|wbt_[A-Za-z0-9_-]{20,}|workers\.dev|gimpelllll|billet' . --exclude-dir=.git; then

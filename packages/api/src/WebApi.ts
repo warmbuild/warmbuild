@@ -172,6 +172,8 @@ export const CliLogin = Schema.Struct({
   githubToken: Schema.String,
   tenant: Schema.optional(Schema.String),
   name: Schema.optional(Schema.String),
+  // A token that can also write. Only an admin of the account gets one; the default reads only.
+  write: Schema.optional(Schema.Boolean),
 });
 
 export const CliToken = Schema.Struct({ token: Schema.String, tenant: Schema.String, expiresAt: Schema.Number });
@@ -253,7 +255,8 @@ export class AdminGroup extends HttpApiGroup.make("admin")
 
 export class CliGroup extends HttpApiGroup.make("cli").add(
   HttpApiEndpoint.get("config", "/api/cli/config", { success: CliConfig }),
-  // Trades a GitHub user token from the device flow for a read-only Warmbuild API token.
+  // Trades a GitHub user token from the device flow for a Warmbuild API token of an account the user
+  // belongs to: read-only, or read-write for an account admin who asks for it.
   HttpApiEndpoint.post("login", "/api/cli/login", { payload: CliLogin, success: CliToken, error: [SignedOut, Forbidden, ChooseTenant] }),
 ) {}
 
