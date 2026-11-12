@@ -40,6 +40,8 @@ export const devPaths = (home = devHome()) => ({
   repos: join(home, "repos.json"),
   // The projects of those repositories, as the daemon last wrote them into the xcconfig.
   projects: join(home, "projects.json"),
+  // Settings the user edits: { "autoUpdate": false } turns the daily self-update off.
+  config: join(home, "config.json"),
 });
 export type DevPaths = ReturnType<typeof devPaths>;
 
@@ -462,3 +464,30 @@ export const runningPid = (paths: DevPaths) => {
     return undefined;
   }
 };
+
+// ~/.warmbuild/config.json, edited by hand or by `start` (repositories that declined the include).
+export interface DevConfig {
+  readonly autoUpdate?: boolean;
+  readonly noInclude?: ReadonlyArray<string>;
+}
+export const readConfig = (paths: DevPaths): DevConfig => readJson<DevConfig>(paths.config) ?? {};
+export const updateConfig = (paths: DevPaths, change: (c: DevConfig) => DevConfig) =>
+  writeAtomic(paths.config, `${JSON.stringify(change(readConfig(paths)), null, 2)}\n`);
+
+// The xcodebuilds the daemon saw, newest last: where each built, with which DerivedData, whether
+// XCODE_XCCONFIG_FILE was set, and whether its worktree asked the cache anything while it ran.
+// `warmbuild doctor` and `status` read it to explain a low hit rate.
+export interface SeenBuild {
+  readonly pid: number;
+  readonly worktree?: string | undefined;
+  readonly project?: string | undefined;
+  readonly derivedData?: string | undefined;
+  readonly xcconfigEnv?: boolean | undefined;
+  readonly startedAt: number;
+  readonly endedAt?: number;
+  // undefined: the worktree has no socket of its own, so it cannot be told.
+  readonly asked?: boolean | undefined;
+}
+export const seenBuildsPath = (paths: DevPaths) => join(paths.home, "builds-seen.json");
+export const readSeenBuilds = (paths: DevPaths): Array<SeenBuild> => readJson<Array<SeenBuild>>(seenBuildsPath(paths)) ?? [];
+

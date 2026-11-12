@@ -11,6 +11,7 @@ describe("running builds", () => {
     expect(parseXcodebuild("  4242 /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild build -project apps/ios/App.xcodeproj -scheme App -derivedDataPath dd")).toEqual({
       pid: 4242,
       project: "apps/ios/App.xcodeproj",
+      derivedData: "dd",
     });
     expect(parseXcodebuild("17 xcodebuild -workspace App.xcworkspace -scheme App")).toMatchObject({ project: "App.xcworkspace" });
     expect(parseXcodebuild("18 /usr/bin/node xcodebuild.js")).toBeUndefined();
