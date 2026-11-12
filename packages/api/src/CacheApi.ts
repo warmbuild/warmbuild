@@ -1,5 +1,6 @@
 import { Context, Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api";
+import { CiReport } from "./CiReport.ts";
 
 export class Unauthorized extends Schema.TaggedError<Unauthorized>()(
   "Unauthorized",
@@ -97,6 +98,12 @@ export class CacheGroup extends HttpApiGroup.make("cache")
     HttpApiEndpoint.post("report", "/v1/report", {
       payload: BuildReport,
       success: HttpApiSchema.NoContent,
+    }),
+    // The CI report of one job (CiReport.ts), from the Action's post step.
+    HttpApiEndpoint.post("ciReport", "/v1/ci-report", {
+      payload: CiReport,
+      success: HttpApiSchema.NoContent,
+      error: BadBatch,
     }),
   )
   .middleware(SessionAuth) {}

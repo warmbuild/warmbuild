@@ -1,5 +1,6 @@
 import { Context, Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api";
+import { CiReport } from "./CiReport.ts";
 
 export class SignedOut extends Schema.TaggedError<SignedOut>()("SignedOut", {}, { httpApiStatus: 401 }) {}
 
@@ -108,6 +109,52 @@ export const Stats = Schema.Struct({
 });
 export type Stats = typeof Stats.Type;
 
+export const Repository = Schema.Struct({ repository: Schema.String, reports: Schema.Number, lastAt: Schema.Number });
+
+const Split = Schema.Record(Schema.String, Schema.Number);
+
+// One CI job on the repository page.
+export const JobRow = Schema.Struct({
+  id: Schema.Number,
+  createdAt: Schema.Number,
+  workflow: Schema.String,
+  job: Schema.String,
+  runId: Schema.String,
+  runAttempt: Schema.Number,
+  ref: Schema.String,
+  sha: Schema.String,
+  event: Schema.String,
+  pr: Schema.NullOr(Schema.Number),
+  wallMs: Schema.Number,
+  split: Split,
+  cacheHits: Schema.Number,
+  cacheMisses: Schema.Number,
+  passed: Schema.Number,
+  failed: Schema.Number,
+  flaky: Schema.Number,
+});
+export type JobRow = typeof JobRow.Type;
+
+export const FindingView = Schema.Struct({
+  kind: Schema.String,
+  title: Schema.String,
+  detail: Schema.String,
+  fix: Schema.String,
+  saveMs: Schema.NullOr(Schema.Number),
+  items: Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String })),
+});
+export type FindingView = typeof FindingView.Type;
+
+export const Insights = Schema.Struct({
+  repository: Schema.String,
+  jobs: Schema.Array(JobRow),
+  // Median per job over the recent jobs.
+  split: Split,
+  findings: Schema.Array(FindingView),
+  latest: Schema.NullOr(CiReport),
+});
+export type Insights = typeof Insights.Type;
+
 export const AdminTenant = Schema.Struct({ ...Tenant.fields, members: Schema.Number });
 
 export const AuditEntry = Schema.Struct({
@@ -174,6 +221,14 @@ export class AccountGroup extends HttpApiGroup.make("account")
       error: [NotFound, Forbidden, Invalid],
     }),
     HttpApiEndpoint.get("stats", "/api/tenants/:tenantId/stats", { params: TenantParams, success: Stats, error: [NotFound] }),
+    HttpApiEndpoint.get("repositories", "/api/tenants/:tenantId/repositories", { params: TenantParams, success: Schema.Array(Repository), error: [NotFound] }),
+    // Where a repository's CI minutes go, from the reports its jobs uploaded.
+    HttpApiEndpoint.get("insights", "/api/tenants/:tenantId/insights", {
+      params: TenantParams,
+      query: { repository: Schema.String },
+      success: Insights,
+      error: [NotFound],
+    }),
   )
   .middleware(UserAuth) {}
 

@@ -10,6 +10,8 @@ import {
   WebApi,
   type UserClaims,
 } from "@warmbuild/api";
+import { Findings, type CiReport } from "@warmbuild/api";
+import { CiReports } from "@warmbuild/backend/CiReports";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
@@ -24,6 +26,42 @@ const CLI_TOKEN_DAYS = 90;
 const GiB = 1024 ** 3;
 
 const storeDown = Effect.die;
+const INSIGHT_JOBS = 60;
+
+const jobRow = (id: number, createdAt: number, r: CiReport) => {
+  const sum = (xs: ReadonlyArray<number>) => xs.reduce((a, b) => a + b, 0);
+  return {
+    id,
+    createdAt,
+    workflow: r.job.workflow,
+    job: r.job.job,
+    runId: r.job.runId,
+    runAttempt: r.job.runAttempt,
+    ref: r.job.ref,
+    sha: r.job.sha,
+    event: r.job.event,
+    pr: r.job.pr,
+    wallMs: r.finishedAt - r.startedAt,
+    split: Findings.timeSplit(r),
+    cacheHits: sum(r.builds.map((b) => b.cacheHits)),
+    cacheMisses: sum(r.builds.map((b) => b.cacheMisses)),
+    passed: sum(r.tests.map((t) => t.passed)),
+    failed: sum(r.tests.map((t) => t.failed)),
+    flaky: sum(r.tests.map((t) => t.flaky)),
+  };
+};
+
+export const insightsOf = (repository: string, rows: ReadonlyArray<{ readonly id: number; readonly createdAt: number; readonly report: CiReport }>) => {
+  const jobs = rows.map((r) => jobRow(r.id, r.createdAt, r.report));
+  const split = Object.fromEntries(Findings.SplitKeys.map((k) => [k, Math.round(Findings.median(jobs.map((j) => j.split[k] ?? 0)))]));
+  return {
+    repository,
+    jobs,
+    split,
+    findings: Findings.findings(rows.map((r) => r.report)),
+    latest: rows[0]?.report ?? null,
+  };
+};
 
 export const DEFAULT_ACTION_REF = "mikitahimpel/warmbuild-action@v1";
 const actionRef = (env: { readonly ACTION_REF?: string }) => env.ACTION_REF || DEFAULT_ACTION_REF;
@@ -67,6 +105,7 @@ const AccountLive = HttpApiBuilder.group(
     const env = yield* WebEnv;
     const store = yield* Store;
     const stats = yield* UsageStats;
+    const reports = yield* CiReports;
     return handlers
       .handle("me", () =>
         Effect.gen(function* () {
@@ -135,6 +174,19 @@ const AccountLive = HttpApiBuilder.group(
         Effect.gen(function* () {
           yield* tenantFor(store, yield* CurrentUser, params.tenantId);
           return yield* stats.forTenant(params.tenantId, 30);
+        }),
+      )
+      .handle("repositories", ({ params }) =>
+        Effect.gen(function* () {
+          yield* tenantFor(store, yield* CurrentUser, params.tenantId);
+          return yield* reports.repositories(params.tenantId).pipe(Effect.catch(storeDown));
+        }),
+      )
+      .handle("insights", ({ params, query }) =>
+        Effect.gen(function* () {
+          yield* tenantFor(store, yield* CurrentUser, params.tenantId);
+          const rows = yield* reports.recent(params.tenantId, query.repository, INSIGHT_JOBS).pipe(Effect.catch(storeDown));
+          return insightsOf(query.repository, rows);
         }),
       );
   }),

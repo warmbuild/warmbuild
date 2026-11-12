@@ -1,12 +1,14 @@
 import { spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { Console, Deferred, Effect, Option } from "effect";
+import { Console, Deferred, Effect, Layer, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { linkSourceRoot, SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
 import { login } from "./Login.ts";
+import { collect, defaultRoots, markdown } from "./Report.ts";
+import { CredentialSource, httpTransport, Transport } from "./Transport.ts";
 import { selftest } from "./Selftest.ts";
 import { serve } from "./Server.ts";
 import { supervise } from "./Supervisor.ts";
@@ -178,9 +180,44 @@ const loginCommand = Command.make(
     ),
 ).pipe(Command.withDescription("Sign in with GitHub and store a read-only API token for this Mac"));
 
+const reportCommand = Command.make(
+  "report",
+  {
+    url,
+    workspace,
+    since: Flag.Finite("since").pipe(Flag.withDescription("Only builds and tests after this time (Unix ms)"), Flag.withDefault(0)),
+    stats,
+    out: Flag.String("out").pipe(Flag.withDescription("Write the report JSON here"), Flag.optional),
+    summary: Flag.String("summary").pipe(Flag.withDescription("Append the Markdown summary to this file"), Flag.optional),
+    upload: Flag.Boolean("upload").pipe(Flag.withDescription("Send the report to Warmbuild"), Flag.withDefault(false)),
+  },
+  (o) =>
+    Effect.gen(function* () {
+      const ws = resolve(o.workspace);
+      const report = collect({ since: o.since, workspace: ws, roots: defaultRoots(process.env, ws), statsFile: Option.getOrUndefined(o.stats) });
+      const builds = report.builds.length;
+      const tests = report.tests.length;
+      yield* Console.log(`warmbuild: CI report from ${builds} build log${builds === 1 ? "" : "s"} and ${tests} result bundle${tests === 1 ? "" : "s"}`);
+      for (const p of report.problems) yield* Console.log(`warmbuild: not read: ${p}`);
+      if (Option.isSome(o.out)) writeFileSync(o.out.value, JSON.stringify(report));
+      const summaryFile = Option.getOrUndefined(o.summary);
+      if (summaryFile) appendFileSync(summaryFile, `${markdown(report)}\n`);
+      if (o.upload && builds + tests > 0) {
+        yield* Effect.gen(function* () {
+          const transport = yield* Transport;
+          yield* transport.ciReport(report);
+        }).pipe(
+          Effect.provide(httpTransport(o.url).pipe(Layer.provide(CredentialSource.fromEnv))),
+          Effect.andThen(Console.log("warmbuild: CI report uploaded")),
+          Effect.catch((e) => Console.log(`warmbuild: CI report not uploaded: ${e.message}`)),
+        );
+      }
+    }),
+).pipe(Command.withDescription("Collect where the job's time went from Xcode's logs and result bundles"));
+
 const root = Command.make("warmbuild").pipe(
   Command.withDescription("Warmbuild: a remote compilation cache for Xcode"),
-  Command.withSubcommands([loginCommand, runCommand, startCommand, stopCommand, flagsCommand, serveCommand, superviseCommand, selftestCommand]),
+  Command.withSubcommands([loginCommand, runCommand, reportCommand, startCommand, stopCommand, flagsCommand, serveCommand, superviseCommand, selftestCommand]),
 );
 
 root.pipe(Command.run({ version: "0.1.0" }), Effect.provide(NodeServices.layer), NodeRuntime.runMain);

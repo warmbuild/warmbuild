@@ -101,6 +101,36 @@ describe("tenants", () => {
     expect((await as.bob("GET", "/api/tenants/500/rules")).body).toEqual(rules);
   });
 
+  it("shows CI reports per repository with findings, to members only", async () => {
+    const report = (n: number, waitMs: number) => ({
+      version: 1,
+      job: { workflow: "iOS", job: "app", runId: String(100 + n), runAttempt: 1, sha: "s", ref: "refs/heads/main", event: "push", pr: null, runner: "", xcode: "Xcode 26.6" },
+      startedAt: 1_700_000_000_000 + n,
+      finishedAt: 1_700_000_600_000 + n,
+      cache: null,
+      builds: [],
+      tests: [{ title: "Test", destination: "iPhone 17, iOS Simulator 26.5", startedAt: 0, wallMs: 200_000, waitMs, afterMs: 5_000, testMs: 100_000, passed: 3, failed: 0, skipped: 0, flaky: 0, total: 3, cases: [] }],
+      catalogs: [],
+      cars: [],
+      problems: [],
+    });
+    for (const [n, wait] of [[1, 60_000], [2, 70_000], [3, 80_000]] as const) {
+      await testEnv.DB.prepare(
+        "INSERT INTO ci_reports (tenant_id, repository, ref, build, job, sha, event, pr, started_at, wall_ms, data, created_at) VALUES ('500', 'acme/app', 'refs/heads/main', ?, 'app', 's', 'push', NULL, ?, 600000, ?, ?)",
+      ).bind(`acme/app/${n}/1`, n, JSON.stringify(report(n, wait)), 1_700_000_000_000 + n).run();
+    }
+    const repos = await as.bob("GET", "/api/tenants/500/repositories");
+    expect(repos.body).toEqual([{ repository: "acme/app", reports: 3, lastAt: 1_700_000_000_003 }]);
+    const insights = await as.bob("GET", "/api/tenants/500/insights?repository=acme%2Fapp");
+    expect(insights.status).toBe(200);
+    expect(insights.body.jobs.map((j: { runId: string }) => j.runId)).toEqual(["103", "102", "101"]);
+    expect(insights.body.split.waiting).toBe(75_000);
+    expect(insights.body.findings[0]).toMatchObject({ kind: "simulator-wait", saveMs: 60_000 });
+    expect(insights.body.latest.job.runId).toBe("103");
+    expect((await as.eve("GET", "/api/tenants/500/insights?repository=acme%2Fapp")).status).toBe(404);
+    expect((await as.eve("GET", "/api/tenants/500/repositories")).status).toBe(404);
+  });
+
   it("returns usage stats", async () => {
     const stats = await as.bob("GET", "/api/tenants/500/stats");
     expect(stats.body.timeSavedMs).toBe(2000);

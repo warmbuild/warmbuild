@@ -1,0 +1,186 @@
+{
+ "summary": {
+  "devicesAndConfigurations": [
+   {
+    "device": {
+     "architecture": "arm64",
+     "deviceId": "e4c351f9e2f7f3f2fca3f82ad94aece5430d3deb",
+     "deviceName": "My Mac",
+     "modelName": "Apple Virtual Machine 1",
+     "osBuildNumber": "25G332",
+     "osVersion": "26.7.2",
+     "platform": "macOS"
+    },
+    "expectedFailures": 0,
+    "failedTests": 0,
+    "passedTests": 2,
+    "skippedTests": 0,
+    "testPlanConfiguration": {
+     "configurationId": "1",
+     "configurationName": "Test Scheme Action"
+    }
+   }
+  ],
+  "environmentDescription": "FixtureTests \u00b7 Built with macOS 26.7.2",
+  "expectedFailures": 0,
+  "failedTests": 0,
+  "finishTime": 1794484604.466,
+  "passedTests": 2,
+  "result": "Passed",
+  "skippedTests": 0,
+  "startTime": 1794484574.77,
+  "statistics": [],
+  "testFailures": [],
+  "title": "Test - FixtureTests",
+  "topInsights": [],
+  "totalTestCount": 2
+ },
+ "tests": {
+  "devices": [
+   {
+    "architecture": "arm64",
+    "deviceId": "e4c351f9e2f7f3f2fca3f82ad94aece5430d3deb",
+    "deviceName": "My Mac",
+    "modelName": "Apple Virtual Machine 1",
+    "osBuildNumber": "25G332",
+    "osVersion": "26.7.2",
+    "platform": "macOS"
+   }
+  ],
+  "testNodes": [
+   {
+    "children": [
+     {
+      "children": [
+       {
+        "children": [
+         {
+          "duration": "0.0032s",
+          "durationInSeconds": 0.003207087516784668,
+          "name": "testReadsAFixtureNextToItsSource()",
+          "nodeIdentifier": "SourcePathTests/testReadsAFixtureNextToItsSource()",
+          "nodeIdentifierURL": "test://com.apple.xcode/Fixture/FixtureTests/SourcePathTests/testReadsAFixtureNextToItsSource",
+          "nodeType": "Test Case",
+          "result": "Passed"
+         },
+         {
+          "duration": "0.004s",
+          "durationInSeconds": 0.0039789676666259766,
+          "name": "testWritesNextToItsSource()",
+          "nodeIdentifier": "SourcePathTests/testWritesNextToItsSource()",
+          "nodeIdentifierURL": "test://com.apple.xcode/Fixture/FixtureTests/SourcePathTests/testWritesNextToItsSource",
+          "nodeType": "Test Case",
+          "result": "Passed"
+         }
+        ],
+        "name": "SourcePathTests",
+        "nodeIdentifierURL": "test://com.apple.xcode/Fixture/FixtureTests/SourcePathTests",
+        "nodeType": "Test Suite",
+        "result": "Passed"
+       }
+      ],
+      "name": "FixtureTests",
+      "nodeIdentifierURL": "test://com.apple.xcode/Fixture/FixtureTests",
+      "nodeType": "Unit test bundle",
+      "result": "Passed"
+     }
+    ],
+    "name": "FixtureTests",
+    "nodeType": "Test Plan",
+    "result": "Passed"
+   }
+  ],
+  "testPlanConfigurations": [
+   {
+    "configurationId": "1",
+    "configurationName": "Test Scheme Action"
+   }
+  ]
+ },
+ "actionLog": {
+  "title": "Test FixtureTests",
+  "startTime": 1794484574.791,
+  "duration": 29.675753951072693,
+  "subsections": [
+   {
+    "title": "Launch actions",
+    "startTime": 1794484579.467,
+    "duration": 24.99970507621765,
+    "subsections": [
+     {
+      "title": "Launch FixtureTests",
+      "startTime": 1794484603.195,
+      "duration": 0.9706579446792603,
+      "subsections": [
+       {
+        "title": "Install Actions",
+        "startTime": 1794484603.196,
+        "duration": 0.0008649826049804688
+       },
+       {
+        "title": "Launch FixtureTests",
+        "startTime": 1794484603.203,
+        "duration": 0.025599002838134766
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Test target FixtureTests",
+    "startTime": 1794484603.189,
+    "duration": 0,
+    "subsections": [
+     {
+      "title": "xctest (2713)",
+      "startTime": 1794484603.19,
+      "duration": 0.0071860551834106445,
+      "subsections": [
+       {
+        "title": "Writing diagnostic log for test runner launch.",
+        "startTime": 1794484603.191,
+        "duration": 0.0005019903182983398
+       },
+       {
+        "title": "Run test suite All tests",
+        "startTime": 1794484604.129,
+        "duration": 0.0071860551834106445,
+        "subsections": [
+         {
+          "title": "Run test suite FixtureTests.xctest",
+          "startTime": 1794484604.13,
+          "duration": 0.0071860551834106445,
+          "subsections": [
+           {
+            "title": "Run test suite SourcePathTests",
+            "startTime": 1794484604.13,
+            "duration": 0.0071860551834106445,
+            "subsections": [
+             {
+              "title": "Run test case testReadsAFixtureNextToItsSource()",
+              "startTime": 1794484604.133,
+              "duration": 0.003207087516784668
+             },
+             {
+              "title": "Run test case testWritesNextToItsSource()",
+              "startTime": 1794484604.162,
+              "duration": 0.0039789676666259766
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "buildLog": {
+  "duration": 27.798486948013306,
+  "startTime": 1794484574.77,
+  "title": "Testing project Fixture with scheme FixtureTests"
+ }
+}

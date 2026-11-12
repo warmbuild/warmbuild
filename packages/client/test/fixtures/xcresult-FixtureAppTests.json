@@ -1,0 +1,249 @@
+{
+ "summary": {
+  "devicesAndConfigurations": [
+   {
+    "device": {
+     "architecture": "arm64",
+     "deviceId": "FCC5F673-7BEC-4A7D-8F2A-4DC35E2668EC",
+     "deviceName": "iPhone 17 Pro",
+     "modelName": "iPhone 17 Pro",
+     "osBuildNumber": "23F77",
+     "osVersion": "26.5",
+     "platform": "iOS Simulator"
+    },
+    "expectedFailures": 0,
+    "failedTests": 0,
+    "passedTests": 4,
+    "skippedTests": 0,
+    "testPlanConfiguration": {
+     "configurationId": "1",
+     "configurationName": "Test Scheme Action"
+    }
+   }
+  ],
+  "environmentDescription": "FixtureAppTests \u00b7 Built with macOS 26.7.2",
+  "expectedFailures": 0,
+  "failedTests": 0,
+  "finishTime": 1794484747.506,
+  "passedTests": 4,
+  "result": "Passed",
+  "skippedTests": 0,
+  "startTime": 1794484607.944,
+  "statistics": [
+   {
+    "subtitle": "5 test runs",
+    "title": "1 configuration ran with test repetitions"
+   }
+  ],
+  "testFailures": [],
+  "title": "Test - FixtureAppTests",
+  "topInsights": [],
+  "totalTestCount": 4
+ },
+ "tests": {
+  "devices": [
+   {
+    "architecture": "arm64",
+    "deviceId": "FCC5F673-7BEC-4A7D-8F2A-4DC35E2668EC",
+    "deviceName": "iPhone 17 Pro",
+    "modelName": "iPhone 17 Pro",
+    "osBuildNumber": "23F77",
+    "osVersion": "26.5",
+    "platform": "iOS Simulator"
+   }
+  ],
+  "testNodes": [
+   {
+    "children": [
+     {
+      "children": [
+       {
+        "children": [
+         {
+          "duration": "2s",
+          "durationInSeconds": 2.0118340253829956,
+          "name": "testLargeSampleIsSlow()",
+          "nodeIdentifier": "CatalogTests/testLargeSampleIsSlow()",
+          "nodeIdentifierURL": "test://com.apple.xcode/Fixture/FixtureAppTests/CatalogTests/testLargeSampleIsSlow",
+          "nodeType": "Test Case",
+          "result": "Passed"
+         },
+         {
+          "children": [
+           {
+            "children": [
+             {
+              "name": "CatalogTests.swift:26: failed - first attempt in this run fails on purpose",
+              "nodeType": "Failure Message"
+             }
+            ],
+            "duration": "2s",
+            "durationInSeconds": 2.90704607963562,
+            "name": "First Run",
+            "nodeIdentifier": "1",
+            "nodeType": "Repetition",
+            "result": "Failed"
+           },
+           {
+            "duration": "0.0008s",
+            "durationInSeconds": 0.0007970333099365234,
+            "name": "Retry 1",
+            "nodeIdentifier": "2",
+            "nodeType": "Repetition",
+            "result": "Passed"
+           }
+          ],
+          "details": "\u26a0\ufe0f Passed after 1 retry",
+          "duration": "1s",
+          "durationInSeconds": 1.4539215564727783,
+          "name": "testPassesOnRetry()",
+          "nodeIdentifier": "CatalogTests/testPassesOnRetry()",
+          "nodeIdentifierURL": "test://com.apple.xcode/Fixture/FixtureAppTests/CatalogTests/testPassesOnRetry",
+          "nodeType": "Test Case",
+          "result": "Passed"
+         },
+         {
+          "duration": "0.00061s",
+          "durationInSeconds": 0.0006099939346313477,
+          "name": "testSampleIsStable()",
+          "nodeIdentifier": "CatalogTests/testSampleIsStable()",
+          "nodeIdentifierURL": "test://com.apple.xcode/Fixture/FixtureAppTests/CatalogTests/testSampleIsStable",
+          "nodeType": "Test Case",
+          "result": "Passed"
+         },
+         {
+          "duration": "0.00053s",
+          "durationInSeconds": 0.0005309581756591797,
+          "name": "testSummaryCountsBuilds()",
+          "nodeIdentifier": "CatalogTests/testSummaryCountsBuilds()",
+          "nodeIdentifierURL": "test://com.apple.xcode/Fixture/FixtureAppTests/CatalogTests/testSummaryCountsBuilds",
+          "nodeType": "Test Case",
+          "result": "Passed"
+         }
+        ],
+        "name": "CatalogTests",
+        "nodeIdentifierURL": "test://com.apple.xcode/Fixture/FixtureAppTests/CatalogTests",
+        "nodeType": "Test Suite",
+        "result": "Passed"
+       }
+      ],
+      "name": "FixtureAppTests",
+      "nodeIdentifierURL": "test://com.apple.xcode/Fixture/FixtureAppTests",
+      "nodeType": "Unit test bundle",
+      "result": "Passed"
+     }
+    ],
+    "name": "FixtureAppTests",
+    "nodeType": "Test Plan",
+    "result": "Passed"
+   }
+  ],
+  "testPlanConfigurations": [
+   {
+    "configurationId": "1",
+    "configurationName": "Test Scheme Action"
+   }
+  ]
+ },
+ "actionLog": {
+  "title": "Test FixtureAppTests",
+  "startTime": 1794484607.96,
+  "duration": 139.5520180463791,
+  "subsections": [
+   {
+    "title": "Launch actions",
+    "startTime": 1794484608.334,
+    "duration": 139.1772530078888,
+    "subsections": [
+     {
+      "title": "Launch FixtureAppTests",
+      "startTime": 1794484642.261,
+      "duration": 32.589537024497986,
+      "subsections": [
+       {
+        "title": "Install Actions",
+        "startTime": 1794484642.425,
+        "duration": 0.08353197574615479
+       },
+       {
+        "title": "Launch FixtureAppTests",
+        "startTime": 1794484643.244,
+        "duration": 32.589537024497986
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Test target FixtureAppTests",
+    "startTime": 1794484640.629,
+    "duration": 0,
+    "subsections": [
+     {
+      "title": "xctest (3165)",
+      "startTime": 1794484641.117,
+      "duration": 4.920818090438843,
+      "subsections": [
+       {
+        "title": "Writing diagnostic log for test runner launch.",
+        "startTime": 1794484641.118,
+        "duration": 0.0008159875869750977
+       },
+       {
+        "title": "Run test suite All tests",
+        "startTime": 1794484666.377,
+        "duration": 4.920818090438843,
+        "subsections": [
+         {
+          "title": "Run test suite FixtureAppTests.xctest",
+          "startTime": 1794484666.708,
+          "duration": 4.920818090438843,
+          "subsections": [
+           {
+            "title": "Run test suite CatalogTests",
+            "startTime": 1794484666.788,
+            "duration": 4.920818090438843,
+            "subsections": [
+             {
+              "title": "Run test case testLargeSampleIsSlow()",
+              "startTime": 1794484667.201,
+              "duration": 2.0118340253829956
+             },
+             {
+              "title": "Run test case testPassesOnRetry()",
+              "startTime": 1794484672.387,
+              "duration": 2.90704607963562
+             },
+             {
+              "title": "Run test case testPassesOnRetry()",
+              "startTime": 1794484673.88,
+              "duration": 0.0007970333099365234
+             },
+             {
+              "title": "Run test case testSampleIsStable()",
+              "startTime": 1794484673.909,
+              "duration": 0.0006099939346313477
+             },
+             {
+              "title": "Run test case testSummaryCountsBuilds()",
+              "startTime": 1794484673.918,
+              "duration": 0.0005309581756591797
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "buildLog": {
+  "duration": 6.60418701171875,
+  "startTime": 1794484607.942,
+  "title": "Testing project Fixture with scheme FixtureAppTests"
+ }
+}

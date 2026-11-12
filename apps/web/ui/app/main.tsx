@@ -2,6 +2,7 @@ import type { ApiToken, DayStats, Me, Stats, Tenant, TenantSummary, WriteRule } 
 import { StrictMode, useCallback, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError, call } from "./api.ts";
+import { CiInsights } from "./ci.tsx";
 
 const bytes = (n: number) => {
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -62,7 +63,7 @@ function App() {
 
   const data = me.data;
   const installed = new URLSearchParams(window.location.search).get("installed");
-  const [section, id, tab] = route;
+  const [section, id, tab, ...rest] = route;
   let body: ReactNode;
   let current: TenantSummary | undefined;
   if (section === "admin" && data.isAdmin) body = <Admin tab={id ?? "tenants"} />;
@@ -70,7 +71,7 @@ function App() {
     const tenant = data.tenants.find((t) => t.id === id) ?? (section === "t" && id && data.isAdmin ? undefined : data.tenants[0]);
     current = tenant;
     const tenantId = tenant?.id ?? (section === "t" ? id : undefined);
-    body = tenantId ? <TenantView key={tenantId} me={data} tenantId={tenantId} tab={tab ?? "overview"} /> : <NoTenants me={data} />;
+    body = tenantId ? <TenantView key={tenantId} me={data} tenantId={tenantId} tab={tab ?? "overview"} rest={rest} /> : <NoTenants me={data} />;
   }
   return (
     <Shell me={data}>
@@ -124,14 +125,14 @@ function NoTenants({ me }: { me: Me }) {
   );
 }
 
-function TenantView({ me, tenantId, tab }: { me: Me; tenantId: string; tab: string }) {
+function TenantView({ me, tenantId, tab, rest }: { me: Me; tenantId: string; tab: string; rest: ReadonlyArray<string> }) {
   const tenant = useLoad(() => call((c) => c.account.tenant({ params: { tenantId } })), [tenantId]);
   const summary: TenantSummary | undefined = me.tenants.find((t) => t.id === tenantId);
   const role = me.isAdmin ? "admin" : (summary?.role ?? "member");
   if (tenant.error) return <Problem error={tenant.error} />;
   if (!tenant.data) return <p className="muted">Loading…</p>;
   const t = tenant.data;
-  const tabs = [["overview", "Overview"], ["tokens", "API tokens"], ["rules", "Write rules"]] as const;
+  const tabs = [["overview", "Overview"], ["ci", "CI report"], ["tokens", "API tokens"], ["rules", "Write rules"]] as const;
   return (
     <div className="grid">
       <div className="row" style={{ marginTop: 8 }}>
@@ -151,7 +152,40 @@ function TenantView({ me, tenantId, tab }: { me: Me; tenantId: string; tab: stri
           <a key={key} className={tab === key ? "on" : ""} href={`#/t/${tenantId}/${key}`}>{label}</a>
         ))}
       </nav>
-      {tab === "tokens" ? <Tokens tenantId={tenantId} role={role} /> : tab === "rules" ? <Rules tenantId={tenantId} role={role} /> : <Overview tenant={t} actionRef={me.actionRef} />}
+      {tab === "ci" ? <CiTab tenantId={tenantId} repository={rest.length === 2 ? rest.map(decodeURIComponent).join("/") : undefined} /> : tab === "tokens" ? <Tokens tenantId={tenantId} role={role} /> : tab === "rules" ? <Rules tenantId={tenantId} role={role} /> : <Overview tenant={t} actionRef={me.actionRef} />}
+    </div>
+  );
+}
+
+function CiTab({ tenantId, repository }: { tenantId: string; repository: string | undefined }) {
+  const repos = useLoad(() => call((c) => c.account.repositories({ params: { tenantId } })), [tenantId]);
+  const chosen = repository ?? repos.data?.[0]?.repository;
+  const insights = useLoad(
+    () => (chosen ? call((c) => c.account.insights({ params: { tenantId }, query: { repository: chosen } })) : Promise.resolve(undefined)),
+    [tenantId, chosen],
+  );
+  if (repos.error) return <Problem error={repos.error} />;
+  if (!repos.data) return <p className="muted">Loading…</p>;
+  if (repos.data.length === 0) {
+    return (
+      <div className="card">
+        <h2>Where your CI minutes go</h2>
+        <p className="sub" style={{ margin: 0 }}>
+          After each job, the Action reads Xcode’s build logs and result bundles and uploads a summary: task names, target
+          names, durations, counts and sizes, never source code or logs. Reports appear here after the first job finishes.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="grid">
+      <div className="row">
+        <label className="small muted" htmlFor="ci-repo">Repository</label>
+        <select id="ci-repo" value={chosen} onChange={(e) => (window.location.hash = `#/t/${tenantId}/ci/${e.target.value.split("/").map(encodeURIComponent).join("/")}`)}>
+          {repos.data.map((r) => <option key={r.repository} value={r.repository}>{r.repository} ({r.reports})</option>)}
+        </select>
+      </div>
+      {insights.error ? <Problem error={insights.error} /> : insights.data ? <CiInsights key={chosen} insights={insights.data} /> : <p className="muted">Loading…</p>}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { readCredentials } from "./Login.ts";
+import type { CiReport } from "@warmbuild/api/CiReport";
 import { CacheApi, type BuildReport, type Credential, Protocol, SessionAuth, type Session } from "@warmbuild/api";
 import { Context, Effect, Layer, Redacted, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
@@ -17,6 +18,7 @@ export class Transport extends Context.Service<
     readonly canWrite: Effect.Effect<boolean, TransportError>;
     readonly send: (ops: ReadonlyArray<Protocol.BatchOp>) => Effect.Effect<ReadonlyArray<Protocol.BatchResult>, TransportError>;
     readonly report: (report: BuildReport) => Effect.Effect<void, TransportError>;
+    readonly ciReport: (report: CiReport) => Effect.Effect<void, TransportError>;
   }
 >()("warmbuild/Transport") {}
 
@@ -136,6 +138,7 @@ export const httpTransport = (baseUrl: string) =>
             ),
           ),
         report: (report) => authorized(plain.cache.report({ payload: report })),
+        ciReport: (report) => authorized(plain.cache.ciReport({ payload: report })),
       };
     }),
   ).pipe(Layer.provide(FetchHttpClient.layer));

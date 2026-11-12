@@ -1,4 +1,5 @@
 import { D1Client } from "@effect/sql-d1";
+import { CiReports } from "@warmbuild/backend/CiReports";
 import { sweepQuotas, UsageSource } from "@warmbuild/backend/QuotaSweep";
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
@@ -29,6 +30,7 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
       : GitHub.unconfigured);
   const services = Layer.mergeAll(
     Store.layer.pipe(Layer.provide(sql)),
+    CiReports.layer.pipe(Layer.provide(sql)),
     github,
     overrides.stats ?? (analytics ? UsageStats.analyticsEngine(analytics) : UsageStats.unavailable),
     Layer.succeed(WebEnv, env),
@@ -53,9 +55,15 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
   };
 
   const usage = overrides.usage ?? (analytics ? UsageSource.analyticsEngine(analytics) : undefined);
-  const sweep = usage
-    ? () => Effect.runPromise(sweepQuotas.pipe(Effect.provide(Layer.mergeAll(usage, sql))))
-    : () => Promise.resolve(undefined);
+  const prune = CiReports.use((r) => r.prune(Date.now())).pipe(Effect.provide(CiReports.layer.pipe(Layer.provide(sql))), Effect.ignore);
+  const sweep = () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        yield* prune;
+        if (usage) return yield* sweepQuotas.pipe(Effect.provide(Layer.mergeAll(usage, sql)));
+        return undefined;
+      }),
+    );
 
   return { fetch, sweep, dispose: api.dispose };
 };
