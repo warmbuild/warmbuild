@@ -20,3 +20,27 @@ targets:
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "6.0"
+  FixtureTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Tests/FixtureTests
+        excludes: ["Fixtures/**", "Recorded/**"]
+    dependencies:
+      - package: FixtureKit
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+schemes:
+  Fixture:
+    build:
+      targets:
+        Fixture: all
+  FixtureTests:
+    build:
+      targets:
+        FixtureTests: [test]
+    test:
+      targets: [FixtureTests]

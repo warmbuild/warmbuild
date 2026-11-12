@@ -9,3 +9,4 @@ dist/
 coverage/
 .claude/settings.local.json
 fixtures/ios/Fixture.xcodeproj/
+fixtures/ios/Tests/FixtureTests/Recorded/
