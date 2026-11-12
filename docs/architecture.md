@@ -157,7 +157,7 @@ a cron trigger on the web Worker and needs an Analytics read token.
 ## CI report
 
 Where a CI job's minutes go, from files Xcode writes anyway. The Action's post step runs
-`warmbuild report` after the cache server stops:
+`warmbuild ci-report` after the cache server stops:
 
 - **Build logs.** Every `Logs/Build/*.xcactivitylog` written since the main step, in DerivedData
   below `$RUNNER_TEMP`, `~/Library/Developer/Xcode/DerivedData` and the checkout (so
