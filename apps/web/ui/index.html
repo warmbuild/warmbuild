@@ -85,6 +85,61 @@
         </div>
       </section>
 
+      <section id="warm" class="section" aria-labelledby="warm-title">
+        <div class="wrap">
+          <div class="section-head" data-reveal>
+            <p class="eyebrow">Cold and warm</p>
+            <h2 id="warm-title" class="h2">A cold cache starts from zero. Every time.</h2>
+            <p class="lede">Without a cache, every CI build compiles the whole app again. With one, the first build fills it and the builds after it reuse what it compiled.</p>
+          </div>
+          <figure class="viz theme-dark" data-viz="race" data-reveal aria-labelledby="race-cap">
+            <div class="race">
+              <div class="race-side" data-side="cold">
+                <div class="race-head">
+                  <p class="race-name"><span class="race-dot" aria-hidden="true"></span>Without a cache</p>
+                </div>
+                <dl class="strip">
+                  <div><dt>Median build</dt><dd data-to="548.5" data-format="dur">9m 09s</dd></div>
+                  <div><dt>Cache hit rate</dt><dd data-to="0" data-format="pct">0%</dd></div>
+                </dl>
+                <canvas data-side="cold" aria-hidden="true"></canvas>
+              </div>
+              <div class="race-side" data-side="warm">
+                <div class="race-head">
+                  <p class="race-name"><span class="race-dot" aria-hidden="true"></span>With Warmbuild</p>
+                  <span class="chip" aria-label="80% less build time">↘ 80%</span>
+                </div>
+                <dl class="strip">
+                  <div><dt>Median build</dt><dd data-to="109.5" data-format="dur">1m 50s</dd></div>
+                  <div><dt>Cache hit rate</dt><dd data-to="96" data-format="pct">96%</dd></div>
+                </dl>
+                <canvas data-side="warm" aria-hidden="true"></canvas>
+              </div>
+            </div>
+            <figcaption id="race-cap" class="viz-cap"><span class="badge" data-tone="accent">Example</span> Twenty CI builds of the same app, one bar each. Illustrative numbers, not a measurement: your own appear on the dashboard.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="tests" class="section" aria-labelledby="tests-title">
+        <div class="wrap">
+          <div class="section-head" data-reveal>
+            <p class="eyebrow">Test selection</p>
+            <h2 id="tests-title" class="h2">Run the tests a change can reach. Skip the rest.</h2>
+            <p class="lede">On a pull request, the Action works out which tests the changed files reach and runs only those. Tests that pass and fail without a change are flagged as flaky.</p>
+          </div>
+          <figure class="viz theme-dark" data-viz="tests" data-reveal aria-labelledby="tests-cap">
+            <dl class="strip strip-3">
+              <div><dt><span class="key" data-k="skip" aria-hidden="true"></span>Tests skipped</dt><dd data-count="skipped">1,097</dd></div>
+              <div><dt><span class="key" data-k="ran" aria-hidden="true"></span>Tests ran</dt><dd data-count="ran">103</dd></div>
+              <div><dt><span class="key" data-k="flaky" aria-hidden="true"></span>Flaky tests detected</dt><dd data-count="flaky">2</dd></div>
+            </dl>
+            <canvas class="grid-canvas" aria-hidden="true"></canvas>
+            <figcaption id="tests-cap" class="viz-cap"><span class="badge" data-tone="accent">Example</span> A suite of 1,200 tests, one square each, across a few pull requests. The default branch still runs everything.</figcaption>
+          </figure>
+        </div>
+      </section>
+
       <section id="example" class="section" aria-labelledby="example-title">
         <div class="wrap">
           <div class="section-head">
