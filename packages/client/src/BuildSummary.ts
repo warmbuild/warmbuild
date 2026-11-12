@@ -1,6 +1,8 @@
 import type { BuildLog, Category, CategoryTime, SlowTask, TargetTime } from "@warmbuild/api/CiReport";
+import { MAX_TYPECHECK_ENTRIES, type TypecheckEntry } from "@warmbuild/api/Typecheck";
 import { Categories } from "@warmbuild/api/CiReport";
 import type { ActivityLog, LogSection } from "./ActivityLog.ts";
+import { typecheckNotes } from "./typecheck/Notes.ts";
 
 // The build log of a result bundle, as `xcresulttool get log --type build` prints it.
 export interface XcresultBuildLog {
@@ -38,6 +40,7 @@ export const activityLogFromXcresult = (log: XcresultBuildLog): ActivityLog => {
       end: (s.startTime ?? 0) - APPLE_EPOCH_SECONDS + (s.duration ?? 0),
       head: firstLine(s.commandInvocationDetails?.emittedOutput),
       attachments: Object.fromEntries((s.attachments ?? []).filter((a) => a.uniformTypeIdentifier).map((a) => [a.uniformTypeIdentifier!, a.data ?? ""])),
+      typecheck: typecheckNotes(s.commandInvocationDetails?.emittedOutput ?? ""),
     })),
   };
 };
@@ -169,6 +172,7 @@ const round = (n: number) => Math.round(n);
 
 export const summarizeBuild = (log: ActivityLog): BuildLog => {
   const tasks = tasksOf(log);
+  const typecheck = typecheckOf(log);
   const from = appleToUnixMs(log.start);
   const to = Math.max(appleToUnixMs(log.end), ...tasks.map((t) => t.start + t.ms));
   const { wall, sole, share, idle } = timeline(tasks, from, to);
@@ -228,5 +232,23 @@ export const summarizeBuild = (log: ActivityLog): BuildLog => {
     slowTasks,
     cacheHits: tasks.filter((t) => t.cache === "hit").length,
     cacheMisses: tasks.filter((t) => t.cache === "miss").length,
+    ...(typecheck.length ? { typecheck } : {}),
   };
+};
+
+// The type-check notes of every task once (a batch and its per-file tasks can both print them),
+// with full paths: Report.ts makes them relative to the checkout before anything leaves the machine.
+export const typecheckOf = (log: ActivityLog): Array<TypecheckEntry> => {
+  const seen = new Map<string, TypecheckEntry>();
+  for (const s of log.sections) {
+    for (const n of s.typecheck ?? []) {
+      const k = `${n.path}:${n.line}:${n.column}:${n.kind}`;
+      const had = seen.get(k);
+      const target = TARGET.exec(s.signature)?.[1] ?? had?.target ?? "";
+      if (!had || n.ms > had.ms || (!had.target && target)) seen.set(k, { file: n.path, line: n.line, column: n.column, kind: n.kind, name: n.name.slice(0, 300), ms: n.ms, target });
+    }
+  }
+  return [...seen.values()]
+    .sort((a, b) => (a.kind === "error" ? 0 : 1) - (b.kind === "error" ? 0 : 1) || b.ms - a.ms)
+    .slice(0, MAX_TYPECHECK_ENTRIES);
 };

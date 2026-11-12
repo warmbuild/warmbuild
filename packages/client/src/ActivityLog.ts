@@ -1,4 +1,5 @@
 import { gunzipSync, constants as zlibConstants } from "node:zlib";
+import { typecheckNotes, type TypecheckNote } from "./typecheck/Notes.ts";
 
 // Reads Xcode's build logs (`Logs/Build/*.xcactivitylog`): gzip around SLF0, a token stream of
 // integers, doubles, strings, arrays and class instances. Only titles, signatures, times and the
@@ -104,6 +105,8 @@ export interface LogSection {
   readonly head: string;
   // Attachments by identifier (e.g. com.apple.dt.ActivityLogSectionAttachment.TaskMetrics), their JSON.
   readonly attachments: Readonly<Record<string, string>>;
+  // Type-check times and failures the compiler printed in this task (typecheck/Notes.ts).
+  readonly typecheck?: ReadonlyArray<TypecheckNote>;
 }
 
 export interface ActivityLog {
@@ -233,6 +236,8 @@ class Parser {
           .map((a) => [a[0] as string, str(a[3])]),
       ),
     };
+    const notes = typecheckNotes(text);
+    if (notes.length) (section as { typecheck?: ReadonlyArray<TypecheckNote> }).typecheck = notes;
     this.sections.push(section);
     return section;
   }

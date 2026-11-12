@@ -2,6 +2,7 @@ import type { CiReport } from "./CiReport.ts";
 import { crashGroups, withoutCrashTexts } from "./Crashes.ts";
 import { selectionSummary } from "./SelectionInsights.ts";
 import { testCacheSummary } from "./TestCacheInsights.ts";
+import { entriesOf, typecheckView } from "./Typecheck.ts";
 
 // What to fix in a repository's CI, from its recent reports (newest first). Estimates are per build
 // and deliberately conservative: each says what it assumes.
@@ -11,7 +12,7 @@ export type SplitKey = (typeof SplitKeys)[number];
 export type TimeSplit = Record<SplitKey, number>;
 
 export interface Finding {
-  readonly kind: "assets" | "cache-misses" | "slow-module" | "slow-tests" | "flaky-tests" | "simulator-wait" | "test-teardown" | "stat-cache";
+  readonly kind: "assets" | "cache-misses" | "slow-module" | "slow-tests" | "flaky-tests" | "simulator-wait" | "test-teardown" | "stat-cache" | "slow-typecheck" | "typecheck-errors";
   readonly title: string;
   readonly detail: string;
   readonly fix: string;
@@ -253,6 +254,38 @@ const statCache = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
   ];
 };
 
+const typecheck = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  const view = typecheckView(reports);
+  if (!view) return [];
+  const out: Array<Finding> = [];
+  if (view.errors.length > 0) {
+    out.push({
+      kind: "typecheck-errors",
+      title: `The compiler gave up type-checking in ${plural(view.errorJobs, "recent job")}`,
+      detail: "\"Unable to type-check this expression in reasonable time\" fails the build. The limit counts the type checker's work, so an expression that passes on one change can fail after a small edit nearby.",
+      fix: "Split the expression into smaller ones with explicit types: annotate literals and closure results, move long chains of operators or modifiers into separate lets or helper views.",
+      saveMs: null,
+      items: view.errors.slice(0, 8).map((e) => ({ name: `${e.file}:${e.line}`, value: e.pr !== null ? `PR #${e.pr}` : `run ${e.runId}` })),
+    });
+  }
+  const slow = view.slowest.filter((f) => f.ms >= 500);
+  if (slow.length > 0) {
+    // Each build that compiles one of these files pays its time once; files usually compile in
+    // parallel, so the saving is the build's compile parallelism times what fixing them would leave out.
+    const factor = median(reports.filter((r) => entriesOf(r).length > 0).map(compileParallelism));
+    const save = slow.reduce((a, f) => a + Math.max(0, f.ms - 100), 0) * (factor || 1);
+    out.push({
+      kind: "slow-typecheck",
+      title: `${plural(slow.length, "function")} take${slow.length === 1 ? "s" : ""} over half a second to type-check`,
+      detail: `Timed in pull requests that changed their targets (${plural(view.measuredJobs, "job")}). Every build that recompiles these files spends this time before it can generate code.`,
+      fix: "Give the type checker less to infer: types on literals and closures, shorter operator chains, smaller result-builder bodies (split a long SwiftUI body into subviews). The saving assumes each gets down to 100 ms, scaled by how parallel compilation is, for builds that recompile them.",
+      saveMs: Math.round(save),
+      items: slow.slice(0, 8).map((f) => ({ name: `${f.file}:${f.line} ${f.name}`, value: `${seconds(f.ms)}${f.jobs > 1 ? ` (median of ${f.jobs})` : ""}` })),
+    });
+  }
+  return out;
+};
+
 export const findings = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
   if (reports.length === 0) return [];
   const recent = reports.slice(0, 30);
@@ -264,6 +297,7 @@ export const findings = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
     ...flakyTests(recent),
     ...simulator(recent),
     ...statCache(recent),
+    ...typecheck(recent),
   ].sort((a, b) => (b.saveMs ?? -1) - (a.saveMs ?? -1));
 };
 
@@ -300,5 +334,6 @@ export const insightsOf = (repository: string, rows: ReadonlyArray<{ readonly id
     selection: selectionSummary(rows),
     testCache: testCacheSummary(rows),
     crashes: crashGroups(rows),
+    typecheck: typecheckView(rows.map((r) => r.report)),
   };
 };

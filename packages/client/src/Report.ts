@@ -11,6 +11,9 @@ import { findCars, findDirs, scanCatalogs } from "./Catalogs.ts";
 import { type BundleTests, collectCrashes } from "./crash/Collect.ts";
 import { summarizeTests, type XcresultJson } from "./TestSummary.ts";
 import { PLAN_VERSION, type Plan } from "./testcache/Plan.ts";
+import { finishTypecheck } from "./typecheck/Collect.ts";
+import { typecheckMarkdown } from "./typecheck/Summary.ts";
+import type { TypecheckBaseline } from "@warmbuild/api/Typecheck";
 
 // Collects the CI report for the builds and tests that ran since `since`, from the files Xcode
 // wrote: DerivedData logs and result bundles below `roots`, asset catalogs in `workspace`.
@@ -291,6 +294,7 @@ export const collect = (options: CollectOptions): CiReport => {
     }
   });
   builds.sort((a, b) => a.startedAt - b.startedAt);
+  const typecheck = finishTypecheck(builds, options.workspace, env.WARMBUILD_TYPECHECK);
   tests.sort((a, b) => a.startedAt - b.startedAt);
 
   // Crash reports, symbolicated here; nothing runs when no test crashed and macOS wrote no report.
@@ -313,7 +317,7 @@ export const collect = (options: CollectOptions): CiReport => {
     startedAt: Math.round(options.since || Math.min(...builds.map((b) => b.startedAt), ...tests.map((t) => t.startedAt), options.now ?? Date.now())),
     finishedAt: Math.round(options.now ?? Date.now()),
     cache: cacheOf(options.statsFile),
-    builds,
+    builds: typecheck.builds,
     tests,
     catalogs: scanCatalogs(options.workspace),
     cars: findCars(derived.map((dd) => join(dd, "Build/Products"))),
@@ -321,6 +325,7 @@ export const collect = (options: CollectOptions): CiReport => {
     merged: mergedOf(env),
     testCache: testCacheOf(env.WARMBUILD_TEST_CACHE, tests),
     ...(crash.crashes.length > 0 ? { crashes: crash.crashes } : {}),
+    typecheck: typecheck.run,
     problems: problems.slice(0, 20),
   };
   return fit(report);
@@ -340,7 +345,7 @@ export const fit = (report: CiReport): CiReport => {
     r = { ...r, crashes: r.crashes!.map(withoutText) };
     if (size(r) <= MAX_REPORT_BYTES) return r;
   }
-  r = { ...r, builds: r.builds.map((b) => ({ ...b, slowTasks: b.slowTasks.slice(0, 10), rules: b.rules.slice(0, 20), targets: b.targets.slice(0, 30) })) };
+  r = { ...r, builds: r.builds.map((b) => ({ ...b, slowTasks: b.slowTasks.slice(0, 10), rules: b.rules.slice(0, 20), targets: b.targets.slice(0, 30), ...(b.typecheck ? { typecheck: b.typecheck.slice(0, 30) } : {}) })) };
   if (size(r) <= MAX_REPORT_BYTES) return r;
   r = { ...r, tests: r.tests.map((t) => ({ ...t, cases: t.cases.slice(0, 20) })) };
   if (size(r) <= MAX_REPORT_BYTES) return r;
@@ -362,7 +367,13 @@ const SPLIT_LABELS: Record<string, string> = {
 };
 
 // The job summary: where the time went and what to fix, from this job alone.
-export const markdown = (report: CiReport, extra: ReadonlyArray<Finding> = findings([report])): string => {
+// `history`: what the repository's earlier jobs say, when the post step could ask (baselines for the
+// type-check times).
+export interface History {
+  readonly typecheckBaselines: ReadonlyArray<TypecheckBaseline> | null;
+}
+
+export const markdown = (report: CiReport, extra: ReadonlyArray<Finding> = findings([report]), history: History | null = null): string => {
   const split = timeSplit(report);
   const total = report.finishedAt - report.startedAt;
   const lines = ["### Where this job's minutes went", "", "| | Time | Share |", "| --- | ---: | ---: |"];
@@ -386,6 +397,8 @@ export const markdown = (report: CiReport, extra: ReadonlyArray<Finding> = findi
     }
     lines.push("");
   }
+  const typecheck = typecheckMarkdown(report, history?.typecheckBaselines ?? null);
+  if (typecheck) lines.push(typecheck);
   if (report.problems.length) lines.push(`<details><summary>Not read</summary>\n\n${report.problems.map((p) => `- ${p}`).join("\n")}\n\n</details>`, "");
   return lines.join("\n");
 };
