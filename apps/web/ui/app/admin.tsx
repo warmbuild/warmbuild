@@ -2,13 +2,17 @@ import type { Tenant } from "@warmbuild/api";
 import { useState } from "react";
 import {
   Badge,
+  MiniMeter,
+  SkeletonTable,
+  Stat,
+  Stats,
+  type Tone,
   Button,
   Card,
   Dialog,
   EmptyState,
   Input,
   PageHeader,
-  SkeletonCard,
   Stack,
   Table,
   TabLinks,
@@ -33,7 +37,7 @@ export function Admin({ tab }: { readonly tab: string }) {
   return (
     <Stack gap={6}>
       <div>
-        <PageHeader title="Admin" />
+        <PageHeader title="Admin" description="Approve the accounts that installed the GitHub App, set their quotas, and see who changed what." />
         <TabLinks
           label="Admin sections"
           current={tab}
@@ -54,8 +58,8 @@ function AdminTenants() {
   const [editing, setEditing] = useState<AdminTenant>();
   const { dialog, confirm } = useConfirm();
   const toast = useToast();
-  if (tenants.error) return <Problem error={tenants.error} />;
-  if (!tenants.data) return <SkeletonCard rows={5} label="Loading accounts" />;
+  if (tenants.error) return <Problem error={tenants.error} onRetry={tenants.reload} />;
+  if (!tenants.data) return <SkeletonTable rows={6} label="Loading accounts" />;
   const all = [...tenants.data].sort((a, b) => (ORDER[a.status] ?? 3) - (ORDER[b.status] ?? 3) || a.login.localeCompare(b.login));
   const by = (s: string) => all.filter((t) => t.status === s);
   const rows = filter === "all" ? all : by(filter);
@@ -76,10 +80,20 @@ function AdminTenants() {
     }
   };
 
+  const overQuota = all.filter((t) => t.overQuota).length;
+  const notInstalled = all.filter((t) => !t.installed).length;
   return (
-    <>
+    <Stack gap={6}>
       {dialog}
       {editing && <QuotaDialog tenant={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); toast(`Quotas for ${editing.login} saved.`, "success"); tenants.reload(); }} />}
+      {all.length > 0 && (
+        <Stats label="Accounts at a glance">
+          <Stat label="Accounts" value={count(all.length)} sub={`${count(by("approved").length)} approved`} />
+          <Stat label="Waiting for approval" value={count(by("pending").length)} tone={by("pending").length > 0 ? "warning" : undefined} sub={by("pending").length > 0 ? "listed first" : "none waiting"} />
+          <Stat label="Over a quota" value={count(overQuota)} tone={overQuota > 0 ? "error" : undefined} sub="storage or downloads" />
+          <Stat label="App not installed" value={count(notInstalled)} sub="uninstalled from GitHub" />
+        </Stats>
+      )}
       <Card flush>
         <Tabs
           label="Filter accounts by status"
@@ -96,10 +110,16 @@ function AdminTenants() {
         />
         <TabPanel idBase="accounts" id={filter}>
           {rows.length === 0 ? (
-            <EmptyState title={filter === "all" ? "No accounts yet" : `No ${filter} accounts`} description={filter === "all" ? "Accounts appear when someone installs the GitHub App." : undefined} />
+            <EmptyState
+              icon="users"
+              level={2}
+              title={filter === "all" ? "No accounts yet" : `No ${filter} accounts`}
+              description={filter === "all" ? "Accounts appear here when someone installs the GitHub App." : filter === "pending" ? "Every account that installed the app has been reviewed." : undefined}
+            />
           ) : (
             <Table
               caption="Accounts"
+              stackOnMobile
               rows={rows}
               rowKey={(t) => t.id}
               columns={[
@@ -109,15 +129,21 @@ function AdminTenants() {
                   truncate: true,
                   cell: (t) => (
                     <TwoLine
-                      top={<a className="link" href={`#/t/${t.id}`}>{t.login}</a>}
-                      bottom={[t.accountType, t.installed ? null : "app not installed", t.overQuota ? `over ${t.overQuota} quota` : null].filter(Boolean).join(" · ")}
+                      top={<a className="link" href={`#/t/${t.id}`} title={t.login}>{t.login}</a>}
+                      bottom={
+                        <>
+                          {t.accountType === "User" ? "Personal account" : t.accountType}
+                          {!t.installed && <> · <span className="tbl-sub" data-tone="warning">app not installed</span></>}
+                          {t.overQuota && <> · <span className="tbl-sub" data-tone="error">over {t.overQuota} quota</span></>}
+                        </>
+                      }
                     />
                   ),
                 },
                 { key: "status", header: "Status", shrink: true, cell: (t) => <TenantStatus status={t.status} /> },
                 { key: "members", header: "Members", numeric: true, hideOnMobile: true, cell: (t) => count(t.members) },
-                { key: "egress", header: "Downloads / quota", numeric: true, hideOnMobile: true, cell: (t) => `${bytes(t.usage.egressBytes)} / ${bytes(t.quotas.egressBytes)}` },
-                { key: "since", header: "Since", numeric: true, hideOnMobile: true, cell: (t) => new Date(t.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) },
+                { key: "egress", header: "Downloads this month", align: "right", shrink: true, cell: (t) => <MiniMeter label={`Downloads for ${t.login}`} value={t.usage.egressBytes} max={t.quotas.egressBytes} format={bytes} /> },
+                { key: "since", header: "Since", numeric: true, hideOnMobile: true, cell: (t) => <span title={new Date(t.createdAt).toLocaleString()}>{since(t.createdAt)}</span> },
                 {
                   key: "actions",
                   header: <span className="sr-only">Actions</span>,
@@ -125,12 +151,12 @@ function AdminTenants() {
                   align: "right",
                   cell: (t) => (
                     <Stack direction="row" gap={2} justify="end">
+                      <Button size="sm" variant="ghost" onClick={() => setEditing(t)} aria-label={`Edit quotas for ${t.login}`}>Quotas</Button>
                       {t.status === "approved" ? (
-                        <Button size="sm" variant="danger" onClick={() => setStatus(t, "revoked")} aria-label={`Revoke ${t.login}`}>Revoke</Button>
+                        <Button size="sm" variant="danger" wide onClick={() => setStatus(t, "revoked")} aria-label={`Revoke ${t.login}`}>Revoke</Button>
                       ) : (
-                        <Button size="sm" variant="primary" onClick={() => setStatus(t, "approved")} aria-label={`Approve ${t.login}`}>Approve</Button>
+                        <Button size="sm" variant={t.status === "pending" ? "primary" : "secondary"} wide onClick={() => setStatus(t, "approved")} aria-label={`Approve ${t.login}`}>Approve</Button>
                       )}
-                      <Button size="sm" onClick={() => setEditing(t)} aria-label={`Edit quotas for ${t.login}`}>Quotas</Button>
                     </Stack>
                   ),
                 },
@@ -139,9 +165,13 @@ function AdminTenants() {
           )}
         </TabPanel>
       </Card>
-    </>
+    </Stack>
   );
 }
+
+// "Mar 4" this year, "Mar 4, 2025" before.
+const since = (ms: number) =>
+  new Date(ms).toLocaleDateString(undefined, new Date(ms).getFullYear() === new Date().getFullYear() ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" });
 
 function QuotaDialog({ tenant, onClose, onSaved }: { readonly tenant: AdminTenant; readonly onClose: () => void; readonly onSaved: () => void }) {
   const [storage, setStorage] = useState(String(tenant.quotas.storageBytes / GB));
@@ -182,22 +212,33 @@ function QuotaDialog({ tenant, onClose, onSaved }: { readonly tenant: AdminTenan
   );
 }
 
+const ACTION_TONE: Record<string, Tone> = { "tenant.approve": "success", "tenant.revoke": "error" };
+
 function Audit() {
   const audit = useLoad(() => call((c) => c.admin.audit()), []);
-  if (audit.error) return <Problem error={audit.error} />;
-  if (!audit.data) return <SkeletonCard rows={4} label="Loading the audit log" />;
-  if (audit.data.length === 0) return <EmptyState title="Nothing yet" description="Approvals, revocations and quota changes appear here." />;
+  // Only to show account names instead of ids; the log still renders without it.
+  const tenants = useLoad(() => call((c) => c.admin.tenants()), []);
+  const names = new Map((tenants.data ?? []).map((t) => [t.id, t.login]));
+  if (audit.error) return <Problem error={audit.error} onRetry={audit.reload} />;
+  if (!audit.data) return <SkeletonTable rows={5} label="Loading the audit log" />;
+  if (audit.data.length === 0) return <EmptyState icon="inbox" level={2} title="Nothing in the log yet" description="Approvals, revocations and quota changes appear here." />;
   return (
     <Card flush>
       <Table
         caption="Audit log"
+        stackOnMobile
         rows={audit.data}
         rowKey={(e) => e.id}
         columns={[
-          { key: "at", header: "When", shrink: true, cell: (e) => <Text as="span" size="sm" num>{dateTime(e.at)}</Text> },
-          { key: "who", header: "Who", shrink: true, cell: (e) => e.adminId },
-          { key: "action", header: "Action", shrink: true, cell: (e) => <Badge mono>{e.action}</Badge> },
-          { key: "tenant", header: "Account", shrink: true, hideOnMobile: true, cell: (e) => (e.tenantId ? <a className="link" href={`#/t/${e.tenantId}`}>{e.tenantId}</a> : "–") },
+          { key: "at", header: "When", shrink: true, cell: (e) => <Text as="span" size="sm" tone="muted" num>{dateTime(e.at)}</Text> },
+          { key: "action", header: "Action", shrink: true, cell: (e) => <Badge mono tone={ACTION_TONE[e.action]}>{e.action}</Badge> },
+          {
+            key: "tenant",
+            header: "Account",
+            shrink: true,
+            cell: (e) => (e.tenantId ? <a className="link" href={`#/t/${e.tenantId}`}>{names.get(e.tenantId) ?? e.tenantId}</a> : <Text as="span" tone="subtle">–</Text>),
+          },
+          { key: "who", header: "By", shrink: true, hideOnMobile: true, cell: (e) => <Text as="span" size="sm" tone="muted">{e.adminId}</Text> },
           { key: "detail", header: "Detail", truncate: true, hideOnMobile: true, cell: (e) => <Truncate text={e.detail} mono /> },
         ]}
       />

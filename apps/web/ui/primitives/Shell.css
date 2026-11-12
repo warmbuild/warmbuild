@@ -6,12 +6,19 @@
 .shell-sep { width: 1px; height: 20px; background: var(--border-strong); transform: rotate(18deg); flex-shrink: 0; }
 .logo { display: inline-flex; align-items: center; gap: var(--s-2); font-weight: 600; font-size: var(--t-lg); letter-spacing: -0.02em; text-decoration: none; color: var(--text); flex-shrink: 0; }
 .logo svg { width: 22px; height: 22px; color: var(--accent); }
-.page-head { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; margin-bottom: var(--s-6); }
-.page-head h1 { font-size: var(--t-2xl); letter-spacing: -0.03em; }
+.shell-nav { flex: 0 1 220px; min-width: 0; }
+.page-head { display: flex; align-items: flex-end; gap: var(--s-4); flex-wrap: wrap; margin-bottom: var(--s-6); }
+.page-head-main { flex: 1 1 320px; min-width: 0; display: grid; gap: var(--s-2); }
+.page-head-title { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; min-width: 0; }
+.page-head h1 { font-size: var(--t-2xl); letter-spacing: -0.03em; min-width: 0; overflow-wrap: anywhere; }
+.page-head-badges { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.page-head-desc { color: var(--text-2); max-width: 72ch; }
 .page-head-actions { margin-left: auto; display: flex; gap: var(--s-2); }
 @media (max-width: 640px) {
   .shell-bar-in, .shell-main { padding-left: var(--s-4); padding-right: var(--s-4); }
   .shell-main { padding-top: var(--s-6); }
   .logo span { display: none; }
+  .shell-bar-in:has(.shell-nav) { gap: var(--s-2); }
+  .page-head h1 { font-size: var(--t-xl); }
   .hide-sm { display: none; }
 }

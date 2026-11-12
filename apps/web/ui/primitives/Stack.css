@@ -12,3 +12,4 @@
 .field[data-grow] { flex: 1 1 200px; }
 .grid { display: grid; gap: calc(var(--gap) * 4px); grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--min)), 1fr)); }
 .spacer { flex: 1; }
+.stack[data-divided] > * + * { padding-top: calc(var(--gap) * 4px); border-top: 1px solid var(--border); }

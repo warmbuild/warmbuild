@@ -18,3 +18,5 @@
   .card-body { padding: var(--s-3) var(--s-4) var(--s-4); }
   .card-foot { padding: var(--s-3) var(--s-4); }
 }
+.card-pad { padding: var(--s-4) var(--s-5) var(--s-5); }
+@media (max-width: 640px) { .card-pad { padding: var(--s-3) var(--s-4) var(--s-4); } }

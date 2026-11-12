@@ -28,7 +28,7 @@ export function AppShell({ nav, actions, children }: { readonly nav?: ReactNode 
         <div className="shell-bar-in">
           <Logo />
           {nav && <span className="shell-sep" aria-hidden="true" />}
-          {nav}
+          {nav && <div className="shell-nav">{nav}</div>}
           <span className="spacer" />
           {actions}
         </div>
@@ -38,11 +38,21 @@ export function AppShell({ nav, actions, children }: { readonly nav?: ReactNode 
   );
 }
 
-export function PageHeader({ title, badges, actions }: { readonly title: ReactNode; readonly badges?: ReactNode | undefined; readonly actions?: ReactNode | undefined }) {
+export function PageHeader({ title, badges, description, actions }: {
+  readonly title: ReactNode;
+  readonly badges?: ReactNode | undefined;
+  readonly description?: ReactNode | undefined;
+  readonly actions?: ReactNode | undefined;
+}) {
   return (
     <div className="page-head">
-      <h1>{title}</h1>
-      {badges}
+      <div className="page-head-main">
+        <div className="page-head-title">
+          <h1>{title}</h1>
+          {badges && <div className="page-head-badges">{badges}</div>}
+        </div>
+        {description && <p className="page-head-desc">{description}</p>}
+      </div>
       {actions && <div className="page-head-actions">{actions}</div>}
     </div>
   );
