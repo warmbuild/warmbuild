@@ -3,7 +3,7 @@
 // crashed server is restarted by its supervisor.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, readlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -213,8 +213,10 @@ describe("client against the cache API Worker", () => {
     const lines = (f: string) => Object.fromEntries(readFileSync(files[f]!, "utf8").trim().split("\n").map((l) => l.split(/=(.*)/s).slice(0, 2)));
     expect(lines("GITHUB_OUTPUT").enabled).toBe("true");
     const xcconfig = readFileSync(lines("GITHUB_ENV").XCODE_XCCONFIG_FILE!, "utf8");
-    expect(xcconfig).toContain(`SWIFT_OTHER_PREFIX_MAPPINGS = $(PROJECT_TEMP_DIR)=/^derived`);
-    expect(xcconfig).toContain(`${temp}=/^workspace`);
+    expect(xcconfig).toContain("SWIFT_OTHER_PREFIX_MAPPINGS = $(PROJECT_TEMP_DIR)=/tmp/warmbuild/derived/temp");
+    expect(xcconfig).toContain(`CLANG_OTHER_PREFIX_MAPPINGS = $(PROJECT_TEMP_DIR)=/tmp/warmbuild/derived/temp $(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products $(OBJROOT)/../..=/tmp/warmbuild/derived/root ${temp}=/tmp/warmbuild/src`);
+    expect(xcconfig).toContain("SWIFT_ENABLE_PROJECT_PREFIX_MAPPING = NO");
+    expect(readlinkSync("/tmp/warmbuild/src")).toBe(temp);
     const socket = /COMPILATION_CACHE_REMOTE_SERVICE_PATH = (.*)/.exec(xcconfig)![1]!;
 
     const x = xcode(socket);

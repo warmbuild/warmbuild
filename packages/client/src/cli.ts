@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Deferred, Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { xcodebuildSettings } from "./Flags.ts";
+import { linkSourceRoot, SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
 import { login } from "./Login.ts";
 import { selftest } from "./Selftest.ts";
 import { serve } from "./Server.ts";
@@ -107,8 +107,25 @@ const stopCommand = Command.make("stop", { pid: pidFile }, (o) =>
 const casPath = Flag.String("cas-path").pipe(Flag.withDefault(join(home, "cas")));
 const workspace = Flag.String("workspace").pipe(Flag.withDefault(process.cwd()));
 
-const flagsCommand = Command.make("flags", { socket, casPath, workspace }, (o) =>
-  Console.log(xcodebuildSettings({ socket: o.socket, casPath: o.casPath, workspace: resolve(o.workspace) }).join("\n")),
+// Links SOURCE_ROOT to the workspace and returns the root to map it to; on failure the workspace
+// keeps its own path.
+const sourceRootFor = (workspace: string) =>
+  Effect.gen(function* () {
+    const link = linkSourceRoot(workspace);
+    if (link.linked) return SOURCE_ROOT;
+    yield* Console.error(`warmbuild: could not link ${SOURCE_ROOT} (${link.reason}); cache keys will depend on the checkout path`);
+    return undefined;
+  });
+
+const flagsCommand = Command.make(
+  "flags",
+  { socket, casPath, workspace, link: Flag.Boolean("link").pipe(Flag.withDescription(`Link ${SOURCE_ROOT} to the workspace and map it there`)) },
+  (o) =>
+    Effect.gen(function* () {
+      const ws = resolve(o.workspace);
+      const sourceRoot = o.link ? yield* sourceRootFor(ws) : undefined;
+      yield* Console.log(xcodebuildSettings({ socket: o.socket, casPath: o.casPath, workspace: ws, sourceRoot }).join("\n"));
+    }),
 ).pipe(Command.withDescription("Print the xcodebuild settings, one per line"));
 
 const selftestCommand = Command.make("selftest", { socket }, (o) =>
@@ -130,7 +147,8 @@ const runCommand = Command.make(
         serve({ socket: o.socket, dir: o.dir, url: o.url }, Effect.sync(() => process.exit(code)), Deferred.await(finished)),
       );
       const ready = yield* Effect.promise(() => waitForServer(o.socket, 15_000));
-      const settings = ready ? xcodebuildSettings({ socket: o.socket, casPath: o.casPath, workspace: process.cwd() }) : [];
+      const sourceRoot = ready ? yield* sourceRootFor(process.cwd()) : undefined;
+      const settings = ready ? xcodebuildSettings({ socket: o.socket, casPath: o.casPath, workspace: process.cwd(), sourceRoot }) : [];
       if (!ready) yield* Console.error("warmbuild: cache server did not start; building without the cache");
       code = yield* Effect.promise(
         () =>

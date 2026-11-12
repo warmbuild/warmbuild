@@ -1,0 +1,67 @@
+import { lstatSync, mkdirSync, mkdtempSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { linkSourceRoot, SOURCE_ROOT, xcodebuildSettings } from "../src/Flags.ts";
+
+const temp = () => mkdtempSync(join(tmpdir(), "wb-flags-"));
+
+describe("source root", () => {
+  it("links the canonical root to the workspace and replaces a stale link", () => {
+    const dir = temp();
+    const root = join(dir, "warmbuild", "src");
+    const a = join(dir, "a");
+    const b = join(dir, "b");
+    mkdirSync(a);
+    mkdirSync(b);
+    expect(linkSourceRoot(a, root)).toEqual({ linked: true });
+    expect(readlinkSync(root)).toBe(a);
+    expect(linkSourceRoot(b, root)).toEqual({ linked: true });
+    expect(readlinkSync(root)).toBe(b);
+  });
+
+  it("leaves a real directory or file alone", () => {
+    const dir = temp();
+    const asDir = join(dir, "src-dir");
+    mkdirSync(asDir);
+    writeFileSync(join(asDir, "keep"), "x");
+    expect(linkSourceRoot(dir, asDir)).toMatchObject({ linked: false });
+    expect(lstatSync(asDir).isDirectory()).toBe(true);
+    const asFile = join(dir, "src-file");
+    writeFileSync(asFile, "x");
+    expect(linkSourceRoot(dir, asFile)).toMatchObject({ linked: false });
+    expect(lstatSync(asFile).isFile()).toBe(true);
+  });
+
+  it("replaces a dangling link", () => {
+    const dir = temp();
+    const root = join(dir, "src");
+    symlinkSync(join(dir, "gone"), root);
+    expect(linkSourceRoot(dir, root)).toEqual({ linked: true });
+    expect(readlinkSync(root)).toBe(dir);
+  });
+});
+
+describe("xcodebuild settings", () => {
+  const settings = (sourceRoot?: string) =>
+    Object.fromEntries(
+      xcodebuildSettings({ socket: "/s.sock", casPath: "/cas", workspace: "/Users/runner/work/app/app", sourceRoot }).map((s) => {
+        const at = s.indexOf("=");
+        return [s.slice(0, at), s.slice(at + 1)];
+      }),
+    );
+
+  it("maps the workspace to the linked root in Swift and Clang alike, after the build products", () => {
+    const s = settings(SOURCE_ROOT);
+    const maps = "$(PROJECT_TEMP_DIR)=/tmp/warmbuild/derived/temp $(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products $(OBJROOT)/../..=/tmp/warmbuild/derived/root /Users/runner/work/app/app=/tmp/warmbuild/src";
+    expect(s.SWIFT_OTHER_PREFIX_MAPPINGS).toBe(maps);
+    expect(s.CLANG_OTHER_PREFIX_MAPPINGS).toBe(maps);
+    expect(s.SWIFT_ENABLE_PROJECT_PREFIX_MAPPING).toBe("NO");
+    expect(s.CLANG_ENABLE_PROJECT_PREFIX_MAPPING).toBe("NO");
+    expect(Object.values(s).join(" ")).not.toContain("/^");
+  });
+
+  it("keeps the workspace's own path when the link failed", () => {
+    expect(settings(undefined).SWIFT_OTHER_PREFIX_MAPPINGS).not.toContain("/Users/runner/work/app/app");
+  });
+});

@@ -1,7 +1,8 @@
 name: E2E (macOS)
 
 # The Action against the dev stage on GitHub-hosted macOS runners: one job fills the cache, a second
-# job on a fresh runner must build with no cache misses. Nightly and by hand only: macOS minutes are
+# job on a fresh runner, with the repository checked out at another path, must build and test with
+# no cache misses. The tests read and write files next to their sources (#filePath). Nightly and by hand only: macOS minutes are
 # expensive.
 on:
   schedule:
@@ -33,8 +34,8 @@ jobs:
       - run: xcodebuild -version
       - uses: ./
         id: warmbuild
-      - name: Build
-        run: .github/scripts/fixture-build.sh fill
+      - name: Build and test
+        run: .github/scripts/fixture-build.sh fill "$GITHUB_WORKSPACE"
       - name: Check the cache was used
         if: steps.warmbuild.outputs.enabled != 'true'
         run: |
@@ -46,17 +47,22 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
+      # A different checkout path than the fill job: hits must not depend on it.
       - uses: actions/checkout@v5
+        with:
+          path: elsewhere/warmbuild
       - name: Stamp the fixture with this run
-        run: echo "public enum BuildStamp { public static let value = \"run ${{ github.run_id }}\" }" > fixtures/ios/Packages/FixtureKit/Sources/FixtureKit/BuildStamp.swift
+        run: echo "public enum BuildStamp { public static let value = \"run ${{ github.run_id }}\" }" > elsewhere/warmbuild/fixtures/ios/Packages/FixtureKit/Sources/FixtureKit/BuildStamp.swift
       - name: Install XcodeGen
-        run: .github/scripts/install-xcodegen.sh
+        run: elsewhere/warmbuild/.github/scripts/install-xcodegen.sh
       - run: xcodebuild -version
-      - uses: ./
+      - uses: ./elsewhere/warmbuild
         id: warmbuild
-      - name: Build
+        with:
+          workspace: ${{ github.workspace }}/elsewhere/warmbuild
+      - name: Build and test
         id: build
-        run: .github/scripts/fixture-build.sh hit
+        run: elsewhere/warmbuild/.github/scripts/fixture-build.sh hit "$GITHUB_WORKSPACE/elsewhere/warmbuild"
       - name: No misses on a fresh runner
         env:
           ENABLED: ${{ steps.warmbuild.outputs.enabled }}

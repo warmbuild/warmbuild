@@ -121,6 +121,14 @@ is one R2 bucket, `warmbuild-store-<region>-<stage>`, bound as `STORE_<REGION>`.
   locally. If the client cannot start, the Action outputs no cache flags.
 - **Ordering.** A KV entry and its bundle are uploaded only after every object they name is
   uploaded; if any upload failed, the entry is not written.
+- **Paths.** Cache keys must not depend on where a checkout lives, so the compiler maps the
+  checkout to `/tmp/warmbuild/src` (and build products to `/tmp/warmbuild/derived/…`), and the
+  Action / `warmbuild run` symlinks `/tmp/warmbuild/src` to the checkout. `#filePath`, `#file` and
+  debug info then name real files, so tests that read or write next to their sources work. A stale
+  link is replaced; a real directory at that path is never touched (the mapping is then skipped and
+  keys depend on the checkout path). Xcode's own project prefix mapping is off: it maps the project
+  to a path that does not exist. One build per machine at a time: two concurrent checkouts on one
+  Mac would fight over the link.
 - **Supervision.** `warmbuild start` launches `supervise`, which restarts a crashed `serve` with
   backoff on the same socket and directory.
 
