@@ -1,12 +1,15 @@
 import { createHash } from "node:crypto";
 import { basename, dirname } from "node:path";
 import type { SwiftFacts } from "./SwiftSource.ts";
+import { projectChange } from "./XcodeGen.ts";
 
 // One version of the repository as selection sees it: every tracked path, and the facts of each
 // Swift file below a project or package root.
 export interface Tree {
   readonly paths: ReadonlyArray<string>;
   readonly swift: ReadonlyMap<string, SwiftFacts>;
+  // The text of each XcodeGen project.yml, so a change confined to target blocks can be narrowed.
+  readonly manifests?: ReadonlyMap<string, string>;
 }
 
 export interface Options {
@@ -182,10 +185,23 @@ export const select = (base: Tree, head: Tree, changed: ReadonlyArray<string>, o
     };
   };
 
-  const trigger = relevant.find((p) => RUN_ALL.some((r) => r.test(p)) || options.testWorkflows.has(p));
-  if (trigger) return result(true, `${trigger} changed`, new Map());
+  // A project.yml whose change stays inside target blocks runs those targets' tests (and their
+  // dependents') instead of everything.
+  const projectTests = new Map<string, string>();
+  const narrowed = new Set<string>();
+  for (const p of relevant.filter((p) => RUN_ALL.some((r) => r.test(p)) || options.testWorkflows.has(p))) {
+    const before = /(^|\/)project\.yml$/.test(p) ? base.manifests?.get(p) : undefined;
+    const after = before === undefined ? undefined : head.manifests?.get(p);
+    if (before === undefined || after === undefined) return result(true, `${p} changed`, new Map());
+    const change = projectChange(before, after);
+    if (change.all) return result(true, `${p} changed (${change.reason})`, new Map());
+    narrowed.add(p);
+    for (const t of change.tests) if (!projectTests.has(t)) projectTests.set(t, `${p}: ${change.changed.join(", ")} changed`);
+  }
+  const missing = [...projectTests.keys()].find((t) => !targets.includes(t));
+  if (missing) return result(true, `${[...projectTests.values()][0]!.split(":")[0]} changed (test target ${missing} has no test files to select)`, new Map());
   if (relevant.length > options.maxFiles) return result(true, `${relevant.length} files changed (more than ${options.maxFiles})`, new Map());
-  const inputs = relevant.filter((p) => underRoot(roots, p));
+  const inputs = relevant.filter((p) => underRoot(roots, p) && !narrowed.has(p));
   const shared = inputs.find((p) => !p.endsWith(".swift") && testDirOf(p, options.targets) === null);
   if (shared) return result(true, `${shared} changed (a resource, which references cannot follow)`, new Map());
 
@@ -205,13 +221,14 @@ export const select = (base: Tree, head: Tree, changed: ReadonlyArray<string>, o
       if (reached) why.set(t.path, reached);
     }
   }
+  for (const t of testFiles) if (!why.has(t.path) && projectTests.has(t.target)) why.set(t.path, projectTests.get(t.target)!);
   const always = new Set(options.always);
   for (const t of testFiles) {
     if (why.has(t.path)) continue;
     if (t.suites.some((s) => always.has(`${t.target}/${s}`) || always.has(t.target))) why.set(t.path, "always");
     else if (sampled(options.seed, t.path, options.sample)) why.set(t.path, "sample");
   }
-  const reason = inputs.length === 0 ? "no project or test file changed" : `${changedSwift.size} Swift file${changedSwift.size === 1 ? "" : "s"} changed`;
+  const reason = projectTests.size > 0 ? `project targets changed: ${[...projectTests.keys()].join(", ")}` : inputs.length === 0 ? "no project or test file changed" : `${changedSwift.size} Swift file${changedSwift.size === 1 ? "" : "s"} changed`;
   return result(false, reason, why);
 };
 

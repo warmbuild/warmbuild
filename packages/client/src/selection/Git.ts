@@ -28,6 +28,8 @@ const SKIP = /(^|\/)(\.build|DerivedData|Pods|Carthage|SourcePackages|\.swiftpm|
 
 export const repoRoot = (cwd: string): string => git(cwd, ["rev-parse", "--show-toplevel"]).trim();
 
+const isManifest = (p: string) => /(^|\/)project\.yml$/.test(p) && !SKIP.test(p);
+
 const swiftPaths = (paths: ReadonlyArray<string>) => {
   const roots = projectRoots(paths);
   return paths.filter((p) => p.endsWith(".swift") && !SKIP.test(p) && underRoot(roots, p));
@@ -38,14 +40,16 @@ export const worktree = (repo: string): Tree => {
   const paths = nul(git(repo, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])).filter((p) => existsSync(join(repo, p)));
   const unique = [...new Set(paths)];
   const swift = new Map(swiftPaths(unique).map((p) => [p, scanSwift(readFileSync(join(repo, p), "utf8"))] as const));
-  return { paths: unique, swift };
+  const manifests = new Map(unique.filter(isManifest).map((p) => [p, readFileSync(join(repo, p), "utf8")] as const));
+  return { paths: unique, swift, manifests };
 };
 
 // The tree of one commit, read in one `git cat-file --batch`.
 export const commitTree = (repo: string, rev: string): Tree => {
   const paths = nul(git(repo, ["ls-tree", "-r", "-z", "--name-only", rev]));
-  const wanted = swiftPaths(paths);
+  const wanted = [...swiftPaths(paths), ...paths.filter(isManifest)];
   const swift = new Map<string, ReturnType<typeof scanSwift>>();
+  const manifests = new Map<string, string>();
   if (wanted.length > 0) {
     const out = execFileSync("git", ["-C", repo, "cat-file", "--batch"], {
       input: wanted.map((p) => `${rev}:${p}`).join("\n") + "\n",
@@ -60,11 +64,13 @@ export const commitTree = (repo: string, rev: string): Tree => {
         continue;
       }
       const size = Number(header[2]);
-      swift.set(p, scanSwift(out.toString("utf8", nl + 1, nl + 1 + size)));
+      const text = out.toString("utf8", nl + 1, nl + 1 + size);
+      if (isManifest(p)) manifests.set(p, text);
+      else swift.set(p, scanSwift(text));
       at = nl + 1 + size + 1;
     }
   }
-  return { paths, swift };
+  return { paths, swift, manifests };
 };
 
 export interface Base {

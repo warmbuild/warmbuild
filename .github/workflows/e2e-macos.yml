@@ -84,6 +84,22 @@ jobs:
             ${{ runner.temp }}/dd/Logs/Build/*.xcactivitylog
             ${{ runner.temp }}/report.json
             ${{ runner.temp }}/*-build-log.json
+      - name: Build the macOS tests for the test cache
+        run: |
+          cd fixtures/ios
+          xcodebuild build-for-testing -project Fixture.xcodeproj -scheme FixtureTests -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd-tc" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > "$RUNNER_TEMP/tc-build.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/tc-build.log"; exit 1; }
+      - uses: ./test-cache
+        id: tc
+        with:
+          derived-data: ${{ runner.temp }}/dd-tc
+          destination: platform=macOS
+      - name: Tests the test cache left
+        if: steps.tc.outputs.tests != 'none'
+        run: |
+          cd fixtures/ios
+          xcodebuild test-without-building -project Fixture.xcodeproj -scheme FixtureTests -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd-tc" -resultBundlePath "$RUNNER_TEMP/tc-tests.xcresult" $WARMBUILD_ONLY_TESTING > "$RUNNER_TEMP/tc-tests.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/tc-tests.log"; exit 1; }
       - name: Check the cache was used
         if: steps.warmbuild.outputs.enabled != 'true'
         run: |
@@ -132,6 +148,28 @@ jobs:
           path: |
             ${{ runner.temp }}/dd/Logs/Build/*.xcactivitylog
             ${{ runner.temp }}/*-build-log.json
+      - name: Build the macOS tests for the test cache
+        run: |
+          cd elsewhere/warmbuild/fixtures/ios
+          xcodebuild build-for-testing -project Fixture.xcodeproj -scheme FixtureTests -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd-tc" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > "$RUNNER_TEMP/tc-build.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/tc-build.log"; exit 1; }
+      - uses: ./elsewhere/warmbuild/test-cache
+        id: tc
+        with:
+          derived-data: ${{ runner.temp }}/dd-tc
+          destination: platform=macOS
+      - name: Tests the test cache left
+        if: steps.tc.outputs.tests != 'none'
+        run: |
+          cd elsewhere/warmbuild/fixtures/ios
+          xcodebuild test-without-building -project Fixture.xcodeproj -scheme FixtureTests -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd-tc" -resultBundlePath "$RUNNER_TEMP/tc-tests.xcresult" $WARMBUILD_ONLY_TESTING > "$RUNNER_TEMP/tc-tests.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/tc-tests.log"; exit 1; }
+      - name: A fresh runner reuses the fill job's pass
+        env:
+          TESTS: ${{ steps.tc.outputs.tests }}
+        run: |
+          node elsewhere/warmbuild/action/client/warmbuild.mjs test-cache keys --derived-data "$RUNNER_TEMP/dd-tc" --destination platform=macOS
+          [ "$TESTS" = none ] || { echo "::error::test cache said $TESTS: the products differ from the fill job's, or its pass was not recorded"; exit 1; }
       - name: No misses on a fresh runner
         env:
           ENABLED: ${{ steps.warmbuild.outputs.enabled }}

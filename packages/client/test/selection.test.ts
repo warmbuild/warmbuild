@@ -7,6 +7,7 @@ import { changedPaths, commitTree, resolveBase, worktree } from "../src/selectio
 import { defaultOptions, packageTargets, select, swiftFilter, targetOf, xcodebuildArgs, xcodebuildSelection } from "../src/selection/Select.ts";
 import { schemeTargets } from "../src/selection/Schemes.ts";
 import { scanSwift, stripSwift } from "../src/selection/SwiftSource.ts";
+import { projectChange } from "../src/selection/XcodeGen.ts";
 import { formatTestStats } from "../src/selection/TestStats.ts";
 import { mergedOf } from "../src/Report.ts";
 
@@ -341,5 +342,56 @@ describe("xcodebuild arguments for a scheme", () => {
     ];
     const isPackage = packageTargets(paths, files);
     expect([isPackage("CoreTests"), isPackage("AppTests"), isPackage("Nothing")]).toEqual([true, false, false]);
+describe("project.yml changes", () => {
+  const spec = (over: { appTests?: string; widget?: string; settings?: string } = {}) => `name: App
+settings:
+  SWIFT_VERSION: "${over.settings ?? "6.0"}"
+targets:
+  App:
+    type: application
+    dependencies:
+      - target: Widget
+  Widget:
+    type: app-extension
+    settings:
+      MARKETING_VERSION: "${over.widget ?? "1"}"
+  Tool:
+    type: tool
+  AppTests:
+    type: bundle.unit-test
+    dependencies:
+      - target: App
+    settings:
+      SWIFT_STRICT_CONCURRENCY: ${over.appTests ?? "minimal"}
+  AppUITests:
+    type: bundle.ui-testing
+    dependencies:
+      - target: App
+`;
+
+  it("runs the tests of the changed targets and their dependents only, when only target blocks change", () => {
+    expect(projectChange(spec(), spec({ appTests: "complete" }))).toEqual({ all: false, changed: ["AppTests"], tests: ["AppTests"] });
+    expect(projectChange(spec(), spec({ widget: "2" }))).toEqual({ all: false, changed: ["Widget"], tests: ["AppTests", "AppUITests"] });
+    expect(projectChange(spec(), spec({ settings: "5.10" }))).toEqual({ all: true, reason: "its settings changed" });
+    expect(projectChange(spec(), "targets: [").all).toBe(true);
+    expect(projectChange(spec(), spec().replace("  Tool:\n    type: tool\n", "")).tests).toEqual([]);
+  });
+
+  it("selects those targets' tests in a pull request, and runs everything for anything else", () => {
+    const r = repo();
+    try {
+      r.write({ "app/project.yml": spec() });
+      const base = r.commit("spec");
+      r.write({ "app/project.yml": spec({ appTests: "complete" }) });
+      const s = run(r, base);
+      expect([s.all, s.ids]).toEqual([false, ["AppTests/CheckoutTests", "AppTests/PriceTests", "AppTests/profileName()"]]);
+      expect(s.why.get("app/AppTests/PriceTests.swift")).toBe("app/project.yml: AppTests changed");
+      r.write({ "app/project.yml": spec({ appTests: "complete", settings: "5.10" }) });
+      expect(run(r, base)).toMatchObject({ all: true, reason: "app/project.yml changed (its settings changed)" });
+      r.write({ "app/project.yml": spec({ widget: "3" }) });
+      expect(run(r, base).ids).toContain("AppUITests/FlowTests");
+    } finally {
+      r.done();
+    }
   });
 });
