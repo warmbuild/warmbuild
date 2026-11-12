@@ -50,7 +50,7 @@ jobs:
         run: .github/scripts/fixture-build.sh fill "$GITHUB_WORKSPACE"
       - name: Check the CI report
         run: |
-          node action/client/warmbuild.mjs report --workspace "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/report.json"
+          node action/client/warmbuild.mjs ci-report --workspace "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/report.json"
           node -e '
             const r = JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP + "/report.json", "utf8"));
             const fail = (m) => { console.log("::error::" + m); process.exit(1); };
