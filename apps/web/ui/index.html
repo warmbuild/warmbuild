@@ -49,7 +49,7 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
-<span class="add">      - uses: warmbuild/action@v1</span>
+<span class="add">      - uses: <span id="action-ref">mikitahimpel/warmbuild-action@v1</span></span>
       - run: xcodebuild build -scheme App -destination 'generic/platform=iOS Simulator'</code></pre>
       </section>
 
@@ -79,6 +79,12 @@ jobs:
         </div>
       </section>
     </main>
+    <script>
+      fetch("/api/cli/config")
+        .then((r) => (r.ok ? r.json() : undefined))
+        .then((c) => c && c.actionRef && (document.getElementById("action-ref").textContent = c.actionRef))
+        .catch(() => {});
+    </script>
     <footer class="wrap">Warmbuild · early access: accounts are approved by hand.</footer>
   </body>
 </html>

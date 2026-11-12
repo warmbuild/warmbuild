@@ -25,6 +25,9 @@ const GiB = 1024 ** 3;
 
 const storeDown = Effect.die;
 
+export const DEFAULT_ACTION_REF = "mikitahimpel/warmbuild-action@v1";
+const actionRef = (env: { readonly ACTION_REF?: string }) => env.ACTION_REF || DEFAULT_ACTION_REF;
+
 export const UserAuthLive = Layer.effect(
   UserAuth,
   Effect.gen(function* () {
@@ -75,6 +78,7 @@ const AccountLive = HttpApiBuilder.group(
             tenants,
             installUrl: env.GITHUB_APP_SLUG ? `https://github.com/apps/${env.GITHUB_APP_SLUG}/installations/new` : null,
             cacheUrl: env.CACHE_URL,
+            actionRef: actionRef(env),
           };
         }),
       )
@@ -186,7 +190,7 @@ const CliLive = HttpApiBuilder.group(
     const store = yield* Store;
     const github = yield* GitHub;
     return handlers
-      .handle("config", () => Effect.succeed({ githubClientId: env.GITHUB_CLIENT_ID ?? null, cacheUrl: env.CACHE_URL }))
+      .handle("config", () => Effect.succeed({ githubClientId: env.GITHUB_CLIENT_ID || null, cacheUrl: env.CACHE_URL, actionRef: actionRef(env) }))
       .handle("login", ({ payload }) =>
         Effect.gen(function* () {
           const user = yield* github.user(payload.githubToken).pipe(Effect.mapError(() => new SignedOut()));

@@ -70,6 +70,9 @@ export default Alchemy.Stack(
       dev: { cacheApi: `warmbuild-cache-dev.${zone}`, web: `warmbuild-dev.${zone}` },
       prod: { cacheApi: `warmbuild-cache.${zone}`, web: `warmbuild.${zone}` },
     };
+    // The Action reference in setup snippets: the public release repository (scripts/publish-action.sh).
+    const actionRefs: Record<string, string> = { dev: "mikitahimpel/warmbuild-action@v1", prod: "warmbuild/action@v1" };
+    const actionRef = yield* Config.String("ACTION_REF").pipe(Config.withDefault(actionRefs[stage] ?? "mikitahimpel/warmbuild-action@v1"));
     const cacheApiHost = yield* Config.String("CACHE_API_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.cacheApi ?? ""));
     const webHost = yield* Config.String("WEB_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.web ?? ""));
     const domain = (name: string) => (name ? { domain: { name, zoneName: zone } } : {});
@@ -108,6 +111,7 @@ export default Alchemy.Stack(
         STAGE: stage,
         SESSION_SECRET: sessionSecret,
         PUBLIC_URL: webHost ? `https://${webHost}` : local ? "http://localhost:8788" : "",
+        ACTION_REF: actionRef,
         CACHE_URL: cacheApiHost ? `https://${cacheApiHost}` : local ? "http://localhost:8787" : "",
         ADMIN_GITHUB_ID: adminGithubId,
         GITHUB_APP_SLUG: githubAppSlug,

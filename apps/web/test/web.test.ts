@@ -23,6 +23,7 @@ describe("sign-in", () => {
     expect(me.body.user.login).toBe("alice");
     expect(me.body.isAdmin).toBe(false);
     expect(me.body.installUrl).toBe("https://github.com/apps/warmbuild-test/installations/new");
+    expect(me.body.actionRef).toBe("owner/repo@test");
     expect(me.body.tenants.map((t: { login: string; role: string; status: string }) => [t.login, t.role, t.status])).toEqual([
       ["acme500", "admin", "pending"],
       ["alice", "admin", "pending"],
@@ -62,7 +63,7 @@ describe("sign-in", () => {
   it("serves the health check through the worker entry", async () => {
     const r = await exports.default.fetch("http://x/api/cli/config");
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ githubClientId: "Iv1.test", cacheUrl: "https://cache.test" });
+    expect(await r.json()).toEqual({ githubClientId: "Iv1.test", cacheUrl: "https://cache.test", actionRef: "owner/repo@test" });
   });
 });
 
