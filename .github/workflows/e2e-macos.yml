@@ -64,6 +64,7 @@ jobs:
             if (!app || app.flaky !== 1) fail("the retried test is not reported as flaky");
             if (!(app.waitMs > 0)) fail("no Simulator wait measured");
             if (r.catalogs[0]?.vectorPreserved !== 12) fail("expected 12 vector-preserved images");
+            if (!/^Xcode \d+(\.\d+)* Build version \w+$/.test(r.job.xcode)) fail("no Xcode version: " + JSON.stringify(r.job.xcode));
             if (r.problems.length) fail("unreadable: " + r.problems.join("; "));
           '
       - name: Dump the result bundles' build logs

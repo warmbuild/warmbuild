@@ -66,9 +66,28 @@ export const findDerivedData = (roots: ReadonlyArray<string>): Array<string> => 
   return [...out];
 };
 
-const defaultXcrun = (args: ReadonlyArray<string>) => {
-  const r = spawnSync("xcrun", args, { encoding: "utf8", timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
-  return r.status === 0 ? r.stdout : undefined;
+// On a fresh runner the first xcrun tool can take minutes to start; all calls of one report share
+// a budget, so a hung xcrun cannot hold the job for long.
+const budgetedXcrun = (budgetMs: number) => {
+  const deadline = Date.now() + budgetMs;
+  return (args: ReadonlyArray<string>) => {
+    const left = Math.min(240_000, deadline - Date.now());
+    if (left <= 0) return undefined;
+    const r = spawnSync("xcrun", args, { encoding: "utf8", timeout: left, maxBuffer: 64 * 1024 * 1024 });
+    return r.status === 0 ? r.stdout : undefined;
+  };
+};
+
+// "Xcode 27.2 Build version 27B52" from the selected Xcode's version.plist, without starting
+// xcodebuild.
+const xcodeFromPlist = (env: NodeJS.ProcessEnv): string | undefined => {
+  const developer = env.DEVELOPER_DIR || spawnSync("xcode-select", ["-p"], { encoding: "utf8", timeout: 10_000 }).stdout?.trim();
+  if (!developer) return undefined;
+  const plist = join(developer, "..", "version.plist");
+  const read = (key: string) => spawnSync("plutil", ["-extract", key, "raw", "-o", "-", plist], { encoding: "utf8", timeout: 10_000 }).stdout?.trim();
+  const version = read("CFBundleShortVersionString");
+  const build = read("ProductBuildVersion");
+  return version && build ? `Xcode ${version} Build version ${build}` : undefined;
 };
 
 const json = (text: string | undefined): unknown => {
@@ -167,7 +186,7 @@ const cacheOf = (statsFile: string | undefined): CiReport["cache"] => {
 
 export const collect = (options: CollectOptions): CiReport => {
   const env = options.env ?? process.env;
-  const xcrun = options.xcrun ?? defaultXcrun;
+  const xcrun = options.xcrun ?? budgetedXcrun(8 * 60_000);
   const problems: Array<string> = [];
   const derived = findDerivedData(options.roots);
 
@@ -210,7 +229,7 @@ export const collect = (options: CollectOptions): CiReport => {
   });
   builds.sort((a, b) => a.startedAt - b.startedAt);
 
-  const xcode = (xcrun(["xcodebuild", "-version"]) ?? "").trim().split("\n").join(" ");
+  const xcode = ((options.xcrun ? undefined : xcodeFromPlist(env)) ?? xcrun(["xcodebuild", "-version"]) ?? "").trim().split("\n").join(" ");
   const report: CiReport = {
     version: 1,
     job: jobOf(env, xcode),
