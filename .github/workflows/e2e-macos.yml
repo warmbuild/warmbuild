@@ -9,6 +9,9 @@ on:
     - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
+      runner:
+        description: Runner image label (e.g. xcode-27); empty means macos-26
+        required: false
       xcode:
         description: Xcode version to select (e.g. 27.2); empty keeps the runner's default
         required: false
@@ -27,7 +30,7 @@ env:
 
 jobs:
   fill:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -66,6 +69,7 @@ jobs:
       - name: Dump the result bundles' build logs
         if: always()
         run: |
+          shopt -s nullglob
           for b in "$RUNNER_TEMP"/*.xcresult; do
             xcrun xcresulttool get log --type build --path "$b" --compact > "${b%.xcresult}-build-log.json" || true
           done
@@ -87,7 +91,7 @@ jobs:
 
   hit:
     needs: fill
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 30
     steps:
       # A different checkout path than the fill job: hits must not depend on it.
@@ -114,6 +118,7 @@ jobs:
       - name: Dump the result bundles' build logs
         if: always()
         run: |
+          shopt -s nullglob
           for b in "$RUNNER_TEMP"/*.xcresult; do
             xcrun xcresulttool get log --type build --path "$b" --compact > "${b%.xcresult}-build-log.json" || true
           done
