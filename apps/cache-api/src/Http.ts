@@ -1,3 +1,4 @@
+import { NotFound } from "@warmbuild/api/WebApi";
 import {
   BadBatch,
   CacheApi,
@@ -12,7 +13,9 @@ import {
   type SessionClaims,
 } from "@warmbuild/api";
 import { MAX_REPORT_BYTES } from "@warmbuild/api/CiReport";
+import { insightsOf } from "@warmbuild/api/Findings";
 import { testHints } from "@warmbuild/api/SelectionInsights";
+import { testStats } from "@warmbuild/api/TestStats";
 import { CiReports } from "@warmbuild/backend/CiReports";
 import { sha256Hex } from "@warmbuild/backend/crypto";
 import { defaultRegions, ruleAllows, TenantDirectory, type TenantRecord } from "@warmbuild/backend/Tenants";
@@ -37,6 +40,19 @@ const approved = (record: Option.Option<TenantRecord>, tenantId: string) =>
     : record.value.tenant.status !== "approved"
       ? Effect.fail(new NotApproved({ tenant: record.value.tenant.login, status: record.value.tenant.status }))
       : Effect.succeed(record.value);
+
+// Jobs the read routes look back over, as on the dashboard.
+const INSIGHT_JOBS = 60;
+const readFailed = () => new BadBatch({ message: "could not read the reports, try again" });
+
+// A CI session reads its own repository; a token (a developer's Mac) names one of its tenant's.
+const repositoryOf = (named: string | undefined) =>
+  Effect.gen(function* () {
+    const session = yield* CurrentSession;
+    const repository = session.repository || named;
+    if (!repository) return yield* new BadBatch({ message: "name a repository" });
+    return repository;
+  });
 
 const storeFailure = () => new Unauthorized({ message: "tenant directory unavailable, try again" });
 
@@ -218,6 +234,37 @@ const CacheLive = HttpApiBuilder.group(
             .recent(session.tenantId, repository, 40)
             .pipe(Effect.mapError(() => new BadBatch({ message: "could not read the reports, try again" })));
           return testHints(rows.map((r) => r.report));
+        }),
+      )
+      .handle("repositories", () =>
+        Effect.gen(function* () {
+          const session = yield* CurrentSession;
+          const all = yield* reports.repositories(session.tenantId).pipe(Effect.mapError(readFailed));
+          return session.repository ? all.filter((r) => r.repository === session.repository) : all;
+        }),
+      )
+      .handle("insights", ({ query }) =>
+        Effect.gen(function* () {
+          const repository = yield* repositoryOf(query.repository);
+          const session = yield* CurrentSession;
+          const rows = yield* reports.recent(session.tenantId, repository, query.limit ?? INSIGHT_JOBS).pipe(Effect.mapError(readFailed));
+          return insightsOf(repository, rows);
+        }),
+      )
+      .handle("ciReportById", ({ params }) =>
+        Effect.gen(function* () {
+          const session = yield* CurrentSession;
+          const row = yield* reports.get(session.tenantId, params.id).pipe(Effect.mapError(readFailed));
+          if (!row || (session.repository && row.repository !== session.repository)) return yield* new NotFound({ message: `no report ${params.id}` });
+          return row;
+        }),
+      )
+      .handle("tests", ({ query }) =>
+        Effect.gen(function* () {
+          const repository = yield* repositoryOf(query.repository);
+          const session = yield* CurrentSession;
+          const rows = yield* reports.recent(session.tenantId, repository, INSIGHT_JOBS).pipe(Effect.mapError(readFailed));
+          return testStats(rows, query.kind, query.limit ?? 30);
         }),
       );
   }),
