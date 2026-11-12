@@ -18,8 +18,10 @@ export interface CollectOptions {
   readonly roots: ReadonlyArray<string>;
   readonly statsFile?: string | undefined;
   readonly env?: NodeJS.ProcessEnv;
-  // Runs xcrun; replaced in tests.
-  readonly xcrun?: (args: ReadonlyArray<string>) => string | undefined;
+  // Runs xcrun with a timeout; replaced in tests.
+  readonly xcrun?: (args: ReadonlyArray<string>, timeoutMs: number) => string | undefined;
+  // Time all xcrun calls may take together; what does not fit is skipped and named in `problems`.
+  readonly budgetMs?: number | undefined;
   readonly now?: number;
 }
 
@@ -66,16 +68,32 @@ export const findDerivedData = (roots: ReadonlyArray<string>): Array<string> => 
   return [...out];
 };
 
-// On a fresh runner the first xcrun tool can take minutes to start; all calls of one report share
-// a budget, so a hung xcrun cannot hold the job for long.
-const budgetedXcrun = (budgetMs: number) => {
+export const DEFAULT_BUDGET_MS = 90_000;
+
+const spawnXcrun = (args: ReadonlyArray<string>, timeoutMs: number) => {
+  const r = spawnSync("xcrun", args, { encoding: "utf8", timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
+  return r.status === 0 ? r.stdout : undefined;
+};
+
+// The report must not make the job much longer: xcrun calls share one budget. On a fresh runner the
+// first xcrun tool can wait minutes for the CPU (a Simulator still booting), and then whatever does
+// not fit is skipped. `slow` says whether that happened.
+const budgeted = (run: NonNullable<CollectOptions["xcrun"]>, budgetMs: number) => {
   const deadline = Date.now() + budgetMs;
-  return (args: ReadonlyArray<string>) => {
-    const left = Math.min(240_000, deadline - Date.now());
-    if (left <= 0) return undefined;
-    const r = spawnSync("xcrun", args, { encoding: "utf8", timeout: left, maxBuffer: 64 * 1024 * 1024 });
-    return r.status === 0 ? r.stdout : undefined;
+  const self = {
+    slow: false,
+    run: (args: ReadonlyArray<string>): string | undefined => {
+      const left = deadline - Date.now();
+      if (left <= 0) {
+        self.slow = true;
+        return undefined;
+      }
+      const out = run(args, left);
+      if (out === undefined && Date.now() >= deadline) self.slow = true;
+      return out;
+    },
   };
+  return self;
 };
 
 // "Xcode 27.2 Build version 27B52" from the selected Xcode's version.plist, without starting
@@ -102,12 +120,13 @@ const json = (text: string | undefined): unknown => {
 // A result bundle's tests (absent for `xcodebuild build`) and build log.
 export const readXcresult = (
   bundle: string,
-  xcrun: NonNullable<CollectOptions["xcrun"]>,
+  xcrun: (args: ReadonlyArray<string>) => string | undefined,
 ): { readonly tests: XcresultJson | undefined; readonly buildLog: XcresultBuildLog | undefined } => {
   const get = (...args: Array<string>) => json(xcrun(["xcresulttool", "get", ...args, "--path", bundle, "--compact"]));
-  const buildLog = get("log", "--type", "build") as XcresultBuildLog | undefined;
+  // Tests first: a test bundle's build log is usually also in Logs/Build.
   const summary = get("test-results", "summary") as { totalTestCount?: number } | undefined;
   const tests = summary ? (get("test-results", "tests") as { testNodes?: ReadonlyArray<unknown> } | undefined) : undefined;
+  const buildLog = get("log", "--type", "build") as XcresultBuildLog | undefined;
   // xcresulttool describes a build-only bundle as a test run without tests.
   const ran = (summary?.totalTestCount ?? 0) > 0 || (tests?.testNodes?.length ?? 0) > 0;
   return {
@@ -186,7 +205,9 @@ const cacheOf = (statsFile: string | undefined): CiReport["cache"] => {
 
 export const collect = (options: CollectOptions): CiReport => {
   const env = options.env ?? process.env;
-  const xcrun = options.xcrun ?? budgetedXcrun(8 * 60_000);
+  const budgetMs = options.budgetMs ?? DEFAULT_BUDGET_MS;
+  const tools = budgeted(options.xcrun ?? spawnXcrun, budgetMs);
+  const xcrun = tools.run;
   const problems: Array<string> = [];
   const derived = findDerivedData(options.roots);
 
@@ -207,12 +228,17 @@ export const collect = (options: CollectOptions): CiReport => {
   const bundles = new Set<string>();
   for (const dd of derived) for (const f of entries(join(dd, "Logs/Test"))) if (f.endsWith(".xcresult")) bundles.add(realpath(join(dd, "Logs/Test", f)));
   for (const root of options.roots) for (const b of findDirs(root, ".xcresult", { maxDepth: 3, skip: SKIP, limit: 50 })) bundles.add(realpath(b));
-  const recent = [...bundles].filter((b) => mtime(b) >= options.since).sort((a, b) => mtime(a) - mtime(b)).slice(-MAX_BUNDLES);
+  // Newest first, so a short budget goes to the last test run.
+  const recent = [...bundles].filter((b) => mtime(b) >= options.since).sort((a, b) => mtime(b) - mtime(a)).slice(0, MAX_BUNDLES);
   const tests = recent.flatMap((bundle) => {
     const name = bundle.split("/").pop();
     const data = readXcresult(bundle, xcrun);
     if (!data.tests && !data.buildLog) {
-      problems.push(`result bundle ${name}: xcresulttool could not read it`);
+      problems.push(
+        tools.slow
+          ? `result bundle ${name}: test results skipped: xcresulttool slow (budget ${Math.round(budgetMs / 1000)} s; raise it with report-budget)`
+          : `result bundle ${name}: xcresulttool could not read it`,
+      );
       return [];
     }
     try {
@@ -228,6 +254,7 @@ export const collect = (options: CollectOptions): CiReport => {
     }
   });
   builds.sort((a, b) => a.startedAt - b.startedAt);
+  tests.sort((a, b) => a.startedAt - b.startedAt);
 
   const xcode = ((options.xcrun ? undefined : xcodeFromPlist(env)) ?? xcrun(["xcodebuild", "-version"]) ?? "").trim().split("\n").join(" ");
   const report: CiReport = {
