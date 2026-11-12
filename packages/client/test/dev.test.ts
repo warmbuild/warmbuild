@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { assignSlots, devPaths, gitCheckout, IDLE_MS, launchAgentPlist, linkRepo, readProjects, scanLinked, type SlotTracker, summarize, track, trackSlots, type Tracker, writeXcconfig, xcconfigEnabled, xcodeIdentifier } from "../src/Dev.ts";
+import { assignSlots, bundleHash, daemonReady, devPaths, ownsPidFile, readRepos, writeReady, gitCheckout, IDLE_MS, launchAgentPlist, linkRepo, readProjects, scanLinked, type SlotTracker, summarize, track, trackSlots, type Tracker, writeXcconfig, xcconfigEnabled, xcodeIdentifier } from "../src/Dev.ts";
 import { writeFileSync } from "node:fs";
 import { statNames } from "../src/Stats.ts";
+import { waitForDaemon } from "../src/DevCommands.ts";
 
 const temp = () => realpathSync(mkdtempSync(join(tmpdir(), "wb-dev-")));
 const git = (cwd: string, ...args: Array<string>) =>
@@ -168,5 +169,62 @@ describe("last build", () => {
     track(t, counters({ kvLocalHits: 100 }), 1);
     track(t, counters({ kvLocalHits: 3, kvMisses: 1 }), 2);
     expect(summarize(t.last!.counters)).toMatchObject({ hits: 3, misses: 1 });
+  });
+});
+
+describe("start on a slow Mac", () => {
+  it("records each repository once, by its main checkout, and reads 1.9.0's .git entries as the same one", () => {
+    const { dir, main } = repoWithWorktrees();
+    const paths = devPaths(temp());
+    // 1.9.0 wrote the shared git directory; an entry for the checkout made it appear twice.
+    writeFileSync(paths.repos, JSON.stringify({ repos: [main, join(main, ".git")] }));
+    expect(readRepos(paths)).toEqual([main]);
+    expect(scanLinked(paths).worktrees).toEqual([main, join(dir, "app-feature"), join(main, ".worktrees", "nested")]);
+    expect(linkRepo(paths, join(dir, "app-feature"))?.root).toBe(main);
+    expect(JSON.parse(readFileSync(paths.repos, "utf8"))).toEqual({ repos: [main] });
+    // With each worktree once, every one gets a socket of its own.
+    expect(Object.keys(assignSlots(paths, scanLinked(paths).worktrees))).toHaveLength(3);
+  });
+
+  const daemonHome = () => {
+    const paths = devPaths(temp());
+    mkdirSync(paths.bin, { recursive: true });
+    writeFileSync(paths.bundle, "// new version\n");
+    return paths;
+  };
+
+  it("waits for the daemon's ready signal, however long it takes, not a fixed timeout", async () => {
+    const paths = daemonHome();
+    // The daemon is up (its pid file), but the busy Mac has not let it answer yet.
+    writeFileSync(paths.pid, String(process.pid));
+    writeXcconfig(paths, false);
+    setTimeout(() => {
+      writeXcconfig(paths, true);
+      writeReady(paths, { pid: process.pid, bundle: bundleHash(paths) });
+    }, 1500);
+    const lines: Array<string> = [];
+    const result = await waitForDaemon(paths, (l) => lines.push(l), { noticeMs: 200, pollMs: 50, deadMs: 500, answers: async () => true });
+    expect(result).toBe("ready");
+    expect(lines.join("\n")).toContain("still starting");
+  });
+
+  it("does not take an older version's ready signal or a stale xcconfig for the new daemon", async () => {
+    const paths = daemonHome();
+    writeFileSync(paths.pid, String(process.pid));
+    writeXcconfig(paths, true);
+    writeReady(paths, { pid: process.pid, bundle: "an older bundle" });
+    expect(daemonReady(paths)).toBe(false);
+    expect(await waitForDaemon(paths, () => {}, { maxMs: 300, pollMs: 50, answers: async () => true })).toBe("starting");
+    // No daemon at all: give up, but only once none has run for a while.
+    rmSync(paths.pid);
+    expect(await waitForDaemon(paths, () => {}, { deadMs: 200, pollMs: 50, answers: async () => true })).toBe("dead");
+  });
+
+  it("lets only the daemon in the pid file stop the cache, so a replaced one cannot turn it off", () => {
+    const paths = daemonHome();
+    writeFileSync(paths.pid, "999999");
+    expect(ownsPidFile(paths)).toBe(false);
+    writeFileSync(paths.pid, String(process.pid));
+    expect(ownsPidFile(paths)).toBe(true);
   });
 });

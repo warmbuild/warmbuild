@@ -56,6 +56,10 @@ xcconfig: /Users/you/.warmbuild/warmbuild.xcconfig
   answers; when the server stops, the file is emptied and builds run as plain local builds.
 - Xcode's on-disk cache stays in each DerivedData folder (`CompilationCache.noindex`, where Xcode
   keeps it without Warmbuild); the server's store in `~/.warmbuild/store` is shared by all of them.
+
+`start` stops a running server of another version first (and anything it left behind), then waits
+for the new one to say it is ready, however long a busy Mac takes. If it gives up while the server
+is still starting, the server turns the cache on by itself once it answers.
 - `/tmp/warmbuild/src`: a symlink to a checkout, so `#filePath` and the debugger find real files.
   It points at the checkout of the newest `xcodebuild` the daemon saw start (or of the last
   `start` or `link`); cache keys do not depend on it.

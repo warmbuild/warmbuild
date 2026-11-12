@@ -23,16 +23,36 @@ const real = (p: string) => {
 export interface Repo {
   // The repository's shared git directory (the main checkout's .git); the same for all its worktrees.
   readonly commonDir: string;
+  // How repos.json names the repository: its main checkout (the shared git directory only for a bare
+  // repository), the same from every worktree.
+  readonly root: string;
   // The worktree a command ran in.
   readonly checkout: string;
 }
+
+// The main checkout of the repository with this shared git directory: the first entry of
+// `git worktree list`, unless the repository is bare.
+const rootOf = (commonDir: string) => {
+  const out = git(commonDir, ["worktree", "list", "--porcelain"]);
+  const [first = "", second = ""] = (out ?? "").split("\n");
+  if (!first.startsWith("worktree ") || second === "bare") return commonDir;
+  return real(first.slice("worktree ".length)) ?? commonDir;
+};
 
 export const repoOf = (dir: string): Repo | undefined => {
   const out = git(dir, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"])?.trim().split("\n");
   if (!out || out.length < 2) return undefined;
   const checkout = real(out[0]!);
   const commonDir = real(out[1]!);
-  return checkout && commonDir ? { checkout, commonDir } : undefined;
+  return checkout && commonDir ? { checkout, commonDir, root: rootOf(commonDir) } : undefined;
+};
+
+// The repository a repos.json entry names, as `Repo.root`: a checkout, any worktree, or the shared
+// git directory (which 1.9.0 recorded) all give the same answer. Undefined once it is gone.
+export const repoRoot = (entry: string): string | undefined => {
+  const commonDir = git(entry, ["rev-parse", "--path-format=absolute", "--git-common-dir"])?.trim();
+  const dir = commonDir ? real(commonDir) : undefined;
+  return dir ? rootOf(dir) : undefined;
 };
 
 // Every worktree of a repository that still exists, the main checkout first. Bare repositories have
