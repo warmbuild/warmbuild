@@ -36,6 +36,34 @@ jobs:
         id: warmbuild
       - name: Build and test
         run: .github/scripts/fixture-build.sh fill "$GITHUB_WORKSPACE"
+      - name: Dump report sources (exploration)
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/dump"
+          cd "$RUNNER_TEMP/dump"
+          cp -R "$RUNNER_TEMP/dd/Logs" logs || true
+          for r in "$RUNNER_TEMP"/dd/Logs/Test/*.xcresult; do
+            b=$(basename "$r" .xcresult)
+            xcrun xcresulttool get test-results summary --path "$r" > "$b.summary.json" 2>&1 || true
+            xcrun xcresulttool get test-results tests --path "$r" > "$b.tests.json" 2>&1 || true
+            xcrun xcresulttool get test-results insights --path "$r" > "$b.insights.json" 2>&1 || true
+            xcrun xcresulttool get build-results --path "$r" > "$b.build.json" 2>&1 || true
+            xcrun xcresulttool get log --path "$r" --type action > "$b.action-log.json" 2>&1 || true
+            xcrun xcresulttool get log --path "$r" --type build > "$b.build-log.json" 2>&1 || true
+            xcrun xcresulttool get test-results activities --path "$r" --test-id 'CatalogTests/testPassesOnRetry()' > "$b.activities.json" 2>&1 || true
+          done
+          xcrun xcresulttool help get > xcresulttool-help.txt 2>&1 || true
+          xcrun xcresulttool get --help >> xcresulttool-help.txt 2>&1 || true
+          xcrun xcresulttool get log --help >> xcresulttool-help.txt 2>&1 || true
+          xcrun xcresulttool get test-results --help >> xcresulttool-help.txt 2>&1 || true
+          find "$RUNNER_TEMP/dd/Build/Products" -name Assets.car -exec ls -l {} \; > assets.txt || true
+          cp "$RUNNER_TEMP"/*.log . || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-sources
+          path: ${{ runner.temp }}/dump
+          retention-days: 3
       - name: Check the cache was used
         if: steps.warmbuild.outputs.enabled != 'true'
         run: |

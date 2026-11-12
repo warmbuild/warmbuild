@@ -17,10 +17,22 @@ build_status=$?
 xcodebuild test -project Fixture.xcodeproj -scheme FixtureTests -destination 'platform=macOS' \
   -derivedDataPath "$dd" "${common[@]}" > "$RUNNER_TEMP/test.log" 2>&1
 test_status=$?
+# The newest iOS runtime's first iPhone; booting it is part of what the CI report measures.
+udid=$(xcrun simctl list -j devices available | python3 -c '
+import json, re, sys
+devices = json.load(sys.stdin)["devices"]
+ios = sorted((k for k in devices if re.search(r"\.iOS-[0-9]+(-[0-9]+)*$", k) and devices[k]),
+             key=lambda k: [int(x) for x in k.split(".iOS-")[1].split("-") if x.isdigit()])
+phones = [d for d in devices[ios[-1]] if d["name"].startswith("iPhone")] if ios else []
+print(phones[0]["udid"] if phones else "")')
+xcodebuild test -project Fixture.xcodeproj -scheme FixtureAppTests -destination "id=$udid" \
+  -derivedDataPath "$dd" -retry-tests-on-failure -test-iterations 2 "${common[@]}" > "$RUNNER_TEMP/test-ios.log" 2>&1
+ios_status=$?
+[ "$test_status" -eq 0 ] && test_status=$ios_status
 took=$((SECONDS - start))
 sleep 3
 
-logs=("$RUNNER_TEMP/build.log" "$RUNNER_TEMP/test.log")
+logs=("$RUNNER_TEMP/build.log" "$RUNNER_TEMP/test.log" "$RUNNER_TEMP/test-ios.log")
 hits=$(cat "${logs[@]}" | grep -c '^Cache hit' || true)
 misses=$(cat "${logs[@]}" | grep -c '^Cache miss' || true)
 echo "$name: build exit $build_status, test exit $test_status, ${took}s, Xcode cache hits $hits, misses $misses"

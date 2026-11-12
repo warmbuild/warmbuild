@@ -33,6 +33,16 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "6.0"
+  FixtureAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/FixtureAppTests]
+    dependencies:
+      - package: FixtureKit
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
 schemes:
   Fixture:
     build:
@@ -44,3 +54,9 @@ schemes:
         FixtureTests: [test]
     test:
       targets: [FixtureTests]
+  FixtureAppTests:
+    build:
+      targets:
+        FixtureAppTests: [test]
+    test:
+      targets: [FixtureAppTests]
