@@ -16,6 +16,7 @@ export default defineConfig(async () => {
             SESSION_SECRET: "test-session-secret-0123456789abcdef",
             PUBLIC_URL: "https://web.test",
             CACHE_URL: "https://cache.test",
+            ACTION_REF: "owner/repo@test",
             ADMIN_GITHUB_ID: "1",
             GITHUB_CLIENT_ID: "Iv1.test",
             GITHUB_CLIENT_SECRET: "test-client-secret",

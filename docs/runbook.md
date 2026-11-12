@@ -29,6 +29,22 @@ curl -sI https://warmbuild-dev.mikitahimpel.com/auth/github/login | grep -i loca
 
 Then run the macOS e2e by hand: `gh workflow run e2e-macos.yml --ref main`.
 
+## Publish the Action
+
+Workflows use the Action from the public repository `mikitahimpel/warmbuild-action`, which holds
+only released builds: `action.yml`, `action/main.mjs`, `action/post.mjs`, the bundled client in
+`action/client/`, a README and the MIT license. Release from a clean `main` with your own `gh`
+login (no deploy keys or tokens):
+
+```sh
+scripts/publish-action.sh 1.0.1      # builds, copies, checks for secrets/internal hosts, commits, tags v1.0.1, moves v1
+```
+
+Bump the patch for fixes, the minor for new inputs, the major (and the snippets'
+`ACTION_REF` in `alchemy.run.ts`) for breaking changes. The script refuses to publish when the
+files contain credentials, vault references or hosts other than the dev cache and dashboard.
+Users on `@v1` get the new release at their next run; pin `@v1.0.0` to hold a version.
+
 ## Kill switch
 
 Turns the cache off for everyone. Every cache call answers 503 and clients build without the cache:
@@ -97,6 +113,6 @@ Before the owner's first prod deploy:
    `alchemy.run.ts`. For warmbuild.dev, set `DOMAIN_ZONE=warmbuild.dev`, `CACHE_API_HOSTNAME` and
    `WEB_HOSTNAME`, and update the App's URLs.
 4. Approve the first tenants in the admin panel.
-5. Before customers: publish the Action to a public repository (`warmbuild/action`), since accounts
-   cannot use Actions from a private repository, and point `DEFAULT_URL`/`DEFAULT_WEB` in
+5. Before customers on prod: publish the Action as `warmbuild/action` (run the publish script with
+   `ACTION_REPO=warmbuild/action`), and point `DEFAULT_URL`/`DEFAULT_WEB` in
    `packages/client/src/cli.ts` and the `url` default in `action.yml` at prod.

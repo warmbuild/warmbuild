@@ -36,6 +36,8 @@ export const Me = Schema.Struct({
   tenants: Schema.Array(TenantSummary),
   installUrl: Schema.NullOr(Schema.String),
   cacheUrl: Schema.String,
+  // What workflows put in `uses:` on this stage.
+  actionRef: Schema.String,
 });
 export type Me = typeof Me.Type;
 
@@ -117,7 +119,7 @@ export const AuditEntry = Schema.Struct({
   detail: Schema.String,
 });
 
-export const CliConfig = Schema.Struct({ githubClientId: Schema.NullOr(Schema.String), cacheUrl: Schema.String });
+export const CliConfig = Schema.Struct({ githubClientId: Schema.NullOr(Schema.String), cacheUrl: Schema.String, actionRef: Schema.String });
 
 export const CliLogin = Schema.Struct({
   githubToken: Schema.String,

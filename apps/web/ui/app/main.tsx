@@ -3,9 +3,6 @@ import { StrictMode, useCallback, useEffect, useState, type ReactNode } from "re
 import { createRoot } from "react-dom/client";
 import { ApiError, call } from "./api.ts";
 
-// The public Action reference users add to their workflow.
-const ACTION = "warmbuild/action@v1";
-
 const bytes = (n: number) => {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
@@ -67,15 +64,21 @@ function App() {
   const installed = new URLSearchParams(window.location.search).get("installed");
   const [section, id, tab] = route;
   let body: ReactNode;
+  let current: TenantSummary | undefined;
   if (section === "admin" && data.isAdmin) body = <Admin tab={id ?? "tenants"} />;
   else {
     const tenant = data.tenants.find((t) => t.id === id) ?? (section === "t" && id && data.isAdmin ? undefined : data.tenants[0]);
+    current = tenant;
     const tenantId = tenant?.id ?? (section === "t" ? id : undefined);
     body = tenantId ? <TenantView key={tenantId} me={data} tenantId={tenantId} tab={tab ?? "overview"} /> : <NoTenants me={data} />;
   }
   return (
     <Shell me={data}>
-      {installed !== null && <div className="notice ok" style={{ marginBottom: 16 }}>The GitHub App is installed. New accounts wait for approval; you can set everything up meanwhile.</div>}
+      {installed !== null && (
+        <div className="notice ok" style={{ marginBottom: 16 }}>
+          The GitHub App is installed.{current?.status === "pending" && " New accounts wait for approval; you can set everything up meanwhile."}
+        </div>
+      )}
       {body}
     </Shell>
   );
@@ -148,12 +151,12 @@ function TenantView({ me, tenantId, tab }: { me: Me; tenantId: string; tab: stri
           <a key={key} className={tab === key ? "on" : ""} href={`#/t/${tenantId}/${key}`}>{label}</a>
         ))}
       </nav>
-      {tab === "tokens" ? <Tokens tenantId={tenantId} role={role} /> : tab === "rules" ? <Rules tenantId={tenantId} role={role} /> : <Overview tenant={t} />}
+      {tab === "tokens" ? <Tokens tenantId={tenantId} role={role} /> : tab === "rules" ? <Rules tenantId={tenantId} role={role} /> : <Overview tenant={t} actionRef={me.actionRef} />}
     </div>
   );
 }
 
-function Overview({ tenant }: { tenant: Tenant }) {
+function Overview({ tenant, actionRef }: { tenant: Tenant; actionRef: string }) {
   const stats = useLoad(() => call((c) => c.account.stats({ params: { tenantId: tenant.id } })), [tenant.id]);
   return (
     <div className="grid">
@@ -165,7 +168,7 @@ function Overview({ tenant }: { tenant: Tenant }) {
   contents: read
 steps:
   - uses: actions/checkout@v5
-  - uses: ${ACTION}
+  - uses: ${actionRef}
   - run: xcodebuild build -scheme App -destination 'generic/platform=iOS Simulator'`}</code></pre>
         <p className="small muted" style={{ marginBottom: 0 }}>
           By default, pushes to each repository’s default branch write to the cache and everything else only reads.

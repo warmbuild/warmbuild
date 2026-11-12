@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Publishes the GitHub Action to its public repository: builds the client bundle, copies only
+# the Action's files, checks them, commits, tags vX.Y.Z and moves the major tag vX.
+#   scripts/publish-action.sh 1.0.0
+# Uses the gh CLI's own login; needs push access to the target repository.
+set -euo pipefail
+
+version="${1:?usage: scripts/publish-action.sh X.Y.Z}"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be X.Y.Z" >&2; exit 1; }
+major="v${version%%.*}"
+repo="${ACTION_REPO:-mikitahimpel/warmbuild-action}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+source_sha="$(git -C "$root" rev-parse --short HEAD)"
+
+if [ -n "$(git -C "$root" status --porcelain -- action action.yml packages/client)" ]; then
+  echo "commit the Action and client changes first" >&2
+  exit 1
+fi
+
+pnpm --dir "$root" --filter @warmbuild/client build:action
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+if ! gh repo view "$repo" > /dev/null 2>&1; then
+  gh repo create "$repo" --public --description "Warmbuild: remote compilation cache for Xcode on GitHub Actions"
+fi
+gh repo clone "$repo" "$work/repo" -- --quiet
+cd "$work/repo"
+git config user.name "$(git -C "$root" config user.name)"
+git config user.email "$(git -C "$root" config user.email)"
+
+# Only the Action: the manifest, the two entry scripts and the bundled client.
+find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+mkdir -p action
+cp "$root/action.yml" .
+cp "$root/action/main.mjs" "$root/action/post.mjs" action/
+cp -R "$root/action/client" action/client
+cp "$root/scripts/action-repo/README.md" "$root/scripts/action-repo/LICENSE" .
+
+# Nothing secret or internal may ship: credentials, vault references, other hosts.
+if grep -rIlE 'pass://|BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|wbt_[A-Za-z0-9_-]{20,}|workers\.dev|gimpelllll|billet' . --exclude-dir=.git; then
+  echo "refusing to publish: the files above contain secrets or internal references" >&2
+  exit 1
+fi
+unexpected="$(grep -rhoIE 'https://[a-z0-9.-]*mikitahimpel\.com' . --exclude-dir=.git | sort -u | grep -vxE 'https://warmbuild-(cache-)?dev\.mikitahimpel\.com' || true)"
+if [ -n "$unexpected" ]; then
+  echo "refusing to publish: unexpected hosts: $unexpected" >&2
+  exit 1
+fi
+
+git add -A
+if git diff --cached --quiet; then
+  echo "no changes since the last release"
+else
+  git commit --quiet -m "release: v$version (warmbuild $source_sha)"
+fi
+git tag -a "v$version" -m "v$version (warmbuild $source_sha)"
+git tag -f -a "$major" -m "$major → v$version"
+git push --quiet origin HEAD:main "v$version"
+git push --quiet --force origin "refs/tags/$major"
+echo "published $repo v$version ($major) at $(git rev-parse HEAD)"
