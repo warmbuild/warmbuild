@@ -36,9 +36,8 @@ jobs:
       fail-fast: false
       matrix:
         copy: [a, b]
-    env:
-      DERIVED_DATA: ${{ runner.temp }}/dd
     steps:
+      - run: echo "DERIVED_DATA=$RUNNER_TEMP/dd" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
         with:
           path: warmbuild
