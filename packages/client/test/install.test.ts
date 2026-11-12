@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -23,10 +23,11 @@ const publish = (bundle: string, checksumOf = bundle) => {
 };
 
 // Asynchronous: the download server runs in this process.
-const run = (home: string, args: Array<string> = [], env: Record<string, string> = {}) =>
+const run = (home: string, args: Array<string> = [], env: Record<string, string> = {}, cwd = home) =>
   new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
     const child = spawn("sh", [script, ...args], {
-      env: { PATH: process.env.PATH ?? "", HOME: home, WARMBUILD_HOME: join(home, ".warmbuild"), WARMBUILD_DOWNLOAD_URL: base, WARMBUILD_ANY_OS: "1", ...env },
+      cwd,
+      env: { PATH: process.env.PATH ?? "", HOME: home, SHELL: "/bin/zsh", WARMBUILD_HOME: join(home, ".warmbuild"), WARMBUILD_DOWNLOAD_URL: base, WARMBUILD_ANY_OS: "1", WARMBUILD_INTERACTIVE: "0", ...env },
     });
     let stdout = "";
     let stderr = "";
@@ -85,5 +86,67 @@ describe("install.sh", () => {
     const profile = readFileSync(join(home, ".zshrc"), "utf8");
     expect(profile.match(/\.warmbuild\/bin/g)).toHaveLength(1);
     expect((await run(home, ["--bogus"])).status).toBe(1);
+  });
+
+  // A bundle that records how it was called: `login --check` succeeds once `login` ran.
+  const recorder = `
+    const fs = require("node:fs"), path = require("node:path");
+    const home = process.env.WARMBUILD_HOME, args = process.argv.slice(2).join(" ");
+    fs.appendFileSync(path.join(home, "calls"), args + "\\n");
+    if (args === "login --check") process.exit(fs.existsSync(path.join(home, "signed-in")) ? 0 : 1);
+    if (args === "login") fs.writeFileSync(path.join(home, "signed-in"), "");
+    if (args === "start") fs.writeFileSync(path.join(home, "repos.json"), "{}");
+  `.replace("const fs", "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url); const fs");
+  const calls = (home: string) => (existsSync(join(home, ".warmbuild/calls")) ? readFileSync(join(home, ".warmbuild/calls"), "utf8").trim().split("\n") : []);
+
+  it("without a terminal: prints the PATH and login steps, starts only in a repository or on an update", async () => {
+    const home = mkdtempSync(join(tmpdir(), "wb-install-"));
+    publish(recorder);
+    const outside = await run(home);
+    expect(outside.status, outside.stderr).toBe(0);
+    expect(outside.stdout).toContain("add it to PATH");
+    expect(outside.stdout).toContain(".warmbuild/bin/warmbuild login");
+    expect(outside.stdout).toContain("cd <your repository> &&");
+    expect(calls(home)).toEqual(["login --check"]);
+    expect(existsSync(join(home, ".zshrc"))).toBe(false);
+
+    const repo = join(home, "app");
+    mkdirSync(repo);
+    execFileSync("git", ["init", "-q"], { cwd: repo });
+    const inside = await run(home, [], {}, repo);
+    expect(inside.status, inside.stderr).toBe(0);
+    expect(calls(home)).toEqual(["login --check", "login --check", "start"]);
+    // An update from anywhere restarts the cache that is set up.
+    const update = await run(home);
+    expect(update.status).toBe(0);
+    expect(calls(home).at(-1)).toBe("start");
+  });
+
+  it("in a terminal: asks before editing the profile, signs in once, starts in a repository", async () => {
+    const home = mkdtempSync(join(tmpdir(), "wb-install-"));
+    publish(recorder);
+    const repo = join(home, "app");
+    mkdirSync(repo);
+    execFileSync("git", ["init", "-q"], { cwd: repo });
+    const tty = join(home, "answers");
+    writeFileSync(tty, "\n");
+    const first = await run(home, [], { WARMBUILD_INTERACTIVE: "1", WARMBUILD_TTY: tty }, repo);
+    expect(first.status, first.stderr).toBe(0);
+    expect(first.stdout).toContain("Add " + join(home, ".warmbuild/bin") + " to PATH in " + join(home, ".zshrc") + "? [Y/n]");
+    expect(readFileSync(join(home, ".zshrc"), "utf8")).toContain('export PATH="' + join(home, ".warmbuild/bin") + ':$PATH"');
+    expect(first.stdout).toContain("Open a new terminal");
+    expect(calls(home)).toEqual(["login --check", "login", "start"]);
+    // Again: no second profile line, no second sign-in.
+    const again = await run(home, [], { WARMBUILD_INTERACTIVE: "1", WARMBUILD_TTY: tty }, repo);
+    expect(again.status).toBe(0);
+    expect(readFileSync(join(home, ".zshrc"), "utf8").match(/\.warmbuild\/bin/g)).toHaveLength(1);
+    expect(calls(home).slice(3)).toEqual(["login --check", "start"]);
+
+    const declined = mkdtempSync(join(tmpdir(), "wb-install-"));
+    writeFileSync(join(declined, "answers"), "n\n");
+    const no = await run(declined, [], { WARMBUILD_INTERACTIVE: "1", WARMBUILD_TTY: join(declined, "answers") });
+    expect(no.status).toBe(0);
+    expect(existsSync(join(declined, ".zshrc"))).toBe(false);
+    expect(no.stdout).toContain("add it to PATH");
   });
 });

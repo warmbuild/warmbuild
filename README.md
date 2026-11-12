@@ -40,9 +40,7 @@ branch runs everything), and `warmbuild tests --changed` does the same for a loc
 On a developer's Mac, local builds read what CI filled (read-only):
 
 ```sh
-curl -fsSL https://warmbuild-dev.mikitahimpel.com/install.sh | sh
-~/.warmbuild/bin/warmbuild login
-cd your-app && ~/.warmbuild/bin/warmbuild start   # then: warmbuild status
+cd your-app && curl -fsSL https://warmbuild-dev.mikitahimpel.com/install.sh | sh   # then: warmbuild status
 ```
 
 See [docs/dev-cache.md](docs/dev-cache.md), also for the agent skill in `skills/warmbuild`.

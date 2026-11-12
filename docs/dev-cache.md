@@ -8,24 +8,30 @@ Needs: Xcode 26+, Node 20+, git, and a GitHub account that belongs to an approve
 
 ## Set up (once)
 
+In your repository:
+
 ```sh
-curl -fsSL https://warmbuild-dev.mikitahimpel.com/install.sh | sh         # ~/.warmbuild/bin/warmbuild; needs macOS and Node 20+
-echo 'export PATH="$HOME/.warmbuild/bin:$PATH"' >> ~/.zshrc
-echo 'export XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"' >> ~/.zshrc
-exec zsh
-warmbuild login                  # GitHub device code; the token goes to the Keychain
-cd ~/src/your-app                # the repository root
-warmbuild start                  # LaunchAgent + xcconfig; maps every worktree of this repository
+cd ~/src/your-app
+curl -fsSL https://warmbuild-dev.mikitahimpel.com/install.sh | sh
 ```
 
-Then quit and reopen Xcode once.
+That one command:
 
-The installer downloads `warmbuild.mjs` from a pinned release of
-[mikitahimpel/warmbuild-action](https://github.com/mikitahimpel/warmbuild-action/releases), checks
-it against the `warmbuild.mjs.sha256` published beside it, and writes `~/.warmbuild/bin/warmbuild`.
-It needs no sudo and changes no shell profile unless you add `| sh -s -- --add-to-path`. A copy is
-`install.sh` in the Action repository. Without Node 20+ or on another OS it stops with a message and
-installs nothing.
+1. downloads `warmbuild.mjs` from a pinned release of
+   [mikitahimpel/warmbuild-action](https://github.com/mikitahimpel/warmbuild-action/releases), checks
+   it against the `warmbuild.mjs.sha256` published beside it, and writes `~/.warmbuild/bin/warmbuild`
+   (no sudo; needs macOS and Node 20+, otherwise it stops with a message and installs nothing);
+2. offers to add `~/.warmbuild/bin` to PATH in `~/.zshrc` (`~/.bash_profile` for bash). Without a
+   terminal (an agent, a script) it only prints the line; `| sh -s -- --add-to-path` adds it without
+   asking, `--no-modify-path` never does;
+3. signs you in with a GitHub device code when there is no token yet (in a terminal; otherwise it
+   prints `warmbuild login`);
+4. runs `warmbuild start` when it runs inside a git repository: the LaunchAgent, which also starts
+   the cache at every login, and the link for every worktree of this repository. Outside one it
+   prints `cd <your repository> && warmbuild start`.
+
+Run it again to update: it replaces the CLI and restarts the cache on the new version (from any
+directory, once the cache is set up). A copy is `install.sh` in the Action repository.
 
 `login` prints `Open https://github.com/login/device and enter the code XXXX-XXXX`, then
 `Signed in to <account>. The token is in the macOS Keychain (service warmbuild) (read-only, until …)`.
