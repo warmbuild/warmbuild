@@ -68,6 +68,10 @@ export interface FireOptions {
   readonly burst?: boolean;
   /** Draw at this fraction of the CSS pixel size. */
   readonly scale?: number;
+  /** Most pixels to draw per frame, so a full-bleed canvas on a big screen costs no more than a panel. */
+  readonly budget?: number;
+  /** Time multiplier: below 1 the flame moves slower and calmer. */
+  readonly speed?: number;
 }
 
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -103,6 +107,8 @@ export const startFire = (canvas: HTMLCanvasElement, options: FireOptions = {}):
 
   const baseHeat = options.heat ?? 1;
   let scale = options.scale ?? 0.5;
+  const budget = options.budget ?? Infinity;
+  const speed = options.speed ?? 1;
   const still = reduced() || software;
   let heat = options.burst ? 0.2 : baseHeat;
   let amount = options.burst ? 0.35 : 1;
@@ -119,8 +125,9 @@ export const startFire = (canvas: HTMLCanvasElement, options: FireOptions = {}):
 
   const resize = () => {
     const dpr = Math.min(devicePixelRatio || 1, 1.5);
-    const w = Math.max(1, Math.round(canvas.clientWidth * dpr * scale));
-    const h = Math.max(1, Math.round(canvas.clientHeight * dpr * scale));
+    const fit = Math.min(1, Math.sqrt(budget / Math.max(1, canvas.clientWidth * canvas.clientHeight * (dpr * scale) ** 2)));
+    const w = Math.max(1, Math.round(canvas.clientWidth * dpr * scale * fit));
+    const h = Math.max(1, Math.round(canvas.clientHeight * dpr * scale * fit));
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
@@ -153,7 +160,7 @@ export const startFire = (canvas: HTMLCanvasElement, options: FireOptions = {}):
       degraded = true;
       scale *= 0.6;
     }
-    time += dt;
+    time += dt * speed;
     pointer.x += (pointer.tx - pointer.x) * Math.min(1, dt * 3);
     pointer.y += (pointer.ty - pointer.y) * Math.min(1, dt * 3);
     if (burstAt >= 0) {

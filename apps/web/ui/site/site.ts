@@ -88,7 +88,9 @@ if (/(?:^|;\s*)wb_signed_in=1/.test(document.cookie)) {
       }
       for (const a of $$<HTMLAnchorElement>("[data-cta]")) {
         a.href = "/app/";
-        a.textContent = pending ? "Open dashboard (pending approval)" : "Open dashboard";
+        // Same label either way: the header already shows "Pending approval", and a longer label here
+        // would widen the hero's button after first paint.
+        a.textContent = "Open dashboard";
       }
       wireMenus();
     })
