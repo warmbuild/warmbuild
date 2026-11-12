@@ -7,6 +7,7 @@ import { HttpRouter, HttpServer } from "effect/http";
 import { type Env, WebEnv } from "./env.ts";
 import { GitHub, GitHubApp } from "./GitHub.ts";
 import { ApiLive } from "./Http.ts";
+import { mcpSignIn } from "./McpSignIn.ts";
 import { DASHBOARD, finishLogin, logout, setup, startLogin, webhook } from "./Routes.ts";
 import { Store } from "./Store.ts";
 import { recheckAccess } from "./TeamAccess.ts";
@@ -57,6 +58,7 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
     if (request.method === "GET" && (pathname === "/auth/github/login" || pathname === "/auth/github")) return startLogin(env, request);
     if (request.method === "GET" && pathname === "/auth/github/callback") return finishLogin(env, request, run);
     if (pathname === "/auth/logout") return logout(env);
+    if (request.method === "GET" && pathname === "/auth/mcp") return mcpSignIn(env, request);
     if (request.method === "GET" && pathname === "/setup") return setup(request);
     if (request.method === "POST" && pathname === "/github/webhook") return webhook(env, request, run);
     if (pathname === "/app") return Response.redirect(new URL(DASHBOARD, request.url).toString(), 301);

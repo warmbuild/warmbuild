@@ -1,6 +1,6 @@
 // Renders the setup content into static HTML with the primitives' classes (CodeBlock, Text), for the
 // landing page and /docs/. Runs at build time from vite.config.ts; the pages need no script for it.
-import { ACTION_VERSION, SETUP, type SetupBlock } from "./setup.ts";
+import { ACTION_VERSION, MCP_URL, SETUP, type SetupBlock } from "./setup.ts";
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -48,4 +48,5 @@ export const renderSetup = (html: string) =>
   html
     .replace("<!--setup-->", SETUP.map((b) => block(b, "h3")).join(""))
     .replace("<!--setup:docs-->", SETUP.map((b) => block(b, "h2")).join(""))
-    .replaceAll("{{ACTION_VERSION}}", ACTION_VERSION);
+    .replaceAll("{{ACTION_VERSION}}", ACTION_VERSION)
+    .replaceAll("{{MCP_URL}}", MCP_URL);

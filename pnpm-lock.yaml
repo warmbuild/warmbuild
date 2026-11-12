@@ -170,6 +170,9 @@ catalogs:
     '@cloudflare/vitest-plugin':
       specifier: 1.7.0
       version: 1.7.0
+    '@cloudflare/workers-oauth-provider':
+      specifier: 1.2.4
+      version: 1.2.4
     '@cloudflare/workers-types':
       specifier: 5.20261110.1
       version: 5.20261110.1
@@ -277,6 +280,43 @@ importers:
       '@warmbuild/backend':
         specifier: workspace:*
         version: link:../../packages/backend
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.4
+    devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.7.0(@cloudflare/workers-types@5.20261110.1)(@types/node@24.19.2)(vitest@5.1.0(@types/node@24.19.2)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(yaml@2.9.1)))
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261110.1
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.1.4)(vitest@5.1.0(@types/node@24.19.2)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(yaml@2.9.1)))
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@24.19.2)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(yaml@2.9.1))
+
+  apps/mcp:
+    dependencies:
+      '@cloudflare/workers-oauth-provider':
+        specifier: 'catalog:'
+        version: 1.2.4
+      '@effect/sql-d1':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.1.4)
+      '@warmbuild/api':
+        specifier: workspace:*
+        version: link:../../packages/api
+      '@warmbuild/backend':
+        specifier: workspace:*
+        version: link:../../packages/backend
+      '@warmbuild/client':
+        specifier: workspace:*
+        version: link:../../packages/client
       effect:
         specifier: 'catalog:'
         version: 4.1.4
@@ -669,6 +709,9 @@ packages:
     engines: {node: '>=16'}
     cpu: [x64]
     os: [win32]
+
+  '@cloudflare/workers-oauth-provider@1.2.4':
+    resolution: {integrity: sha512-ayo6Z8DBHdAxwDpplFU8BrEoxoSn6wNo+E7ypTENRHUOc8R89A8/+nZ+a8pMZjjXzF0JXfpYXhw/7qqG+DC18Q==}
 
   '@cloudflare/workers-types@5.20261110.1':
     resolution: {integrity: sha512-XOr3TDQ2sNDiP9zoZtdwYVhuLZ3aFY+G+G4iSeNO9p/HDSveZJpyCbUtmpEElaClLBe9hIzfN26qd0i/S7ksPg==}
@@ -2381,6 +2424,8 @@ snapshots:
 
   '@cloudflare/workerd-windows-64@1.20261110.1':
     optional: true
+
+  '@cloudflare/workers-oauth-provider@1.2.4': {}
 
   '@cloudflare/workers-types@5.20261110.1': {}
 

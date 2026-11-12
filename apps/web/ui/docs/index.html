@@ -40,6 +40,7 @@
         <a href="#ci">CI: the GitHub Action</a>
         <a href="#mac">Mac: the CLI</a>
         <a href="#agents">Coding agents</a>
+        <a href="#mcp">MCP server</a>
         <a href="#report">The CI report</a>
         <a href="#selection">Test selection</a>
         <a href="#rules">Write rules</a>
@@ -69,6 +70,27 @@
         </section>
 
         <div class="setup"><!--setup:docs--></div>
+
+        <section id="mcp" aria-labelledby="mcp-title">
+          <h2 id="mcp-title">MCP server: agents without a shell</h2>
+          <p>
+            Agents that cannot run the CLI (Claude on the web and desktop, cloud agents) read the same CI reports through
+            Warmbuild’s remote MCP server. Add its URL as a remote server; the first call opens a sign-in with the same
+            GitHub account as the dashboard, and the agent then reads what you can: your accounts, and repositories shared with you through team access. Every tool only reads.
+          </p>
+          <p><code>{{MCP_URL}}</code></p>
+          <ul>
+            <li><b>Claude (web and desktop):</b> Settings → Connectors → <em>Add custom connector</em>, paste the URL.</li>
+            <li><b>Claude Code:</b> <code>claude mcp add --transport http warmbuild {{MCP_URL}}</code>, then <code>/mcp</code> to sign in. With a shell, the CLI and skill above do more.</li>
+            <li><b>Cursor:</b> in <code>~/.cursor/mcp.json</code>, <code>{"mcpServers": {"warmbuild": {"url": "{{MCP_URL}}"}}}</code>.</li>
+            <li><b>Codex:</b> in <code>~/.codex/config.toml</code>, <code>[mcp_servers.warmbuild]</code> with <code>url = "{{MCP_URL}}"</code>, then <code>codex mcp login warmbuild</code>.</li>
+          </ul>
+          <p>
+            Tools: <code>list_repositories</code>; <code>latest_ci_report</code> for a repository, branch or pull request (where the minutes went, cache hits and misses, failed and flaky tests, findings);
+            <code>why_cache_miss</code> for a target; <code>tests</code> (slow, flaky or failing); <code>pr_test_selection</code> (what a pull request ran and why); and <code>build_insights</code>.
+            Results are short: names, durations and counts, never source or logs. Access lasts an hour and renews for 30 days.
+          </p>
+        </section>
 
         <section id="report" aria-labelledby="report-title">
           <h2 id="report-title">The CI report</h2>

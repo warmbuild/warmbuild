@@ -5,6 +5,7 @@
 
 export const ACTION_VERSION = "v1.11.0";
 export const SITE = "https://warmbuild-dev.mikitahimpel.com";
+export const MCP_URL = "https://warmbuild-mcp-dev.mikitahimpel.com/mcp";
 
 export interface SetupBlock {
   readonly id: string;
@@ -76,6 +77,7 @@ curl -fsSL ${SITE}/install.sh | sh`,
     notes: [
       "For one repository, use `.claude/skills/warmbuild/` instead.",
       `For other agents (Codex, Cursor), paste [the AGENTS.md snippet](https://github.com/mikitahimpel/warmbuild-action/blob/${ACTION_VERSION}/skills/warmbuild/AGENTS-snippet.md) into AGENTS.md.`,
+      `No shell (Claude on the web, cloud agents)? Add the MCP server \`${MCP_URL}\` ([how](/docs/#mcp)).`,
     ],
   },
 ];
