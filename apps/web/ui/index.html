@@ -3,88 +3,307 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Warmbuild</title>
-    <meta name="description" content="A remote compilation cache for Xcode 26+ on GitHub Actions. One line in your workflow." />
-    <link rel="stylesheet" href="/styles.css" />
-    <style>
-      .hero { padding: 72px 0 40px; }
-      .hero h1 { font-size: clamp(32px, 6vw, 52px); line-height: 1.08; letter-spacing: -0.035em; margin: 0 0 16px; max-width: 14em; }
-      .hero p { font-size: 18px; color: var(--text-2); max-width: 36em; margin: 0 0 28px; }
-      .points { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 48px 0; }
-      .points h3 { margin: 0 0 6px; font-size: 15px; }
-      .points p { margin: 0; color: var(--text-2); font-size: 14px; }
-      .numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 24px 0 8px; }
-      footer { color: var(--text-3); font-size: 13px; padding: 40px 0; }
-      .yaml .add { color: var(--accent); font-weight: 650; }
-    </style>
+    <title>Warmbuild · We keep your Xcode cache hot</title>
+    <meta name="description" content="A remote compilation cache for Xcode 26+ on GitHub Actions. One line in your workflow, and a fresh runner builds from what earlier builds compiled." />
+    <meta name="theme-color" content="#0a0706" />
+    <meta property="og:title" content="Warmbuild · We keep your Xcode cache hot" />
+    <meta property="og:description" content="Remote compilation cache for Xcode 26+ on GitHub Actions. One line in your workflow." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='1' x2='0' y2='0'%3E%3Cstop offset='0' stop-color='%23ff3d0a'/%3E%3Cstop offset='1' stop-color='%23ffc35c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M16.4 5.5c1.6 3.9 6.6 6.4 6.6 11.8a7 7 0 0 1-14 0c0-2.8 1.4-4.7 3-6 .2 2 1.1 3.3 2.5 3.9-.5-3.8.5-7 1.9-9.7z' fill='%23170904'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;600&display=swap" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;600&display=swap" /></noscript>
+    <script>document.documentElement.classList.add("js")</script>
+    <script type="module" src="./landing/main.ts"></script>
   </head>
   <body>
-    <header class="wrap bar">
-      <a class="logo" href="/"><i></i>Warmbuild</a>
-      <span class="spacer"></span>
-      <a class="btn" href="/app/">Dashboard</a>
-      <a class="btn primary" href="/auth/github/login">Sign in with GitHub</a>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="nav">
+      <div class="wrap nav-in">
+        <a class="logo" href="/" aria-label="Warmbuild home">
+          <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#flame-mark" /></svg>
+          <span>Warmbuild</span>
+        </a>
+        <nav class="links" aria-label="Sections">
+          <a href="#race">Speed</a>
+          <a href="#how">How it works</a>
+          <a href="#trust">Security</a>
+          <a href="#pricing">Pricing</a>
+        </nav>
+        <span class="spacer"></span>
+        <a class="btn ghost hide-sm" href="/app/">Dashboard</a>
+        <a class="btn hot sm" href="/auth/github/login"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg>Sign in</a>
+      </div>
     </header>
-    <main class="wrap">
-      <section class="hero">
-        <h1>Xcode builds that start warm.</h1>
-        <p>
-          Warmbuild is a hosted remote compilation cache for Xcode 26+. CI runners and Macs share compiled
-          modules, so a fresh runner reuses what an earlier build already compiled.
-        </p>
-        <div class="row">
-          <a class="btn primary" href="/auth/github/login">Get started</a>
-          <a class="btn" href="#how">How it works</a>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <canvas class="fire" id="hero-fire" aria-hidden="true"></canvas>
+        <div class="hero-shade" aria-hidden="true"></div>
+        <div class="wrap hero-in">
+          <p class="eyebrow"><span class="pulse" aria-hidden="true"></span>Remote compilation cache · Xcode 26+</p>
+          <h1 id="hero-title">We keep your Xcode cache <em class="heat">hot.</em></h1>
+          <p class="lede">
+            Warmbuild compiles once and serves it everywhere. Every GitHub Actions runner starts warm,
+            from one line in your workflow.
+          </p>
+          <div class="cta">
+            <a class="btn hot lg" href="/auth/github/login"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg>Sign in with GitHub</a>
+            <a class="btn ghost lg" href="#how">Read the docs <span aria-hidden="true">→</span></a>
+          </div>
+          <dl class="hero-stats">
+            <div><dt>Swift compile</dt><dd><s>785 s</s> 11 s</dd></div>
+            <div><dt>Cache hits</dt><dd>1239 <span>/ 0 misses</span></dd></div>
+            <div><dt>Setup</dt><dd>1 line</dd></div>
+          </dl>
         </div>
       </section>
 
-      <section class="card">
-        <h2>One line in your workflow</h2>
-        <p class="sub">Add the step before <code>xcodebuild</code>. Your build command stays as it is.</p>
-        <pre class="yaml"><code>permissions:
-  id-token: write
-  contents: read
-jobs:
-  build:
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v5
-<span class="add">      - uses: <span id="action-ref">mikitahimpel/warmbuild-action@v1</span></span>
-      - run: xcodebuild build -scheme App -destination 'generic/platform=iOS Simulator'</code></pre>
+      <section id="race" class="section race-section" aria-labelledby="race-title">
+        <div class="wrap">
+          <p class="kicker reveal">01 · Cold vs hot</p>
+          <h2 id="race-title" class="reveal">Same app. Same runner.<br /><span class="dim">One of them was already warm.</span></h2>
+          <div class="race reveal" data-race>
+            <div class="lane cold">
+              <div class="lane-head">
+                <span class="badge"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#snow" /></svg>Cold build</span>
+                <span class="clock" aria-hidden="true"><b data-clock="521">0</b><small>s</small></span>
+              </div>
+              <div class="cells" data-cells></div>
+              <div class="track"><i></i></div>
+              <p class="lane-foot">No cache. Every file compiled from scratch: <strong>521 s</strong>.</p>
+            </div>
+            <div class="lane warm">
+              <div class="lane-head">
+                <span class="badge"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#flame" /></svg>Warm build</span>
+                <span class="clock" aria-hidden="true"><b data-clock="265">0</b><small>s</small></span>
+              </div>
+              <div class="cells" data-cells></div>
+              <div class="track"><i></i></div>
+              <p class="lane-foot">Served from Warmbuild: <strong>265 s</strong>. Done while the cold one is halfway.</p>
+            </div>
+            <button class="replay" type="button" data-replay>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.8h-2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              Race again
+            </button>
+          </div>
+          <div class="stats">
+            <div class="stat reveal">
+              <p class="stat-v"><span data-count="785">785</span> s <span class="arrow" aria-hidden="true">→</span> <span class="ember" data-count="11">11</span> s</p>
+              <p class="stat-l">Swift compile time, cold vs from the cache</p>
+            </div>
+            <div class="stat reveal">
+              <p class="stat-v"><span class="ember" data-count="1239">1239</span> <span class="slash">/</span> <span data-count="0">0</span></p>
+              <p class="stat-l">Cache hits / misses on the warm app build</p>
+            </div>
+            <div class="stat reveal">
+              <p class="stat-v"><span class="ember" data-count="198">198</span> <span class="slash">/</span> <span data-count="0">0</span></p>
+              <p class="stat-l">Hits / misses for our fixture on a brand-new runner</p>
+            </div>
+          </div>
+          <p class="note reveal">Measured on GitHub-hosted macOS runners: a mid-size iOS app built plain, then again from the cache.</p>
+        </div>
       </section>
 
-      <section class="numbers">
-        <div class="tile"><div class="label">App build, cold</div><div class="value">521 s</div></div>
-        <div class="tile"><div class="label">Same build from the cache</div><div class="value">265 s</div></div>
-        <div class="tile"><div class="label">Cache hits / misses</div><div class="value">1239 / 0</div></div>
+      <section id="setup" class="section" aria-labelledby="setup-title">
+        <div class="wrap split">
+          <div>
+            <p class="kicker reveal">02 · One line</p>
+            <h2 id="setup-title" class="reveal">Light it with<br />one line of YAML.</h2>
+            <p class="body reveal">
+              Add the step before <code>xcodebuild</code> and let the job request an OIDC token. Your build
+              command stays exactly as it is.
+            </p>
+            <ul class="ticks reveal">
+              <li>No secrets to paste</li>
+              <li>No wrapper, no custom toolchain</li>
+              <li>Hits, misses and bytes in the job summary</li>
+            </ul>
+          </div>
+          <figure class="term reveal" data-term>
+            <div class="term-bar">
+              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="term-name">.github/workflows/build.yml</span>
+              <button class="copy" type="button" data-copy aria-label="Copy workflow">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.2" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+                <span data-copy-label>Copy</span>
+              </button>
+            </div>
+<pre><code><span class="k">jobs</span>:
+  <span class="k">build</span>:
+    <span class="k">runs-on</span>: macos-26
+    <span class="k">permissions</span>:
+<span class="add" data-type>      <span class="k">id-token</span>: write</span>
+      <span class="k">contents</span>: read
+    <span class="k">steps</span>:
+      - <span class="k">uses</span>: actions/checkout@v5
+<span class="add" data-type>      - <span class="k">uses</span>: <span id="action-ref">mikitahimpel/warmbuild-action@v1</span></span>
+      - <span class="k">run</span>: xcodebuild build -scheme App</code></pre>
+            <figcaption class="sr-only">A GitHub Actions job with two added lines: the id-token permission and the Warmbuild action.</figcaption>
+          </figure>
+        </div>
       </section>
-      <p class="muted small">Measured on a GitHub-hosted macOS runner with a mid-size iOS app.</p>
 
-      <section id="how" class="points">
-        <div class="card">
-          <h3>Xcode's own cache</h3>
-          <p>Xcode 26 compiles through a content-addressed cache. Warmbuild is the remote service behind it, so it needs no wrappers and no custom toolchain.</p>
+      <section id="how" class="section" aria-labelledby="how-title">
+        <div class="wrap">
+          <p class="kicker reveal">03 · How it works</p>
+          <h2 id="how-title" class="reveal">From Xcode to the edge<br /><span class="dim">and back in milliseconds.</span></h2>
+          <ol class="steps">
+            <li class="step reveal">
+              <svg class="diag" viewBox="0 0 200 110" aria-hidden="true">
+                <rect class="node" x="14" y="30" width="62" height="50" rx="10" />
+                <text x="45" y="59" class="lbl">Xcode</text>
+                <path class="wire" d="M76 55 H124" />
+                <circle class="pkt" r="3.5"><animateMotion dur="1.6s" repeatCount="indefinite" path="M76 55 H124" /></circle>
+                <rect class="node hot" x="124" y="30" width="62" height="50" rx="10" />
+                <text x="155" y="52" class="lbl sm">CAS</text>
+                <text x="155" y="66" class="lbl sm dimtxt">key → id</text>
+              </svg>
+              <span class="num">1</span>
+              <h3>Xcode asks</h3>
+              <p>Xcode 26 compiles through its own content-addressed cache and asks the local service before it compiles a file.</p>
+            </li>
+            <li class="step reveal">
+              <svg class="diag" viewBox="0 0 200 110" aria-hidden="true">
+                <rect class="node hot" x="20" y="14" width="96" height="36" rx="9" />
+                <text x="68" y="36" class="lbl sm">local tier</text>
+                <rect class="node" x="20" y="60" width="96" height="36" rx="9" />
+                <text x="68" y="82" class="lbl sm">remote tier</text>
+                <path class="wire" d="M116 32 H150 M116 78 H150" />
+                <circle class="check" cx="166" cy="55" r="16" />
+                <path class="tick" d="M159 55 l5 5 l9 -10" />
+              </svg>
+              <span class="num">2</span>
+              <h3>Two tiers, verified</h3>
+              <p>The Warmbuild client answers from disk first, then the network, and rehashes every object it reads. A mismatch is a miss.</p>
+            </li>
+            <li class="step reveal">
+              <svg class="diag" viewBox="0 0 200 110" aria-hidden="true">
+                <circle class="ring r1" cx="100" cy="55" r="18" />
+                <circle class="ring r2" cx="100" cy="55" r="18" />
+                <circle class="node hot" cx="100" cy="55" r="18" />
+                <text x="100" y="59" class="lbl sm">edge</text>
+                <path class="wire" d="M20 55 H82 M118 55 H180" />
+                <circle class="pkt" r="3.5"><animateMotion dur="1.2s" repeatCount="indefinite" path="M20 55 H82" /></circle>
+                <circle class="pkt" r="3.5"><animateMotion dur="1.2s" begin="0.6s" repeatCount="indefinite" path="M118 55 H180" /></circle>
+              </svg>
+              <span class="num">3</span>
+              <h3>Batched to the edge</h3>
+              <p>Up to 128 lookups ride in one request to Cloudflare's edge, which keeps the hottest objects next to your runner.</p>
+            </li>
+            <li class="step reveal">
+              <svg class="diag" viewBox="0 0 200 110" aria-hidden="true">
+                <ellipse class="node" cx="100" cy="30" rx="44" ry="11" />
+                <path class="node" d="M56 30 V80 A44 11 0 0 0 144 80 V30" />
+                <path class="band" d="M56 47 A44 11 0 0 0 144 47 M56 64 A44 11 0 0 0 144 64" />
+                <text x="100" y="72" class="lbl sm">R2</text>
+                <circle class="pkt" r="3.5"><animateMotion dur="1.4s" repeatCount="indefinite" path="M100 -4 V30" /></circle>
+              </svg>
+              <span class="num">4</span>
+              <h3>Stored in R2</h3>
+              <p>Results land in your own store with a bundle per entry, so a hit costs one read. Entries expire after 7 days.</p>
+            </li>
+          </ol>
+          <div class="rules">
+            <div class="rule reveal">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9c0 5-6 4-12 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+              <p><strong>Default branch writes. Pull requests only read.</strong> Change it per repository under write rules.</p>
+            </div>
+            <div class="rule reveal">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /><path d="M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <p><strong>Never breaks a build.</strong> Slow, down or switched off: Xcode simply compiles locally, as it always did.</p>
+            </div>
+          </div>
         </div>
-        <div class="card">
-          <h3>No secrets in CI</h3>
-          <p>The Action signs in with GitHub's OIDC token. Writes come only from branches you allow: by default, each repository's default branch. Pull requests only read.</p>
+      </section>
+
+      <section id="trust" class="section" aria-labelledby="trust-title">
+        <div class="wrap">
+          <p class="kicker reveal">04 · Security</p>
+          <h2 id="trust-title" class="reveal">Hot, not reckless.</h2>
+          <div class="trust">
+            <article class="tcard reveal">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2" /><rect x="13.5" y="3" width="7.5" height="7.5" rx="2" /><rect x="3" y="13.5" width="7.5" height="7.5" rx="2" /><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" /></svg>
+              <h3>Tenant isolation</h3>
+              <p>Every account has its own keys in the store. Nothing is shared or deduplicated across accounts.</p>
+            </article>
+            <article class="tcard reveal">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="4" /><path d="M12 12h9M18 12v3M21 12v2" stroke-linecap="round" /></svg>
+              <h3>OIDC sign-in</h3>
+              <p>The Action trades GitHub's short-lived OIDC token for a session. No API keys to paste or rotate.</p>
+            </article>
+            <article class="tcard reveal">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7" stroke-linecap="round" /><path d="M15 17l2 2 4-4.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <h3>Verify on read</h3>
+              <p>Objects are addressed by their hash and checked again on every read. Pull requests can never write.</p>
+            </article>
+            <article class="tcard reveal">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8" stroke-linecap="round" /><path d="M7 6.3a8 8 0 1 0 10 0" stroke-linecap="round" /></svg>
+              <h3>Kill switch</h3>
+              <p>One switch turns the remote cache off for everyone. Builds keep running, just without the heat.</p>
+            </article>
+          </div>
         </div>
-        <div class="card">
-          <h3>Never breaks a build</h3>
-          <p>Every object is checked against its hash when it is read. If the service is slow or down, Xcode compiles locally as it always did.</p>
-        </div>
-        <div class="card">
-          <h3>Your data stays yours</h3>
-          <p>Every account has its own store. Nothing is shared or deduplicated across accounts, and entries expire after 7 days.</p>
+      </section>
+
+      <section id="pricing" class="section" aria-labelledby="pricing-title">
+        <div class="wrap">
+          <div class="price reveal">
+            <div>
+              <p class="kicker">05 · Pricing</p>
+              <h2 id="pricing-title">Free while in beta.</h2>
+              <p class="body">We approve accounts by hand while we turn up the heat. Sign in, install the GitHub App, and we will let you in.</p>
+            </div>
+            <div class="price-side">
+              <p class="price-tag"><span>$0</span> during beta</p>
+              <p class="price-sub">Approval required</p>
+              <a class="btn hot" href="/auth/github/login">Request access</a>
+            </div>
+          </div>
         </div>
       </section>
     </main>
-    <script>
-      fetch("/api/cli/config")
-        .then((r) => (r.ok ? r.json() : undefined))
-        .then((c) => c && c.actionRef && (document.getElementById("action-ref").textContent = c.actionRef))
-        .catch(() => {});
-    </script>
-    <footer class="wrap">Warmbuild · early access: accounts are approved by hand.</footer>
+
+    <footer class="end" aria-labelledby="end-title">
+      <div class="end-stage">
+      <canvas class="fire" id="end-fire" aria-hidden="true"></canvas>
+      <div class="wrap end-in">
+        <h2 id="end-title" class="reveal">Stop building cold.</h2>
+        <p class="lede reveal">Your next runner could start warm.</p>
+        <div class="cta reveal">
+          <a class="btn hot lg" href="/auth/github/login"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg>Sign in with GitHub</a>
+        </div>
+      </div>
+      </div>
+      <div class="wrap foot">
+        <span class="logo small"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#flame-mark" /></svg>Warmbuild</span>
+        <span class="spacer"></span>
+        <a href="/app/">Dashboard</a>
+        <a href="#how">Docs</a>
+        <span class="muted">Beta · accounts approved by hand</span>
+      </div>
+    </footer>
+
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <defs>
+        <linearGradient id="mark-g" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0" stop-color="#ff3d0a" />
+          <stop offset="1" stop-color="#ffc35c" />
+        </linearGradient>
+        <symbol id="flame-mark" viewBox="0 0 32 32">
+          <rect width="32" height="32" rx="8" fill="url(#mark-g)" />
+          <path d="M16.4 5.5c1.6 3.9 6.6 6.4 6.6 11.8a7 7 0 0 1-14 0c0-2.8 1.4-4.7 3-6 .2 2 1.1 3.3 2.5 3.9-.5-3.8.5-7 1.9-9.7z" fill="#170904" />
+        </symbol>
+        <symbol id="gh" viewBox="0 0 16 16">
+          <path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" />
+        </symbol>
+        <symbol id="flame" viewBox="0 0 16 16">
+          <path fill="currentColor" d="M8.3 1c.8 2 3.4 3.3 3.4 6.1a3.7 3.7 0 0 1-7.4 0c0-1.5.7-2.5 1.6-3.2.1 1.1.6 1.8 1.3 2.1-.3-2 .3-3.6 1.1-5z" />
+        </symbol>
+        <symbol id="snow" viewBox="0 0 16 16">
+          <path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M8 1.5v13M2.4 4.8l11.2 6.4M2.4 11.2l11.2-6.4M6.3 2.6 8 4l1.7-1.4M6.3 13.4 8 12l1.7 1.4" />
+        </symbol>
+      </defs>
+    </svg>
   </body>
 </html>
