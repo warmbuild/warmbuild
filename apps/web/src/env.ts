@@ -17,6 +17,9 @@ export interface Env {
   readonly GITHUB_CLIENT_ID?: string;
   readonly GITHUB_CLIENT_SECRET?: string;
   readonly GITHUB_WEBHOOK_SECRET?: string;
+  // The App's own credentials: repository access checks for developers (team access).
+  readonly GITHUB_APP_ID?: string;
+  readonly GITHUB_APP_PRIVATE_KEY?: string;
   readonly CLOUDFLARE_ACCOUNT_ID?: string;
   readonly ANALYTICS_API_TOKEN?: string;
   readonly USAGE_DATASET?: string;

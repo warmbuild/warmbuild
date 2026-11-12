@@ -201,9 +201,74 @@ export const CliLogin = Schema.Struct({
   name: Schema.optional(Schema.String),
   // A token that can also write. Only an admin of the account gets one; the default reads only.
   write: Schema.optional(Schema.Boolean),
+  // The GitHub repositories (owner/name) this Mac builds. A user who is no member of the account
+  // gets read access to those of them GitHub lists them as a collaborator on.
+  repositories: Schema.optional(Schema.Array(Schema.String.check(Schema.isMaxLength(200))).check(Schema.isMaxLength(50))),
 });
 
-export const CliToken = Schema.Struct({ token: Schema.String, tenant: Schema.String, expiresAt: Schema.Number });
+export const CliToken = Schema.Struct({
+  token: Schema.String,
+  tenant: Schema.String,
+  expiresAt: Schema.Number,
+  // Set when the token reads only some repositories (GitHub access or an invite): owner/name, or `*`.
+  repositories: Schema.optional(Schema.Array(Schema.String)),
+});
+
+// How a developer reaches the account: `admin` and `member` through the GitHub App installation
+// (organisation members, the owner of a personal account), `github` as a collaborator on a
+// repository, `invite` through an invite link.
+// `former`: still has tokens or builds on record but none of these any more.
+export const Access = Schema.Literals(["admin", "member", "github", "invite", "former"]);
+
+// One developer on the team page: who used the cache and how well it served them (30 days).
+export const Developer = Schema.Struct({
+  userId: Schema.String,
+  login: Schema.String,
+  avatarUrl: Schema.NullOr(Schema.String),
+  access: Access,
+  repositories: Schema.Array(Schema.String),
+  // When the repository or invite access ends, if it does.
+  accessUntil: Schema.NullOr(Schema.Number),
+  tokens: Schema.Number,
+  lastUsedAt: Schema.NullOr(Schema.Number),
+  builds: Schema.Number,
+  lastBuildAt: Schema.NullOr(Schema.Number),
+  hits: Schema.Number,
+  misses: Schema.Number,
+  revoked: Schema.Boolean,
+});
+export type Developer = typeof Developer.Type;
+
+export const Team = Schema.Struct({
+  // False when the build statistics (Analytics Engine) could not be read; the rest still shows.
+  statsAvailable: Schema.Boolean,
+  developers: Schema.Array(Developer),
+});
+export type Team = typeof Team.Type;
+
+export const Invite = Schema.Struct({
+  id: Schema.String,
+  repository: Schema.String,
+  note: Schema.String,
+  createdBy: Schema.String,
+  createdAt: Schema.Number,
+  expiresAt: Schema.Number,
+  uses: Schema.Number,
+  revoked: Schema.Boolean,
+});
+export type Invite = typeof Invite.Type;
+
+export const NewInvite = Schema.Struct({
+  // owner/name of one of the account's repositories, or `*` for all of them.
+  repository: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  note: Schema.String.check(Schema.isMaxLength(120)),
+  expiresInDays: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 90 })),
+});
+
+// The link is shown once; Warmbuild keeps only the hash of its code.
+export const CreatedInvite = Schema.Struct({ url: Schema.String, invite: Invite });
+
+export const Redeemed = Schema.Struct({ tenant: Schema.String, repository: Schema.String, expiresAt: Schema.Number, webUrl: Schema.String });
 
 export interface UserClaims {
   readonly userId: string;
@@ -248,6 +313,36 @@ export class AccountGroup extends HttpApiGroup.make("account")
       payload: WriteRules,
       success: WriteRules,
       error: [NotFound, Forbidden, Invalid],
+    }),
+    HttpApiEndpoint.get("team", "/api/tenants/:tenantId/team", { params: TenantParams, success: Team, error: [NotFound] }),
+    // Ends a developer's tokens and repository access on the account until an admin restores them.
+    HttpApiEndpoint.post("revokeDeveloper", "/api/tenants/:tenantId/team/:userId/revoke", {
+      params: { ...TenantParams, userId: Schema.String },
+      success: HttpApiSchema.NoContent,
+      error: [NotFound, Forbidden],
+    }),
+    HttpApiEndpoint.post("restoreDeveloper", "/api/tenants/:tenantId/team/:userId/restore", {
+      params: { ...TenantParams, userId: Schema.String },
+      success: HttpApiSchema.NoContent,
+      error: [NotFound, Forbidden],
+    }),
+    HttpApiEndpoint.get("invites", "/api/tenants/:tenantId/invites", { params: TenantParams, success: Schema.Array(Invite), error: [NotFound] }),
+    HttpApiEndpoint.post("createInvite", "/api/tenants/:tenantId/invites", {
+      params: TenantParams,
+      payload: NewInvite,
+      success: CreatedInvite,
+      error: [NotFound, Forbidden, Invalid],
+    }),
+    HttpApiEndpoint.delete("revokeInvite", "/api/tenants/:tenantId/invites/:inviteId", {
+      params: { ...TenantParams, inviteId: Schema.String },
+      success: HttpApiSchema.NoContent,
+      error: [NotFound, Forbidden],
+    }),
+    // The signed-in user takes up an invite: read access to its repository until it expires.
+    HttpApiEndpoint.post("redeemInvite", "/api/invites/redeem", {
+      payload: Schema.Struct({ code: Schema.String.check(Schema.isMaxLength(200)) }),
+      success: Redeemed,
+      error: [NotFound, Forbidden],
     }),
     HttpApiEndpoint.get("stats", "/api/tenants/:tenantId/stats", { params: TenantParams, success: Stats, error: [NotFound] }),
     HttpApiEndpoint.get("repositories", "/api/tenants/:tenantId/repositories", { params: TenantParams, success: Schema.Array(Repository), error: [NotFound] }),

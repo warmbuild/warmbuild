@@ -5,14 +5,17 @@ import { sweepQuotas, UsageSource } from "@warmbuild/backend/QuotaSweep";
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { type Env, WebEnv } from "./env.ts";
-import { GitHub } from "./GitHub.ts";
+import { GitHub, GitHubApp } from "./GitHub.ts";
 import { ApiLive } from "./Http.ts";
 import { DASHBOARD, finishLogin, logout, setup, startLogin, webhook } from "./Routes.ts";
 import { Store } from "./Store.ts";
+import { recheckAccess } from "./TeamAccess.ts";
+import { TeamStore } from "./TeamStore.ts";
 import { UsageStats } from "./UsageStats.ts";
 
 export interface AppOverrides {
   readonly github?: Layer.Layer<GitHub>;
+  readonly githubApp?: Layer.Layer<GitHubApp>;
   readonly stats?: Layer.Layer<UsageStats>;
   readonly usage?: Layer.Layer<UsageSource>;
 }
@@ -29,8 +32,14 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
     (env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
       ? GitHub.live({ clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET })
       : GitHub.unconfigured);
+  const githubApp =
+    overrides.githubApp ??
+    (env.GITHUB_APP_ID && env.GITHUB_APP_PRIVATE_KEY ? GitHubApp.live({ appId: env.GITHUB_APP_ID, privateKey: env.GITHUB_APP_PRIVATE_KEY }) : GitHubApp.unconfigured);
+  const team = TeamStore.layer.pipe(Layer.provide(sql));
   const services = Layer.mergeAll(
     Store.layer.pipe(Layer.provide(sql)),
+    team,
+    githubApp,
     CiReports.layer.pipe(Layer.provide(sql)),
     github,
     overrides.stats ?? (analytics ? UsageStats.analyticsEngine(analytics) : UsageStats.unavailable),
@@ -64,6 +73,8 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
     Effect.runPromise(
       Effect.gen(function* () {
         yield* prune;
+        const access = yield* recheckAccess().pipe(Effect.provide(Layer.mergeAll(team, githubApp)), Effect.orElseSucceed(() => undefined));
+        if (access && access.checked > 0) console.log(`access re-check: ${JSON.stringify(access)}`);
         if (usage) return yield* sweepQuotas.pipe(Effect.provide(Layer.mergeAll(usage, sql)));
         return undefined;
       }),

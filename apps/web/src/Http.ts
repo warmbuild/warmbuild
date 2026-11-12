@@ -1,5 +1,6 @@
 import {
   ChooseTenant,
+  type Developer,
   CSRF_HEADER,
   CurrentUser,
   Forbidden,
@@ -16,10 +17,12 @@ import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { WebEnv } from "./env.ts";
-import { GitHub } from "./GitHub.ts";
+import { GitHub, GitHubApp } from "./GitHub.ts";
 import { verifySession } from "./Sessions.ts";
 import { Store, tenantView } from "./Store.ts";
-import { UsageStats } from "./UsageStats.ts";
+import { checkRepositories } from "./TeamAccess.ts";
+import { type TeamRows, TeamStore } from "./TeamStore.ts";
+import { type SubjectStats, UsageStats } from "./UsageStats.ts";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const CLI_TOKEN_DAYS = 90;
@@ -71,7 +74,82 @@ const AccountLive = HttpApiBuilder.group(
     const store = yield* Store;
     const stats = yield* UsageStats;
     const reports = yield* CiReports;
+    const team = yield* TeamStore;
     return handlers
+      .handle("team", ({ params }) =>
+        Effect.gen(function* () {
+          yield* tenantFor(store, yield* CurrentUser, params.tenantId);
+          const rows = yield* team.team(params.tenantId).pipe(Effect.catch(storeDown));
+          const subjects = yield* stats.bySubject(params.tenantId, 30);
+          return { statsAvailable: subjects !== undefined, developers: teamView(rows, subjects ?? []) };
+        }),
+      )
+      .handle("revokeDeveloper", ({ params }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const { role } = yield* tenantFor(store, user, params.tenantId);
+          yield* requireTenantAdmin(role, "revoke developers");
+          if (params.userId === user.userId) return yield* new Forbidden({ message: "you cannot revoke yourself" });
+          const target = yield* store.access({ userId: params.userId, isAdmin: false }, params.tenantId).pipe(Effect.catch(storeDown));
+          if (Option.isSome(target) && target.value.role === "admin") return yield* new Forbidden({ message: "an admin of the account cannot be revoked here; change their role on GitHub" });
+          const done = yield* team.block(params.tenantId, params.userId, user.userId).pipe(Effect.catch(storeDown));
+          if (!done) return yield* new NotFound({ message: "no such developer" });
+          yield* store.audit({ adminId: user.userId, action: "team:revoke", tenantId: params.tenantId, detail: { userId: params.userId } }).pipe(Effect.catch(storeDown));
+        }),
+      )
+      .handle("restoreDeveloper", ({ params }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const { role } = yield* tenantFor(store, user, params.tenantId);
+          yield* requireTenantAdmin(role, "restore developers");
+          const done = yield* team.unblock(params.tenantId, params.userId).pipe(Effect.catch(storeDown));
+          if (!done) return yield* new NotFound({ message: "that developer is not revoked" });
+          yield* store.audit({ adminId: user.userId, action: "team:restore", tenantId: params.tenantId, detail: { userId: params.userId } }).pipe(Effect.catch(storeDown));
+        }),
+      )
+      .handle("invites", ({ params }) =>
+        Effect.gen(function* () {
+          yield* tenantFor(store, yield* CurrentUser, params.tenantId);
+          return yield* team.invites(params.tenantId).pipe(Effect.catch(storeDown));
+        }),
+      )
+      .handle("createInvite", ({ params, payload }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const { role, tenant } = yield* tenantFor(store, user, params.tenantId);
+          yield* requireTenantAdmin(role, "create invite links");
+          const repository = payload.repository.trim().toLowerCase();
+          const [owner] = repository.split("/");
+          if (repository !== "*" && (!/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/.test(repository) || owner !== tenant.login.toLowerCase())) {
+            return yield* new Invalid({ message: `name one of ${tenant.login}'s repositories as ${tenant.login}/name, or * for all of them` });
+          }
+          const created = yield* team
+            .createInvite(params.tenantId, user.userId, { repository, note: payload.note.trim(), expiresAt: Date.now() + payload.expiresInDays * 86_400_000 })
+            .pipe(Effect.catch(storeDown));
+          yield* store.audit({ adminId: user.userId, action: "invite:create", tenantId: params.tenantId, detail: { id: created.invite.id, repository } }).pipe(Effect.catch(storeDown));
+          // The code travels in the fragment, so it never reaches a server log.
+          return { url: `${env.PUBLIC_URL}/app/#/invite/${created.code}`, invite: created.invite };
+        }),
+      )
+      .handle("revokeInvite", ({ params }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const { role } = yield* tenantFor(store, user, params.tenantId);
+          yield* requireTenantAdmin(role, "revoke invite links");
+          const done = yield* team.revokeInvite(params.tenantId, params.inviteId).pipe(Effect.catch(storeDown));
+          if (!done) return yield* new NotFound({ message: "no such invite" });
+          yield* store.audit({ adminId: user.userId, action: "invite:revoke", tenantId: params.tenantId, detail: { id: params.inviteId } }).pipe(Effect.catch(storeDown));
+        }),
+      )
+      .handle("redeemInvite", ({ payload }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const found = yield* team.redeem(payload.code.trim(), user.userId).pipe(Effect.catch(storeDown));
+          if (Option.isNone(found)) return yield* new NotFound({ message: "this invite link expired, was revoked or is not valid; ask for a new one" });
+          if (found.value.blocked) return yield* new Forbidden({ message: `an admin of ${found.value.tenant} revoked your access` });
+          return { tenant: found.value.tenant, repository: found.value.repository, expiresAt: found.value.expiresAt, webUrl: env.PUBLIC_URL };
+        }),
+      )
       .handle("me", () =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
@@ -206,6 +284,8 @@ const CliLive = HttpApiBuilder.group(
     const env = yield* WebEnv;
     const store = yield* Store;
     const github = yield* GitHub;
+    const app = yield* GitHubApp;
+    const team = yield* TeamStore;
     return handlers
       .handle("config", () => Effect.succeed({ githubClientId: env.GITHUB_CLIENT_ID || null, cacheUrl: env.CACHE_URL, actionRef: actionRef(env) }))
       .handle("login", ({ payload }) =>
@@ -213,19 +293,56 @@ const CliLive = HttpApiBuilder.group(
           const user = yield* github.user(payload.githubToken).pipe(Effect.mapError(() => new SignedOut()));
           const memberships = yield* membershipsOf(payload.githubToken).pipe(Effect.provideService(GitHub, github), Effect.mapError(() => new SignedOut()));
           yield* store.signIn(user, memberships).pipe(Effect.catch(storeDown));
-          const tenants = memberships.map((m) => m.installation.account);
-          const chosen = payload.tenant ? tenants.find((t) => t.login.toLowerCase() === payload.tenant!.toLowerCase()) : tenants.length === 1 ? tenants[0] : undefined;
-          const role = chosen ? memberships.find((m) => m.installation.account.id === chosen.id)?.role : undefined;
-          if (chosen && payload.write) yield* requireTenantAdmin(role ?? "member", "create write tokens");
-          if (!chosen) {
-            if (tenants.length === 0) return yield* new Forbidden({ message: "install the Warmbuild GitHub App on your account or organisation first" });
-            return yield* new ChooseTenant({ tenants: tenants.map((t) => t.login) });
+          if (payload.repositories && payload.repositories.length > 0) {
+            yield* checkRepositories(user, payload.repositories).pipe(Effect.provideService(TeamStore, team), Effect.provideService(GitHubApp, app), Effect.catch(storeDown));
           }
-          const expiresAt = Date.now() + CLI_TOKEN_DAYS * 86_400_000;
+          const access = yield* team.accessOf(user.id).pipe(Effect.catch(storeDown));
+
+          // Members reach the whole account; anyone else the repositories GitHub or an invite grants,
+          // on approved accounts only. An admin's revoke on the team page wins over both.
+          interface Candidate {
+            readonly id: string;
+            readonly login: string;
+            readonly role?: "admin" | "member";
+            readonly repositories: Array<string>;
+            until: number | null;
+          }
+          const candidates = new Map<string, Candidate>();
+          for (const m of memberships) {
+            const account = m.installation.account;
+            if (m.role !== "admin" && (yield* team.isBlocked(account.id, user.id).pipe(Effect.catch(storeDown)))) continue;
+            candidates.set(account.id, { id: account.id, login: account.login, role: m.role, repositories: [], until: null });
+          }
+          for (const a of access) {
+            if (a.status !== "approved" || candidates.get(a.tenantId)?.role) continue;
+            const c = candidates.get(a.tenantId) ?? { id: a.tenantId, login: a.tenant, repositories: [], until: 0 };
+            c.repositories.push(a.repository);
+            c.until = c.until === null || a.expiresAt === null ? null : Math.max(c.until, a.expiresAt);
+            candidates.set(a.tenantId, c);
+          }
+          const all = [...candidates.values()];
+          const chosen = payload.tenant ? all.find((t) => t.login.toLowerCase() === payload.tenant!.toLowerCase()) : all.length === 1 ? all[0] : undefined;
+          if (!chosen) {
+            if (all.length === 0) {
+              const repos = payload.repositories?.length ? ` GitHub does not list you as a collaborator on ${payload.repositories.join(", ")} of an approved account with the App installed.` : "";
+              return yield* new Forbidden({ message: `no Warmbuild account for you yet.${repos} Ask an admin of the account for an invite link, or install the Warmbuild GitHub App on your own account.` });
+            }
+            if (payload.tenant) return yield* new Forbidden({ message: `no access to ${payload.tenant}; you can use: ${all.map((t) => t.login).join(", ")}` });
+            return yield* new ChooseTenant({ tenants: all.map((t) => t.login) });
+          }
+          if (payload.write) yield* requireTenantAdmin(chosen.role === "admin" ? "admin" : "member", "create write tokens");
+          const maxAt = Date.now() + CLI_TOKEN_DAYS * 86_400_000;
+          const scoped = chosen.role === undefined;
+          const expiresAt = scoped && chosen.until !== null ? Math.min(maxAt, chosen.until) : maxAt;
           const created = yield* store
-            .createToken(chosen.id, user.id, { name: payload.name ?? `warmbuild login (${user.login})${payload.write ? ", write" : ""}`, canWrite: payload.write === true, expiresAt })
+            .createToken(chosen.id, user.id, {
+              name: payload.name ?? `warmbuild login (${user.login})${payload.write ? ", write" : ""}${scoped ? `, ${chosen.repositories.join(" ")}` : ""}`.slice(0, 200),
+              canWrite: payload.write === true && !scoped,
+              expiresAt,
+              scope: scoped ? "repositories" : "account",
+            })
             .pipe(Effect.catch(storeDown));
-          return { token: created.token, tenant: chosen.login, expiresAt };
+          return { token: created.token, tenant: chosen.login, expiresAt, ...(scoped ? { repositories: chosen.repositories } : {}) };
         }),
       );
   }),
@@ -241,12 +358,56 @@ export const membershipsOf = (token: string) =>
       installations,
       (installation) =>
         Effect.gen(function* () {
-          if (installation.account.type === "User") return { installation, role: installation.account.id === user.id ? ("admin" as const) : ("member" as const) };
+          // GitHub also lists an installation to collaborators on one of its repositories; they get
+          // repository access (checkRepositories), not the whole account.
+          if (installation.account.type === "User") return installation.account.id === user.id ? [{ installation, role: "admin" as const }] : [];
           const role = yield* github.orgRole(token, installation.account.login);
-          return { installation, role: role ?? ("member" as const) };
+          return role ? [{ installation, role }] : [];
         }),
       { concurrency: 4 },
-    );
+    ).pipe(Effect.map((rows) => rows.flat()));
   });
+
+// The team page: members, collaborators and invited developers, with what their Macs' builds got
+// from the cache (by API token) over the last 30 days.
+export const teamView = (
+  rows: TeamRows,
+  subjects: ReadonlyArray<SubjectStats>,
+): Array<Developer> => {
+  const out = new Map<string, { -readonly [K in keyof Developer]: Developer[K] } & { repositories: Array<string> }>();
+  const entry = (userId: string, login: string, avatarUrl: string | null) => {
+    let d = out.get(userId);
+    if (!d) {
+      d = { userId, login, avatarUrl, access: "former", repositories: [], accessUntil: null, tokens: 0, lastUsedAt: null, builds: 0, lastBuildAt: null, hits: 0, misses: 0, revoked: false };
+      out.set(userId, d);
+    }
+    return d;
+  };
+  for (const m of rows.members) entry(m.userId, m.login, m.avatarUrl).access = m.role;
+  for (const a of rows.access) {
+    const d = entry(a.userId, a.login, a.avatarUrl);
+    if (d.access !== "admin" && d.access !== "member" && d.access !== "github") {
+      d.access = a.source;
+      d.accessUntil = a.expiresAt;
+    } else if (d.access === "github" && a.source === "github") d.accessUntil = null;
+    if (a.source === "invite" && d.access === "invite") d.accessUntil = Math.max(d.accessUntil ?? 0, a.expiresAt ?? 0);
+    if (!d.repositories.includes(a.repository)) d.repositories.push(a.repository);
+  }
+  const bySubject = new Map(subjects.map((s) => [s.subject, s]));
+  for (const t of rows.tokens) {
+    const d = entry(t.userId, t.login, t.avatarUrl);
+    if (t.live) d.tokens++;
+    if (t.lastUsedAt !== null) d.lastUsedAt = Math.max(d.lastUsedAt ?? 0, t.lastUsedAt);
+    const s = bySubject.get(`token:${t.id}`);
+    if (s) {
+      d.builds += s.builds;
+      d.hits += s.hits;
+      d.misses += s.misses;
+      d.lastBuildAt = Math.max(d.lastBuildAt ?? 0, s.lastAt);
+    }
+  }
+  for (const b of rows.blocked) entry(b.userId, b.login, b.avatarUrl).revoked = true;
+  return [...out.values()].sort((a, b) => (b.lastBuildAt ?? 0) - (a.lastBuildAt ?? 0) || a.login.localeCompare(b.login));
+};
 
 export const ApiLive = HttpApiBuilder.layer(WebApi).pipe(Layer.provide([AccountLive, AdminLive, CliLive]), Layer.provide(UserAuthLive));

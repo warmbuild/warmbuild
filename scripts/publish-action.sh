@@ -105,4 +105,27 @@ else
     --notes "Warmbuild v$version (warmbuild $source_sha). Install the CLI on a Mac: see install.sh; the Action: mikitahimpel/warmbuild-action@$major." \
     "$assets/warmbuild.mjs" "$assets/warmbuild.mjs.sha256"
 fi
-echo "published $repo v$version ($major) at $(git rev-parse HEAD), warmbuild.mjs sha256 $(awk '{print $1}' "$assets/warmbuild.mjs.sha256")"
+sha256="$(awk '{print $1}' "$assets/warmbuild.mjs.sha256")"
+echo "published $repo v$version ($major) at $(git rev-parse HEAD), warmbuild.mjs sha256 $sha256"
+
+# The Homebrew tap (brew install mikitahimpel/tap/warmbuild, or a Brewfile): the formula points at
+# the release asset just uploaded, by version and SHA-256.
+tap="${TAP_REPO:-mikitahimpel/homebrew-tap}"
+if ! gh repo view "$tap" > /dev/null 2>&1; then
+  gh repo create "$tap" --public --description "Homebrew formulae: warmbuild (Xcode compilation cache)"
+fi
+gh repo clone "$tap" "$work/tap" -- --quiet
+cd "$work/tap"
+git config user.name "$(git -C "$root" config user.name)"
+git config user.email "$(git -C "$root" config user.email)"
+mkdir -p Formula
+sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/$sha256/g" "$root/scripts/homebrew/warmbuild.rb" > Formula/warmbuild.rb
+cp "$root/scripts/homebrew/README.md" README.md
+git add -A
+if git diff --cached --quiet; then
+  echo "tap $tap already at v$version"
+else
+  git commit --quiet -m "warmbuild $version"
+  git push --quiet origin HEAD:main
+  echo "updated $tap: warmbuild $version"
+fi

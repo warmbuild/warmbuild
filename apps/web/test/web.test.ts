@@ -229,6 +229,8 @@ describe("CLI login", () => {
     expect(several.body.tenants.sort()).toEqual(["acme500", "alice"]);
     expect((await api(app, undefined)("POST", "/api/cli/login", { githubToken: "gho_alice", tenant: "ALICE" }, false)).body.tenant).toBe("alice");
     expect((await api(app, undefined)("POST", "/api/cli/login", { githubToken: "gho_nobody" }, false)).status).toBe(401);
-    expect((await api(app, undefined)("POST", "/api/cli/login", { githubToken: "gho_eve", tenant: "acme500" }, false)).status).toBe(409);
+    const other = await api(app, undefined)("POST", "/api/cli/login", { githubToken: "gho_eve", tenant: "acme500" }, false);
+    expect(other.status).toBe(403);
+    expect(other.body.message).toBe("no access to acme500; you can use: acme600");
   });
 });

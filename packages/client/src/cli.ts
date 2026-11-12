@@ -7,7 +7,8 @@ import { join, resolve } from "node:path";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Deferred, Effect, Layer, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { gitCheckout, SLOTS, slotSockets } from "./Dev.ts";
+import { devPaths, gitCheckout, readRepos, SLOTS, slotSockets } from "./Dev.ts";
+import { githubRepository } from "./selection/Git.ts";
 import { linkSourceRoot, SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
 import { login } from "./Login.ts";
 import { collect, DEFAULT_BUDGET_MS, defaultRoots, markdown } from "./Report.ts";
@@ -20,9 +21,10 @@ import { serve } from "./Server.ts";
 import { VERSION } from "./Version.ts";
 import { readAccount } from "./Credentials.ts";
 import { supervise } from "./Supervisor.ts";
+import { DEFAULT_WEB, devInit, teamMessage } from "./TeamCommands.ts";
 
 export const DEFAULT_URL = "https://warmbuild-cache-dev.mikitahimpel.com";
-export const DEFAULT_WEB = "https://warmbuild-dev.mikitahimpel.com";
+export { DEFAULT_WEB };
 
 const home = join(tmpdir(), "warmbuild");
 const socket = Flag.String("socket").pipe(Flag.withDescription("Unix socket the server listens on"), Flag.withDefault(join(home, "warmbuild.sock")));
@@ -232,6 +234,13 @@ const runCommand = Command.make(
     }),
 ).pipe(Command.withDescription("Run a command (xcodebuild) with the cache"));
 
+// The GitHub repositories this Mac builds: this checkout's and every linked one's origin. Sent at
+// login so a collaborator who is no member of the account gets read access to them.
+const macRepositories = () => {
+  const checkouts = [gitCheckout(process.cwd()), ...readRepos(devPaths())].filter((c): c is string => c !== undefined);
+  return [...new Set(checkouts.map((c) => githubRepository(c)).filter((r): r is string => r !== undefined))];
+};
+
 const loginCommand = Command.make(
   "login",
   {
@@ -251,7 +260,9 @@ const loginCommand = Command.make(
           console.log(valid ? `Signed in to ${account.tenant} (token until ${new Date(account.expiresAt).toLocaleDateString()}).` : "Not signed in (or the token expires within a week).");
           if (!valid) process.exitCode = 1;
         })
-      : Effect.tryPromise(() => login({ web: o.web.replace(/\/$/, ""), tenant: Option.getOrUndefined(o.tenant), write: o.write, print: (l) => console.log(l) })).pipe(
+      : Effect.tryPromise(() =>
+          login({ web: o.web.replace(/\/$/, ""), tenant: Option.getOrUndefined(o.tenant), write: o.write, repositories: macRepositories(), print: (l) => console.log(l) }),
+        ).pipe(
       Effect.catch((e) => Console.error(`warmbuild: ${e.cause instanceof Error ? e.cause.message : String(e.cause)}`).pipe(Effect.andThen(Effect.sync(() => (process.exitCode = 1))))),
     ),
 ).pipe(Command.withDescription("Sign in with GitHub and keep a read-only API token in the macOS Keychain"));
@@ -332,6 +343,21 @@ const updateCommand = Command.make("update", {}, () =>
   ),
 ).pipe(Command.withDescription('Install the latest release now (checked against its SHA-256); the cache restarts on it between builds. The daemon does this daily unless ~/.warmbuild/config.json has "autoUpdate": false'));
 
+const initCommand = Command.make("init", { dir: Argument.String("dir").pipe(Argument.withDefault(".")) }, (o) =>
+  Effect.sync(() => {
+    const code = devInit({ dir: o.dir, paths: devPaths(), print: (l) => console.log(l) });
+    if (code !== 0) process.exitCode = code;
+  }),
+).pipe(
+  Command.withDescription(
+    "Once per repository, by its owner: commit an optional include (the cache on Macs with Warmbuild) and a build step that, on Macs without it, prints one warning with the install line",
+  ),
+);
+
+const inviteCommand = Command.make("invite", {}, () => Console.log(teamMessage())).pipe(
+  Command.withDescription("Print a message for the team chat: the install line and what it does"),
+);
+
 const linkCommand = Command.make("link", { dir: Argument.String("dir").pipe(Argument.withDefault(".")) }, (o) =>
   Effect.sync(() => {
     const code = devLink({ dir: o.dir, print: (l) => console.log(l) });
@@ -348,6 +374,8 @@ const root = Command.make("warmbuild").pipe(
     statusCommand,
     doctorCommand,
     updateCommand,
+    initCommand,
+    inviteCommand,
     linkCommand,
     runCommand,
     collectCommand,

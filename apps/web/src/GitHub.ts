@@ -1,4 +1,4 @@
-import { githubHeaders } from "@warmbuild/backend/GitHubApp";
+import { githubHeaders, importAppKey, installationToken } from "@warmbuild/backend/GitHubApp";
 import { Context, Effect, Layer, Schema } from "effect";
 
 export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError", { message: Schema.String }) {}
@@ -87,3 +87,72 @@ const get = async (token: string, path: string) => {
   if (!response.ok) throw new Error(`GitHub ${path.split("?")[0]} ${response.status}`);
   return response.json();
 };
+
+export interface AppRepository {
+  // owner/name as GitHub spells it.
+  readonly fullName: string;
+  readonly ownerId: string;
+  readonly private: boolean;
+}
+
+// What the web Worker asks GitHub as the App, through an account's installation: whether a user
+// may read one of its repositories. Used at `warmbuild login` and by the daily re-check, so no user
+// token has to be kept. "Collaborator" is GitHub's own answer: explicit collaborators, and for an
+// organisation also members with access through the base permission or a team. It does not count
+// everyone on a public repository.
+export class GitHubApp extends Context.Service<
+  GitHubApp,
+  {
+    // Undefined when the installation cannot see the repository (or it does not exist).
+    readonly repository: (installationId: string, repository: string) => Effect.Effect<AppRepository | undefined, GitHubError>;
+    readonly isCollaborator: (installationId: string, repository: string, login: string) => Effect.Effect<boolean, GitHubError>;
+    // The user's current login (logins can change; ids do not). Undefined when the user is gone.
+    readonly loginOf: (installationId: string, userId: string) => Effect.Effect<string | undefined, GitHubError>;
+  }
+>()("warmbuild/GitHubApp") {
+  static readonly live = (options: { readonly appId: string; readonly privateKey: string }) => {
+    let key: Promise<CryptoKey> | undefined;
+    const tokens = new Map<string, { readonly token: string; readonly until: number }>();
+    const tokenFor = async (installationId: string) => {
+      const hit = tokens.get(installationId);
+      if (hit && hit.until > Date.now()) return hit.token;
+      key ??= importAppKey(options.privateKey);
+      const token = await installationToken(options.appId, await key, installationId);
+      // GitHub's installation tokens last an hour.
+      tokens.set(installationId, { token, until: Date.now() + 50 * 60_000 });
+      return token;
+    };
+    const request = async (installationId: string, path: string) => fetch(`https://api.github.com${path}`, { headers: githubHeaders(await tokenFor(installationId)) });
+    const repoPath = (repository: string) => repository.split("/").map(encodeURIComponent).join("/");
+    return Layer.succeed(GitHubApp, {
+      repository: (installationId, repository) =>
+        call(async () => {
+          const response = await request(installationId, `/repos/${repoPath(repository)}`);
+          if (response.status === 404 || response.status === 403) return undefined;
+          if (!response.ok) throw new Error(`GitHub /repos ${response.status}`);
+          const r = (await response.json()) as { full_name: string; private: boolean; owner: { id: number } };
+          return { fullName: r.full_name, ownerId: String(r.owner.id), private: r.private };
+        }),
+      isCollaborator: (installationId, repository, login) =>
+        call(async () => {
+          const response = await request(installationId, `/repos/${repoPath(repository)}/collaborators/${encodeURIComponent(login)}`);
+          if (response.status === 204) return true;
+          if (response.status === 404) return false;
+          throw new Error(`GitHub collaborator check ${response.status}`);
+        }),
+      loginOf: (installationId, userId) =>
+        call(async () => {
+          const response = await request(installationId, `/user/${encodeURIComponent(userId)}`);
+          if (response.status === 404) return undefined;
+          if (!response.ok) throw new Error(`GitHub /user ${response.status}`);
+          return ((await response.json()) as { login: string }).login;
+        }),
+    });
+  };
+
+  static readonly unconfigured = Layer.succeed(GitHubApp, {
+    repository: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
+    isCollaborator: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
+    loginOf: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
+  });
+}

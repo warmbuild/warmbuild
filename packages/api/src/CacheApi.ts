@@ -75,6 +75,9 @@ export interface SessionClaims {
   readonly build: string;
   readonly canWrite: boolean;
   readonly expiresAt: number;
+  // A developer's token limited to some of the account's repositories (owner/name, lower case):
+  // the reports routes answer only for those. Absent: the whole account.
+  readonly repositories?: ReadonlyArray<string>;
 }
 
 export class CurrentSession extends Context.Service<CurrentSession, SessionClaims>()("warmbuild/CurrentSession") {}

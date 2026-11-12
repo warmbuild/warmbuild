@@ -8,7 +8,7 @@
 //   ?preview=empty    no accounts, no tokens, no reports, nothing in the admin lists
 //   ?preview=error    every call after /api/me fails
 //   ?preview=loading  every call after /api/me never answers
-import type { ApiToken, CiReport, DayStats, Insights, JobRow, Me, Tenant, WriteRule } from "@warmbuild/api";
+import type { ApiToken, CiReport, DayStats, Developer, Insights, Invite, JobRow, Me, Tenant, WriteRule } from "@warmbuild/api";
 import { Effect } from "effect";
 import type { Client } from "./api.ts";
 
@@ -189,8 +189,38 @@ const answer = <A>(value: () => A, ms = 350): Effect.Effect<A, unknown> => {
 };
 type P = { params: { tenantId: string; tokenId?: string } };
 
+const dev = (userId: string, login: string, access: Developer["access"], o: Partial<Developer> = {}): Developer => ({
+  userId, login, avatarUrl: null, access, repositories: [], accessUntil: null, tokens: 1, lastUsedAt: NOW - 3600_000, builds: 0, lastBuildAt: null, hits: 0, misses: 0, revoked: false, ...o,
+});
+let developers: Array<Developer> = empty
+  ? []
+  : [
+      dev("1", "mikitahimpel", "admin", { builds: 41, lastBuildAt: NOW - 12 * 60_000, hits: 38_120, misses: 1_402 }),
+      dev("2", "nexishq", "github", { repositories: [REPO], builds: 17, lastBuildAt: NOW - 3 * 3600_000, hits: 14_002, misses: 3_550 }),
+      dev("3", "contractor-with-a-very-long-github-login", "invite", { repositories: [REPO], accessUntil: NOW + 9 * DAY, builds: 2, lastBuildAt: NOW - 2 * DAY, hits: 210, misses: 1_890 }),
+      dev("4", "former-teammate", "former", { tokens: 0, lastUsedAt: NOW - 20 * DAY, revoked: true }),
+    ];
+let invites: Array<Invite> = empty
+  ? []
+  : [
+      { id: "i1", repository: REPO, note: "Design contractor", createdBy: "mikitahimpel", createdAt: NOW - 5 * DAY, expiresAt: NOW + 9 * DAY, uses: 1, revoked: false },
+      { id: "i2", repository: "*", note: "", createdBy: "mikitahimpel", createdAt: NOW - 40 * DAY, expiresAt: NOW - 10 * DAY, uses: 3, revoked: false },
+    ];
+
 const client = {
   account: {
+    team: () => answer(() => ({ statsAvailable: true, developers })),
+    revokeDeveloper: ({ params }: { params: { userId: string } }) => answer(() => void (developers = developers.map((d) => (d.userId === params.userId ? { ...d, revoked: true } : d)))),
+    restoreDeveloper: ({ params }: { params: { userId: string } }) => answer(() => void (developers = developers.map((d) => (d.userId === params.userId ? { ...d, revoked: false } : d)))),
+    invites: () => answer(() => invites),
+    createInvite: ({ payload }: { payload: { repository: string; note: string; expiresInDays: number } }) =>
+      answer(() => {
+        const invite = { id: `i${invites.length + 10}`, repository: payload.repository, note: payload.note, createdBy: me.user.login, createdAt: NOW, expiresAt: NOW + payload.expiresInDays * DAY, uses: 0, revoked: false };
+        invites = [invite, ...invites];
+        return { url: `${window.location.origin}/app/#/invite/wbi_preview0123456789abcdefghijklmnopqrstuv`, invite };
+      }),
+    revokeInvite: ({ params }: { params: { inviteId: string } }) => answer(() => void (invites = invites.map((i) => (i.id === params.inviteId ? { ...i, revoked: true } : i)))),
+    redeemInvite: () => answer(() => ({ tenant: "acme-ios", repository: REPO, expiresAt: NOW + 14 * DAY, webUrl: window.location.origin })),
     me: () => Effect.succeed(me).pipe(Effect.delay(200)),
     tenant: ({ params }: P) => answer(() => tenant(params.tenantId)),
     stats: () => answer(() => ({ available: true, days: empty ? [] : days, timeSavedMs: empty ? 0 : 41 * 3600_000 })),

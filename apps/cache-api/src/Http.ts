@@ -52,8 +52,13 @@ const repositoryOf = (named: string | undefined) =>
     const session = yield* CurrentSession;
     const repository = session.repository || named;
     if (!repository) return yield* new BadBatch({ message: "name a repository" });
+    if (!mayRead(session, repository)) return yield* new BadBatch({ message: `this token does not read ${repository}` });
     return repository;
   });
+
+// A token limited to some repositories reads only their reports.
+const mayRead = (session: SessionClaims, repository: string) =>
+  !session.repositories || session.repositories.includes(repository.toLowerCase());
 
 const storeFailure = () => new Unauthorized({ message: "tenant directory unavailable, try again" });
 
@@ -142,6 +147,16 @@ const SessionLive = HttpApiBuilder.group(
         }
         const record = yield* tenants.get(token.value.tenant_id).pipe(Effect.mapError(storeFailure));
         const { tenant } = yield* approved(record, token.value.tenant_id);
+        // A developer's token reads while GitHub (checked daily) or an invite still grants a
+        // repository and no admin revoked them; it never writes.
+        let repositories: ReadonlyArray<string> | undefined;
+        if (token.value.scope === "repositories") {
+          const live = yield* tenants.repositoriesOf(tenant.id, token.value.user_id).pipe(Effect.mapError(storeFailure));
+          if (live.length === 0) {
+            return yield* new Unauthorized({ message: `your access to ${tenant.login}'s repositories ended (GitHub access, invite or revoked); run warmbuild login` });
+          }
+          if (!live.includes("*")) repositories = live;
+        }
         yield* tenants.touchToken(token.value.id).pipe(Effect.ignore);
         return yield* issue(
           {
@@ -151,7 +166,8 @@ const SessionLive = HttpApiBuilder.group(
             repository: "",
             ref: "",
             build: `token:${token.value.id}/${now}`,
-            canWrite: token.value.can_write === 1,
+            canWrite: token.value.can_write === 1 && token.value.scope !== "repositories",
+            ...(repositories ? { repositories } : {}),
           },
           token.value.expires_at,
         );
@@ -245,6 +261,7 @@ const CacheLive = HttpApiBuilder.group(
           // A CI session reads its own repository; a token (a developer's Mac) names one of its tenant's.
           const repository = session.repository || query.repository;
           if (!repository) return yield* new BadBatch({ message: "name a repository" });
+          if (!mayRead(session, repository)) return testHints([]);
           const rows = yield* reports
             .recent(session.tenantId, repository, 40)
             .pipe(Effect.mapError(() => new BadBatch({ message: "could not read the reports, try again" })));
@@ -255,7 +272,7 @@ const CacheLive = HttpApiBuilder.group(
         Effect.gen(function* () {
           const session = yield* CurrentSession;
           const all = yield* reports.repositories(session.tenantId).pipe(Effect.mapError(readFailed));
-          return session.repository ? all.filter((r) => r.repository === session.repository) : all;
+          return session.repository ? all.filter((r) => r.repository === session.repository) : all.filter((r) => mayRead(session, r.repository));
         }),
       )
       .handle("insights", ({ query }) =>
@@ -270,7 +287,7 @@ const CacheLive = HttpApiBuilder.group(
         Effect.gen(function* () {
           const session = yield* CurrentSession;
           const row = yield* reports.get(session.tenantId, params.id).pipe(Effect.mapError(readFailed));
-          if (!row || (session.repository && row.repository !== session.repository)) return yield* new NotFound({ message: `no report ${params.id}` });
+          if (!row || (session.repository && row.repository !== session.repository) || !mayRead(session, row.repository)) return yield* new NotFound({ message: `no report ${params.id}` });
           return row;
         }),
       )

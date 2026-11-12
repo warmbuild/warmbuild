@@ -26,6 +26,9 @@ export const login = async (options: {
   // A token that may also write (account admins only). Off by default: laptops read what CI filled.
   readonly write?: boolean;
   readonly store?: SecretStore;
+  // GitHub repositories (owner/name) this Mac builds: a teammate who is no member of the account
+  // gets read access to those GitHub lists them as a collaborator on.
+  readonly repositories?: ReadonlyArray<string>;
 }) => {
   const github = options.github ?? "https://github.com";
   const config = (await (await fetch(`${options.web}/api/cli/config`)).json()) as { githubClientId: string | null; cacheUrl: string };
@@ -51,14 +54,28 @@ export const login = async (options: {
   const response = await fetch(`${options.web}/api/cli/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ githubToken, ...(options.tenant ? { tenant: options.tenant } : {}), ...(options.write ? { write: true } : {}) }),
+    body: JSON.stringify({
+      githubToken,
+      ...(options.tenant ? { tenant: options.tenant } : {}),
+      ...(options.write ? { write: true } : {}),
+      ...(options.repositories?.length ? { repositories: options.repositories.slice(0, 50) } : {}),
+    }),
   });
-  const body = (await response.json()) as { token?: string; tenant?: string; expiresAt?: number; tenants?: Array<string>; message?: string; _tag?: string };
-  if (body._tag === "ChooseTenant") throw new Error(`you belong to several accounts; pass --tenant with one of: ${body.tenants?.join(", ")}`);
+  const body = (await response.json()) as {
+    token?: string;
+    tenant?: string;
+    expiresAt?: number;
+    tenants?: Array<string>;
+    repositories?: Array<string>;
+    message?: string;
+    _tag?: string;
+  };
+  if (body._tag === "ChooseTenant") throw new Error(`you have access to several accounts; pass --tenant with one of: ${body.tenants?.join(", ")}`);
   if (!response.ok || !body.token) throw new Error(body.message ?? `login failed (${response.status})`);
   const store = options.store ?? defaultStore();
   saveCredentials({ token: body.token, tenant: body.tenant!, expiresAt: body.expiresAt!, cacheUrl: config.cacheUrl }, store);
   const where = store.kind === "keychain" ? "the macOS Keychain (service warmbuild)" : credentialsPath();
   const until = new Date(body.expiresAt!).toLocaleDateString();
-  options.print(`Signed in to ${body.tenant}. The token is in ${where} (${options.write ? "read and write" : "read-only"}, until ${until}).`);
+  const scope = body.repositories ? `, for ${body.repositories.map((r) => (r === "*" ? `all of ${body.tenant}'s repositories` : r)).join(", ")}` : "";
+  options.print(`Signed in to ${body.tenant}. The token is in ${where} (${options.write ? "read and write" : "read-only"}${scope}, until ${until}).`);
 };

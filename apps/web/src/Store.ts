@@ -61,7 +61,7 @@ export class Store extends Context.Service<
     readonly createToken: (
       tenantId: string,
       userId: string,
-      options: { readonly name: string; readonly canWrite: boolean; readonly expiresAt: number | null },
+      options: { readonly name: string; readonly canWrite: boolean; readonly expiresAt: number | null; readonly scope?: "account" | "repositories" },
     ) => Effect.Effect<{ readonly token: string; readonly apiToken: ApiToken }, StoreError>;
     readonly revokeToken: (tenantId: string, tokenId: string) => Effect.Effect<boolean, StoreError>;
     readonly rules: (tenantId: string) => Effect.Effect<ReadonlyArray<WriteRule>, StoreError>;
@@ -152,8 +152,8 @@ export class Store extends Context.Service<
               const id = randomToken("tok_", 9);
               const now = Date.now();
               const hash = yield* Effect.promise(() => sha256Hex(token));
-              yield* sql`INSERT INTO api_tokens (id, tenant_id, user_id, name, hash, can_write, created_at, expires_at)
-                VALUES (${id}, ${tenantId}, ${userId}, ${options.name}, ${hash}, ${options.canWrite ? 1 : 0}, ${now}, ${options.expiresAt})`;
+              yield* sql`INSERT INTO api_tokens (id, tenant_id, user_id, name, hash, can_write, created_at, expires_at, scope)
+                VALUES (${id}, ${tenantId}, ${userId}, ${options.name}, ${hash}, ${options.canWrite ? 1 : 0}, ${now}, ${options.expiresAt}, ${options.scope ?? "account"})`;
               const users = yield* sql<{ login: string }>`SELECT login FROM users WHERE id = ${userId}`;
               return {
                 token,
