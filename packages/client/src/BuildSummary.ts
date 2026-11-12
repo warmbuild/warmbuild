@@ -208,6 +208,20 @@ export const summarizeBuild = (log: ActivityLog): BuildLog => {
     if (t.cache === "miss") r.cacheMisses++;
     targets.set(t.target, r);
   }
+  // Per target, the union of its Swift tasks' run times.
+  const swiftWall = new Map<string, number>();
+  const swiftTasks = tasks.filter((t) => t.target && t.rule.startsWith("Swift") && t.category !== "cache" && t.ms > 0).sort((a, b) => a.start - b.start);
+  const byTarget = new Map<string, Array<Task>>();
+  for (const t of swiftTasks) byTarget.set(t.target, [...(byTarget.get(t.target) ?? []), t]);
+  for (const [target, ts] of byTarget) {
+    let total = 0;
+    let [from, to] = [ts[0]!.start, ts[0]!.start + ts[0]!.ms];
+    for (const t of ts.slice(1)) {
+      if (t.start > to) (total += to - from, (from = t.start));
+      to = Math.max(to, t.start + t.ms);
+    }
+    swiftWall.set(target, total + to - from);
+  }
 
   const slowTasks: Array<SlowTask> = [...tasks]
     .filter((t) => t.ms >= 500 && t.category !== "cache")
@@ -226,7 +240,7 @@ export const summarizeBuild = (log: ActivityLog): BuildLog => {
       .sort((a, b) => b.taskMs - a.taskMs)
       .slice(0, 40),
     targets: [...targets]
-      .map(([name, r]) => ({ name, ...r, taskMs: round(r.taskMs), compileMs: round(r.compileMs) }) satisfies TargetTime)
+      .map(([name, r]) => ({ name, ...r, taskMs: round(r.taskMs), compileMs: round(r.compileMs), ...(swiftWall.has(name) ? { swiftWallMs: round(swiftWall.get(name)!) } : {}) }) satisfies TargetTime)
       .sort((a, b) => b.taskMs - a.taskMs)
       .slice(0, 60),
     slowTasks,

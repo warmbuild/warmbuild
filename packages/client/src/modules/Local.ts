@@ -50,7 +50,7 @@ export const formatModules = (repository: string, view: ModulesView | null, loca
   for (const a of advice) {
     lines.push(
       `${a.target}: ${a.fileCount} files, ${a.lines.toLocaleString("en")} lines; ${a.touched} of ${a.changes} ${changesLabel} touched it (${pct(a.changes ? a.touched / a.changes : 0)})` +
-        (a.compileMs !== null ? `, ${minutes(a.compileMs)} to compile when it misses` : ""),
+        (a.compileMs !== null ? `, ~${minutes(a.compileMs)} of build time when it misses` : ""),
     );
     if (a.splits.length === 0) lines.push("  no part of it could move out on its own (every folder needs most of the module)");
     for (const s of a.splits) {

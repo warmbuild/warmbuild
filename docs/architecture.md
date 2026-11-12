@@ -265,29 +265,37 @@ finding states its estimate's assumption:
 ### Modules
 
 `packages/api/src/Modules.ts`, `packages/client/src/modules`. A change to any file of a Swift module
-recompiles all of it (each compile job's key covers every source of the module; billet's app target
-compiles as one job of 80–175 s, 0 hits and 1 miss, whenever it misses), and the targets that depend
-on it with it.
+misses every compile job of it, and the targets that depend on it miss with it. Xcode compiles a module in batches of
+files in a clean build (billet's app target: 7 batches of about 25 files, plus emit-module) and per
+file in an incremental one, but each job's cache key covers every source file of the module, since
+the other files' declarations are part of what it type-checks. Measured with `swiftc
+-cache-compile-job`: a body change in a file nothing uses misses every job, per file and in batch
+mode alike.
 
-- **Which module.** Per target over the recent reports: jobs where it missed, pull requests, compile
-  time per miss (task time; scaled by the build's compile parallelism only for a target of more than
-  two compile jobs), the total, and the targets that missed in at least half of the same jobs.
+- **Which module.** Per target over the recent reports: jobs where it missed, pull requests, the cost
+  of a miss, the total, and the targets that missed in at least half of the same jobs. The cost is
+  `TargetTime.swiftWallMs`, the wall time while any of the target's Swift tasks ran (its batches run
+  side by side, so their task time adds up to two or three times more); reports without it scale the
+  target's compile task time by the build's compile parallelism.
 - **Where to split.** Default-branch jobs add `modules`: for each non-test target with 30 or more
   Swift files (`Targets.ts` decides membership), parts that could move into a package: a folder (up to
   three levels below the module's root) plus every module file it references, directly or not, by type
   name (test selection's reference graph). Parts over 60% or under 4% of the module's lines are
   dropped. Pull request jobs add `changes`, their changed Swift files (from the type-check plan).
 - **Advice.** A part spares a pull request that changes the module but none of the part's files.
-  Saving per spared pull request: the module's compile time × the part's share of its lines. Parts
+  Saving per spared pull request: the module's cost per miss × the part's share of its lines. Parts
   are ranked by lines × share of pull requests spared × how much of the part is its own folder, and a
   part sharing 60% of its files with a better one is left out. `warmbuild insights` prints it;
   `--local` reads the parts and the last 300 first-parent commits from the checkout instead (compile
   times still from CI when signed in).
 
 Billet (52 reports, 300 commits): the app target `Billet` missed in 33 of 52 jobs (17 pull
-requests), 2 min per miss, `OurioTests` with it 91% of the time. 216 of 231 Swift commits touched it.
-Its best cut is `Nooki/Server` with the model files it uses: 30 files, 2,565 of 26,400 lines, untouched
-by 83% of those commits, about 12 s per spared build. Most other folders reference most of the module.
+requests), `OurioTests` with it 91% of the time. A miss costs about 34 s (median of the scaled task
+time; 33–74 s from planning to the last batch in three runs' logs), not the 2 min its 7 batches add up
+to. 216 of 231 Swift commits touched it. Its best cut is `Nooki/Server` with the model files it uses:
+30 files, 2,565 of 26,400 lines, untouched by 83% of those commits, about 3–5 s per spared build. Most
+other folders reference most of the module, so a split this small is not worth it on its own; what
+would pay is a module that most changes leave alone.
 
 The cache API serves the same data to the CLI, with the cache's Bearer sessions: a CI session reads
 only its own repository, an API or CLI token names one of its tenant's with `?repository=`.

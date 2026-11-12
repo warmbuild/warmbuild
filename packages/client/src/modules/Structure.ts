@@ -4,9 +4,10 @@ import { referenceGraph } from "../selection/Select.ts";
 import { scanSwift } from "../selection/SwiftSource.ts";
 import { targetIndex, type ReadFile } from "../typecheck/Targets.ts";
 
-// Where a big module could split. Swift recompiles a whole module when any of its files changes (each
-// compile job's cache key covers every source file of the module), so a module that most pull
-// requests touch recompiles in full on most of them. A part of it that could live in a package of its
+// Where a big module could split. A change to any file of a Swift module misses every compile job of
+// it: Xcode compiles it in batches of files (or a file per job), and each job's cache key covers every
+// source file of the module, the other files' declarations being part of what it type-checks. So a
+// module that most pull requests touch recompiles in full on most of them. A part of it that could live in a package of its
 // own would then come from the cache whenever a pull request changes only the rest.
 //
 // A part can move only together with everything it uses from the module: each candidate is a folder

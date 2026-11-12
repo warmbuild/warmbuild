@@ -48,7 +48,7 @@ describe("module structure", () => {
   });
 });
 
-const job = (pr: number | null, targets: Array<{ name: string; compileMs: number; cacheHits: number; cacheMisses: number }>, extra: Partial<CiReport> = {}): CiReport => ({
+const job = (pr: number | null, targets: Array<{ name: string; compileMs: number; cacheHits: number; cacheMisses: number; swiftWallMs?: number }>, extra: Partial<CiReport> = {}): CiReport => ({
   version: 1,
   job: { workflow: "iOS", job: "app", runId: "1", runAttempt: 1, sha: "s", ref: pr ? `refs/pull/${pr}/merge` : "refs/heads/main", event: pr ? "pull_request" : "push", pr, runner: "", xcode: "" },
   startedAt: 0,
@@ -77,8 +77,9 @@ const job = (pr: number | null, targets: Array<{ name: string; compileMs: number
 
 describe("modules over CI jobs", () => {
   it("counts misses, pull requests and the targets that recompile with each", () => {
-    const appMiss = { name: "App", compileMs: 120_000, cacheHits: 0, cacheMisses: 1 };
-    const appHit = { ...appMiss, cacheHits: 1, cacheMisses: 0 };
+    // Seven batch jobs side by side: 120 s of task time, 50 s of the build's.
+    const appMiss = { name: "App", compileMs: 120_000, cacheHits: 0, cacheMisses: 8, swiftWallMs: 50_000 };
+    const appHit = { ...appMiss, compileMs: 9_000, cacheHits: 8, cacheMisses: 0, swiftWallMs: 3_000 };
     const testsMiss = { name: "AppTests", compileMs: 20_000, cacheHits: 2, cacheMisses: 4 };
     const files = app();
     const modules = moduleStructure(Object.keys(files), (p) => files[p] ?? null);
@@ -91,15 +92,17 @@ describe("modules over CI jobs", () => {
     ];
     const v = modulesView(reports)!;
     const appStat = v.modules.find((m) => m.target === "App")!;
-    // One compile job: not scaled down by the build's parallelism.
-    expect(appStat).toMatchObject({ jobs: 5, missJobs: 4, prs: 3, compileMs: 120_000, totalMs: 480_000, pulls: [{ target: "AppTests", share: 0.75 }] });
-    // Six jobs: scaled by the build's compile parallelism (0.5).
+    // The wall time its Swift tasks ran, not their task time added up.
+    expect(appStat).toMatchObject({ jobs: 5, missJobs: 4, prs: 3, compileMs: 50_000, totalMs: 200_000, pulls: [{ target: "AppTests", share: 0.75 }] });
+    // A report without it: task time scaled by the build's compile parallelism (0.5).
     expect(v.modules.find((m) => m.target === "AppTests")!.compileMs).toBe(10_000);
     // One entry per pull request (its newest job): #3, #2 (Screen1), #1.
-    expect(v.advice[0]).toMatchObject({ target: "App", changes: 3, touched: 3, compileMs: 120_000 });
+    expect(v.advice[0]).toMatchObject({ target: "App", changes: 3, touched: 3, compileMs: 50_000 });
     expect(v.advice[0]!.splits[0]).toMatchObject({ folder: "apps/ios/App/Server", spared: 3 });
     const f = findings(reports).find((x) => x.kind === "module-split")!;
-    expect(f.title).toBe("App recompiles whole on 3 pull requests out of 3");
+    expect(f.title).toBe("App recompiles in full on 3 pull requests out of 3");
+    expect(f.detail).toContain("misses the cache for every compile job of it");
+    expect(f.detail).toContain("about 50 s of build time per miss");
     expect(f.detail).toContain("it missed in 4 of 5 jobs, and AppTests recompiled with it");
     expect(f.saveMs).toBe(v.advice[0]!.splits[0]!.saveMs);
   });

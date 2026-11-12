@@ -301,12 +301,12 @@ const moduleSplit = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
   return [
     {
       kind: "module-split",
-      title: `${a.target} recompiles whole on ${plural(a.touched, "pull request")} out of ${a.changes}`,
+      title: `${a.target} recompiles in full on ${plural(a.touched, "pull request")} out of ${a.changes}`,
       detail:
-        `Any change to one of its ${a.fileCount} files recompiles all ${a.lines.toLocaleString("en")} lines (${seconds(a.compileMs)} when it misses` +
+        `A change to any of its ${a.fileCount} files misses the cache for every compile job of it, all ${a.lines.toLocaleString("en")} lines (each job's key covers every file of the module; about ${seconds(a.compileMs)} of build time per miss` +
         (stat ? `; it missed in ${stat.missJobs} of ${stat.jobs} jobs${stat.pulls.length ? `, and ${stat.pulls.slice(0, 3).map((p) => p.target).join(", ")} recompiled with it` : ""}` : "") +
         `). ${best.fileCount} of its files (${from}) need nothing else from it, and ${best.spared} of those ${a.touched} pull requests changed none of them.`,
-      fix: `Move ${best.folder}${best.pulledIn ? " and the files it uses" : ""} into a Swift package that ${a.target} imports. The saving assumes compile time scales with lines and counts only pull requests that would not touch the package.`,
+      fix: `Move ${best.folder}${best.pulledIn ? " and the files it uses" : ""} into a Swift package that ${a.target} imports. The saving assumes the module's compile time scales with its lines and counts only pull requests that would not touch the package.`,
       saveMs: Math.round(perJob),
       items: a.splits.map((x) => ({ name: x.folder, value: `${x.fileCount} files, ~${seconds(x.saveMs)} on ${Math.round(x.sparedShare * 100)}% of the PRs that touch ${a.target}` })),
     },

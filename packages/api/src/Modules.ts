@@ -1,6 +1,8 @@
 import { Schema } from "effect";
 
-// Which module recompiles most and pulls others with it, and where it could split.
+// Which module recompiles most and pulls others with it, and where it could split. Each compile job
+// of a Swift module (a batch of its files, or one file) has a cache key that covers every source file
+// of the module, so a change to any of them misses every job of the module.
 // - From every job's build log: per target, cache misses and compile time (CiReport targets).
 // - From pull request jobs: the Swift files they change (CiReport.changes).
 // - From default-branch jobs: the structure of the biggest modules (CiReport.modules): folders that
@@ -40,7 +42,8 @@ export const ModuleStat = Schema.Struct({
   missJobs: Schema.Int,
   // Pull requests in which it missed.
   prs: Schema.Int,
-  // Compile time when it misses (median; task time scaled by the build's compile parallelism).
+  // What a miss costs the build (median over the jobs it missed in): the wall time its Swift tasks
+  // ran, or, in reports without it, its compile task time scaled by the build's compile parallelism.
   compileMs: Schema.Number,
   // Its compile time summed over the jobs in which it missed.
   totalMs: Schema.Number,
@@ -58,7 +61,7 @@ export const SplitAdvice = Schema.Struct({
   // Changes that touched the module but none of the part's files: each would have reused the part.
   spared: Schema.Int,
   sparedShare: Schema.Number,
-  // Per spared change: the module's compile time times the part's share of its lines.
+  // Per spared change: the module's cost per miss times the part's share of its lines.
   saveMs: Schema.Number,
   files: Schema.Array(Name),
 });
@@ -154,7 +157,7 @@ export const adviseSplits = (structure: ModuleStructure, changes: ReadonlyArray<
 interface ReportLike {
   readonly job: { readonly pr: number | null; readonly event: string };
   readonly builds: ReadonlyArray<{
-    readonly targets: ReadonlyArray<{ readonly name: string; readonly compileMs: number; readonly cacheHits: number; readonly cacheMisses: number }>;
+    readonly targets: ReadonlyArray<{ readonly name: string; readonly compileMs: number; readonly cacheHits: number; readonly cacheMisses: number; readonly swiftWallMs?: number | undefined }>;
     readonly categories: Readonly<Record<string, { readonly taskMs: number; readonly shareMs: number }>>;
   }>;
   readonly changes?: { readonly swift: ReadonlyArray<string> } | null | undefined;
@@ -176,9 +179,9 @@ export const modulesView = (reports: ReadonlyArray<ReportLike>): ModulesView | n
     for (const b of r.builds)
       for (const t of b.targets) {
         const e = per.get(t.name) ?? { ms: 0, misses: 0 };
-        // A module compiled in one or two jobs (whole-module, or one batch) runs on its own at its pace;
-        // only a module of many jobs shares the machine with the rest of the build.
-        e.ms += t.compileMs * (t.cacheHits + t.cacheMisses <= 2 ? 1 : factor);
+        // A module's compile jobs (one per batch of files) run side by side, so their task time adds
+        // up to more than the build waits for.
+        e.ms += t.swiftWallMs ?? t.compileMs * factor;
         e.misses += t.cacheMisses;
         per.set(t.name, e);
       }

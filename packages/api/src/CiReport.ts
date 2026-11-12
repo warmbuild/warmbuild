@@ -30,6 +30,9 @@ export const TargetTime = Schema.Struct({
   compileMs: Ms,
   cacheHits: Schema.Int,
   cacheMisses: Schema.Int,
+  // Wall time while any of its Swift tasks ran (planning, emit-module, compile jobs): what a cache
+  // miss of the module costs the build, its compile jobs running side by side.
+  swiftWallMs: Schema.optional(Ms),
 });
 export type TargetTime = typeof TargetTime.Type;
 
