@@ -8,6 +8,13 @@ on:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner image label (e.g. xcode-27); empty means macos-26
+        required: false
+      xcode:
+        description: Xcode version to select (e.g. 27.2); empty keeps the runner's default
+        required: false
 
 permissions:
   contents: read
@@ -23,7 +30,7 @@ env:
 
 jobs:
   fill:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -31,6 +38,11 @@ jobs:
         run: echo "public enum BuildStamp { public static let value = \"run ${{ github.run_id }}\" }" > fixtures/ios/Packages/FixtureKit/Sources/FixtureKit/BuildStamp.swift
       - name: Install XcodeGen
         run: .github/scripts/install-xcodegen.sh
+      - name: Select Xcode
+        if: inputs.xcode != ''
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "/Applications/Xcode_${{ inputs.xcode }}.app"
       - run: xcodebuild -version
       - uses: ./
         id: warmbuild
@@ -54,6 +66,23 @@ jobs:
             if (r.catalogs[0]?.vectorPreserved !== 12) fail("expected 12 vector-preserved images");
             if (r.problems.length) fail("unreadable: " + r.problems.join("; "));
           '
+      - name: Dump the result bundles' build logs
+        if: always()
+        run: |
+          shopt -s nullglob
+          for b in "$RUNNER_TEMP"/*.xcresult; do
+            xcrun xcresulttool get log --type build --path "$b" --compact > "${b%.xcresult}-build-log.json" || true
+          done
+      - name: Keep the build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-fill
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/dd/Logs/Build/*.xcactivitylog
+            ${{ runner.temp }}/report.json
+            ${{ runner.temp }}/*-build-log.json
       - name: Check the cache was used
         if: steps.warmbuild.outputs.enabled != 'true'
         run: |
@@ -62,7 +91,7 @@ jobs:
 
   hit:
     needs: fill
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 30
     steps:
       # A different checkout path than the fill job: hits must not depend on it.
@@ -73,6 +102,11 @@ jobs:
         run: echo "public enum BuildStamp { public static let value = \"run ${{ github.run_id }}\" }" > elsewhere/warmbuild/fixtures/ios/Packages/FixtureKit/Sources/FixtureKit/BuildStamp.swift
       - name: Install XcodeGen
         run: elsewhere/warmbuild/.github/scripts/install-xcodegen.sh
+      - name: Select Xcode
+        if: inputs.xcode != ''
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "/Applications/Xcode_${{ inputs.xcode }}.app"
       - run: xcodebuild -version
       - uses: ./elsewhere/warmbuild
         id: warmbuild
@@ -81,6 +115,22 @@ jobs:
       - name: Build and test
         id: build
         run: elsewhere/warmbuild/.github/scripts/fixture-build.sh hit "$GITHUB_WORKSPACE/elsewhere/warmbuild"
+      - name: Dump the result bundles' build logs
+        if: always()
+        run: |
+          shopt -s nullglob
+          for b in "$RUNNER_TEMP"/*.xcresult; do
+            xcrun xcresulttool get log --type build --path "$b" --compact > "${b%.xcresult}-build-log.json" || true
+          done
+      - name: Keep the build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-hit
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/dd/Logs/Build/*.xcactivitylog
+            ${{ runner.temp }}/*-build-log.json
       - name: No misses on a fresh runner
         env:
           ENABLED: ${{ steps.warmbuild.outputs.enabled }}

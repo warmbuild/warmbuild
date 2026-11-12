@@ -3,6 +3,7 @@ import { findings, timeSplit } from "@warmbuild/api/Findings";
 import { describe, expect, it } from "@effect/vitest";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { join } from "node:path";
 import { parseActivityLog } from "../src/ActivityLog.ts";
 import { activityLogFromXcresult, categoryOf, ruleOf, summarizeBuild } from "../src/BuildSummary.ts";
@@ -10,7 +11,8 @@ import { scanCatalogs } from "../src/Catalogs.ts";
 import { collect, fit, markdown } from "../src/Report.ts";
 import { summarizeTests } from "../src/TestSummary.ts";
 
-// Logs and xcresulttool output from a run of the fixture on a GitHub macOS runner with Xcode 26.6.
+// Logs and xcresulttool output from runs of the fixture on GitHub macOS runners (Xcode 26.6 unless
+// named otherwise).
 const fixtures = join(import.meta.dirname, "fixtures");
 const log = (name: string) => readFileSync(join(fixtures, name));
 const xcresult = (name: string) => JSON.parse(readFileSync(join(fixtures, `xcresult-${name}.json`), "utf8"));
@@ -24,6 +26,23 @@ describe("build logs", () => {
     const ios = summarizeBuild(parseActivityLog(log("test-ios.xcactivitylog")));
     expect([ios.cacheHits, ios.cacheMisses]).toEqual([7, 6]);
     expect(ios.targets.map((t) => t.name).sort()).toEqual(["FixtureAppTests", "FixtureKit", "FixtureMath"]);
+  });
+
+  // build-ios-xcode27: the fixture app's first build with Xcode 27.2 (log format 13), every task a
+  // miss. xcresulttool's build log of the same build has the same 12 SwiftCompile tasks.
+  it("reads Xcode 27 logs to the end, with each target's compile tasks and cache results", () => {
+    const b = summarizeBuild(parseActivityLog(log("build-ios-xcode27.xcactivitylog")));
+    expect(b.status).toBe("complete");
+    expect([b.cacheHits, b.cacheMisses]).toEqual([0, 218]);
+    expect(b.rules.find((r) => r.rule === "SwiftCompile")?.tasks).toBe(12);
+    const app = b.targets.find((t) => t.name === "Fixture")!;
+    expect([app.cacheHits, app.cacheMisses]).toEqual([0, 8]);
+    expect(app.compileMs).toBeGreaterThan(10_000);
+  });
+
+  it("rejects a log it stops reading before the end", () => {
+    const bytes = gunzipSync(log("build-ios-xcode27.xcactivitylog"));
+    expect(() => parseActivityLog(gzipSync(Buffer.concat([bytes, Buffer.from("0#0#")])))).toThrow(/continues after its end/);
   });
 
   it("reads the same build from a result bundle's build log", () => {

@@ -119,7 +119,8 @@ export interface ActivityLog {
 // The fields of IDEActivityLogSection in format 12 (Xcode 26): sectionType, domainType, title,
 // signature, timeStartedRecording, timeStoppedRecording, subsections, text, messages, wasCancelled,
 // isQuiet, wasFetchedFromCache, an int, subtitle, location, commandDetailDesc, uniqueIdentifier,
-// localizedResultString, xcbuildSignature, attachments.
+// localizedResultString, xcbuildSignature, attachments. Format 13 (Xcode 27) follows each section,
+// the top one included, with an integer.
 const SECTION_FIELDS = 20;
 const SUBSECTIONS = 6;
 const TEXT = 7;
@@ -131,9 +132,11 @@ const isSection = (name: string) => (name.startsWith("IDEActivityLog") && name.e
 class Parser {
   readonly sections: Array<LogSection> = [];
   private readonly r: Reader;
+  private readonly version: number;
   private depth = -1;
-  constructor(r: Reader) {
+  constructor(r: Reader, version: number) {
     this.r = r;
+    this.version = version;
   }
 
   value(): unknown {
@@ -155,6 +158,18 @@ class Parser {
       case "instance":
         return this.instance(token.name);
     }
+  }
+
+  private subsections(): unknown {
+    const token = this.r.next();
+    if (token.t !== "array") return null;
+    for (let i = 0; i < token.n; i++) {
+      const item = this.r.next();
+      if (item.t !== "instance" || !isSection(item.name)) throw new Error(`unexpected subsection ${item.t}`);
+      this.section(item.name);
+      this.value();
+    }
+    return [];
   }
 
   private values(n: number) {
@@ -198,7 +213,7 @@ class Parser {
   section(kind: string): LogSection {
     this.depth++;
     const f: Array<unknown> = [];
-    for (let i = 0; i < SECTION_FIELDS; i++) f.push(this.value());
+    for (let i = 0; i < SECTION_FIELDS; i++) f.push(i === SUBSECTIONS && this.version >= 13 ? this.subsections() : this.value());
     if (kind === "IDEActivityLogUnitTestSection") this.values(UNIT_TEST_EXTRA);
     this.depth--;
     const text = str(f[TEXT]);
@@ -240,11 +255,14 @@ export const parseActivityLog = (gzipped: Uint8Array): ActivityLog => {
   const version = r.next();
   if (version.t !== "int") throw new Error("no log version");
   if (version.v < 12) throw new Error(`log format ${version.v} is older than Xcode 26`);
-  const p = new Parser(r);
+  const p = new Parser(r, version.v);
   const top = r.next();
   if (top.t !== "instance" || !isSection(top.name)) throw new Error(`unexpected top-level ${top.t}`);
   try {
     const s = p.section(top.name);
+    if (version.v >= 13 && !r.done) r.next();
+    // A format this parser misreads tends to stop early rather than fail.
+    if (complete && !r.done) throw new Error(`log format ${version.v}: the build log continues after its end`);
     return { title: s.title, start: s.start, end: s.end, complete, sections: p.sections.filter((x) => x.depth > 0) };
   } catch (e) {
     if (complete || !(e instanceof Truncated)) throw e;
