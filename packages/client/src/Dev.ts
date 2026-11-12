@@ -4,7 +4,8 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readlinkSync, r
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
-import { statNames, type StatName } from "./Stats.ts";
+import { projectsOf, repoOf, worktreesOf } from "./Worktrees.ts";
+import { statNames, type StatName, type TagCounters } from "./Stats.ts";
 
 // The cache on a developer's Mac: one long-running server (a LaunchAgent), one xcconfig that every
 // Xcode and xcodebuild build reads, and the same prefix maps as CI so keys match what CI filled.
@@ -18,6 +19,12 @@ export const devPaths = (home = devHome()) => ({
   wrapper: join(home, "bin", "warmbuild"),
   // Unix socket paths are limited to about 100 bytes.
   socket: join(home, "warmbuild.sock").length < 100 ? join(home, "warmbuild.sock") : `/tmp/warmbuild-${process.getuid?.() ?? "user"}.sock`,
+  // One socket per worktree (slot), so the server can count each worktree's hits.
+  slots: join(home, "s").length < 90 ? join(home, "s") : `/tmp/warmbuild-${process.getuid?.() ?? "user"}-s`,
+  // Worktree → slot.
+  slotTable: join(home, "slots.json"),
+  // Each worktree's last build, from its slot's counters.
+  worktreeBuilds: join(home, "worktree-builds.json"),
   store: join(home, "store"),
   cas: join(home, "cas"),
   xcconfig: join(home, "warmbuild.xcconfig"),
@@ -27,6 +34,10 @@ export const devPaths = (home = devHome()) => ({
   log: join(home, "warmbuild.log"),
   mode: join(home, "mode.json"),
   running: join(home, "running.json"),
+  // The repositories `start` and `link` ran in; every worktree of each is mapped.
+  repos: join(home, "repos.json"),
+  // The projects of those repositories, as the daemon last wrote them into the xcconfig.
+  projects: join(home, "projects.json"),
 });
 export type DevPaths = ReturnType<typeof devPaths>;
 
@@ -64,33 +75,115 @@ export const gitCheckout = (dir: string): string | undefined => {
   }
 };
 
-// The one checkout the xcconfig maps to /tmp/warmbuild/src: where the link points, set by `start`,
-// `link` and `run`. Exactly one, as in CI: Xcode maps paths back (diagnostics, dependency files,
-// replay) through the same list, so several checkouts mapped to one root are sent back to whichever
-// comes first. A path with a space cannot go into the space-separated prefix maps.
-export const mappedCheckouts = (_paths: DevPaths, root = SOURCE_ROOT) => {
-  let target: string | undefined;
-  try {
-    target = readlinkSync(root);
-  } catch {
-    target = undefined;
-  }
-  if (!target || !existsSync(target)) return { usable: [] as Array<string>, skipped: [] as Array<string> };
-  return /\s/.test(target) ? { usable: [], skipped: [target] } : { usable: [target], skipped: [] };
+// The repositories whose worktrees are mapped, by their shared git directory.
+export const readRepos = (paths: DevPaths): Array<string> => readJson<{ repos?: Array<string> }>(paths.repos)?.repos?.filter((r) => existsSync(r)) ?? [];
+
+// Adds the repository `dir` belongs to; returns it, or undefined outside a git checkout.
+export const linkRepo = (paths: DevPaths, dir: string) => {
+  const repo = repoOf(dir);
+  if (!repo) return undefined;
+  const repos = readRepos(paths);
+  if (!repos.includes(repo.commonDir)) writeAtomic(paths.repos, JSON.stringify({ repos: [...repos, repo.commonDir] }, null, 2));
+  return repo;
 };
+
+export interface Linked {
+  // Every worktree of every linked repository.
+  readonly worktrees: ReadonlyArray<string>;
+  // PROJECT_NAME → directory below the checkout root, for the xcconfig.
+  readonly projects: ReadonlyMap<string, string>;
+  // Names left out: two places in the linked repositories, so no single map is right.
+  readonly conflicts: ReadonlyArray<string>;
+  // Worktrees with a space in the path: Xcode's prefix maps cannot hold them.
+  readonly unmappable: ReadonlyArray<string>;
+}
+
+// Scanning a checkout's projects reads git and the file tree, so results are kept per worktree and
+// read again only after `maxAgeMs`.
+export type ProjectScans = Map<string, { readonly at: number; readonly projects: Map<string, string> }>;
+
+export const scanLinked = (paths: DevPaths, scans: ProjectScans = new Map(), now = Date.now(), maxAgeMs = 5 * 60_000): Linked => {
+  const worktrees = readRepos(paths).flatMap((r) => worktreesOf(r));
+  const places = new Map<string, Set<string>>();
+  for (const w of worktrees) {
+    let scan = scans.get(w);
+    if (!scan || now - scan.at > maxAgeMs) {
+      scan = { at: now, projects: projectsOf(w) };
+      scans.set(w, scan);
+    }
+    for (const [name, dir] of scan.projects) places.set(name, (places.get(name) ?? new Set()).add(dir));
+  }
+  for (const w of scans.keys()) if (!worktrees.includes(w)) scans.delete(w);
+  const projects = new Map<string, string>();
+  const conflicts: Array<string> = [];
+  for (const [name, dirs] of [...places].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (dirs.size === 1) projects.set(name, [...dirs][0]!);
+    else conflicts.push(name);
+  }
+  return { worktrees, projects, conflicts, unmappable: worktrees.filter((w) => /\s/.test(w)) };
+};
+
+export const readProjects = (paths: DevPaths) => new Map(Object.entries(readJson<Record<string, string>>(paths.projects) ?? {}));
 
 const DISABLED = "// Warmbuild is stopped: builds run without the cache. `warmbuild start` turns it back on.\n";
 
-export const xcconfigText = (paths: DevPaths, checkouts: ReadonlyArray<string>) => {
-  const [first] = checkouts;
+// Worktrees get sockets <slots>/0.sock … <slots>/63.sock; the rest share the main socket and are
+// only counted in the total.
+export const SLOTS = 64;
+export const slotSockets = (dir: string) => new Map(Array.from({ length: SLOTS }, (_, i) => [join(dir, `${i}.sock`), String(i)] as const));
+
+// Xcode's `:identifier` operator: every character other than a letter, digit or underscore becomes
+// an underscore, and a leading digit gets one in front.
+export const xcodeIdentifier = (s: string) => {
+  const id = s.replace(/[^A-Za-z0-9_]/g, "_");
+  return /^[0-9]/.test(id) ? `_${id}` : id;
+};
+
+export const readSlots = (paths: DevPaths): Record<string, number> => readJson<Record<string, number>>(paths.slotTable) ?? {};
+
+// Keeps each worktree's slot while it exists, gives new worktrees free ones, and leaves out
+// worktrees whose identifiers collide (or have non-ASCII characters, which Xcode may treat
+// differently).
+export const assignSlots = (paths: DevPaths, worktrees: ReadonlyArray<string>) => {
+  const old = readSlots(paths);
+  const ids = new Map<string, Array<string>>();
+  for (const w of worktrees) {
+    const id = xcodeIdentifier(w);
+    ids.set(id, [...(ids.get(id) ?? []), w]);
+  }
+  const usable = worktrees.filter((w) => /^[\x20-\x7e]+$/.test(w) && !/\s/.test(w) && ids.get(xcodeIdentifier(w))!.length === 1);
+  const table: Record<string, number> = {};
+  const taken = new Set<number>();
+  for (const w of usable) {
+    const n = old[w];
+    if (n !== undefined && n >= 0 && n < SLOTS && !taken.has(n)) {
+      table[w] = n;
+      taken.add(n);
+    }
+  }
+  let next = 0;
+  for (const w of usable) {
+    if (table[w] !== undefined) continue;
+    while (taken.has(next)) next++;
+    if (next >= SLOTS) break;
+    table[w] = next;
+    taken.add(next);
+  }
+  if (JSON.stringify(table) !== JSON.stringify(old)) writeAtomic(paths.slotTable, JSON.stringify(table, null, 2));
+  return table;
+};
+
+export const xcconfigText = (paths: DevPaths, projects: ReadonlyMap<string, string>, slots: Readonly<Record<string, number>> = {}) => {
+  const sockets = Object.entries(slots).map(([w, n]) => `WARMBUILD_SOCKET_${xcodeIdentifier(w)}=${join(paths.slots, `${n}.sock`)}`);
   const settings = xcodebuildSettings({
-    socket: paths.socket,
+    socket: sockets.length ? `$(WARMBUILD_SOCKET_$(WARMBUILD_CHECKOUT:identifier):default=${paths.socket})` : paths.socket,
     casPath: paths.cas,
-    workspace: first ?? SOURCE_ROOT,
-    sourceRoot: first ? SOURCE_ROOT : undefined,
-  });
+    workspace: SOURCE_ROOT,
+    projects,
+  }).flatMap((s) => (s.startsWith("COMPILATION_CACHE_REMOTE_SERVICE_PATH=") ? [...sockets, s] : [s]));
   return [
-    "// Written by warmbuild; `warmbuild stop` empties it. Same settings as the GitHub Action.",
+    "// Written by warmbuild; `warmbuild stop` empties it. Same settings as the GitHub Action, except",
+    "// that each build maps its own checkout (found from SRCROOT) to /tmp/warmbuild/src.",
     ...settings.map((s) => {
       const at = s.indexOf("=");
       return `${s.slice(0, at)} = ${s.slice(at + 1)}`;
@@ -100,8 +193,14 @@ export const xcconfigText = (paths: DevPaths, checkouts: ReadonlyArray<string>) 
 };
 
 // Returns true when the file changed.
-export const writeXcconfig = (paths: DevPaths, enabled: boolean, checkouts: ReadonlyArray<string> = []) => {
-  const text = enabled ? xcconfigText(paths, checkouts) : DISABLED;
+export const writeXcconfig = (
+  paths: DevPaths,
+  enabled: boolean,
+  projects: ReadonlyMap<string, string> = new Map(),
+  slots: Readonly<Record<string, number>> = {},
+) => {
+  if (enabled) writeAtomic(paths.projects, JSON.stringify(Object.fromEntries(projects), null, 2));
+  const text = enabled ? xcconfigText(paths, projects, slots) : DISABLED;
   let current: string | undefined;
   try {
     current = readFileSync(paths.xcconfig, "utf8");
@@ -238,7 +337,49 @@ export const summarize = (c: Counters) => {
 
 export const readLastBuild = (paths: DevPaths) => readJson<LastBuild>(paths.lastBuild);
 export const writeLastBuild = (paths: DevPaths, last: LastBuild) => writeAtomic(paths.lastBuild, JSON.stringify(last));
-export const readStats = (paths: DevPaths) => readJson<Counters>(paths.stats);
+export const readStats = (paths: DevPaths) => readJson<Counters & { tags?: Record<string, TagCounters> }>(paths.stats);
+
+// Each worktree's last build, from its slot's running totals: a slot whose counts have not moved for
+// IDLE_MS starts a new build when they move again.
+export interface WorktreeBuild {
+  readonly startedAt: number;
+  readonly endedAt: number;
+  readonly hits: number;
+  readonly misses: number;
+}
+export interface SlotTracker {
+  // Per slot: the totals when its current build began, the last totals, and when they last moved.
+  slots: Map<string, { base: TagCounters; last: TagCounters; changedAt: number; build?: WorktreeBuild }>;
+}
+
+// Returns the slots whose current build changed.
+export const trackSlots = (t: SlotTracker, tags: Record<string, TagCounters>, now: number): Array<string> => {
+  const changed: Array<string> = [];
+  for (const [tag, totals] of Object.entries(tags)) {
+    const s = t.slots.get(tag);
+    if (!s) {
+      // Counts from before the daemon saw this slot (a restart of the server resets them to zero,
+      // so a first sight right after a start is a build that just began).
+      t.slots.set(tag, { base: { hits: 0, misses: 0 }, last: totals, changedAt: now, build: { startedAt: now, endedAt: now, hits: totals.hits, misses: totals.misses } });
+      changed.push(tag);
+      continue;
+    }
+    if (s.last.hits === totals.hits && s.last.misses === totals.misses) continue;
+    const restarted = totals.hits < s.last.hits || totals.misses < s.last.misses;
+    if (restarted || now - s.changedAt > IDLE_MS || !s.build) {
+      s.base = restarted ? { hits: 0, misses: 0 } : s.last;
+      s.build = { startedAt: now, endedAt: now, hits: 0, misses: 0 };
+    }
+    s.last = totals;
+    s.changedAt = now;
+    s.build = { ...s.build, endedAt: now, hits: totals.hits - s.base.hits, misses: totals.misses - s.base.misses };
+    changed.push(tag);
+  }
+  return changed;
+};
+
+export const readWorktreeBuilds = (paths: DevPaths) => readJson<Record<string, WorktreeBuild>>(paths.worktreeBuilds) ?? {};
+export const writeWorktreeBuilds = (paths: DevPaths, builds: Record<string, WorktreeBuild>) => writeAtomic(paths.worktreeBuilds, JSON.stringify(builds));
 
 export const readMode = (paths: DevPaths) => readJson<{ write: boolean }>(paths.mode) ?? { write: false };
 export const writeMode = (paths: DevPaths, write: boolean) => writeAtomic(paths.mode, JSON.stringify({ write }));

@@ -165,11 +165,15 @@ jobs:
         if: inputs.xcode != ''
         run: sudo xcode-select -s "/Applications/Xcode_${{ inputs.xcode }}.app"
       - run: xcodebuild -version
-      - name: Probe
-        run: .github/scripts/worktrees-probe.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/probe"
+      - name: The client on main, for CI builds of the previous version
+        run: |
+          git fetch --depth 1 origin main
+          git show FETCH_HEAD:action/client/warmbuild.mjs > "$RUNNER_TEMP/old-warmbuild.mjs"
+      - name: Worktrees
+        run: .github/scripts/worktrees-e2e.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/worktrees" "$RUNNER_TEMP/old-warmbuild.mjs"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: worktrees-probe
+          name: worktrees
           retention-days: 7
-          path: ${{ runner.temp }}/probe
+          path: ${{ runner.temp }}/worktrees

@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Deferred, Effect, Layer, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { gitCheckout } from "./Dev.ts";
+import { gitCheckout, SLOTS, slotSockets } from "./Dev.ts";
 import { linkSourceRoot, SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
 import { login } from "./Login.ts";
 import { collect, DEFAULT_BUDGET_MS, defaultRoots, markdown } from "./Report.ts";
@@ -31,9 +31,12 @@ const stats = Flag.String("stats").pipe(Flag.withDescription("Write counters to 
 const pidFile = Flag.String("pid").pipe(Flag.withDefault(join(home, "warmbuild.pid")));
 const log = Flag.String("log").pipe(Flag.withDefault(join(home, "warmbuild.log")));
 
+const slots = Flag.String("slots").pipe(Flag.withDescription(`Also listen on <dir>/0.sock … ${SLOTS - 1}.sock and count each one's lookups (a developer's Mac: one per worktree)`), Flag.optional);
+const taggedOf = (dir: Option.Option<string>) => (Option.isSome(dir) ? slotSockets(dir.value) : undefined);
+
 const readOnly = Flag.Boolean("read-only").pipe(Flag.withDefault(false), Flag.withDescription("Never upload, even when the credential may write"));
 
-const serveArgs = (o: { socket: string; dir: string; url: string; stats: Option.Option<string> }) => [
+const serveArgs = (o: { socket: string; dir: string; url: string; stats: Option.Option<string>; slots?: Option.Option<string> }) => [
   "--socket",
   o.socket,
   "--dir",
@@ -41,11 +44,12 @@ const serveArgs = (o: { socket: string; dir: string; url: string; stats: Option.
   "--url",
   o.url,
   ...(Option.isSome(o.stats) ? ["--stats", o.stats.value] : []),
+  ...(o.slots && Option.isSome(o.slots) ? ["--slots", o.slots.value] : []),
 ];
 
-const serveCommand = Command.make("serve", { socket, dir, url, stats, readOnly }, (o) =>
+const serveCommand = Command.make("serve", { socket, dir, url, stats, readOnly, slots }, (o) =>
   serve(
-    { socket: o.socket, dir: o.dir, url: o.url, statsFile: Option.getOrUndefined(o.stats), readOnly: o.readOnly },
+    { socket: o.socket, dir: o.dir, url: o.url, statsFile: Option.getOrUndefined(o.stats), readOnly: o.readOnly, tagged: taggedOf(o.slots) },
     Effect.sync(() => process.exit(0)),
   ),
 ).pipe(Command.withDescription("Run the cache server in the foreground"));

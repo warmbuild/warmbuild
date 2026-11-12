@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import * as grpc from "@grpc/grpc-js";
@@ -61,7 +61,8 @@ const bytesOf = (b: CasBytes | undefined) =>
   });
 
 export class GrpcServer extends Context.Service<GrpcServer, { readonly address: string }>()("warmbuild/GrpcServer") {
-  static readonly layer = (socket: string) =>
+  // Serves `socket` and each of `tagged` (socket → tag), whose key lookups are also counted by tag.
+  static readonly layer = (socket: string, tagged: ReadonlyMap<string, string> = new Map()) =>
     Layer.effect(
       GrpcServer,
       Effect.gen(function* () {
@@ -136,12 +137,13 @@ export class GrpcServer extends Context.Service<GrpcServer, { readonly address: 
           ),
         };
 
-        const kvService = {
+        const kvService = (tag: string | undefined) => ({
           GetValue: handle(
             "GetValue",
             (call) =>
               Effect.gen(function* () {
                 const value = yield* cas.getKv(new Uint8Array(call.request.key ?? []));
+                if (tag !== undefined) stats.lookup(tag, value !== undefined);
                 if (!value) return { outcome: Outcome.NotFound };
                 return { outcome: Outcome.Success, value: { entries: Object.fromEntries(value) } };
               }),
@@ -157,29 +159,35 @@ export class GrpcServer extends Context.Service<GrpcServer, { readonly address: 
               }),
             (description) => ({ error: { description } }),
           ),
-        };
+        });
 
-        const server = new grpc.Server({ "grpc.max_receive_message_length": -1, "grpc.max_send_message_length": -1 });
-        server.addService(services.cas.CASDBService.service, casService);
-        server.addService(services.kv.KeyValueDB.service, kvService);
-        if (existsSync(socket)) rmSync(socket);
-        const address = `unix://${socket}`;
-        yield* Effect.acquireRelease(
-          Effect.callback<void, Error>((resume) => {
-            server.bindAsync(address, grpc.ServerCredentials.createInsecure(), (err) =>
-              resume(err ? Effect.fail(err) : Effect.void),
-            );
-          }),
-          () =>
-            Effect.callback<void>((resume) => {
-              // Xcode may keep its connection open; give calls in flight a moment, then close.
-              const force = setTimeout(() => server.forceShutdown(), 2000);
-              server.tryShutdown(() => {
-                clearTimeout(force);
-                resume(Effect.void);
-              });
+        const listen = (path: string, tag: string | undefined) =>
+          Effect.acquireRelease(
+            Effect.callback<grpc.Server, Error>((resume) => {
+              const server = new grpc.Server({ "grpc.max_receive_message_length": -1, "grpc.max_send_message_length": -1 });
+              server.addService(services.cas.CASDBService.service, casService);
+              server.addService(services.kv.KeyValueDB.service, kvService(tag));
+              if (existsSync(path)) rmSync(path);
+              mkdirSync(dirname(path), { recursive: true });
+              server.bindAsync(`unix://${path}`, grpc.ServerCredentials.createInsecure(), (err) =>
+                resume(err ? Effect.fail(err) : Effect.succeed(server)),
+              );
             }),
-        ).pipe(Effect.orDie);
+            (server) =>
+              Effect.callback<void>((resume) => {
+                // Xcode may keep its connection open; give calls in flight a moment, then close.
+                const force = setTimeout(() => server.forceShutdown(), 2000);
+                server.tryShutdown(() => {
+                  clearTimeout(force);
+                  resume(Effect.void);
+                });
+              }),
+          ).pipe(Effect.orDie);
+        const address = `unix://${socket}`;
+        yield* listen(socket, undefined);
+        // A tagged socket that cannot be bound only loses its counts: its builds fall back to `socket`
+        // when the xcconfig drops it.
+        for (const [path, tag] of tagged) yield* listen(path, tag).pipe(Effect.catchCause(() => Effect.void));
         return { address };
       }),
     );

@@ -14,6 +14,9 @@ export interface ServeOptions {
   readonly statsFile?: string | undefined;
   // Never upload, even when the credential may write.
   readonly readOnly?: boolean | undefined;
+  // Extra sockets whose key lookups are counted on their own (socket → tag): one per worktree on a
+  // developer's Mac.
+  readonly tagged?: ReadonlyMap<string, string> | undefined;
 }
 
 export const serverLayer = (options: ServeOptions, transport?: Layer.Layer<Transport>) => {
@@ -23,7 +26,7 @@ export const serverLayer = (options: ServeOptions, transport?: Layer.Layer<Trans
     transport ?? httpTransport(options.url).pipe(Layer.provide(CredentialSource.fromEnv)),
   );
   const cas = Cas.layer(undefined, { readOnly: options.readOnly === true }).pipe(Layer.provideMerge(Layer.mergeAll(base, Remote.layer(defaultRemoteOptions).pipe(Layer.provide(base)))));
-  return GrpcServer.layer(options.socket).pipe(Layer.provideMerge(cas));
+  return GrpcServer.layer(options.socket, options.tagged).pipe(Layer.provideMerge(cas));
 };
 
 const FLUSH_TIMEOUT = "120 seconds";
@@ -52,7 +55,9 @@ export const serve = (
     const remote = yield* Transport;
     const statsFile = options.statsFile;
     const writeStats = statsFile
-      ? Effect.promise(() => writeFile(statsFile, JSON.stringify(stats.snapshot())).catch(() => undefined))
+      ? Effect.promise(() =>
+          writeFile(statsFile, JSON.stringify(options.tagged?.size ? { ...stats.snapshot(), tags: stats.tags() } : stats.snapshot())).catch(() => undefined),
+        )
       : Effect.void;
     yield* writeStats.pipe(Effect.delay("2 seconds"), Effect.forever, Effect.forkDetach);
     yield* Effect.logInfo(`warmbuild: listening on ${address}, writer=${yield* cas.writer}`);

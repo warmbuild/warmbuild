@@ -13,10 +13,19 @@ import {
   install,
   launchAgentPlist,
   launchctl,
-  mappedCheckouts,
+  linkRepo,
+  type ProjectScans,
   readLastBuild,
   readMode,
+  readRepos,
   readStats,
+  scanLinked,
+  assignSlots,
+  readSlots,
+  readWorktreeBuilds,
+  type SlotTracker,
+  trackSlots,
+  writeWorktreeBuilds,
   runningPid,
   summarize,
   track,
@@ -25,20 +34,37 @@ import {
   writeMode,
   writeXcconfig,
   xcconfigEnabled,
+  type DevPaths,
 } from "./Dev.ts";
+import { runningXcodebuilds, worktreeOfBuild } from "./LocalBuilds.ts";
 import { linkSourceRoot, SOURCE_ROOT } from "./Flags.ts";
+import { repoOf } from "./Worktrees.ts";
+
+const repoCommonDir = (dir: string) => repoOf(dir)?.commonDir;
 import { selftest } from "./Selftest.ts";
 import { supervise } from "./Supervisor.ts";
 
 type Print = (line: string) => void;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const isMac = process.platform === "darwin";
-// How often the daemon follows the link into the xcconfig (`link` also writes it at once).
+// How often the daemon lists the linked repositories' worktrees and projects into the xcconfig
+// (`start` and `link` also write it at once), and looks for running xcodebuilds.
 const SCAN_MS = 5_000;
 
-// The LaunchAgent's process: the supervised server, plus the xcconfig, which points at the server
-// only while it answers. When the daemon stops, the xcconfig is emptied, so builds go on without
-// the cache instead of failing on a missing socket.
+// Points /tmp/warmbuild/src at the checkout of the newest xcodebuild running in a linked worktree:
+// keys do not depend on the link, but #filePath and the debugger follow it.
+const followBuilds = (worktrees: ReadonlyArray<string>, seen: Set<number>) => {
+  const running = runningXcodebuilds();
+  for (const pid of [...seen]) if (!running.some((b) => b.pid === pid)) seen.delete(pid);
+  let newest: string | undefined;
+  for (const b of running) {
+    if (seen.has(b.pid)) continue;
+    seen.add(b.pid);
+    newest = worktreeOfBuild(b, worktrees) ?? newest;
+  }
+  if (newest && !/\s/.test(newest)) linkSourceRoot(newest);
+};
+
 export const runDaemon = async (options: { readonly url: string; readonly write: boolean }) => {
   const paths = devPaths();
   mkdirSync(paths.home, { recursive: true });
@@ -48,10 +74,28 @@ export const runDaemon = async (options: { readonly url: string; readonly write:
   // launchctl setenv does not survive a reboot; the LaunchAgent sets it again at every login.
   if (isMac) launchctl(["setenv", "XCODE_XCCONFIG_FILE", paths.xcconfig]);
   const url = readAccount()?.cacheUrl || options.url;
-  const done = supervise(["--socket", paths.socket, "--dir", paths.store, "--url", url, "--stats", paths.stats, ...(options.write ? [] : ["--read-only"])]);
+  rmSync(paths.worktreeBuilds, { force: true });
+  const done = supervise([
+    "--socket",
+    paths.socket,
+    "--dir",
+    paths.store,
+    "--url",
+    url,
+    "--stats",
+    paths.stats,
+    "--slots",
+    paths.slots,
+    ...(options.write ? [] : ["--read-only"]),
+  ]);
 
   let enabled = false;
   let scannedAt = 0;
+  const scans: ProjectScans = new Map();
+  let worktrees: ReadonlyArray<string> = [];
+  const seen = new Set<number>();
+  let slots: Record<string, number> = {};
+  const slotTracker: SlotTracker = { slots: new Map() };
   const tracker: Tracker = { changedAt: 0 };
   let busy = false;
   const tick = async () => {
@@ -66,10 +110,25 @@ export const runDaemon = async (options: { readonly url: string; readonly write:
       }
       if (enabled && now - scannedAt >= SCAN_MS) {
         scannedAt = now;
-        writeXcconfig(paths, true, mappedCheckouts(paths).usable);
+        const linked = scanLinked(paths, scans, now);
+        worktrees = linked.worktrees;
+        slots = assignSlots(paths, worktrees);
+        writeXcconfig(paths, true, linked.projects, slots);
       }
+      if (enabled && isMac && worktrees.length > 0) followBuilds(worktrees, seen);
       const stats = readStats(paths);
       if (stats && track(tracker, stats, now) && tracker.last) writeLastBuild(paths, tracker.last);
+      const changed = stats?.tags ? trackSlots(slotTracker, stats.tags, now) : [];
+      if (changed.length) {
+        const bySlot = new Map(Object.entries(slots).map(([w, n]) => [String(n), w]));
+        const builds = readWorktreeBuilds(paths);
+        for (const tag of changed) {
+          const w = bySlot.get(tag);
+          const b = slotTracker.slots.get(tag)?.build;
+          if (w && b) builds[w] = b;
+        }
+        writeWorktreeBuilds(paths, builds);
+      }
     } catch (e) {
       console.error(`warmbuild: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -106,21 +165,25 @@ const stopRunning = async (paths: ReturnType<typeof devPaths>) => {
   await waitUntil(150_000, () => runningPid(paths) === undefined);
 };
 
-const linkHere = (dir: string, print: Print) => {
-  const checkout = gitCheckout(dir);
-  if (!checkout) return undefined;
-  const link = linkSourceRoot(checkout);
+// Adds this repository (all its worktrees) to the mapped ones and points the link here.
+const linkHere = (paths: DevPaths, dir: string, print: Print) => {
+  const repo = linkRepo(paths, dir);
+  if (!repo) return undefined;
+  const link = linkSourceRoot(repo.checkout);
   if (!link.linked) print(`warmbuild: could not link ${SOURCE_ROOT} (${link.reason}); #filePath and the debugger will not find sources`);
-  if (/\s/.test(checkout)) print(`warmbuild: ${checkout} has a space in its path; Xcode's prefix maps cannot hold it, so its keys will not match CI`);
-  return checkout;
+  if (/\s/.test(repo.checkout)) print(`warmbuild: ${repo.checkout} has a space in its path; Xcode's prefix maps cannot hold it, so its keys will not match CI`);
+  return repo;
 };
+
+const worktreesShare = (worktree: string, repo: { readonly commonDir: string } | undefined) => repo !== undefined && repoCommonDir(worktree) === repo.commonDir;
 
 export const devStart = async (options: { readonly write: boolean; readonly agent: boolean; readonly print: Print }) => {
   const { print } = options;
   const paths = devPaths();
   mkdirSync(paths.home, { recursive: true });
   const { node } = install(paths);
-  const checkout = linkHere(process.cwd(), print);
+  const repo = linkHere(paths, process.cwd(), print);
+  const checkout = repo?.checkout;
   if (!checkout) print("warmbuild: not in a git checkout, so no checkout is mapped yet; run warmbuild link in your repository");
 
   const running = runningPid(paths);
@@ -159,14 +222,20 @@ export const devStart = async (options: { readonly write: boolean; readonly agen
     print(`warmbuild: the cache server did not start; builds run without it. See ${paths.log}`);
     return 1;
   }
-  // A running daemon rescans every 30 s; this makes a new checkout count right away.
-  writeXcconfig(paths, true, mappedCheckouts(paths).usable);
+  // A running daemon rescans every few seconds; this makes a new repository count right away.
+  const linked = scanLinked(paths);
+  writeXcconfig(paths, true, linked.projects, assignSlots(paths, linked.worktrees));
 
   const account = readAccount();
   print(`Warmbuild is on (${options.write ? "read-write" : "read-only"}).`);
   if (!account || account.expiresAt < Date.now()) print("Not signed in: builds use only this Mac's cache. Run: warmbuild login");
   else print(`Account: ${account.tenant}`);
-  if (checkout) print(`Checkout: ${checkout} (as ${SOURCE_ROOT}, like CI)`);
+  if (checkout) {
+    const mine = linked.worktrees.filter((w) => worktreesShare(w, repo));
+    print(`Repository: ${checkout} and its ${mine.length - 1 > 0 ? `${mine.length - 1} other worktree${mine.length === 2 ? "" : "s"}` : "future worktrees"}, each as ${SOURCE_ROOT} like CI`);
+    print(`Projects: ${[...linked.projects].map(([n, d]) => `${n} (${d || "."})`).join(", ") || "none found yet (the daemon looks again every few seconds)"}`);
+    if (linked.conflicts.length) print(`Not mapped (one name at two places): ${linked.conflicts.join(", ")}`);
+  }
   print(`xcconfig: ${paths.xcconfig}`);
   print("");
   print("xcodebuild: add this to ~/.zshrc (new shells pick it up):");
@@ -190,13 +259,16 @@ export const devStop = async (options: { readonly print: Print }) => {
 
 export const devLink = (options: { readonly dir: string; readonly print: Print }) => {
   const paths = devPaths();
-  const checkout = linkHere(options.dir, options.print);
-  if (!checkout) {
+  const repo = linkHere(paths, options.dir, options.print);
+  if (!repo) {
     options.print(`warmbuild: ${options.dir} is not in a git checkout`);
     return 1;
   }
-  if (xcconfigEnabled(paths)) writeXcconfig(paths, true, mappedCheckouts(paths).usable);
-  options.print(`${SOURCE_ROOT} → ${checkout}`);
+  if (xcconfigEnabled(paths)) {
+    const linked = scanLinked(paths);
+    writeXcconfig(paths, true, linked.projects, assignSlots(paths, linked.worktrees));
+  }
+  options.print(`${SOURCE_ROOT} → ${repo.checkout}`);
   return 0;
 };
 
@@ -214,24 +286,40 @@ export const devStatus = async (options: { readonly json: boolean; readonly prin
   const serving = pid !== undefined && xcconfigEnabled(paths) && (await selftest(paths.socket, 2000));
   const account = readAccount();
   const signedIn = account !== undefined && account.expiresAt > Date.now();
-  let linked: string | undefined;
+  let link: string | undefined;
   try {
-    linked = readlinkSync(SOURCE_ROOT);
+    link = readlinkSync(SOURCE_ROOT);
   } catch {
-    linked = undefined;
+    link = undefined;
   }
-  const { usable, skipped } = mappedCheckouts(paths);
+  const linked = scanLinked(paths);
+  const builds = readWorktreeBuilds(paths);
+  const slots = readSlots(paths);
   const last = readLastBuild(paths);
   const summary = last ? summarize(last.counters) : undefined;
+  const worktrees = linked.worktrees.map((w) => {
+    const b = builds[w];
+    const lookups = b ? b.hits + b.misses : 0;
+    return {
+      path: w,
+      // Without a slot (more than 64 worktrees, or a path Xcode's identifiers cannot tell apart) a
+      // worktree's builds count only in the total.
+      counted: slots[w] !== undefined,
+      lastBuild: b ? { ...b, hitRate: lookups === 0 ? 0 : b.hits / lookups } : null,
+    };
+  });
   const status = {
     running: serving,
     mode: readMode(paths).write ? "read-write" : "read-only",
     xcconfig: paths.xcconfig,
     account: signedIn ? account.tenant : null,
     tokenExpiresAt: signedIn ? account.expiresAt : null,
-    sourceRoot: linked ?? null,
-    checkouts: usable,
-    unmappable: skipped,
+    sourceRoot: link ?? null,
+    repositories: readRepos(paths),
+    projects: Object.fromEntries(linked.projects),
+    conflicts: linked.conflicts,
+    unmappable: linked.unmappable,
+    worktrees,
     lastBuild: last && summary ? { startedAt: last.startedAt, endedAt: last.endedAt, ...summary } : null,
   };
   if (options.json) {
@@ -241,14 +329,26 @@ export const devStatus = async (options: { readonly json: boolean; readonly prin
   const p = options.print;
   p(serving ? `Warmbuild: on (${status.mode}), pid ${pid}` : "Warmbuild: off, builds run without the cache (warmbuild start)");
   p(signedIn ? `Account: ${account.tenant} (token until ${new Date(account.expiresAt).toLocaleDateString()})` : "Account: not signed in, only this Mac's cache is used (warmbuild login)");
-  p(`Source root: ${SOURCE_ROOT} → ${linked ?? "(no link)"}`);
-  p(`Mapped checkout: ${usable[0] ?? "none (run warmbuild link in your repository)"}`);
-  for (const s of skipped) p(`  not mapped (space in the path): ${s}`);
+  p(`Source root: ${SOURCE_ROOT} → ${link ?? "(no link)"} (for #filePath and the debugger; keys do not depend on it)`);
+  if (status.repositories.length === 0) p("Repositories: none (run warmbuild start in your repository)");
+  p(`Projects: ${[...linked.projects].map(([n, d]) => `${n} (${d || "."})`).join(", ") || "none"}`);
+  if (linked.conflicts.length) p(`  not mapped (one name at two places): ${linked.conflicts.join(", ")}`);
+  for (const s of linked.unmappable) p(`  not mapped (space in the path): ${s}`);
   if (last && summary) {
     const pct = Math.round(summary.hitRate * 100);
     p(
-      `Last build (${ago(Date.now() - last.endedAt)}): hits ${summary.hits} (${summary.remoteHits} from Warmbuild, ${summary.localHits} local), misses ${summary.misses}, hit rate ${pct}%, down ${summary.mbDown.toFixed(1)} MB, up ${summary.mbUp.toFixed(1)} MB${summary.httpFailures ? `, failed requests ${summary.httpFailures}` : ""}`,
+      `Last build (${ago(Date.now() - last.endedAt)}), all worktrees: hits ${summary.hits} (${summary.remoteHits} from Warmbuild, ${summary.localHits} local), misses ${summary.misses}, hit rate ${pct}%, down ${summary.mbDown.toFixed(1)} MB, up ${summary.mbUp.toFixed(1)} MB${summary.httpFailures ? `, failed requests ${summary.httpFailures}` : ""}`,
     );
   } else p("Last build: none seen yet");
+  const built = worktrees.filter((w) => w.lastBuild).sort((a, b) => b.lastBuild!.endedAt - a.lastBuild!.endedAt);
+  p(`Worktrees: ${linked.worktrees.length}, ${built.length} built since the cache started`);
+  const home = process.env.HOME ?? "";
+  for (const w of built) {
+    const b = w.lastBuild!;
+    const name = home && w.path.startsWith(`${home}/`) ? `~${w.path.slice(home.length)}` : w.path;
+    p(`  ${name}: ${ago(Date.now() - b.endedAt)}, hits ${b.hits}, misses ${b.misses}, hit rate ${b.hits + b.misses ? `${Math.round(b.hitRate * 100)}%` : "-"}`);
+  }
+  const uncounted = worktrees.filter((w) => !w.counted).length;
+  if (uncounted) p(`  ${uncounted} worktree${uncounted === 1 ? "" : "s"} without a socket of their own: their builds count only in the total`);
   return serving ? 0 : 1;
 };
