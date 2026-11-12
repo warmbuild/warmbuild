@@ -108,6 +108,11 @@ is one R2 bucket, `warmbuild-store-<region>-<stage>`, bound as `STORE_<REGION>`.
   never write. Everything else is read-only.
 - **Humans:** GitHub App login on the web Worker; `warmbuild` CLI with an API token from the
   dashboard (`WARMBUILD_TOKEN`), stored as a sha256 hash, read-only unless created for writing.
+  A token's `scope` is `account` (members) or `repositories` (team access, below): the exchange
+  then needs a live `repo_access` row of its user on the tenant and no `access_blocks` row, never
+  grants write, and puts the repositories in the session (`repositories`), which limits the
+  reports routes to them. Cache objects stay per tenant: keys are content hashes, so a
+  repository token fetches only results for inputs it already has.
 
 ## Client
 
@@ -296,10 +301,10 @@ built into `apps/web/dist` and served as static assets), plus the Worker routes,
 | Route | What |
 | --- | --- |
 | `GET /auth/github/login` | GitHub App user authorisation; the state is signed and tied to a cookie |
-| `GET /auth/github/callback` | Exchanges the code, reads `/user` and `/user/installations`, stores the user, tenants (new ones `pending`) and memberships (role from the org membership; a user account's owner is its admin), sets a 7-day session cookie |
+| `GET /auth/github/callback` | Exchanges the code, reads `/user` and `/user/installations`, stores the user, tenants (new ones `pending`) and memberships (an organisation's members with their org role; a user account's owner as its admin; nobody else, see *Team access*), sets a 7-day session cookie |
 | `GET /setup` | GitHub's post-install redirect: back through sign-in, so a new installation is linked only when it appears in the user's `/user/installations` |
 | `POST /github/webhook` | HMAC-verified. `installation` created → pending tenant; deleted/suspended → installation dropped (status stays the admin's call) |
-| `/api/*` | `WebApi` (`packages/api/src/WebApi.ts`): account, tokens, write rules, stats, CI reports (repositories, insights), admin, CLI login |
+| `/api/*` | `WebApi` (`packages/api/src/WebApi.ts`): account, tokens, write rules, stats, CI reports (repositories, insights), team and invites, admin, CLI login |
 
 - **Sessions:** HMAC-signed cookie (`HttpOnly`, `SameSite=Lax`, `Secure`), key derived from
   `SESSION_SECRET` with a purpose prefix, so cache and dashboard tokens never verify as each other.
@@ -316,7 +321,8 @@ built into `apps/web/dist` and served as static assets), plus the Worker routes,
   docs use the same classes in plain HTML (`ui/site/`). The setup instructions on both come from
   `ui/content/setup.ts`, rendered into the HTML at build time.
 - **GitHub tokens are never stored.** A user token is used during the callback (or a CLI login)
-  and then dropped, so expiring user tokens and refresh tokens need no handling.
+  and then dropped, so expiring user tokens and refresh tokens need no handling. Later checks (team
+  access) use the App's own installation tokens.
 - **Roles:** an account admin creates write tokens, revokes tokens and edits write rules. Members
   create read-only tokens and see everything else. The site admin (`ADMIN_GITHUB_ID`) acts as admin
   on every tenant. Every admin action is written to `admin_audit`.
@@ -326,6 +332,24 @@ built into `apps/web/dist` and served as static assets), plus the Worker routes,
   Keychain (generic password, service `warmbuild`, written through `security -i` on stdin), and
   `~/.config/warmbuild/credentials.json` keeps only the account, expiry and cache URL; elsewhere
   that file (mode 600) holds the token too. The client reads it when `WARMBUILD_TOKEN` is unset.
-- **Cron (every 15 min):** the quota sweep. **Stats:** build reports from Analytics Engine per day;
+- **Team access** (`migrations/0005_team_access.sql`, `apps/web/src/TeamAccess.ts`): GitHub
+  lists an installation in `/user/installations` also to collaborators on one of its repositories,
+  so that list makes nobody a member beyond the above. Instead `POST /api/cli/login` takes the
+  repositories the Mac builds (`repositories`), and for each, through the owning tenant's
+  installation token (approved tenants with the App installed), checks `GET /repos/{repo}` (the
+  installation sees it, the owner is the tenant) and `GET /repos/{repo}/collaborators/{login}`
+  (204: explicit collaborators, and an organisation's members through base permission or teams;
+  not everyone on a public repository). A yes is a `repo_access` row (`source = github`); a
+  member-less user then gets a `repositories` token, read-only, 90 days. The cron re-checks rows
+  older than a day (100 per run; the login from `GET /user/{id}`, as logins change) and on a no
+  revokes the row and, when nothing is left, the user's repository tokens. **Invites:** an admin's
+  link (`/app/#/invite/<code>`, the code only in the fragment, kept as sha256) grants a
+  `repo_access` row (`source = invite`, a repository or `*`) until the link expires; revoking the
+  link revokes the rows and idle tokens. **Team tab:** members, `repo_access` and tokens per
+  user, with builds, hits, misses and the last build per token from Analytics Engine
+  (`blob6 = token:<id>`, 30 days). *Revoke* writes `access_blocks` and revokes the user's tokens
+  on the tenant; login and the exchange honour it until *Restore*. Account admins cannot be
+  revoked there.
+- **Cron (every 15 min):** the quota sweep and the team access re-check. **Stats:** build reports from Analytics Engine per day;
   time saved = hits × the tenant's average cost of a miss, measured on builds that were mostly
   misses (200 ms when none exist).

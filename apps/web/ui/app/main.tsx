@@ -27,6 +27,7 @@ import { Problem, useHash, useLoad } from "./hooks.tsx";
 import { CiInsights } from "./ci.tsx";
 import { Overview } from "./overview.tsx";
 import { Rules, Tokens } from "./settings.tsx";
+import { RedeemInvite, Team } from "./team.tsx";
 
 function App() {
   const route = useHash();
@@ -44,7 +45,8 @@ function App() {
   const [section, id, tab, ...rest] = route;
   let body: ReactNode;
   let current: TenantSummary | undefined;
-  if (section === "admin" && data.isAdmin) body = <Admin tab={id ?? "tenants"} />;
+  if (section === "invite" && id) body = <RedeemInvite code={id} />;
+  else if (section === "admin" && data.isAdmin) body = <Admin tab={id ?? "tenants"} />;
   else {
     const tenant = data.tenants.find((t) => t.id === id) ?? (section === "t" && id && data.isAdmin ? undefined : data.tenants[0]);
     current = tenant;
@@ -132,6 +134,7 @@ function NoTenants({ me }: { readonly me: Me }) {
 const TABS = [
   ["overview", "Overview"],
   ["ci", "CI report"],
+  ["team", "Team"],
   ["tokens", "API tokens"],
   ["rules", "Write rules"],
 ] as const;
@@ -171,6 +174,8 @@ function TenantView({ me, tenantId, tab, rest }: { readonly me: Me; readonly ten
       )}
       {tab === "ci" ? (
         <CiTab tenantId={tenantId} repository={rest.length === 2 ? rest.map(decodeURIComponent).join("/") : undefined} />
+      ) : tab === "team" ? (
+        <Team tenantId={tenantId} tenantLogin={t.login} role={role} />
       ) : tab === "tokens" ? (
         <Tokens tenantId={tenantId} role={role} />
       ) : tab === "rules" ? (

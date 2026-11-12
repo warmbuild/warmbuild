@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { INSTALLED_SETTING } from "./Dev.ts";
 
 // One committed line in a project's own xcconfig brings the cache in without XCODE_XCCONFIG_FILE:
 //
@@ -132,6 +133,9 @@ const pbxprojPlan = (checkout: string, rel: string, xcconfigs: ReadonlyArray<str
   return { kind: "xcconfigs", project: rel, files: list2, missing: list2.filter((f) => !includesWarmbuild(read(join(checkout, f)))) };
 };
 
+// The checkout's Xcode projects: XcodeGen specs and project files, tracked or new, not ignored.
+export const projectFiles = (checkout: string) => tracked(checkout, ["*project.yml", "*.xcodeproj/project.pbxproj"]);
+
 // One plan per Xcode project of the checkout: XcodeGen's project.yml, or a tracked .xcodeproj that
 // no project.yml generates. Swift packages alone have no xcconfig (they need XCODE_XCCONFIG_FILE).
 export const includePlans = (checkout: string): Array<Plan> => {
@@ -183,7 +187,7 @@ export const applyPlans = (checkout: string, plans: ReadonlyArray<Plan>): Array<
 };
 
 export const localText = (xcconfig: string) =>
-  `// Written by warmbuild on this Mac (git ignores it): the cache settings, while Warmbuild runs.\n#include? "${xcconfig}"\n`;
+  `// Written by warmbuild on this Mac (git ignores it): the cache settings, while Warmbuild runs.\n#include? "${xcconfig}"\n${INSTALLED_SETTING}\n`;
 
 // Keeps git from listing the local files, in every worktree of the repository.
 const ignoreLocal = (checkout: string) => {

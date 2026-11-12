@@ -118,6 +118,8 @@ export default Alchemy.Stack(
         GITHUB_CLIENT_ID: githubClientId,
         ...optional("GITHUB_CLIENT_SECRET", githubClientSecret),
         ...optional("GITHUB_WEBHOOK_SECRET", githubWebhookSecret),
+        GITHUB_APP_ID: githubAppId,
+        ...optional("GITHUB_APP_PRIVATE_KEY", githubAppKey),
         CLOUDFLARE_ACCOUNT_ID: accountId,
         ...optional("ANALYTICS_API_TOKEN", analyticsToken),
         USAGE_DATASET: `warmbuild_${stage}_usage`,

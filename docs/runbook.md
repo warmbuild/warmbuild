@@ -86,7 +86,7 @@ affected stage.
 | --- | --- | --- |
 | `Session/SECRET` | `openssl rand -hex 32` | Every cache session (≤ 2 h, clients re-exchange by themselves) and every dashboard session (users sign in again) becomes invalid. API tokens are unaffected. |
 | `GitHub App/CLIENT_SECRET` | GitHub → App settings → Client secrets: generate, deploy, then delete the old one | None if done in that order |
-| `GitHub App/PRIVATE_KEY` | App settings → Private keys: generate, deploy, then delete the old one | Default-branch lookups fall back to main/master meanwhile |
+| `GitHub App/PRIVATE_KEY` | App settings → Private keys: generate, deploy, then delete the old one | Default-branch lookups fall back to main/master meanwhile; the team access re-check and logins by GitHub access wait (recorded access stays) |
 | `GitHub App/WEBHOOK_SECRET` | App settings → Webhook secret (set the same value in the vault) | Deliveries between the two steps fail; redeliver them from the App's Advanced tab |
 | `Cloudflare/API_TOKEN` | Cloudflare → API tokens: roll, update the vault | Deploys and the quota sweep / dashboard stats (Analytics reads) |
 

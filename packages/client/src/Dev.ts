@@ -154,7 +154,10 @@ export const scanLinked = (paths: DevPaths, scans: ProjectScans = new Map(), now
 
 export const readProjects = (paths: DevPaths) => new Map(Object.entries(readJson<Record<string, string>>(paths.projects) ?? {}));
 
-const DISABLED = "// Warmbuild is stopped: builds run without the cache. `warmbuild start` turns it back on.\n";
+// Read by the projects' Warmbuild build step (Reminder.ts): set on every Mac that has Warmbuild,
+// running or stopped, so the step stays silent there.
+export const INSTALLED_SETTING = "WARMBUILD_INSTALLED = YES";
+const DISABLED = `// Warmbuild is stopped: builds run without the cache. \`warmbuild start\` turns it back on.\n${INSTALLED_SETTING}\n`;
 
 // Worktrees get sockets <slots>/0.sock … <slots>/63.sock; the rest share the main socket and are
 // only counted in the total.
@@ -222,6 +225,7 @@ export const xcconfigText = (paths: DevPaths, projects: ReadonlyMap<string, stri
       const at = s.indexOf("=");
       return `${s.slice(0, at)} = ${s.slice(at + 1)}`;
     }),
+    INSTALLED_SETTING,
     "",
   ].join("\n");
 };
@@ -254,6 +258,22 @@ export const xcconfigEnabled = (paths: DevPaths) => {
   }
 };
 
+// An absolute node path that survives upgrades: Homebrew's versioned Cellar path disappears with
+// the next `brew upgrade node`, its opt link does not.
+export const stableNode = (node: string) => {
+  const real = realpathSync(node);
+  const m = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(real);
+  if (m) {
+    const opt = `${m[1]}/opt/${m[2]}/bin/node`;
+    try {
+      if (realpathSync(opt) === real) return opt;
+    } catch {
+      // No opt link: keep the real path.
+    }
+  }
+  return real;
+};
+
 // Copies the running bundle to ~/.warmbuild/bin (install.sh puts it there already) and writes a
 // `warmbuild` wrapper with an absolute node path, so the LaunchAgent and Xcode scheme actions do not
 // depend on a shell's PATH.
@@ -265,7 +285,7 @@ export const install = (paths: DevPaths, bundle = process.argv[1]!, node = proce
     cpSync(source, temp);
     renameSync(temp, paths.bundle);
   }
-  const nodePath = realpathSync(node);
+  const nodePath = stableNode(node);
   writeFileSync(paths.wrapper, `#!/bin/sh\nexec "${nodePath}" "${paths.bundle}" "$@"\n`);
   chmodSync(paths.wrapper, 0o755);
   return { node: nodePath };

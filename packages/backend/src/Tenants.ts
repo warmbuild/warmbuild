@@ -49,6 +49,8 @@ export class ApiTokenRow extends Schema.Class<ApiTokenRow>("ApiTokenRow")({
   expires_at: Schema.NullOr(Schema.Number),
   last_used_at: Schema.NullOr(Schema.Number),
   revoked_at: Schema.NullOr(Schema.Number),
+  // `account` or `repositories` (migrations/0005_team_access.sql).
+  scope: Schema.String,
 }) {}
 
 export interface WriteRule {
@@ -105,6 +107,9 @@ export class TenantDirectory extends Context.Service<
     readonly get: (tenantId: string) => Effect.Effect<Option.Option<TenantRecord>, TenantStoreError>;
     readonly tokenByHash: (hash: string) => Effect.Effect<Option.Option<ApiTokenRow>, TenantStoreError>;
     readonly touchToken: (id: string) => Effect.Effect<void, TenantStoreError>;
+    // The repositories a developer without membership may read on the account right now: live
+    // repo_access rows, none when an admin revoked them. `*` is the whole account (an invite).
+    readonly repositoriesOf: (tenantId: string, userId: string) => Effect.Effect<ReadonlyArray<string>, TenantStoreError>;
   }
 >()("warmbuild/TenantDirectory") {
   static readonly layer = (options: { readonly ttlMillis: number }) =>
@@ -155,6 +160,14 @@ export class TenantDirectory extends Context.Service<
             }),
           tokenByHash: (hash) => wrap(findToken(hash)),
           touchToken: (id) => wrap(sql`UPDATE api_tokens SET last_used_at = ${Date.now()} WHERE id = ${id}`.pipe(Effect.asVoid)),
+          repositoriesOf: (tenantId, userId) =>
+            wrap(
+              sql<{ repository: string }>`SELECT DISTINCT a.repository FROM repo_access a
+                WHERE a.tenant_id = ${tenantId} AND a.user_id = ${userId} AND a.revoked_at IS NULL
+                  AND (a.expires_at IS NULL OR a.expires_at > ${Date.now()})
+                  AND NOT EXISTS (SELECT 1 FROM access_blocks b WHERE b.tenant_id = a.tenant_id AND b.user_id = a.user_id)
+                ORDER BY a.repository`.pipe(Effect.map((rows) => rows.map((r) => r.repository))),
+            ),
         };
       }),
     );

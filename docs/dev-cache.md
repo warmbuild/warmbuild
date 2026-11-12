@@ -3,8 +3,9 @@
 Local Xcode builds read the compiled modules CI wrote on the default branch: a compilation whose key
 CI already produced is fetched instead of compiled. Laptops only read; CI writes.
 
-Needs: Xcode 26+, Node 20+, git, and a GitHub account that belongs to an approved Warmbuild account
-(the user or organisation that installed the Warmbuild GitHub App).
+Needs: Xcode 26+, Node 20+, git, and GitHub access to a repository of an approved Warmbuild account
+(the user or organisation that installed the Warmbuild GitHub App), or an invite link from its
+admin. See [For a team](#for-a-team).
 
 ## Set up (once)
 
@@ -47,6 +48,75 @@ Projects: App (ios), AppKit (Packages/AppKit)
 xcconfig: /Users/you/.warmbuild/warmbuild.xcconfig
 …
 ```
+
+## For a team
+
+Nobody needs an invitation or has to remember the CLI.
+
+**Access follows GitHub.** `warmbuild login` sends the GitHub repositories this Mac builds (the
+current checkout's `origin` and every linked repository's). For each one whose account installed
+the Warmbuild GitHub App and is approved, Warmbuild asks GitHub, as the App, whether you are a
+collaborator: a direct collaborator, or on an organisation's repository also a member who reaches
+it through the base permission or a team. If you are, the token reads the cache of those
+repositories (read-only: CI alone writes). GitHub is asked again every day, so access removed on
+GitHub closes the cache within a day; the token then stops at its next session (at most 2 hours).
+Everyone being able to read a *public* repository does not count: only collaborators. Members of
+the account (organisation members, the owner of a personal account) read the whole account as
+before.
+
+`login` prints which repositories the token reads, e.g. `Signed in to acme (read-only, for
+acme/app, until 2/10/2027)`.
+
+**Invite links** for people without GitHub access to the repository (contractors): an account admin
+creates one on the dashboard (*Team* tab: a repository or `*` for all, a note, 7–90 days). The
+person opens it, signs in with GitHub, and runs the install line the page shows. Access ends when
+the link expires or the admin revokes it; revoking ends it for everyone who used the link. The
+link's code is shown once and kept only as a hash.
+
+**The Team tab** lists who used the cache: access (admin, member, GitHub access, invite), the last
+build, builds and hit rate per developer over 30 days, and when their token was last used. *Revoke*
+ends a developer's tokens and keeps them out of the account, whatever GitHub says, until an admin
+restores them.
+
+**`warmbuild init`**, once, by whoever owns the repository, then commit what it changed:
+
+1. the optional include (`#include? "warmbuild.local.xcconfig"`, see
+   [How builds read the xcconfig](#how-builds-read-the-xcconfig)), so Macs with Warmbuild use the
+   cache in Xcode and `xcodebuild` without an environment variable;
+2. a build step named *Warmbuild* in the app target (XcodeGen: `preBuildScripts` in `project.yml`;
+   a plain project: a script phase, first in the app target). On a Mac without Warmbuild each
+   build shows one Xcode warning:
+
+   ```
+   warning: Builds can reuse CI's compiled code: curl -fsSL https://warmbuild-dev.mikitahimpel.com/install.sh | sh
+   ```
+
+   It only checks the build setting `WARMBUILD_INSTALLED`, which Warmbuild's xcconfigs set on every
+   Mac that has it (running or stopped). It reads no file, downloads and runs nothing, never fails
+   the build, costs a few milliseconds of `/bin/sh`, and is silent where Warmbuild is installed and
+   on CI (`$CI`). It always runs (no "will be run during every build" warning).
+
+`warmbuild start` adds both when it adds the include line. XcodeGen: run `xcodegen` afterwards.
+
+**`warmbuild invite`** prints a message for the team chat: the install line and what it does (also
+on the *Team* tab).
+
+**Homebrew**, e.g. in the team's `Brewfile`:
+
+```ruby
+tap "mikitahimpel/tap"
+brew "warmbuild"
+```
+
+`brew bundle` installs it; then, once in the repository, `warmbuild login && warmbuild start`.
+Warmbuild keeps its own copy in `~/.warmbuild` and updates it daily; `brew upgrade` updates
+Homebrew's. The `warmbuild` command runs whichever was installed last, so neither downgrades the
+other.
+
+**Coding agents** set it up from the repository's `AGENTS.md` or `CLAUDE.md`: paste
+[`skills/warmbuild/AGENTS-snippet.md`](https://github.com/mikitahimpel/warmbuild-action/blob/v1/skills/warmbuild/AGENTS-snippet.md).
+It tells them to install when `warmbuild` is missing, hand the GitHub sign-in code to you, build
+with the cache and fall back to a plain build.
 
 ## What `start` sets up
 
@@ -153,7 +223,7 @@ warmbuild status
 The format (illustrative numbers; yours depend on the project and on what CI built):
 
 ```
-Warmbuild 1.10.0: on (read-only), pid 4242
+Warmbuild 1.11.0: on (read-only), pid 4242
 Account: acme (token until 2/10/2027)
 Source root: /tmp/warmbuild/src → /Users/you/src/your-app (for #filePath and the debugger; keys do not depend on it)
 Projects: App (ios), AppKit (Packages/AppKit)
@@ -245,6 +315,8 @@ the same keys. Misses come from keys that differ from CI's:
 | `warmbuild start` | turn it on again (also after updating) |
 | `warmbuild run -- xcodebuild …` | one build with its own short-lived server, no LaunchAgent |
 | `warmbuild login --write` | account admins only: a token that may upload; then `warmbuild start --write` |
+| `warmbuild init` | once per repository: the include line and the *Warmbuild* build step, to commit |
+| `warmbuild invite` | a message for the team chat: the install line and what it does |
 
 Update: automatic (see *Updates*), or `warmbuild update`. Remove: `warmbuild stop`,
 `rm -rf ~/.warmbuild`, `security delete-generic-password -s warmbuild`.
@@ -312,6 +384,10 @@ into the repository's `AGENTS.md`.
 - The token is a Warmbuild API token for one account, read-only by default, valid 90 days. It is
   stored only in the login Keychain (generic password, service `warmbuild`) and passed to
   `security` on stdin, never in argv, a file or a log. Revoke it on the dashboard (*Tokens*).
-- `login` needs membership of the account (the GitHub App installation); a write token needs an
-  admin of it. The server refuses uploads from read-only tokens, and the client does not try
+- `login` needs membership of the account (the GitHub App installation), collaborator access on
+  GitHub to one of its repositories (checked by the App, daily), or an invite link; a write token
+  needs an admin of the account. Tokens from GitHub access or an invite read only, and their CI
+  reports (`warmbuild builds`, `report`, …) cover only those repositories. The cache itself is
+  keyed by content hashes per account, so such a token can fetch a compilation result only for
+  inputs it already has. The server refuses uploads from read-only tokens, and the client does not try
   without `--write`.

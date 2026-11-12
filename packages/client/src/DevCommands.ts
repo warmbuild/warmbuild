@@ -54,6 +54,8 @@ import { resolve } from "node:path";
 import { linkSourceRoot, SOURCE_ROOT } from "./Flags.ts";
 import { repoOf } from "./Worktrees.ts";
 import { describePlan, ensureProjectInclude, INCLUDE_LINE, type IncludeScans, syncLinkedIncludes } from "./ProjectInclude.ts";
+import { STEP_NAME } from "./Reminder.ts";
+import { addProjectSetup } from "./TeamCommands.ts";
 
 const repoCommonDir = (dir: string) => repoOf(dir)?.commonDir;
 import { selftest } from "./Selftest.ts";
@@ -337,12 +339,13 @@ const projectInclude = async (
     const what = found.todo.map(describePlan).join("; ");
     let add = choice === "add";
     if (!add && choice === "ask" && ask && !declined) {
-      add = await ask(`Add one line to ${what} so Xcode and xcodebuild use Warmbuild without XCODE_XCCONFIG_FILE? Commit it; Macs without Warmbuild build as before.`);
+      add = await ask(`Add one line to ${what} so Xcode and xcodebuild use Warmbuild without XCODE_XCCONFIG_FILE, and a build step that tells Macs without Warmbuild how to get it? Commit them; those Macs build as before.`);
       if (!add) updateConfig(paths, (c) => ({ ...c, noInclude: [...(c.noInclude ?? []), repoRoot] }));
     }
     if (add) {
-      state = ensureProjectInclude(checkout, paths.xcconfig, { add: true });
-      lines.push(`Added ${INCLUDE_LINE} to ${state.changed.join(", ")}: commit it.`);
+      const setup = addProjectSetup(checkout, paths);
+      state = setup.include;
+      lines.push(`Added ${INCLUDE_LINE} to ${state.changed.join(", ")}${setup.stepFiles.length ? ` and the ${STEP_NAME} build step (a warning with the install line on Macs without Warmbuild) to ${setup.stepFiles.join(", ")}` : ""}: commit it.`);
       if (found.todo.some((p) => p.project.endsWith("project.yml"))) lines.push("XcodeGen: run xcodegen once so the project picks it up.");
     } else if (!declined) {
       lines.push(`Builds here need XCODE_XCCONFIG_FILE. Without it: warmbuild start --add-include (adds ${INCLUDE_LINE} to ${what}).`);
