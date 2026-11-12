@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { Crash, MAX_CRASHES } from "./Crashes.ts";
 
 import { Changes, ModuleStructure } from "./Modules.ts";
+import { JobEnvironment } from "./Environment.ts";
 import { MAX_TYPECHECK_ENTRIES, TypecheckEntry, TypecheckRun } from "./Typecheck.ts";
 
 export const MAX_SELECTION_IDS = 3000;
@@ -106,6 +107,8 @@ export const TestRun = Schema.Struct({
   // The slowest tests, every failed and every flaky one.
   cases: Schema.Array(TestCase),
   bundles: Schema.optional(Schema.Array(TestBundle).check(Schema.isMaxLength(100))),
+  // The runtime it ran on with its build, e.g. "iOS Simulator 27.2 (24C55)" (Environment.ts).
+  runtime: Schema.optional(Name),
 });
 export type TestRun = typeof TestRun.Type;
 
@@ -209,6 +212,8 @@ export const CiReport = Schema.Struct({
   // Pull requests: the Swift files they change. Default-branch jobs: the biggest modules' structure.
   changes: Schema.optional(Schema.NullOr(Changes)),
   modules: Schema.optional(Schema.NullOr(Schema.Array(ModuleStructure).check(Schema.isMaxLength(10)))),
+  // The runner image and the runtimes the tests ran on (Environment.ts); Xcode is `job.xcode`.
+  environment: Schema.optional(Schema.NullOr(JobEnvironment)),
   // What could not be read, for support; never contents.
   problems: Schema.Array(Schema.String.check(Schema.isMaxLength(300))).check(Schema.isMaxLength(20)),
 });

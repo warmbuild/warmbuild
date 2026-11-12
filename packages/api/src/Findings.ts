@@ -4,6 +4,7 @@ import { selectionSummary } from "./SelectionInsights.ts";
 import { testCacheSummary } from "./TestCacheInsights.ts";
 import { entriesOf, typecheckView } from "./Typecheck.ts";
 import { modulesView, partFolders } from "./Modules.ts";
+import { environmentView } from "./Environment.ts";
 
 // What to fix in a repository's CI, from its recent reports (newest first). Estimates are per build
 // and deliberately conservative: each says what it assumes.
@@ -364,5 +365,6 @@ export const insightsOf = (repository: string, rows: ReadonlyArray<{ readonly id
     crashes: crashGroups(rows),
     typecheck: typecheckView(rows.map((r) => r.report)),
     modules: modulesView(rows.map((r) => r.report)),
+    environment: environmentView(rows),
   };
 };

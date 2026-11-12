@@ -1,6 +1,7 @@
 import type { CiReport, FindingView, Insights, JobRow, SelectionView, TestCacheView } from "@warmbuild/api";
 import { entriesOf } from "@warmbuild/api/Typecheck";
 import { partFolders, type ModulesView } from "@warmbuild/api/Modules";
+import { changeText, type EnvironmentShift } from "@warmbuild/api/Environment";
 import { useMemo, useState } from "react";
 import {
   Badge,
@@ -88,8 +89,19 @@ function Split({ split, total, jobs }: { readonly split: Readonly<Record<string,
   );
 }
 
-function Trend({ jobs, repository }: { readonly jobs: ReadonlyArray<JobRow>; readonly repository: string }) {
+const prOf = (ref: string) => {
+  const m = /^refs\/pull\/(\d+)\//.exec(ref);
+  return m ? Number(m[1]) : null;
+};
+
+// What changed in a job's environment, and what it did to the cache, in a sentence or two.
+const shiftText = (s: EnvironmentShift) =>
+  changeText(s.changes, { xcode: null, hitRate: s.hitRate, before: s.before, testCache: false }) +
+  (s.recoveredAfter !== null && s.recoveredAfter > 0 ? ` The hit rate was back ${plural(s.recoveredAfter, "job")} later.` : "");
+
+function Trend({ jobs, repository, shifts }: { readonly jobs: ReadonlyArray<JobRow>; readonly repository: string; readonly shifts: ReadonlyArray<EnvironmentShift> }) {
   const ordered = [...jobs].reverse();
+  const shiftOf = new Map(shifts.map((s) => [s.jobId, s] as const));
   const max = Math.max(1, ...ordered.map((j) => j.wallMs));
   const chart = (
     <StackedColumns
@@ -99,12 +111,19 @@ function Trend({ jobs, repository }: { readonly jobs: ReadonlyArray<JobRow>; rea
         key: String(j.id),
         total: j.wallMs,
         segments: segments(j.split),
-        label: `${jobLabel(j)}, ${dateTime(j.createdAt)}, ${duration(j.wallMs)}`,
+        label: `${jobLabel(j)}, ${dateTime(j.createdAt)}, ${duration(j.wallMs)}${shiftOf.has(j.id) ? `. ${shiftText(shiftOf.get(j.id)!)}` : ""}`,
+        mark: shiftOf.has(j.id),
         tip: (
           <>
             <b>{jobLabel(j)}</b> · {j.job} · {dateTime(j.createdAt)}
             <br />
             {duration(j.wallMs)} · {kindsOf(j.split).filter((k) => k.ms > 0).map((k) => `${k.label} ${duration(k.ms)}`).join(" · ")}
+            {shiftOf.has(j.id) && (
+              <>
+                <br />
+                {shiftText(shiftOf.get(j.id)!)}
+              </>
+            )}
           </>
         ),
       }))}
@@ -129,8 +148,19 @@ function Trend({ jobs, repository }: { readonly jobs: ReadonlyArray<JobRow>; rea
     />
   );
   return (
-    <Card title="Trend" description="Each column is one job, oldest to newest. Hover for its split; the table links each run.">
+    <Card title="Trend" description={`Each column is one job, oldest to newest. Hover for its split; the table links each run.${shifts.length ? " A dashed line marks a job that ran on a new Xcode, runner image or Simulator runtime." : ""}`}>
       <ChartOrTable id="trend" chart={chart} table={table} />
+      {shifts.length > 0 && (
+        <Stack gap={1} as="ul">
+          {shifts.slice(0, 5).map((s) => (
+            <li key={s.jobId}>
+              <Text as="span" size="sm">
+                <Text as="span" size="sm" num>{dateTime(s.createdAt)}</Text> · {jobLabel({ pr: prOf(s.ref), ref: s.ref })}: {shiftText(s)}
+              </Text>
+            </li>
+          ))}
+        </Stack>
+      )}
     </Card>
   );
 }
@@ -482,7 +512,7 @@ export function CiInsights({ insights, filters, tenantId }: { readonly insights:
         <Stat label="Findings could save" value={saving > 0 ? `~${duration(saving)}` : "–"} sub="per build, estimated" />
       </Stats>
       <Split split={split} total={total} jobs={jobs.length} />
-      <Trend jobs={jobs} repository={insights.repository} />
+      <Trend jobs={jobs} repository={insights.repository} shifts={insights.environment?.shifts ?? []} />
       {tenantId && insights.crashes && insights.crashes.length > 0 && <Crashes groups={insights.crashes} repository={insights.repository} tenantId={tenantId} jobs={insights.jobs.length} />}
       <Findings findings={insights.findings} />
       {insights.selection && <TestSelection s={insights.selection} repository={insights.repository} />}

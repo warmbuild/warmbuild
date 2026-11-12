@@ -3,6 +3,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchem
 import { CiReport } from "./CiReport.ts";
 import { Crash, CrashGroup } from "./Crashes.ts";
 import { ModulesView } from "./Modules.ts";
+import { EnvironmentView } from "./Environment.ts";
 import { TypecheckView } from "./Typecheck.ts";
 
 export class SignedOut extends Schema.TaggedError<SignedOut>()("SignedOut", {}, { httpApiStatus: 401 }) {}
@@ -188,6 +189,7 @@ export const Insights = Schema.Struct({
   typecheck: Schema.optional(Schema.NullOr(TypecheckView)),
   // Which modules recompile most, and where the biggest could split (Modules.ts).
   modules: Schema.optional(Schema.NullOr(ModulesView)),
+  environment: Schema.optional(Schema.NullOr(EnvironmentView)),
 });
 export type Insights = typeof Insights.Type;
 

@@ -297,6 +297,26 @@ to. 216 of 231 Swift commits touched it. Its best cut is `Nooki/Server` with the
 other folders reference most of the module, so a split this small is not worth it on its own; what
 would pay is a module that most changes leave alone.
 
+### Environment
+
+`packages/api/src/Environment.ts`. Reports carry `environment`: the runner image (`ImageVersion`,
+`ImageOS`; null on self-hosted runners) and the runtimes the tests ran on with their builds (from the
+result bundles' `osBuildNumber`). Xcode is `job.xcode`. Older reports give the image version at the
+end of `job.runner` and no runtimes.
+
+- **A change** is a value none of the previous 20 jobs had. Images reach a repository's runners over
+  days, so jobs alternate between two images, and only the first job on the new one counts. A job
+  without tests (no runtimes) changes nothing.
+- **What it means.** Every compilation cache key includes the compiler, so a new Xcode build fills
+  the cache again. A new image with the same Xcode keeps compiled results; if the hit rate still
+  fell by more than 10 points, the summary says something else that keys the cache came with it.
+  A new runtime makes test-result cache entries miss (their key includes the runtime build).
+- **Where.** `insights.environment` has what the newest jobs ran on (`seen`), the median hit rate of
+  the five newest and, newest first, each change with the job's hit rate, the median of the five
+  before and how many jobs it took to get back within 10 points. Before uploading, the post step
+  compares the job against `seen`. It writes a note at the top of the job summary and a `::notice`,
+  and the dashboard's Trend marks the job with a dashed line and lists the changes.
+
 The cache API serves the same data to the CLI, with the cache's Bearer sessions: a CI session reads
 only its own repository, an API or CLI token names one of its tenant's with `?repository=`.
 

@@ -26,7 +26,7 @@ interface Summary {
   readonly passedTests?: number;
   readonly failedTests?: number;
   readonly skippedTests?: number;
-  readonly devicesAndConfigurations?: ReadonlyArray<{ readonly device?: { readonly deviceName?: string; readonly osVersion?: string; readonly platform?: string } }>;
+  readonly devicesAndConfigurations?: ReadonlyArray<{ readonly device?: { readonly deviceName?: string; readonly osVersion?: string; readonly osBuildNumber?: string; readonly platform?: string } }>;
 }
 
 export interface XcresultJson {
@@ -119,6 +119,7 @@ export const summarizeTests = (json: XcresultJson): TestRun => {
   return {
     title: (s.title ?? "Test").slice(0, 300),
     destination: device ? `${device.deviceName ?? "?"}, ${device.platform ?? ""} ${device.osVersion ?? ""}`.trim().slice(0, 300) : "",
+    ...(device?.osVersion && device.osBuildNumber ? { runtime: `${device.platform ?? ""} ${device.osVersion} (${device.osBuildNumber})`.trim().slice(0, 300) } : {}),
     startedAt: Math.round(ready),
     wallMs: Math.round(Math.max(0, finish - ready)),
     waitMs: Math.round(Math.max(0, firstTest - ready)),

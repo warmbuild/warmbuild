@@ -11,7 +11,7 @@ import { devPaths, gitCheckout, readRepos, SLOTS, slotSockets } from "./Dev.ts";
 import { githubRepository } from "./selection/Git.ts";
 import { linkSourceRoot, SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
 import { login } from "./Login.ts";
-import { collect, DEFAULT_BUDGET_MS, defaultRoots, markdown, type History } from "./Report.ts";
+import { collect, DEFAULT_BUDGET_MS, defaultRoots, environmentNotice, markdown, type History } from "./Report.ts";
 import { crashLog, crashSummary, type Uploaded } from "./crash/Summary.ts";
 import { CredentialSource, httpTransport, Transport } from "./Transport.ts";
 import { selftest } from "./Selftest.ts";
@@ -303,12 +303,12 @@ const collectCommand = Command.make(
       if (Option.isSome(o.out)) writeFileSync(o.out.value, JSON.stringify(report));
       const transport = httpTransport(o.url).pipe(Layer.provide(CredentialSource.fromEnv));
       // Earlier jobs of this repository, asked before this one is stored: the type-check times of the
-      // same functions unchanged.
-      const wantsHistory = o.upload && (report.typecheck?.targets.length ?? 0) > 0;
+      // same functions unchanged, and what the jobs ran on.
+      const wantsHistory = o.upload && builds + tests > 0;
       const history: History | null = wantsHistory
         ? yield* Effect.gen(function* () {
             const insights = yield* (yield* Transport).insights(undefined, 60);
-            return { typecheckBaselines: insights.typecheck?.baselines ?? [] };
+            return { typecheckBaselines: insights.typecheck?.baselines ?? [], environment: insights.environment ?? null };
           }).pipe(
             Effect.provide(transport),
             Effect.timeout("20 seconds"),
@@ -316,6 +316,8 @@ const collectCommand = Command.make(
           )
         : null;
       if (process.env.GITHUB_ACTIONS === "true") for (const a of typecheckAnnotations(report)) yield* Console.log(a);
+      const notice = environmentNotice(report, history);
+      if (notice) yield* Console.log(process.env.GITHUB_ACTIONS === "true" ? `::notice title=Warmbuild - environment changed::${notice.replace(/%/g, "%25").replace(/\r?\n/g, " ")}` : `warmbuild: ${notice}`);
       const summaryFile = Option.getOrUndefined(o.summary);
       if (summaryFile) appendFileSync(summaryFile, `${markdown(report, undefined, history)}\n`);
       for (const l of crashLog(report, !!process.env.GITHUB_ACTIONS)) yield* Console.log(l);

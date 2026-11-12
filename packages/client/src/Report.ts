@@ -15,6 +15,7 @@ import { finishTypecheck } from "./typecheck/Collect.ts";
 import { moduleStructure } from "./modules/Structure.ts";
 import { typecheckMarkdown } from "./typecheck/Summary.ts";
 import type { TypecheckBaseline } from "@warmbuild/api/Typecheck";
+import { changeText, environmentChanges, environmentOf, hitRateOf, type EnvironmentView } from "@warmbuild/api/Environment";
 
 // Collects the CI report for the builds and tests that ran since `since`, from the files Xcode
 // wrote: DerivedData logs and result bundles below `roots`, asset catalogs in `workspace`.
@@ -329,6 +330,11 @@ export const collect = (options: CollectOptions): CiReport => {
     typecheck: typecheck.run,
     changes: typecheck.changed ? { swift: typecheck.changed } : null,
     modules: env.GITHUB_EVENT_NAME === "push" ? modulesOf(options.workspace, problems) : null,
+    environment: {
+      image: env.ImageVersion?.slice(0, 300) || null,
+      imageOs: env.ImageOS?.slice(0, 300) || null,
+      runtimes: [...new Set(tests.flatMap((t) => (t.runtime ? [t.runtime] : [])))].slice(0, 10),
+    },
     problems: problems.slice(0, 20),
   };
   return fit(report);
@@ -395,7 +401,18 @@ const SPLIT_LABELS: Record<string, string> = {
 // type-check times).
 export interface History {
   readonly typecheckBaselines: ReadonlyArray<TypecheckBaseline> | null;
+  // What the jobs before this one ran on (Environment.ts).
+  readonly environment?: EnvironmentView | null | undefined;
 }
+
+// Against the jobs before it: a new Xcode, runner image or Simulator runtime, and what it means here.
+export const environmentNotice = (report: CiReport, history: History | null): string | null => {
+  const seen = history?.environment?.seen;
+  if (!seen) return null;
+  const changes = environmentChanges(seen, environmentOf(report));
+  if (changes.length === 0) return null;
+  return changeText(changes, { xcode: report.job.xcode || null, hitRate: hitRateOf(report), before: history?.environment?.recentHitRate ?? null, testCache: !!report.testCache });
+};
 
 export const markdown = (report: CiReport, extra: ReadonlyArray<Finding> = findings([report]), history: History | null = null): string => {
   const split = timeSplit(report);
@@ -406,6 +423,8 @@ export const markdown = (report: CiReport, extra: ReadonlyArray<Finding> = findi
     lines.push(`| ${SPLIT_LABELS[k] ?? k} | ${seconds(v)} | ${total > 0 ? Math.round((v / total) * 100) : 0}% |`);
   }
   lines.push(`| **Job (from the Warmbuild step)** | **${seconds(total)}** | |`, "");
+  const notice = environmentNotice(report, history);
+  if (notice) lines.push(`> [!NOTE]\n> ${notice}`, "");
   const hits = report.builds.reduce((a, b) => a + b.cacheHits, 0);
   const misses = report.builds.reduce((a, b) => a + b.cacheMisses, 0);
   if (hits + misses > 0) lines.push(`Xcode compilation cache: ${hits} hits, ${misses} misses (${Math.round((hits / (hits + misses)) * 100)}%).`, "");
