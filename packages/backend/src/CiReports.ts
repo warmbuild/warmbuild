@@ -41,6 +41,7 @@ export class CiReports extends Context.Service<
     readonly repositories: (tenantId: string) => Effect.Effect<ReadonlyArray<RepositorySummary>, CiReportStoreError>;
     // Newest first.
     readonly recent: (tenantId: string, repository: string, limit: number) => Effect.Effect<ReadonlyArray<StoredReport>, CiReportStoreError>;
+    readonly get: (tenantId: string, id: number) => Effect.Effect<StoredReport | null, CiReportStoreError>;
     readonly prune: (now: number) => Effect.Effect<void, CiReportStoreError>;
   }
 >()("warmbuild/CiReports") {
@@ -55,6 +56,11 @@ export class CiReports extends Context.Service<
         Result: ReportRow,
         execute: (r) =>
           sql`SELECT id, repository, created_at, data FROM ci_reports WHERE tenant_id = ${r.tenantId} AND repository = ${r.repository} ORDER BY created_at DESC LIMIT ${r.limit}`,
+      });
+      const findOne = SqlSchema.findAll({
+        Request: Schema.Struct({ tenantId: Schema.String, id: Schema.Number }),
+        Result: ReportRow,
+        execute: (r) => sql`SELECT id, repository, created_at, data FROM ci_reports WHERE tenant_id = ${r.tenantId} AND id = ${r.id}`,
       });
       const findRepos = SqlSchema.findAll({
         Request: Schema.String,
@@ -76,6 +82,10 @@ export class CiReports extends Context.Service<
         recent: (tenantId, repository, limit) =>
           wrap(findRecent({ tenantId, repository, limit })).pipe(
             Effect.map((rows) => rows.map((r) => ({ id: r.id, repository: r.repository, createdAt: r.created_at, report: r.data }))),
+          ),
+        get: (tenantId, id) =>
+          wrap(findOne({ tenantId, id })).pipe(
+            Effect.map(([r]) => (r ? { id: r.id, repository: r.repository, createdAt: r.created_at, report: r.data } : null)),
           ),
         prune: (now) => wrap(sql`DELETE FROM ci_reports WHERE created_at < ${now - RETENTION_DAYS * 86_400_000}`.pipe(Effect.asVoid)),
       };

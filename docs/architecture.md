@@ -202,6 +202,19 @@ finding states its estimate's assumption:
 | Time after the last test (≥ 30 s) | that time minus 10 s |
 | SDK stat cache built on a fresh runner (≥ 10 s) | its task time |
 
+The cache API serves the same data to the CLI, with the cache's Bearer sessions: a CI session reads
+only its own repository, an API or CLI token names one of its tenant's with `?repository=`.
+
+| Route | |
+| --- | --- |
+| `GET /v1/repositories` | repositories with reports, newest first |
+| `GET /v1/insights?repository=&limit=` | the dashboard's view: jobs, median split, findings, the latest report, test selection (`limit` jobs, default 60, at most 200) |
+| `GET /v1/ci-reports/:id` | one job's report (a job's `id` comes from `insights`) |
+| `GET /v1/tests?repository=&kind=slow\|flaky\|failing&limit=` | tests over the last 60 jobs (`TestStats.ts`); reports keep each run's slowest, failed and flaky tests only |
+
+Build logs are read in format 12 (Xcode 26) and 13 (Xcode 27, which follows every section with an
+integer). A log the parser stops reading before its end is reported as a problem, not summarised.
+
 The nightly e2e checks the report on the fixture: three build logs, both result bundles, the
 deliberately flaky test, the Simulator wait and the 12 vector-preserved images in
 `fixtures/ios/App/Assets.xcassets`.

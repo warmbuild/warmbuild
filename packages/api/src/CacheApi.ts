@@ -1,6 +1,8 @@
 import { Context, Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api";
 import { CiReport } from "./CiReport.ts";
+import { TestKinds, TestStat } from "./TestStats.ts";
+import { Insights, NotFound, Repository } from "./WebApi.ts";
 
 export class Unauthorized extends Schema.TaggedError<Unauthorized>()(
   "Unauthorized",
@@ -91,6 +93,14 @@ export class SessionGroup extends HttpApiGroup.make("session").add(
   }),
 ) {}
 
+// One job's report as the CLI reads it.
+export const StoredCiReport = Schema.Struct({ id: Schema.Number, repository: Schema.String, createdAt: Schema.Number, report: CiReport });
+export type StoredCiReport = typeof StoredCiReport.Type;
+
+// For the read routes: a CI session reads its own repository; a token names one of its tenant's.
+const RepositoryQuery = { repository: Schema.optional(Schema.String) };
+const Limit = Schema.optional(Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 200 })));
+
 export class CacheGroup extends HttpApiGroup.make("cache")
   .add(
     HttpApiEndpoint.post("batch", "/v1/batch", {
@@ -112,6 +122,23 @@ export class CacheGroup extends HttpApiGroup.make("cache")
     HttpApiEndpoint.get("testHints", "/v1/test-hints", {
       query: { repository: Schema.optional(Schema.String) },
       success: TestHints,
+      error: BadBatch,
+    }),
+    // Read routes for the CLI, the same data as the dashboard's CI report tab.
+    HttpApiEndpoint.get("repositories", "/v1/repositories", { success: Schema.Array(Repository), error: BadBatch }),
+    HttpApiEndpoint.get("insights", "/v1/insights", {
+      query: { ...RepositoryQuery, limit: Limit },
+      success: Insights,
+      error: BadBatch,
+    }),
+    HttpApiEndpoint.get("ciReportById", "/v1/ci-reports/:id", {
+      params: { id: Schema.NumberFromString },
+      success: StoredCiReport,
+      error: [BadBatch, NotFound],
+    }),
+    HttpApiEndpoint.get("tests", "/v1/tests", {
+      query: { ...RepositoryQuery, kind: Schema.Literals(TestKinds), limit: Limit },
+      success: Schema.Array(TestStat),
       error: BadBatch,
     }),
   )
