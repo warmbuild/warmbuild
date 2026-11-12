@@ -3,7 +3,7 @@
 // Content owner: the dev-cache work (t22). Wording rules: say what each piece does; no speed claims;
 // no names of the infrastructure behind the service.
 
-export const ACTION_VERSION = "v1.7.1";
+export const ACTION_VERSION = "v1.8.0";
 export const SITE = "https://warmbuild-dev.mikitahimpel.com";
 
 export interface SetupBlock {
@@ -47,6 +47,7 @@ jobs:
       "Optional: `select-tests: true` selects the tests a pull request can reach; pushes and other events run everything. Pass `$WARMBUILD_ONLY_TESTING` to `xcodebuild test`.",
       "After the job, the summary shows hits, misses and where the job's time went; the dashboard keeps the history per repository.",
       "Reading the test results takes at most `report-budget` seconds (90); run `xcrun simctl shutdown all` after the tests so a busy Simulator does not slow it down.",
+      "Optional: the `mikitahimpel/warmbuild-action/test-cache` step between `build-for-testing` and `test-without-building` skips test targets whose built products passed before (see the Action's README).",
     ],
   },
   {
