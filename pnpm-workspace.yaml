@@ -6,6 +6,7 @@ catalog:
   "@alchemy.run/cloudflare": 2.0.0-beta.85
   "@cloudflare/vitest-plugin": 1.7.0
   "@cloudflare/workers-types": 5.20261110.1
+  "@cloudflare/workers-oauth-provider": 1.2.4
   "@effect/platform-node": 4.1.4
   "@effect/sql-d1": 4.1.4
   "@effect/vitest": 4.1.4

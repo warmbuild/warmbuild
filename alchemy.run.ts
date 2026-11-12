@@ -66,15 +66,18 @@ export default Alchemy.Stack(
     // Custom domains per stage. Until warmbuild.dev exists they are one-level subdomains of the
     // owner's zone (Universal SSL covers only *.<zone>); moving is a change of these values.
     const zone = yield* Config.String("DOMAIN_ZONE").pipe(Config.withDefault("mikitahimpel.com"));
-    const hostnames: Record<string, { cacheApi: string; web: string }> = {
-      dev: { cacheApi: `warmbuild-cache-dev.${zone}`, web: `warmbuild-dev.${zone}` },
-      prod: { cacheApi: `warmbuild-cache.${zone}`, web: `warmbuild.${zone}` },
+    const hostnames: Record<string, { cacheApi: string; web: string; mcp: string }> = {
+      dev: { cacheApi: `warmbuild-cache-dev.${zone}`, web: `warmbuild-dev.${zone}`, mcp: `warmbuild-mcp-dev.${zone}` },
+      prod: { cacheApi: `warmbuild-cache.${zone}`, web: `warmbuild.${zone}`, mcp: `warmbuild-mcp.${zone}` },
     };
     // The Action reference in setup snippets: the public release repository (scripts/publish-action.sh).
     const actionRefs: Record<string, string> = { dev: "mikitahimpel/warmbuild-action@v1", prod: "warmbuild/action@v1" };
     const actionRef = yield* Config.String("ACTION_REF").pipe(Config.withDefault(actionRefs[stage] ?? "mikitahimpel/warmbuild-action@v1"));
     const cacheApiHost = yield* Config.String("CACHE_API_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.cacheApi ?? ""));
     const webHost = yield* Config.String("WEB_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.web ?? ""));
+    const mcpHost = yield* Config.String("MCP_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.mcp ?? ""));
+    const webUrl = webHost ? `https://${webHost}` : local ? "http://localhost:8788" : "";
+    const mcpUrl = mcpHost ? `https://${mcpHost}` : local ? "http://localhost:8789" : "";
     const domain = (name: string) => (name ? { domain: { name, zoneName: zone } } : {});
     const observability = { enabled: true, logs: { enabled: true, invocationLogs: false } };
     const cacheApi = yield* Cloudflare.Worker("CacheApi", {
@@ -110,7 +113,8 @@ export default Alchemy.Stack(
         DB: db,
         STAGE: stage,
         SESSION_SECRET: sessionSecret,
-        PUBLIC_URL: webHost ? `https://${webHost}` : local ? "http://localhost:8788" : "",
+        PUBLIC_URL: webUrl,
+        MCP_URL: mcpUrl,
         ACTION_REF: actionRef,
         CACHE_URL: cacheApiHost ? `https://${cacheApiHost}` : local ? "http://localhost:8787" : "",
         ADMIN_GITHUB_ID: adminGithubId,
@@ -130,6 +134,24 @@ export default Alchemy.Stack(
       ...domain(webHost),
       dev: { host: "0.0.0.0", port: 8788 },
     });
-    return { cacheApi: cacheApi.url, web: web.url };
+    // The remote MCP server for agents without a shell (apps/mcp): OAuth with the dashboard's GitHub
+    // sign-in, read-only tools over the CI reports. Its OAuth clients, grants and tokens live in D1.
+    const mcp = yield* Cloudflare.Worker("Mcp", {
+      name: `warmbuild-mcp-${stage}`,
+      main: "./apps/mcp/src/worker.ts",
+      env: {
+        DB: db,
+        STAGE: stage,
+        SESSION_SECRET: sessionSecret,
+        PUBLIC_URL: mcpUrl,
+        WEB_URL: webUrl,
+      },
+      // global_fetch_strictly_public: the OAuth provider fetches clients' metadata documents (CIMD).
+      compatibility: { date: "2026-10-01", flags: ["nodejs_compat", "global_fetch_strictly_public"] },
+      observability,
+      ...domain(mcpHost),
+      dev: { host: "0.0.0.0", port: 8789 },
+    });
+    return { cacheApi: cacheApi.url, web: web.url, mcp: mcp.url };
   }),
 );

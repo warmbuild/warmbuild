@@ -9,6 +9,8 @@ export interface Env {
   // This Worker's public origin, e.g. https://warmbuild-dev.mikitahimpel.com.
   readonly PUBLIC_URL: string;
   readonly CACHE_URL: string;
+  // The MCP Worker's origin, where /auth/mcp sends signed-in users back.
+  readonly MCP_URL?: string;
   // The Action reference shown in setup snippets, e.g. warmbuild/action@v1.
   readonly ACTION_REF?: string;
   // GitHub user id of the site admin.
