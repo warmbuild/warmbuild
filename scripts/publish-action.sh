@@ -25,6 +25,13 @@ if [ "$pinned" != "$version" ]; then
   exit 1
 fi
 
+# The bundle knows its own version (self-update and `warmbuild doctor` compare it with the latest).
+bundled="$(sed -n 's/^export const VERSION = "\(.*\)";$/\1/p' "$root/packages/client/src/Version.ts")"
+if [ "$bundled" != "$version" ]; then
+  echo "packages/client/src/Version.ts says $bundled; set it to $version, merge, then publish" >&2
+  exit 1
+fi
+
 pnpm --dir "$root" --filter @warmbuild/client build:action
 
 work="$(mktemp -d)"

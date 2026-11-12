@@ -258,7 +258,14 @@ export const devStart = async (options: { readonly write: boolean; readonly agen
   const { node } = install(paths);
   const repo = linkHere(paths, process.cwd(), print);
   const checkout = repo?.checkout;
-  if (!checkout) print("warmbuild: not in a git checkout, so no checkout is mapped yet; run warmbuild link in your repository");
+  if (!checkout) {
+    const known = readRepos(paths).length;
+    print(
+      known
+        ? `Not in a git checkout: keeping the ${known} linked repositor${known === 1 ? "y" : "ies"} (warmbuild status lists them).`
+        : "Not in a git checkout, so no repository is linked yet: run warmbuild start (or warmbuild link) in your repository.",
+    );
+  }
 
   const running = runningPid(paths);
   // Another mode, or a new version installed since the daemon started: restart it.

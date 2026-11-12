@@ -16,6 +16,8 @@ import { testsCommand } from "./selection/command.ts";
 import { testCacheCommand } from "./testcache/command.ts";
 import { analyticsCommands } from "./AnalyticsCommands.ts";
 import { serve } from "./Server.ts";
+import { VERSION } from "./Version.ts";
+import { readAccount } from "./Credentials.ts";
 import { supervise } from "./Supervisor.ts";
 
 export const DEFAULT_URL = "https://warmbuild-cache-dev.mikitahimpel.com";
@@ -211,9 +213,20 @@ const loginCommand = Command.make(
     web: Flag.String("web").pipe(Flag.withDescription("Warmbuild web URL"), Flag.withDefault(process.env.WARMBUILD_WEB ?? DEFAULT_WEB)),
     tenant: Flag.String("tenant").pipe(Flag.withDescription("Account (GitHub user or organisation) when you belong to several"), Flag.optional),
     write: Flag.Boolean("write").pipe(Flag.withDefault(false), Flag.withDescription("A token that may also upload (account admins only)")),
+    check: Flag.Boolean("check").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Only check: exit 0 when signed in with a token valid for another week, 1 otherwise (install.sh signs in only then)"),
+    ),
   },
   (o) =>
-    Effect.tryPromise(() => login({ web: o.web.replace(/\/$/, ""), tenant: Option.getOrUndefined(o.tenant), write: o.write, print: (l) => console.log(l) })).pipe(
+    o.check
+      ? Effect.sync(() => {
+          const account = readAccount();
+          const valid = account !== undefined && account.expiresAt > Date.now() + 7 * 86_400_000;
+          console.log(valid ? `Signed in to ${account.tenant} (token until ${new Date(account.expiresAt).toLocaleDateString()}).` : "Not signed in (or the token expires within a week).");
+          if (!valid) process.exitCode = 1;
+        })
+      : Effect.tryPromise(() => login({ web: o.web.replace(/\/$/, ""), tenant: Option.getOrUndefined(o.tenant), write: o.write, print: (l) => console.log(l) })).pipe(
       Effect.catch((e) => Console.error(`warmbuild: ${e.cause instanceof Error ? e.cause.message : String(e.cause)}`).pipe(Effect.andThen(Effect.sync(() => (process.exitCode = 1))))),
     ),
 ).pipe(Command.withDescription("Sign in with GitHub and keep a read-only API token in the macOS Keychain"));
@@ -303,4 +316,4 @@ const root = Command.make("warmbuild").pipe(
   ]),
 );
 
-root.pipe(Command.run({ version: "0.1.0" }), Effect.provide(NodeServices.layer), NodeRuntime.runMain);
+root.pipe(Command.run({ version: VERSION }), Effect.provide(NodeServices.layer), NodeRuntime.runMain);

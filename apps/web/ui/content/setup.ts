@@ -55,12 +55,10 @@ jobs:
     title: "Mac: the CLI",
     intro: "Local Xcode builds read what CI compiled on the default branch. Laptops only read.",
     file: "Terminal",
-    code: `curl -fsSL ${SITE}/install.sh | sh
-warmbuild login
-cd your-app && warmbuild start
-warmbuild status`,
+    code: `cd your-app
+curl -fsSL ${SITE}/install.sh | sh`,
     notes: [
-      "Needs macOS and Node 20 or newer. The installer checks the download against its published SHA-256 and installs to `~/.warmbuild/bin` without sudo.",
+      "Needs macOS and Node 20 or newer. The installer checks the download against its published SHA-256 and installs to `~/.warmbuild/bin` without sudo, offers to add it to PATH, signs you in with a GitHub code, and starts the cache for this repository (also after every reboot). Run it again to update.",
       'Add `~/.warmbuild/bin` to PATH and `export XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"` for xcodebuild; restart Xcode once.',
       "`warmbuild stop` turns it off.",
       `[More detail on the Mac setup](${MAC_DOCS}).`,
