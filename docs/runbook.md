@@ -45,6 +45,11 @@ Bump the patch for fixes, the minor for new inputs, the major (and the snippets'
 files contain credentials, vault references or hosts other than the dev cache and dashboard.
 Users on `@v1` get the new release at their next run; pin `@v1.0.0` to hold a version.
 
+Order: merge the release PR (it pins `install.sh` and the setup page; the script refuses otherwise),
+run the macOS e2e on `main`, publish, and only then deploy the dashboard. A dev deploy between the
+merge and the publish serves an `install.sh` naming a release that does not exist yet; it then
+installs the latest published release and says so, instead of failing.
+
 ## Kill switch
 
 Turns the cache off for everyone. Every cache call answers 503 and clients build without the cache:

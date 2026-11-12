@@ -23,10 +23,10 @@ const publish = (bundle: string, checksumOf = bundle) => {
 };
 
 // Asynchronous: the download server runs in this process.
-const run = (home: string, args: Array<string> = []) =>
+const run = (home: string, args: Array<string> = [], env: Record<string, string> = {}) =>
   new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
     const child = spawn("sh", [script, ...args], {
-      env: { PATH: process.env.PATH ?? "", HOME: home, WARMBUILD_HOME: join(home, ".warmbuild"), WARMBUILD_DOWNLOAD_URL: base, WARMBUILD_ANY_OS: "1" },
+      env: { PATH: process.env.PATH ?? "", HOME: home, WARMBUILD_HOME: join(home, ".warmbuild"), WARMBUILD_DOWNLOAD_URL: base, WARMBUILD_ANY_OS: "1", ...env },
     });
     let stdout = "";
     let stderr = "";
@@ -55,6 +55,17 @@ describe("install.sh", () => {
     expect((await run(home)).status).toBe(0);
     expect(execFileSync(wrapper, { encoding: "utf8" })).toBe("v2\n");
     expect(existsSync(join(home, ".zshrc"))).toBe(false);
+  });
+
+  it("installs the latest release while the pinned one is not published yet", async () => {
+    const home = mkdtempSync(join(tmpdir(), "wb-install-"));
+    publish('console.log("latest")');
+    const r = await run(home, [], { WARMBUILD_DOWNLOAD_URL: `${base}/unpublished`, WARMBUILD_LATEST_URL: base });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("is not published yet; installing the latest release");
+    expect(execFileSync(join(home, ".warmbuild/bin/warmbuild"), { encoding: "utf8" })).toBe("latest\n");
+    const none = await run(mkdtempSync(join(tmpdir(), "wb-install-")), [], { WARMBUILD_DOWNLOAD_URL: `${base}/unpublished`, WARMBUILD_LATEST_URL: `${base}/also-missing` });
+    expect(none.status).toBe(1);
   });
 
   it("installs nothing when the checksum does not match", async () => {
