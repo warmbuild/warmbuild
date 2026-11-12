@@ -44,23 +44,13 @@ export const xcodebuildSettings = (options: {
   readonly casPath: string;
   readonly workspace: string;
   readonly sourceRoot?: string | undefined;
-  // More checkouts mapped to the same root: a developer's other worktrees. The prefix maps are not
-  // part of the cache keys, only how paths in them are rewritten, so extra entries change nothing
-  // for builds in other directories.
-  readonly otherWorkspaces?: ReadonlyArray<string> | undefined;
 }) => {
   const sourceRoot = options.sourceRoot;
-  // Longest first: a worktree nested inside another checkout must match before its parent.
-  const workspaces = sourceRoot
-    ? [...new Set([options.workspace, ...(options.otherWorkspaces ?? [])])]
-        .filter((w) => w !== sourceRoot)
-        .sort((a, b) => b.length - a.length)
-    : [];
   const maps = [
     `$(PROJECT_TEMP_DIR)=${DERIVED_ROOT}/temp`,
     `$(BUILT_PRODUCTS_DIR)=${DERIVED_ROOT}/products`,
     `$(OBJROOT)/../..=${DERIVED_ROOT}/root`,
-    ...workspaces.map((w) => `${w}=${sourceRoot}`),
+    ...(sourceRoot && sourceRoot !== options.workspace ? [`${options.workspace}=${sourceRoot}`] : []),
   ].join(" ");
   return [
     "COMPILATION_CACHE_ENABLE_CACHING=YES",

@@ -2,7 +2,6 @@ import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { readAccount } from "./Credentials.ts";
 import {
-  addRepo,
   bundleHash,
   readRunningHash,
   writeRunningHash,
@@ -34,7 +33,8 @@ import { supervise } from "./Supervisor.ts";
 type Print = (line: string) => void;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const isMac = process.platform === "darwin";
-const SCAN_MS = 30_000;
+// How often the daemon follows the link into the xcconfig (`link` also writes it at once).
+const SCAN_MS = 5_000;
 
 // The LaunchAgent's process: the supervised server, plus the xcconfig, which points at the server
 // only while it answers. When the daemon stops, the xcconfig is emptied, so builds go on without
@@ -107,10 +107,8 @@ const stopRunning = async (paths: ReturnType<typeof devPaths>) => {
 };
 
 const linkHere = (dir: string, print: Print) => {
-  const paths = devPaths();
   const checkout = gitCheckout(dir);
   if (!checkout) return undefined;
-  addRepo(paths, checkout);
   const link = linkSourceRoot(checkout);
   if (!link.linked) print(`warmbuild: could not link ${SOURCE_ROOT} (${link.reason}); #filePath and the debugger will not find sources`);
   if (/\s/.test(checkout)) print(`warmbuild: ${checkout} has a space in its path; Xcode's prefix maps cannot hold it, so its keys will not match CI`);
@@ -244,7 +242,7 @@ export const devStatus = async (options: { readonly json: boolean; readonly prin
   p(serving ? `Warmbuild: on (${status.mode}), pid ${pid}` : "Warmbuild: off, builds run without the cache (warmbuild start)");
   p(signedIn ? `Account: ${account.tenant} (token until ${new Date(account.expiresAt).toLocaleDateString()})` : "Account: not signed in, only this Mac's cache is used (warmbuild login)");
   p(`Source root: ${SOURCE_ROOT} → ${linked ?? "(no link)"}`);
-  p(`Mapped checkouts: ${usable.length ? usable.join(", ") : "none (run warmbuild link in your repository)"}`);
+  p(`Mapped checkout: ${usable[0] ?? "none (run warmbuild link in your repository)"}`);
   for (const s of skipped) p(`  not mapped (space in the path): ${s}`);
   if (last && summary) {
     const pct = Math.round(summary.hitRate * 100);

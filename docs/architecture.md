@@ -132,7 +132,8 @@ is one R2 bucket, `warmbuild-store-<region>-<stage>`, bound as `STORE_<REGION>`.
 - **Developers' Macs** ([dev-cache.md](dev-cache.md)). `warmbuild start` without `--socket`
   installs a LaunchAgent that runs `daemon`: the supervised server (read-only unless `--write`),
   `~/.warmbuild/warmbuild.xcconfig` (enabled only while the server answers, emptied when it stops),
-  the worktrees of every registered repository mapped to `/tmp/warmbuild/src`, and the last
+  the one linked checkout mapped to `/tmp/warmbuild/src` (as in CI; several would collide when
+  Xcode maps paths back), and the last
   build's counters (a burst of cache traffic after 20 s of quiet) for `warmbuild status`.
 - **Supervision.** `warmbuild start` launches `supervise`, which restarts a crashed `serve` with
   backoff on the same socket and directory.
