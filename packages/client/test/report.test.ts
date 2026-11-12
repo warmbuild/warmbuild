@@ -137,7 +137,7 @@ const fakeXcrun = (args: ReadonlyArray<string>) => {
   return undefined;
 };
 
-const collected = () => {
+const collected = (budgetMs?: number) => {
   const temp = mkdtempSync(join(tmpdir(), "warmbuild-report-"));
   const dd = join(temp, "dd");
   mkdirSync(join(dd, "Logs/Build"), { recursive: true });
@@ -152,6 +152,7 @@ const collected = () => {
     roots: [temp],
     env: { GITHUB_REF: "refs/pull/7/merge", GITHUB_JOB: "app", GITHUB_RUN_ID: "99", GITHUB_EVENT_NAME: "pull_request" },
     xcrun: fakeXcrun,
+    budgetMs,
   });
 };
 
@@ -169,6 +170,14 @@ describe("collect", () => {
     expect(r.catalogs[0]!.vectorPreserved).toBe(12);
     expect(r.job).toMatchObject({ pr: 7, job: "app", runId: "99", xcode: "Xcode 26.6 Build version 17F00" });
     expect(r.problems).toEqual([]);
+  });
+
+  it("skips the result bundles that do not fit the budget and says so", () => {
+    const r = collected(0);
+    expect(r.tests).toEqual([]);
+    expect(r.builds.map((b) => b.title)).toEqual(["Testing project Fixture with scheme FixtureTests", "Testing project Fixture with scheme FixtureAppTests"]);
+    expect(r.problems).toHaveLength(3);
+    for (const p of r.problems) expect(p).toMatch(/: test results skipped: xcresulttool slow \(budget 0 s; raise it with report-budget\)$/);
   });
 
   it("puts every minute of the job somewhere", () => {

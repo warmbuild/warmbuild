@@ -178,7 +178,12 @@ Where a CI job's minutes go, from files Xcode writes anyway. The Action's post s
 - **Result bundles.** `xcresulttool get test-results summary|tests` and `get log --type
   action|build` per `.xcresult`: tests with their repetitions (failed then passed is flaky), the wait
   from the end of the build to the first test (Simulator boot, install, launch) and the time after
-  the last test.
+  the last test. The report must not lengthen the job: all `xcrun` calls share a budget
+  (`report-budget`, 90 s), bundles are read newest first, and those that do not fit are skipped and
+  named under *Not read* ("test results skipped: xcresulttool slow"). A Simulator still booting or
+  running keeps a small runner's CPUs busy, and the first `xcrun` tool then waits minutes to start;
+  `xcrun simctl shutdown all` after the tests avoids that. The Xcode version comes from the selected
+  Xcode's `version.plist`, without starting `xcodebuild`.
 - **Asset catalogs** in the checkout: image sets, SVG/PDF files and how many have *Preserve Vector
   Data*; and `Assets.car` sizes in the build products.
 - **Privacy.** Only rule, target, test and file names (directories cut, long opaque tokens such as

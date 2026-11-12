@@ -9,7 +9,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import { gitCheckout } from "./Dev.ts";
 import { linkSourceRoot, SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
 import { login } from "./Login.ts";
-import { collect, defaultRoots, markdown } from "./Report.ts";
+import { collect, DEFAULT_BUDGET_MS, defaultRoots, markdown } from "./Report.ts";
 import { CredentialSource, httpTransport, Transport } from "./Transport.ts";
 import { selftest } from "./Selftest.ts";
 import { testsCommand } from "./selection/command.ts";
@@ -224,11 +224,21 @@ const collectCommand = Command.make(
     out: Flag.String("out").pipe(Flag.withDescription("Write the report JSON here"), Flag.optional),
     summary: Flag.String("summary").pipe(Flag.withDescription("Append the Markdown summary to this file"), Flag.optional),
     upload: Flag.Boolean("upload").pipe(Flag.withDescription("Send the report to Warmbuild"), Flag.withDefault(false)),
+    budget: Flag.Finite("budget").pipe(
+      Flag.withDescription("Seconds the result bundles may take to read in total (xcresulttool); what does not fit is skipped and named"),
+      Flag.withDefault(DEFAULT_BUDGET_MS / 1000),
+    ),
   },
   (o) =>
     Effect.gen(function* () {
       const ws = resolve(o.workspace);
-      const report = collect({ since: o.since, workspace: ws, roots: defaultRoots(process.env, ws), statsFile: Option.getOrUndefined(o.stats) });
+      const report = collect({
+        since: o.since,
+        workspace: ws,
+        roots: defaultRoots(process.env, ws),
+        statsFile: Option.getOrUndefined(o.stats),
+        budgetMs: Math.max(0, o.budget) * 1000,
+      });
       const builds = report.builds.length;
       const tests = report.tests.length;
       yield* Console.log(`warmbuild: CI report from ${builds} build log${builds === 1 ? "" : "s"} and ${tests} result bundle${tests === 1 ? "" : "s"}`);
