@@ -60,7 +60,7 @@ describe("checkouts", () => {
     expect(readProjects(paths)).toEqual(linked.projects);
   });
 
-  it("leaves out a project name found at two places", () => {
+  it("maps a project where most worktrees have it, and leaves out a tie", () => {
     const { dir, main } = repoWithWorktrees();
     const paths = devPaths(temp());
     writeFileSync(join(main, "ios", "project.yml"), "name: App\n");
@@ -73,11 +73,22 @@ describe("checkouts", () => {
     writeFileSync(join(other, "project.yml"), "name: App\n");
     git(other, "add", "-A");
     git(other, "commit", "-m", "app");
+    // Only main has ios/App (its worktrees are at the first commit); `other` has it at the root.
     linkRepo(paths, main);
     linkRepo(paths, other);
     const linked = scanLinked(paths);
     expect(linked.projects.has("App")).toBe(false);
     expect(linked.conflicts).toEqual(["App"]);
+    // A third checkout with ios/App: two against one, the majority wins.
+    const third = join(dir, "third");
+    mkdirSync(join(third, "ios"), { recursive: true });
+    git(third, "init");
+    writeFileSync(join(third, "ios", "project.yml"), "name: App\n");
+    git(third, "add", "-A");
+    git(third, "commit", "-m", "app");
+    linkRepo(paths, third);
+    expect(scanLinked(paths)).toMatchObject({ conflicts: [] });
+    expect(scanLinked(paths).projects.get("App")).toBe("ios");
   });
 
   it("gives each worktree its own socket, looked up from its checkout's identifier", () => {

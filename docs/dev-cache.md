@@ -86,8 +86,10 @@ DerivedData maps cover the project's own folder (Xcode's default under
 
 Limits:
 
-- A project name found at two places in the linked repositories (an `App` in two of them, at
-  different depths) is not mapped; `status` lists it. Its builds work, without CI's keys.
+- One project name at different places (a package moved on a newer branch, or an `App` in two
+  repositories at different depths): the place most worktrees have wins, and worktrees with the
+  other one miss for that project. With as many worktrees on each side, the name is not mapped;
+  `status` lists it. Its builds work, without CI's keys.
 - A checkout path with a space cannot be mapped (Xcode's prefix maps are space-separated).
 - Keep worktrees and DerivedData out of `/tmp` (also `/private/tmp`): there, compilations that use a
   C module of the project (and the Swift code importing it) miss, 10–20 of 218 in the fixture
@@ -138,7 +140,7 @@ the same keys. Misses come from keys that differ from CI's:
   `generic/platform=iOS Simulator`; the Xcode app builds for the selected simulator's architecture.
   Fill the configurations and destinations developers use (a second `xcodebuild` in the fill job).
 - **The checkout is not mapped.** Its repository must be linked (`warmbuild start` there once) and
-  its project must be in `Projects:`; a name listed as not mapped is at two places.
+  its project must be in `Projects:`; a name listed as not mapped is at two places in as many worktrees.
 - **DerivedData or the worktree under `/tmp`.** Use a folder in your home directory or Xcode's
   default DerivedData.
 - **CI has not built `main` since the change**, or the account is not approved yet (`Account:`

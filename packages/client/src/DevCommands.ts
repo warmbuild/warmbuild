@@ -234,7 +234,7 @@ export const devStart = async (options: { readonly write: boolean; readonly agen
     const mine = linked.worktrees.filter((w) => worktreesShare(w, repo));
     print(`Repository: ${checkout} and its ${mine.length - 1 > 0 ? `${mine.length - 1} other worktree${mine.length === 2 ? "" : "s"}` : "future worktrees"}, each as ${SOURCE_ROOT} like CI`);
     print(`Projects: ${[...linked.projects].map(([n, d]) => `${n} (${d || "."})`).join(", ") || "none found yet (the daemon looks again every few seconds)"}`);
-    if (linked.conflicts.length) print(`Not mapped (one name at two places): ${linked.conflicts.join(", ")}`);
+    if (linked.conflicts.length) print(`Not mapped (one name at two places, as many worktrees each): ${linked.conflicts.join(", ")}`);
   }
   print(`xcconfig: ${paths.xcconfig}`);
   print("");
@@ -334,7 +334,7 @@ export const devStatus = async (options: { readonly json: boolean; readonly prin
   p(`Source root: ${SOURCE_ROOT} → ${link ?? "(no link)"} (for #filePath and the debugger; keys do not depend on it)`);
   if (status.repositories.length === 0) p("Repositories: none (run warmbuild start in your repository)");
   p(`Projects: ${[...linked.projects].map(([n, d]) => `${n} (${d || "."})`).join(", ") || "none"}`);
-  if (linked.conflicts.length) p(`  not mapped (one name at two places): ${linked.conflicts.join(", ")}`);
+  if (linked.conflicts.length) p(`  not mapped (one name at two places, as many worktrees each): ${linked.conflicts.join(", ")}`);
   for (const s of linked.unmappable) p(`  not mapped (space in the path): ${s}`);
   if (last && summary) {
     const pct = Math.round(summary.hitRate * 100);

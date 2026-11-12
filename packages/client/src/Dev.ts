@@ -92,7 +92,7 @@ export interface Linked {
   readonly worktrees: ReadonlyArray<string>;
   // PROJECT_NAME → directory below the checkout root, for the xcconfig.
   readonly projects: ReadonlyMap<string, string>;
-  // Names left out: two places in the linked repositories, so no single map is right.
+  // Names left out: as many worktrees have them at one place as at another.
   readonly conflicts: ReadonlyArray<string>;
   // Worktrees with a space in the path: Xcode's prefix maps cannot hold them.
   readonly unmappable: ReadonlyArray<string>;
@@ -104,21 +104,29 @@ export type ProjectScans = Map<string, { readonly at: number; readonly projects:
 
 export const scanLinked = (paths: DevPaths, scans: ProjectScans = new Map(), now = Date.now(), maxAgeMs = 5 * 60_000): Linked => {
   const worktrees = readRepos(paths).flatMap((r) => worktreesOf(r));
-  const places = new Map<string, Set<string>>();
+  // How many worktrees have each project at each place. Worktrees on older branches may have a
+  // project somewhere else; the place most of them agree on wins (CI builds one of them), and a tie
+  // maps neither.
+  const places = new Map<string, Map<string, number>>();
   for (const w of worktrees) {
     let scan = scans.get(w);
     if (!scan || now - scan.at > maxAgeMs) {
       scan = { at: now, projects: projectsOf(w) };
       scans.set(w, scan);
     }
-    for (const [name, dir] of scan.projects) places.set(name, (places.get(name) ?? new Set()).add(dir));
+    for (const [name, dir] of scan.projects) {
+      const counts = places.get(name) ?? new Map<string, number>();
+      counts.set(dir, (counts.get(dir) ?? 0) + 1);
+      places.set(name, counts);
+    }
   }
   for (const w of scans.keys()) if (!worktrees.includes(w)) scans.delete(w);
   const projects = new Map<string, string>();
   const conflicts: Array<string> = [];
-  for (const [name, dirs] of [...places].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if (dirs.size === 1) projects.set(name, [...dirs][0]!);
-    else conflicts.push(name);
+  for (const [name, counts] of [...places].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const ranked = [...counts].sort((a, b) => b[1] - a[1]);
+    if (ranked.length > 1 && ranked[0]![1] === ranked[1]![1]) conflicts.push(name);
+    else projects.set(name, ranked[0]![0]);
   }
   return { worktrees, projects, conflicts, unmappable: worktrees.filter((w) => /\s/.test(w)) };
 };

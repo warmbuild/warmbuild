@@ -48,7 +48,7 @@ projects, the last build of all worktrees together and each worktree's own last 
 | `account`, `tokenExpiresAt` | signed-in account, or `null` |
 | `sourceRoot` | where `/tmp/warmbuild/src` points |
 | `checkouts`, `unmappable` | every mapped worktree; worktrees with a space in their path, which cannot be mapped |
-| `repositories`, `projects`, `conflicts` | linked repositories (git directories); project name → directory below the checkout root; names at two places, not mapped |
+| `repositories`, `projects`, `conflicts` | linked repositories (git directories); project name → directory below the checkout root; names at two places in as many worktrees each, not mapped |
 | `worktrees` | each worktree: `path`, `counted` (has its own socket, so its builds are counted apart), `lastBuild` (`hits`, `misses`, `hitRate`, `startedAt`, `endedAt`) or `null` |
 | `lastBuild` | all worktrees together: `hits`, `misses`, `hitRate` (0–1), `remoteHits` (from Warmbuild), `localHits` (this Mac), `mbDown`, `mbUp`, `httpFailures`, `startedAt`, `endedAt` (ms) |
 
