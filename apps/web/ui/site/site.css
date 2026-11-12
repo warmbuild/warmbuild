@@ -19,7 +19,7 @@
   --gray-6: #404040; --gray-7: #5c5c5c; --gray-8: #8f8f8f; --gray-9: #a8a8a8; --gray-10: #ededed;
   --bg: #0a0a0a; --surface: #0f0f0f; --surface-2: #161616; --hover: #1d1d1d; --border: #2e2e2e; --border-strong: #404040;
   --text: #ededed; --text-2: #a8a8a8; --text-3: #8f8f8f; --inverse: #0a0a0a;
-  --accent-text: #fb923c; --success: #4ade80; --k-cache: #e2621a;
+  --accent: #f97316; --accent-text: #fb923c; --accent-soft: #2a160a; --success: #4ade80; --k-cache: #e2621a;
   color: var(--text);
 }
 
@@ -135,6 +135,63 @@
 .example-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-4); }
 .example .card-body > .split { margin-top: var(--s-1); }
 @media (max-width: 860px) { .example-grid { grid-template-columns: 1fr; } }
+
+/* Product visuals: always-dark panels with a canvas each (landing/viz.ts). The HTML carries the final
+   numbers, so without JavaScript or with reduced motion the text is complete; the canvases are drawn
+   on scroll into view. */
+.viz {
+  position: relative; margin: 0; overflow: hidden;
+  display: grid; gap: var(--s-6); padding: var(--s-8);
+  border: 1px solid #241a14; border-radius: 12px;
+  background:
+    radial-gradient(90% 70% at 85% 115%, rgb(234 88 12 / 0.16), transparent 70%),
+    linear-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgb(255 255 255 / 0.025) 1px, transparent 1px) 0 0 / 32px 32px,
+    #0b0908;
+  box-shadow: 0 30px 80px -40px rgb(234 88 12 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.04);
+}
+.viz canvas { display: block; width: 100%; }
+.viz-cap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); font-size: var(--t-sm); color: var(--text-3); line-height: 1.5; }
+.strip { display: flex; flex-wrap: wrap; gap: var(--s-4) var(--s-8); margin: 0; }
+.strip > div { display: grid; gap: 6px; }
+.strip dt { display: flex; align-items: center; gap: var(--s-2); font: 500 var(--t-xs) / 1 var(--mono); color: var(--text-3); text-transform: uppercase; letter-spacing: 0.06em; }
+.strip dd { margin: 0; font: 500 clamp(22px, 3vw, 32px) / 1 var(--mono); letter-spacing: -0.03em; color: var(--text); font-variant-numeric: tabular-nums; }
+.strip-3 > div { grid-template-rows: 1fr auto; }
+.strip-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-bottom: var(--s-5); border-bottom: 1px dashed #2a211b; }
+
+.race { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-8); }
+.race-side { display: grid; gap: var(--s-4); align-content: start; min-width: 0; }
+.race-side + .race-side { padding-left: var(--s-8); border-left: 1px dashed #2a211b; }
+.race-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 24px; }
+.race-name { display: flex; align-items: center; gap: var(--s-2); font: 500 var(--t-sm) / 1 var(--mono); color: var(--text-2); }
+.race-dot { width: 8px; height: 8px; border-radius: 2px; background: #8a99aa; }
+[data-side="warm"] .race-dot { background: #fb923c; box-shadow: 0 0 10px #f97316; border-radius: 50%; }
+[data-side="warm"] .strip dd { color: #ffd9a8; text-shadow: 0 0 24px rgb(249 115 22 / 0.5); }
+[data-side="cold"] .strip dd { color: #b9c4d0; }
+.race canvas { height: clamp(170px, 22vw, 240px); }
+.chip { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--s-2); border-radius: 999px; font: 600 var(--t-xs) / 1 var(--mono); color: #1a0d04; background: linear-gradient(180deg, #ffd29a, #fb923c); box-shadow: 0 0 18px rgb(249 115 22 / 0.45); }
+
+.grid-canvas { aspect-ratio: 60 / 22.4; } /* 60x20 cells and three band gaps, see viz.ts */
+.key { width: 10px; height: 10px; border-radius: 2px; background: rgb(255 255 255 / 0.12); }
+.key[data-k="ran"] { background: #f97316; }
+.key[data-k="flaky"] { background: #ffe296; box-shadow: 0 0 8px #ffbe5a; }
+[data-count="flaky"] { color: #ffe2a0; }
+
+@media (max-width: 760px) {
+  .viz { padding: var(--s-5) var(--s-4); gap: var(--s-5); border-radius: 10px; }
+  .race { grid-template-columns: 1fr; gap: var(--s-6); }
+  .race-side + .race-side { padding-left: 0; padding-top: var(--s-6); border-left: 0; border-top: 1px dashed #2a211b; }
+  .race canvas { height: 150px; }
+  .strip-3 { gap: var(--s-3); }
+  .strip-3 dt { font-size: 10px; letter-spacing: 0.03em; align-items: flex-start; }
+  .strip-3 dd { font-size: 22px; }
+  .grid-canvas { aspect-ratio: 40 / 34; } /* 40x30 cells and five band gaps */
+}
+
+/* Scroll reveals: landing/main.ts marks only what starts below the fold, so nothing on screen hides. */
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity 700ms var(--ease), transform 900ms var(--ease); }
+.reveal.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } }
 
 /* Setup blocks (rendered from content/setup.ts) */
 .setup { display: grid; gap: var(--s-12); }
