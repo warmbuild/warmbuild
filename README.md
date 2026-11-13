@@ -35,7 +35,12 @@ summary and per repository on the dashboard's *CI report* tab. See
 
 On pull requests the summary also names where Swift is slow to type-check and what the pull
 request added against the base branch, and every job reports where the compiler gave up on an
-expression; see [docs/architecture.md](docs/architecture.md#type-checking).
+expression; see [docs/architecture.md](docs/architecture.md#type-checking). A job on a new Xcode,
+runner image or Simulator runtime says so and what it means for the caches; the dashboard marks it
+on the trend ([docs/architecture.md](docs/architecture.md#environment)). The report also counts
+compile tasks that could not use the cache, naming the target, the setting or flag and the fix, and
+it says when fetching Swift packages takes long enough to be worth caching
+([docs/architecture.md](docs/architecture.md#cacheability)).
 
 With `select-tests: true`, pull requests run only the tests their change can reach (the default
 branch runs everything), and `warmbuild tests --changed` does the same for a local diff. See

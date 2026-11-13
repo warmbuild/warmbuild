@@ -1,5 +1,9 @@
 import { Schema } from "effect";
 import { Crash, MAX_CRASHES } from "./Crashes.ts";
+
+import { Changes, ModuleStructure } from "./Modules.ts";
+import { JobEnvironment } from "./Environment.ts";
+import { BuildCacheability, PackageResolution } from "./Cacheability.ts";
 import { MAX_TYPECHECK_ENTRIES, TypecheckEntry, TypecheckRun } from "./Typecheck.ts";
 
 export const MAX_SELECTION_IDS = 3000;
@@ -28,6 +32,9 @@ export const TargetTime = Schema.Struct({
   compileMs: Ms,
   cacheHits: Schema.Int,
   cacheMisses: Schema.Int,
+  // Wall time while any of its Swift tasks ran (planning, emit-module, compile jobs): what a cache
+  // miss of the module costs the build, its compile jobs running side by side.
+  swiftWallMs: Schema.optional(Ms),
 });
 export type TargetTime = typeof TargetTime.Type;
 
@@ -57,6 +64,8 @@ export const BuildLog = Schema.Struct({
   // Slow type-checking and type-check failures in this build (Typecheck.ts): errors first, then
   // the slowest.
   typecheck: Schema.optional(Schema.Array(TypecheckEntry).check(Schema.isMaxLength(MAX_TYPECHECK_ENTRIES))),
+  // Compile tasks that ran without the cache and why (Cacheability.ts).
+  cacheability: Schema.optional(BuildCacheability),
 });
 export type BuildLog = typeof BuildLog.Type;
 
@@ -101,6 +110,8 @@ export const TestRun = Schema.Struct({
   // The slowest tests, every failed and every flaky one.
   cases: Schema.Array(TestCase),
   bundles: Schema.optional(Schema.Array(TestBundle).check(Schema.isMaxLength(100))),
+  // The runtime it ran on with its build, e.g. "iOS Simulator 27.2 (24C55)" (Environment.ts).
+  runtime: Schema.optional(Name),
 });
 export type TestRun = typeof TestRun.Type;
 
@@ -201,6 +212,13 @@ export const CiReport = Schema.Struct({
   crashes: Schema.optional(Schema.Array(Crash).check(Schema.isMaxLength(MAX_CRASHES))),
   // Which targets had type-check timing (pull requests only), or why none did.
   typecheck: Schema.optional(Schema.NullOr(TypecheckRun)),
+  // Pull requests: the Swift files they change. Default-branch jobs: the biggest modules' structure.
+  changes: Schema.optional(Schema.NullOr(Changes)),
+  modules: Schema.optional(Schema.NullOr(Schema.Array(ModuleStructure).check(Schema.isMaxLength(10)))),
+  // The runner image and the runtimes the tests ran on (Environment.ts); Xcode is `job.xcode`.
+  environment: Schema.optional(Schema.NullOr(JobEnvironment)),
+  // Swift package resolution, from Logs/Package (Cacheability.ts).
+  packages: Schema.optional(Schema.NullOr(PackageResolution)),
   // What could not be read, for support; never contents.
   problems: Schema.Array(Schema.String.check(Schema.isMaxLength(300))).check(Schema.isMaxLength(20)),
 });

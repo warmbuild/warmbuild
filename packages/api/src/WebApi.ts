@@ -2,6 +2,8 @@ import { Context, Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api";
 import { CiReport } from "./CiReport.ts";
 import { Crash, CrashGroup } from "./Crashes.ts";
+import { ModulesView } from "./Modules.ts";
+import { EnvironmentView } from "./Environment.ts";
 import { TypecheckView } from "./Typecheck.ts";
 
 export class SignedOut extends Schema.TaggedError<SignedOut>()("SignedOut", {}, { httpApiStatus: 401 }) {}
@@ -134,6 +136,9 @@ export const JobRow = Schema.Struct({
   passed: Schema.Number,
   failed: Schema.Number,
   flaky: Schema.Number,
+  // Compile tasks that could and could not use the cache (null: the report predates the count).
+  cacheable: Schema.optional(Schema.NullOr(Schema.Number)),
+  uncacheable: Schema.optional(Schema.NullOr(Schema.Number)),
 });
 export type JobRow = typeof JobRow.Type;
 
@@ -185,6 +190,9 @@ export const Insights = Schema.Struct({
   crashes: Schema.optional(Schema.Array(CrashGroup)),
   // Slow type-checking and type-check failures, when jobs reported any (Typecheck.ts).
   typecheck: Schema.optional(Schema.NullOr(TypecheckView)),
+  // Which modules recompile most, and where the biggest could split (Modules.ts).
+  modules: Schema.optional(Schema.NullOr(ModulesView)),
+  environment: Schema.optional(Schema.NullOr(EnvironmentView)),
 });
 export type Insights = typeof Insights.Type;
 

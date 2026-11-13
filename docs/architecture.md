@@ -219,6 +219,7 @@ finding states its estimate's assumption:
 
 | Slow type-checking (functions ≥ 500 ms) | each down to 100 ms, times compile parallelism, for builds that recompile them |
 | Type-check failures | none (they fail the build) |
+| A module that recompiles whole (module split) | its compile time × the part's share of lines × share of pull requests spared |
 
 ### Type-checking
 
@@ -260,6 +261,99 @@ finding states its estimate's assumption:
   is the whole time of new code plus the difference for changed code with a baseline; changed code
   without one is counted as unknown. Annotations: `::error` where the compiler gave up, `::warning` on
   changed functions over `typecheck-warn` (1 s).
+
+### Modules
+
+`packages/api/src/Modules.ts`, `packages/client/src/modules`. A change to any file of a Swift module
+misses every compile job of it, and the targets that depend on it miss with it. Xcode compiles a module in batches of
+files in a clean build (billet's app target: 7 batches of about 25 files, plus emit-module) and per
+file in an incremental one, but each job's cache key covers every source file of the module, since
+the other files' declarations are part of what it type-checks. Measured with `swiftc
+-cache-compile-job`: a body change in a file nothing uses misses every job, per file and in batch
+mode alike.
+
+- **Which module.** Per target over the recent reports: jobs where it missed, pull requests, the cost
+  of a miss, the total, and the targets that missed in at least half of the same jobs. The cost is
+  `TargetTime.swiftWallMs`, the wall time while any of the target's Swift tasks ran (its batches run
+  side by side, so their task time adds up to two or three times more); reports without it scale the
+  target's compile task time by the build's compile parallelism.
+- **Where to split.** Default-branch jobs add `modules`: for each non-test target with 30 or more
+  Swift files (`Targets.ts` decides membership), parts that could move into a package: a folder (up to
+  three levels below the module's root) plus every module file it references, directly or not, by type
+  name (test selection's reference graph). Parts over 60% or under 4% of the module's lines are
+  dropped. Pull request jobs add `changes`, their changed Swift files (from the type-check plan).
+- **Advice.** A part spares a pull request that changes the module but none of the part's files.
+  Saving per spared pull request: the module's cost per miss × the part's share of its lines. Parts
+  are ranked by lines × share of pull requests spared × how much of the part is its own folder, and a
+  part sharing 60% of its files with a better one is left out. `warmbuild insights` prints it;
+  `--local` reads the parts and the last 300 first-parent commits from the checkout instead (compile
+  times still from CI when signed in).
+
+Billet (52 reports, 300 commits): the app target `Billet` missed in 33 of 52 jobs (17 pull
+requests), `OurioTests` with it 91% of the time. A miss costs about 34 s (median of the scaled task
+time; 33–74 s from planning to the last batch in three runs' logs), not the 2 min its 7 batches add up
+to. 216 of 231 Swift commits touched it. Its best cut is `Nooki/Server` with the model files it uses:
+30 files, 2,565 of 26,400 lines, untouched by 83% of those commits, about 3–5 s per spared build. Most
+other folders reference most of the module, so a split this small is not worth it on its own; what
+would pay is a module that most changes leave alone.
+
+### Environment
+
+`packages/api/src/Environment.ts`. Reports carry `environment`: the runner image (`ImageVersion`,
+`ImageOS`; null on self-hosted runners) and the runtimes the tests ran on with their builds (from the
+result bundles' `osBuildNumber`). Xcode is `job.xcode`. Older reports give the image version at the
+end of `job.runner` and no runtimes.
+
+- **A change** is a value none of the previous 20 jobs had. Images reach a repository's runners over
+  days, so jobs alternate between two images, and only the first job on the new one counts. A job
+  without tests (no runtimes) changes nothing.
+- **What it means.** Every compilation cache key includes the compiler, so a new Xcode build fills
+  the cache again. A new image with the same Xcode keeps compiled results; if the hit rate still
+  fell by more than 10 points, the summary says something else that keys the cache came with it.
+  A new runtime makes test-result cache entries miss (their key includes the runtime build).
+- **Where.** `insights.environment` has what the newest jobs ran on (`seen`), the median hit rate of
+  the five newest and, newest first, each change with the job's hit rate, the median of the five
+  before and how many jobs it took to get back within 10 points. Before uploading, the post step
+  compares the job against `seen`. It writes a note at the top of the job summary and a `::notice`,
+  and the dashboard's Trend marks the job with a dashed line and lists the changes.
+
+### Cacheability
+
+`packages/api/src/Cacheability.ts`. With caching on, every cacheable compile task (`SwiftCompile`,
+`SwiftEmitModule`, `CompileC`, `PrecompileModule`, the explicit-module PCM and interface builds)
+prints `Cache hit` or `Cache miss`. One that prints neither ran without the cache. Per build,
+`cacheability` counts both per target and keeps the reasons Xcode gave. Planning puts them on the
+build once per target, with `(in target 'X' from project 'Y')` (checked on Xcode 27.2), and clang
+prints its own in the task:
+
+| Message | Reason | Fix |
+| --- | --- | --- |
+| `swift compiler caching requires explicit module build (SWIFT_ENABLE_EXPLICIT_MODULES=YES)` | `SWIFT_ENABLE_EXPLICIT_MODULES = NO` | YES; React Native below 0.87 sets NO on every pod target |
+| `swift compiler caching requires integrated driver` | `SWIFT_USE_INTEGRATED_DRIVER = NO` | YES |
+| `swift compiler caching is not supported by toolchain` | a custom toolchain | Xcode's |
+| `Compile caching is not supported with implicit modules; enable CLANG_ENABLE_EXPLICIT_MODULES` | `CLANG_ENABLE_EXPLICIT_MODULES = NO` | YES |
+| `passing incompatible option '<flag>' with '-fcas-include-tree'` | the flag | remove it from the target's C flags |
+| `caching disabled because …` (`-fmodules`, assembler, `AS_SECURE_LOG_FILE`, analyzer) | that | per case |
+| `Explicit modules is not supported with C_COMPILER_LAUNCHER` | a launcher (ccache) | remove it, or `CLANG_ENABLE_EXPLICIT_MODULES_WITH_COMPILER_LAUNCHER` |
+
+Other caching warnings are kept as they are. If no task printed a result and Xcode named no reason,
+the build ran without Warmbuild's settings. `scriptTargets` names a target whose compile tasks all
+missed after a Run Script phase of its own while the rest of the build hit 80% or more. In 60% of the
+last 10 jobs (at least 3), the finding calls that a likely script-generated input. The finding
+`uncacheable` (2% of tasks and 10 or more) groups the newest job's reasons. Its saving is those
+targets' compile time × the uncached share × parallelism × the job's hit rate. Jobs carry
+`cacheable`/`uncacheable` for the dashboard's *Cacheability* trend.
+
+**Packages.** `packages` comes from `Logs/Package/*.xcactivitylog`: the resolve's wall time, and the
+time covered by its `Fetching from`, `Creating working copy` and `Checking out` sections. It also has
+the remote pins in the checkout's `Package.resolved` files (else `SourcePackages/workspace-state.json`).
+The `package-fetch` finding suggests caching SourcePackages with actions/cache only for remote packages
+whose fetching takes 20 s or more (median of at least two jobs). The phase as a whole is not enough: on
+billet, with local packages only, "Resolve Package Graph" takes 14 s, most of it listing Simulators.
+Measured for the decision not to build a package cache into Warmbuild (swift-collections,
+swift-algorithms, Alamofire, TCA): 17 repositories, 365 MB of clones (TCA's history 209 MB), a 395 MB
+archive. A cache moves the same bytes from elsewhere, so on a runner with fast access to GitHub it saves
+little.
 
 The cache API serves the same data to the CLI, with the cache's Bearer sessions: a CI session reads
 only its own repository, an API or CLI token names one of its tenant's with `?repository=`.

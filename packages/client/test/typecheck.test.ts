@@ -6,8 +6,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { gzipSync } from "node:zlib";
 import { parseActivityLog } from "../src/ActivityLog.ts";
+import { slf } from "./slf.ts";
 import { activityLogFromXcresult, summarizeBuild } from "../src/BuildSummary.ts";
 import { markdown } from "../src/Report.ts";
 import { finishTypecheck } from "../src/typecheck/Collect.ts";
@@ -26,30 +26,6 @@ const TIMED = [
   "/tmp/warmbuild/src/packages/ios/features/Sources/FeatureUs/ListScreen.swift:4:20: warning: getter for property 'body' took 240ms to type-check (limit: 100ms)",
   "/tmp/warmbuild/src/packages/ios/features/Sources/FeatureUs/ListRow.swift:3:8: warning: instance method 'render(a:)' took 130ms to type-check (limit: 100ms)",
 ];
-
-// A minimal SLF0 (format 12) writer: one build section whose tasks carry the given text.
-const slf = (tasks: ReadonlyArray<{ signature: string; text: string }>) => {
-  let out = "SLF0" + "12#";
-  let classDefined = false;
-  const str = (s: string) => `${Buffer.byteLength(s)}"${s}`;
-  const dbl = (n: number) => {
-    const b = Buffer.alloc(8);
-    b.writeDoubleLE(n);
-    return `${b.toString("hex")}^`;
-  };
-  const section = (title: string, signature: string, text: string, subs: Array<string>, start: number) => {
-    const cls = classDefined ? "1@" : ((classDefined = true), "21%IDEActivityLogSection1@");
-    return [cls, "2#", str("Xcode.IDEActivityLogDomainType.target.product-type.target"), str(title), str(signature), dbl(start), dbl(start + 1), subs.length ? `${subs.length}(${subs.join("")}` : "-", str(text), "-", "0#", "0#", "0#", "0#", str(""), "-", str(""), str(""), str(""), str(""), "-"].join("");
-  };
-  // Children are written inside their parent, so the class is defined by the first child.
-  classDefined = true;
-  const children = tasks.map((t, i) => section(t.signature, t.signature, t.text, [], 800_000_000 + i));
-  classDefined = false;
-  const head = "21%IDEActivityLogSection1@";
-  const top = section("Build Fixture", "Build Fixture", "", children, 800_000_000);
-  out += top.startsWith(head) ? top : head + top.slice(2);
-  return gzipSync(Buffer.from(out, "utf8"));
-};
 
 describe("type-check notes", () => {
   it("reads times and failures from compiler output, any line ending", () => {
@@ -87,6 +63,39 @@ describe("type-check notes", () => {
       }),
     );
     expect(b.typecheck).toEqual([expect.objectContaining({ kind: "error", line: 104, target: "FeatureUs" })]);
+  });
+});
+
+// A batch job prints the diagnostics it replays or emits first and its cache result after them
+// (billet's app target: every batch has warnings, so none of their results were counted).
+describe("cache results after diagnostics", () => {
+  const WARNING = "/x/CatRoom.swift:274:64: warning: 'unowned' ownership of capture 'self' differs\r    cameraDirection: { [unowned self] in cameraDirection })\r                       ^";
+  it("counts them in Xcode's build log", () => {
+    const b = summarizeBuild(
+      parseActivityLog(
+        slf([
+          { signature: "SwiftCompile normal arm64 Compiling\\ AppHeader.swift,\\ CatRoom.swift (in target 'Billet' from project 'Billet')", text: `${WARNING}\rCache miss` },
+          { signature: "SwiftCompile normal arm64 Compiling\\ HomeView.swift (in target 'Billet' from project 'Billet')", text: `${WARNING}\rCache hit\r` },
+          { signature: "SwiftEmitModule normal arm64 Emitting\\ module\\ for\\ Billet (in target 'Billet' from project 'Billet')", text: "Cache miss" },
+          { signature: "SwiftCompile normal arm64 /x/Other.swift (in target 'Billet' from project 'Billet')", text: "/x/Other.swift:1:1: warning: Cache miss is not a line of its own" },
+        ]),
+      ),
+    );
+    expect(b.targets.find((t) => t.name === "Billet")).toMatchObject({ cacheHits: 1, cacheMisses: 2 });
+    expect([b.cacheHits, b.cacheMisses]).toEqual([1, 2]);
+  });
+
+  it("counts them in a result bundle's build log", () => {
+    const b = summarizeBuild(
+      activityLogFromXcresult({
+        title: "Build",
+        startTime: 800_000_000,
+        duration: 10,
+        subsections: [{ title: "Compile AppHeader.swift (in target 'Billet' from project 'Billet')", startTime: 800_000_001, duration: 3, commandInvocationDetails: { commandDetails: "SwiftCompile normal arm64 (in target 'Billet' from project 'Billet')", emittedOutput: `${WARNING.replace(/\r/g, "\n")}\nCache hit\n` } }],
+      }),
+    );
+    expect([b.cacheHits, b.cacheMisses]).toEqual([1, 0]);
+    expect(b.categories.cache?.taskMs).toBeGreaterThan(0);
   });
 });
 
@@ -341,7 +350,8 @@ describe("type-check report", () => {
         ]),
       ),
     );
-    const { builds, run } = finishTypecheck([raw], repo, plan);
+    const { builds, run, changed } = finishTypecheck([raw], repo, plan);
+    expect(changed).toEqual(["packages/ios/features/Sources/FeatureUs/ListScreen.swift"]);
     const byLine = Object.fromEntries(builds[0]!.typecheck!.map((e) => [`${e.file}:${e.line}`, e]));
     expect(byLine["packages/ios/features/Sources/FeatureUs/ListScreen.swift:19"]).toMatchObject({ changed: true, added: false, nth: 1 });
     expect(byLine["packages/ios/features/Sources/FeatureUs/ListScreen.swift:4"]).toMatchObject({ changed: false, nth: 0 });

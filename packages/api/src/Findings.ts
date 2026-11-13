@@ -3,6 +3,9 @@ import { crashGroups, withoutCrashTexts } from "./Crashes.ts";
 import { selectionSummary } from "./SelectionInsights.ts";
 import { testCacheSummary } from "./TestCacheInsights.ts";
 import { entriesOf, typecheckView } from "./Typecheck.ts";
+import { modulesView, partFolders } from "./Modules.ts";
+import { environmentView } from "./Environment.ts";
+import { groupReasons, jobCacheability } from "./Cacheability.ts";
 
 // What to fix in a repository's CI, from its recent reports (newest first). Estimates are per build
 // and deliberately conservative: each says what it assumes.
@@ -12,7 +15,7 @@ export type SplitKey = (typeof SplitKeys)[number];
 export type TimeSplit = Record<SplitKey, number>;
 
 export interface Finding {
-  readonly kind: "assets" | "cache-misses" | "slow-module" | "slow-tests" | "flaky-tests" | "simulator-wait" | "test-teardown" | "stat-cache" | "slow-typecheck" | "typecheck-errors";
+  readonly kind: "assets" | "cache-misses" | "slow-module" | "slow-tests" | "flaky-tests" | "simulator-wait" | "test-teardown" | "stat-cache" | "slow-typecheck" | "typecheck-errors" | "module-split" | "uncacheable" | "package-fetch";
   readonly title: string;
   readonly detail: string;
   readonly fix: string;
@@ -286,6 +289,97 @@ const typecheck = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
   return out;
 };
 
+const moduleSplit = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  const view = modulesView(reports);
+  const a = view?.advice[0];
+  const best = a?.splits[0];
+  if (!view || !a || !best || a.compileMs === null) return [];
+  const stat = view.modules.find((m) => m.target === a.target);
+  // Per job: the saving on a pull request that touches the module but not the part, times how often
+  // that happens among the pull requests looked at.
+  const perJob = a.changes > 0 ? best.saveMs * (best.spared / a.changes) : 0;
+  if (perJob < 2_000) return [];
+  const from = partFolders(a.root, best.files).slice(0, 4).map((f) => `${f.folder} (${f.files})`).join(", ");
+  return [
+    {
+      kind: "module-split",
+      title: `${a.target} recompiles in full on ${plural(a.touched, "pull request")} out of ${a.changes}`,
+      detail:
+        `A change to any of its ${a.fileCount} files misses the cache for every compile job of it, all ${a.lines.toLocaleString("en")} lines (each job's key covers every file of the module; about ${seconds(a.compileMs)} of build time per miss` +
+        (stat ? `; it missed in ${stat.missJobs} of ${stat.jobs} jobs${stat.pulls.length ? `, and ${stat.pulls.slice(0, 3).map((p) => p.target).join(", ")} recompiled with it` : ""}` : "") +
+        `). ${best.fileCount} of its files (${from}) need nothing else from it, and ${best.spared} of those ${a.touched} pull requests changed none of them.`,
+      fix: `Move ${best.folder}${best.pulledIn ? " and the files it uses" : ""} into a Swift package that ${a.target} imports. The saving assumes the module's compile time scales with its lines and counts only pull requests that would not touch the package.`,
+      saveMs: Math.round(perJob),
+      items: a.splits.map((x) => ({ name: x.folder, value: `${x.fileCount} files, ~${seconds(x.saveMs)} on ${Math.round(x.sparedShare * 100)}% of the PRs that touch ${a.target}` })),
+    },
+  ];
+};
+
+// Compile tasks of the newest job that ran without the cache, by reason. The saving: their compile
+// time, scaled by the build's parallelism, at the hit rate the job's cacheable tasks had.
+const uncacheable = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  const r = reports.find((x) => x.builds.some((b) => b.cacheability));
+  if (!r) return [];
+  const job = jobCacheability(r.builds)!;
+  const total = job.cacheable + job.uncacheable;
+  const scripts = reports.filter((x) => x.builds.some((b) => b.cacheability)).slice(0, 10);
+  const scriptCounts = new Map<string, number>();
+  for (const x of scripts) for (const t of jobCacheability(x.builds)!.scriptTargets) scriptCounts.set(t, (scriptCounts.get(t) ?? 0) + 1);
+  const scriptTargets = [...scriptCounts].filter(([, n]) => n >= 3 && n >= scripts.length * 0.6).map(([t]) => t);
+  const share = total > 0 ? job.uncacheable / total : 0;
+  if ((share < 0.02 || job.uncacheable < 10) && scriptTargets.length === 0) return [];
+  const factor = compileParallelism(r);
+  const hits = r.builds.reduce((a, b) => a + b.cacheHits, 0);
+  const lookups = hits + r.builds.reduce((a, b) => a + b.cacheMisses, 0);
+  const hitRate = lookups > 0 ? hits / lookups : 0;
+  let ms = 0;
+  for (const b of r.builds)
+    for (const t of b.cacheability?.targets ?? []) {
+      const time = b.targets.find((x) => x.name === t.target);
+      if (time) ms += time.compileMs * (t.uncacheable / Math.max(1, t.cacheable + t.uncacheable));
+    }
+  const groups = groupReasons(job.reasons);
+  const top = groups[0];
+  const pct = Math.round(share * 100);
+  const items = [
+    ...groups.slice(0, 6).map((g) => ({ name: g.what, value: `${plural(g.tasks, "task")} in ${g.targets.filter(Boolean).slice(0, 4).join(", ") || "the build"}${g.targets.length > 4 ? ` and ${g.targets.length - 4} more` : ""}: ${g.fix}` })),
+    ...scriptTargets.slice(0, 4).map((t) => ({ name: `${t}: likely a script-generated input`, value: `misses in ${scriptCounts.get(t)} of the last ${scripts.length} jobs after its Run Script phase, while the rest of the build hits. If the script writes a source file (a build number, a date, generated code) on every build, write it only when its content changes.` })),
+  ];
+  return [
+    {
+      kind: "uncacheable",
+      title: job.uncacheable > 0 ? `${pct}% of compile tasks can't use the cache` : `${plural(scriptTargets.length, "target")} miss after a Run Script phase`,
+      detail:
+        job.uncacheable > 0
+          ? `In the newest job, ${job.uncacheable.toLocaleString("en")} of ${total.toLocaleString("en")} compile tasks ran without the compilation cache${groups.length ? `, for ${plural(groups.length, "reason")} Xcode named` : ""}.`
+          : "These targets recompile on almost every build although the rest of it comes from the cache, and a Run Script phase of theirs runs first.",
+      fix: top ? top.fix : "See each target.",
+      saveMs: job.uncacheable > 0 && ms > 0 ? Math.round(ms * factor * hitRate) : null,
+      items,
+    },
+  ];
+};
+
+// Swift packages fetched on every job: worth a package cache once fetching takes 20 s or more.
+const packageFetch = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  const withRemote = reports.filter((r) => (r.packages?.remotePins ?? 0) > 0 && (r.packages?.fetchMs ?? r.packages?.resolveMs) != null);
+  if (withRemote.length < 2) return [];
+  const fetch = median(withRemote.map((r) => r.packages!.fetchMs ?? r.packages!.resolveMs ?? 0));
+  if (fetch < 20_000) return [];
+  const resolve = median(withRemote.map((r) => r.packages!.resolveMs ?? 0));
+  const pins = withRemote[0]!.packages!.remotePins!;
+  return [
+    {
+      kind: "package-fetch",
+      title: `Swift packages take ${seconds(fetch)} to fetch in every job`,
+      detail: `Xcode clones ${plural(pins, "remote package")} before each build (median of ${plural(withRemote.length, "job")}: ${seconds(fetch)} fetching and checking out, ${seconds(resolve)} resolving in all).`,
+      fix: "Cache the clones with actions/cache: path SourcePackages, key from hashFiles('**/Package.resolved') and the Xcode version, restored before xcodebuild, and pass -clonedSourcePackagesDirPath SourcePackages to every xcodebuild call so resolution finds them.",
+      saveMs: null,
+      items: [],
+    },
+  ];
+};
+
 export const findings = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
   if (reports.length === 0) return [];
   const recent = reports.slice(0, 30);
@@ -298,6 +392,9 @@ export const findings = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
     ...simulator(recent),
     ...statCache(recent),
     ...typecheck(recent),
+    ...moduleSplit(reports.slice(0, 60)),
+    ...uncacheable(recent),
+    ...packageFetch(recent),
   ].sort((a, b) => (b.saveMs ?? -1) - (a.saveMs ?? -1));
 };
 
@@ -320,6 +417,8 @@ const jobRow = (id: number, createdAt: number, r: CiReport) => ({
     passed: sum(r.tests.map((t) => t.passed)),
     failed: sum(r.tests.map((t) => t.failed)),
     flaky: sum(r.tests.map((t) => t.flaky)),
+    cacheable: jobCacheability(r.builds)?.cacheable ?? null,
+    uncacheable: jobCacheability(r.builds)?.uncacheable ?? null,
 });
 
 export const insightsOf = (repository: string, rows: ReadonlyArray<{ readonly id: number; readonly createdAt: number; readonly report: CiReport }>) => {
@@ -335,5 +434,7 @@ export const insightsOf = (repository: string, rows: ReadonlyArray<{ readonly id
     testCache: testCacheSummary(rows),
     crashes: crashGroups(rows),
     typecheck: typecheckView(rows.map((r) => r.report)),
+    modules: modulesView(rows.map((r) => r.report)),
+    environment: environmentView(rows),
   };
 };

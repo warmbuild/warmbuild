@@ -38,7 +38,7 @@ export const finishTypecheck = (
   builds: ReadonlyArray<BuildLog>,
   workspace: string,
   planFile: string | undefined,
-): { readonly builds: Array<BuildLog>; readonly run: TypecheckRun | null } => {
+): { readonly builds: Array<BuildLog>; readonly run: TypecheckRun | null; readonly changed: Array<string> | null } => {
   const plan = readPlan(planFile);
   const rel = relativeTo([...new Set([workspace, realpath(workspace), SOURCE_ROOT, "/private" + SOURCE_ROOT])]);
   const sources = new Map<string, string | null>();
@@ -64,6 +64,8 @@ export const finishTypecheck = (
   };
   return {
     builds: builds.map((b) => (b.typecheck?.length ? { ...b, typecheck: b.typecheck.map(finish) } : b)),
+    // The pull request's changed Swift files, for module advice.
+    changed: plan && plan.base ? Object.keys(plan.files).slice(0, 500).map((f) => f.slice(0, 300)) : null,
     run: plan ? { thresholdMs: plan.thresholdMs, warnMs: plan.warnMs, targets: plan.targets.slice(0, 200).map((t) => t.slice(0, 300)), off: plan.off?.slice(0, 300) ?? null, base: plan.base, ...(plan.skipped?.length ? { skipped: plan.skipped.slice(0, 50).map((x) => ({ target: x.target.slice(0, 300), files: x.files })) } : {}) } : null,
   };
 };

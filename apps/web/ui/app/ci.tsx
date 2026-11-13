@@ -1,7 +1,11 @@
 import type { CiReport, FindingView, Insights, JobRow, SelectionView, TestCacheView } from "@warmbuild/api";
 import { entriesOf } from "@warmbuild/api/Typecheck";
+import { partFolders, type ModulesView } from "@warmbuild/api/Modules";
+import { changeText, type EnvironmentShift } from "@warmbuild/api/Environment";
+import { groupReasons, jobCacheability } from "@warmbuild/api/Cacheability";
 import { useMemo, useState } from "react";
 import {
+  BarChart,
   Badge,
   Card,
   CopyButton,
@@ -87,8 +91,19 @@ function Split({ split, total, jobs }: { readonly split: Readonly<Record<string,
   );
 }
 
-function Trend({ jobs, repository }: { readonly jobs: ReadonlyArray<JobRow>; readonly repository: string }) {
+const prOf = (ref: string) => {
+  const m = /^refs\/pull\/(\d+)\//.exec(ref);
+  return m ? Number(m[1]) : null;
+};
+
+// What changed in a job's environment, and what it did to the cache, in a sentence or two.
+const shiftText = (s: EnvironmentShift) =>
+  changeText(s.changes, { xcode: null, hitRate: s.hitRate, before: s.before, testCache: false }) +
+  (s.recoveredAfter !== null && s.recoveredAfter > 0 ? ` The hit rate was back ${plural(s.recoveredAfter, "job")} later.` : "");
+
+function Trend({ jobs, repository, shifts }: { readonly jobs: ReadonlyArray<JobRow>; readonly repository: string; readonly shifts: ReadonlyArray<EnvironmentShift> }) {
   const ordered = [...jobs].reverse();
+  const shiftOf = new Map(shifts.map((s) => [s.jobId, s] as const));
   const max = Math.max(1, ...ordered.map((j) => j.wallMs));
   const chart = (
     <StackedColumns
@@ -98,12 +113,19 @@ function Trend({ jobs, repository }: { readonly jobs: ReadonlyArray<JobRow>; rea
         key: String(j.id),
         total: j.wallMs,
         segments: segments(j.split),
-        label: `${jobLabel(j)}, ${dateTime(j.createdAt)}, ${duration(j.wallMs)}`,
+        label: `${jobLabel(j)}, ${dateTime(j.createdAt)}, ${duration(j.wallMs)}${shiftOf.has(j.id) ? `. ${shiftText(shiftOf.get(j.id)!)}` : ""}`,
+        mark: shiftOf.has(j.id),
         tip: (
           <>
             <b>{jobLabel(j)}</b> · {j.job} · {dateTime(j.createdAt)}
             <br />
             {duration(j.wallMs)} · {kindsOf(j.split).filter((k) => k.ms > 0).map((k) => `${k.label} ${duration(k.ms)}`).join(" · ")}
+            {shiftOf.has(j.id) && (
+              <>
+                <br />
+                {shiftText(shiftOf.get(j.id)!)}
+              </>
+            )}
           </>
         ),
       }))}
@@ -128,8 +150,19 @@ function Trend({ jobs, repository }: { readonly jobs: ReadonlyArray<JobRow>; rea
     />
   );
   return (
-    <Card title="Trend" description="Each column is one job, oldest to newest. Hover for its split; the table links each run.">
+    <Card title="Trend" description={`Each column is one job, oldest to newest. Hover for its split; the table links each run.${shifts.length ? " A dashed line marks a job that ran on a new Xcode, runner image or Simulator runtime." : ""}`}>
       <ChartOrTable id="trend" chart={chart} table={table} />
+      {shifts.length > 0 && (
+        <Stack gap={1} as="ul">
+          {shifts.slice(0, 5).map((s) => (
+            <li key={s.jobId}>
+              <Text as="span" size="sm">
+                <Text as="span" size="sm" num>{dateTime(s.createdAt)}</Text> · {jobLabel({ pr: prOf(s.ref), ref: s.ref })}: {shiftText(s)}
+              </Text>
+            </li>
+          ))}
+        </Stack>
+      )}
     </Card>
   );
 }
@@ -223,6 +256,113 @@ function TestCache({ t }: { readonly t: TestCacheView }) {
         <Text size="sm" tone="muted">
           Saved time is what the reused targets took when they passed. Simulator boots the job skipped are not counted.
         </Text>
+      </Stack>
+    </Card>
+  );
+}
+
+// Compile tasks that could not use the cache: the share per job, and why in the newest one.
+function Cacheability({ jobs, latest }: { readonly jobs: ReadonlyArray<JobRow>; readonly latest: CiReport | null }) {
+  const counted = [...jobs].reverse().filter((j) => j.cacheable != null && j.uncacheable != null && j.cacheable + j.uncacheable > 0);
+  const job = latest ? jobCacheability(latest.builds) : null;
+  if (counted.length === 0 || !job) return null;
+  const share = (j: JobRow) => j.uncacheable! / (j.cacheable! + j.uncacheable!);
+  if (!counted.some((j) => j.uncacheable! > 0)) return null;
+  const groups = groupReasons(job.reasons);
+  const total = job.cacheable + job.uncacheable;
+  return (
+    <Card title="Cacheability" description="Compile tasks that ran without the compilation cache, per job (oldest to newest), and the reasons Xcode gave in the newest job.">
+      <Stack gap={4}>
+        <BarChart
+          label="Share of compile tasks that could not use the cache, per job, oldest to newest."
+          axis={[dateTime(counted[0]!.createdAt), `max ${percent(Math.max(...counted.map(share)), 1)}`, dateTime(counted.at(-1)!.createdAt)]}
+          bars={counted.map((j) => ({
+            key: String(j.id),
+            value: share(j),
+            tip: (
+              <>
+                <b>{jobLabel(j)}</b> · {dateTime(j.createdAt)}
+                <br />
+                {count(j.uncacheable!)} of {count(j.cacheable! + j.uncacheable!)} compile tasks without the cache ({percent(j.uncacheable!, j.cacheable! + j.uncacheable!)})
+              </>
+            ),
+          }))}
+        />
+        <Text tone="muted" size="sm">
+          Newest job: {count(job.uncacheable)} of {count(total)} compile tasks ({percent(job.uncacheable, total)}) ran without the cache.
+        </Text>
+        {groups.length > 0 && (
+          <Table
+            caption="Why, in the newest job"
+            dense
+            rows={groups}
+            rowKey={(g) => g.what}
+            columns={[
+              { key: "what", header: "Setting or flag", truncate: true, cell: (g) => <TwoLine top={<Text as="span" weight="medium" mono>{g.what}</Text>} bottom={g.targets.filter(Boolean).slice(0, 4).join(", ") + (g.targets.length > 4 ? ` and ${g.targets.length - 4} more` : "")} /> },
+              { key: "tasks", header: "Tasks", numeric: true, cell: (g) => count(g.tasks) },
+              { key: "fix", header: "Fix", hideOnMobile: true, cell: (g) => <Text as="span" size="sm">{g.fix}</Text> },
+            ]}
+          />
+        )}
+      </Stack>
+    </Card>
+  );
+}
+
+function Modules({ m }: { readonly m: ModulesView }) {
+  const rows = m.modules.slice(0, 8);
+  return (
+    <Card
+      title="Modules"
+      description="Which targets recompile most, from the build logs: a change to any file of a module recompiles all of it, and the targets that depend on it with it."
+    >
+      <Stack gap={4}>
+        <Table
+          caption="Targets by compile time spent on misses"
+          rows={rows}
+          rowKey={(r) => r.target}
+          columns={[
+            {
+              key: "target",
+              header: "Target",
+              truncate: true,
+              cell: (r) => <TwoLine top={<Text as="span" weight="medium">{r.target}</Text>} bottom={r.pulls.length ? `with ${r.pulls.slice(0, 3).map((p) => p.target).join(", ")}` : ""} />,
+            },
+            { key: "miss", header: "Missed in", numeric: true, cell: (r) => `${count(r.missJobs)} of ${count(r.jobs)} jobs` },
+            { key: "prs", header: "PRs", numeric: true, hideOnMobile: true, cell: (r) => count(r.prs) },
+            { key: "per", header: "Per miss", numeric: true, hideOnMobile: true, cell: (r) => duration(r.compileMs) },
+            { key: "total", header: "Total", numeric: true, cell: (r) => duration(r.totalMs) },
+          ]}
+        />
+        {m.advice.map((a) => (
+          <Stack key={a.target} gap={2}>
+            <Text as="h3" size="md" weight="semibold">Where {a.target} could split</Text>
+            <Text tone="muted" size="sm">
+              {count(a.fileCount)} files, {count(a.lines)} lines; {count(a.touched)} of {count(a.changes)} pull requests changed it. Each part below needs nothing else from {a.target}.
+            </Text>
+            <Table
+              caption={`Parts of ${a.target} that could move into a package`}
+              dense
+              rows={a.splits}
+              rowKey={(x) => x.folder}
+              columns={[
+                {
+                  key: "part",
+                  header: "Part",
+                  truncate: true,
+                  cell: (x) => (
+                    <Tooltip content={<code>{x.files.join("\n")}</code>} block>
+                      <TwoLine top={<Text as="span" mono size="sm">{x.folder}</Text>} bottom={partFolders(a.root, x.files).slice(0, 4).map((f) => `${f.folder} (${f.files})`).join(", ")} />
+                    </Tooltip>
+                  ),
+                },
+                { key: "files", header: "Files", numeric: true, hideOnMobile: true, cell: (x) => count(x.fileCount) },
+                { key: "spared", header: "PRs spared", numeric: true, cell: (x) => percent(x.spared, a.touched) },
+                { key: "save", header: "Saves", numeric: true, cell: (x) => (a.compileMs !== null ? `~${duration(x.saveMs)}` : "–") },
+              ]}
+            />
+          </Stack>
+        ))}
       </Stack>
     </Card>
   );
@@ -422,11 +562,13 @@ export function CiInsights({ insights, filters, tenantId }: { readonly insights:
         <Stat label="Findings could save" value={saving > 0 ? `~${duration(saving)}` : "–"} sub="per build, estimated" />
       </Stats>
       <Split split={split} total={total} jobs={jobs.length} />
-      <Trend jobs={jobs} repository={insights.repository} />
+      <Trend jobs={jobs} repository={insights.repository} shifts={insights.environment?.shifts ?? []} />
       {tenantId && insights.crashes && insights.crashes.length > 0 && <Crashes groups={insights.crashes} repository={insights.repository} tenantId={tenantId} jobs={insights.jobs.length} />}
       <Findings findings={insights.findings} />
       {insights.selection && <TestSelection s={insights.selection} repository={insights.repository} />}
       {insights.testCache && <TestCache t={insights.testCache} />}
+      <Cacheability jobs={jobs} latest={insights.latest} />
+      {insights.modules && insights.modules.modules.length > 0 && <Modules m={insights.modules} />}
       {insights.latest && <Latest report={insights.latest} />}
     </Stack>
   );

@@ -1,5 +1,6 @@
 import { gunzipSync, constants as zlibConstants } from "node:zlib";
 import { typecheckNotes, type TypecheckNote } from "./typecheck/Notes.ts";
+import { CACHING_NOTE, TARGET_IN } from "@warmbuild/api/Cacheability";
 
 // Reads Xcode's build logs (`Logs/Build/*.xcactivitylog`): gzip around SLF0, a token stream of
 // integers, doubles, strings, arrays and class instances. Only titles, signatures, times and the
@@ -101,13 +102,18 @@ export interface LogSection {
   // Seconds since 2001-01-01, as Xcode records them.
   readonly start: number;
   readonly end: number;
-  // The first line of the section's text: `Cache hit`, `Cache miss`, or a command description.
+  // `Cache hit` or `Cache miss` when the task printed one, otherwise the first line of its text (a
+  // command description). The cache result follows the diagnostics a task replays or prints, so a
+  // task with warnings has it further down.
   readonly head: string;
   // Attachments by identifier (e.g. com.apple.dt.ActivityLogSectionAttachment.TaskMetrics), their JSON.
   readonly attachments: Readonly<Record<string, string>>;
   // Type-check times and failures the compiler printed in this task (typecheck/Notes.ts).
   readonly typecheck?: ReadonlyArray<TypecheckNote>;
 }
+
+const CACHE_LINE = /^[ \t]*(Cache hit|Cache miss)[ \t]*$/m;
+export const cacheLine = (text: string): string | undefined => (text.includes("Cache ") ? CACHE_LINE.exec(text.replace(/\r\n?/g, "\n"))?.[1] : undefined);
 
 export interface ActivityLog {
   readonly title: string;
@@ -117,6 +123,9 @@ export interface ActivityLog {
   // sections that were complete.
   readonly complete: boolean;
   readonly sections: ReadonlyArray<LogSection>;
+  // Warnings about the compilation cache, from any section's messages or text (planning warnings
+  // come once per target on the build), with the target they name or the task they came from.
+  readonly cachingNotes?: ReadonlyArray<{ readonly message: string; readonly target: string }>;
 }
 
 // The fields of IDEActivityLogSection in format 12 (Xcode 26): sectionType, domainType, title,
@@ -132,8 +141,12 @@ const UNIT_TEST_EXTRA = 6;
 
 const isSection = (name: string) => (name.startsWith("IDEActivityLog") && name.endsWith("Section")) || name === "IDECommandLineBuildLog" || name === "DBGConsoleLog";
 
+// Lines of a task's text that could be caching warnings.
+const cachingLines = (text: string) => (/cach|-fcas-include-tree|Explicit modules is/i.test(text) ? text.split(/\r\n|\r|\n/).filter((l) => CACHING_NOTE.test(l)) : []);
+
 class Parser {
   readonly sections: Array<LogSection> = [];
+  readonly cachingNotes: Array<{ message: string; target: string }> = [];
   private readonly r: Reader;
   private readonly version: number;
   private depth = -1;
@@ -186,8 +199,11 @@ class Parser {
       // categoryIdent, secondaryLocations, additionalDescription
       case "IDEActivityLogMessage":
       case "IDEDiagnosticActivityLogMessage":
-      case "IDEClangDiagnosticActivityLogMessage":
-        return this.values(12);
+      case "IDEClangDiagnosticActivityLogMessage": {
+        const title = this.value();
+        this.values(11);
+        return { message: typeof title === "string" ? title : "" };
+      }
       case "IDEActivityLogAnalyzerResultMessage":
         return this.values(13);
       case "IDEActivityLogAnalyzerControlFlowStepMessage":
@@ -229,13 +245,17 @@ class Parser {
       signature: str(f[3]),
       start: typeof f[4] === "number" ? f[4] : 0,
       end: typeof f[5] === "number" ? f[5] : 0,
-      head: (newline < 0 ? text : text.slice(0, newline)).slice(0, 200).trim(),
+      head: cacheLine(text) ?? (newline < 0 ? text : text.slice(0, newline)).slice(0, 200).trim(),
       attachments: Object.fromEntries(
         attachments
           .filter((a): a is Array<unknown> => Array.isArray(a) && typeof a[0] === "string")
           .map((a) => [a[0] as string, str(a[3])]),
       ),
     };
+    const messages = Array.isArray(f[8]) ? (f[8] as Array<unknown>) : [];
+    for (const m of [...messages.map((x) => (x && typeof x === "object" && "message" in x ? String((x as { message: unknown }).message) : "")), ...cachingLines(text)])
+      if (m && CACHING_NOTE.test(m) && this.cachingNotes.length < 500)
+        this.cachingNotes.push({ message: m.slice(0, 600), target: TARGET_IN.exec(m)?.[1] ?? TARGET_IN.exec(section.signature)?.[1] ?? "" });
     const notes = typecheckNotes(text);
     if (notes.length) (section as { typecheck?: ReadonlyArray<TypecheckNote> }).typecheck = notes;
     this.sections.push(section);
@@ -268,7 +288,7 @@ export const parseActivityLog = (gzipped: Uint8Array): ActivityLog => {
     if (version.v >= 13 && !r.done) r.next();
     // A format this parser misreads tends to stop early rather than fail.
     if (complete && !r.done) throw new Error(`log format ${version.v}: the build log continues after its end`);
-    return { title: s.title, start: s.start, end: s.end, complete, sections: p.sections.filter((x) => x.depth > 0) };
+    return { title: s.title, start: s.start, end: s.end, complete, sections: p.sections.filter((x) => x.depth > 0), cachingNotes: p.cachingNotes };
   } catch (e) {
     if (complete || !(e instanceof Truncated)) throw e;
     const tasks = p.sections.filter((x) => x.depth > 0);
@@ -278,6 +298,7 @@ export const parseActivityLog = (gzipped: Uint8Array): ActivityLog => {
       end: Math.max(...tasks.map((t) => t.end)),
       complete: false,
       sections: tasks,
+      cachingNotes: p.cachingNotes,
     };
   }
 };

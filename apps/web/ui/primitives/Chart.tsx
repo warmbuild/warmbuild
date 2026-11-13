@@ -59,6 +59,8 @@ export interface Column {
   readonly tip: ReactNode;
   readonly href?: string | undefined;
   readonly label: string;
+  // Marks the column with a dashed line, e.g. the job where the environment changed.
+  readonly mark?: boolean | undefined;
 }
 
 /** Stacked columns, oldest to newest, e.g. job time by kind of work. Columns with `href` are links. */
@@ -70,7 +72,7 @@ export function StackedColumns({ label, columns, axis }: { readonly label: strin
         {columns.map((c) => {
           const sum = c.segments.reduce((a, s) => a + s.value, 0) || 1;
           const stack = (
-            <span className="bar-stack" style={{ height: `${(c.total / max) * 100}%` }}>
+            <span className="bar-stack" data-mark={c.mark ? "" : undefined} style={{ height: `${(c.total / max) * 100}%` }}>
               {c.segments.filter((s) => s.value > 0).map((s) => <span key={s.key} style={{ ...series(s.key), flexGrow: s.value / sum }} />)}
             </span>
           );

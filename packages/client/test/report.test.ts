@@ -79,6 +79,30 @@ describe("build logs", () => {
     for (const t of b.slowTasks) expect(t.item).not.toMatch(/[A-Za-z0-9_-]{32,}/);
   });
 
+  it("measures the wall time a target's Swift tasks ran, its batches side by side", () => {
+    const task = (signature: string, startTime: number, duration: number) => ({ title: signature, startTime, duration, commandInvocationDetails: { commandDetails: signature, emittedOutput: "Cache miss\n" } });
+    const t = "(in target 'App' from project 'App')";
+    const b = summarizeBuild(
+      activityLogFromXcresult({
+        title: "Build",
+        startTime: 800_000_000,
+        duration: 100,
+        subsections: [
+          task(`SwiftDriver App normal arm64 ${t}`, 800_000_000, 2),
+          task(`SwiftEmitModule normal arm64 Emitting\\ module\\ for\\ App ${t}`, 800_000_002, 5),
+          task(`SwiftCompile normal arm64 Compiling\\ A.swift ${t}`, 800_000_002, 20),
+          task(`SwiftCompile normal arm64 Compiling\\ B.swift ${t}`, 800_000_003, 25),
+          task(`CompileMetalFile /x/Shader.metal ${t}`, 800_000_040, 5),
+          task(`SwiftCompile normal arm64 Compiling\\ C.swift ${t}`, 800_000_050, 10),
+        ],
+      }),
+    );
+    const app = b.targets.find((x) => x.name === "App")!;
+    expect(app.compileMs).toBe(67_000);
+    // 0–28 s and 50–60 s; the shader is not Swift.
+    expect(app.swiftWallMs).toBe(38_000);
+  });
+
   it("sorts tasks into kinds", () => {
     const t = (signature: string, head = "", title = "") => categoryOf(ruleOf(signature), { signature, head, title });
     expect(t("SwiftCompile normal arm64 x.swift", "Cache miss")).toBe("compile");

@@ -3,7 +3,8 @@ import { Argument, Command, Flag } from "effect/cli";
 import { builds, formatBuilds, formatFindings, formatReport, formatTargetHistory, reportView, targetHistory } from "./Analytics.ts";
 import { readAccount } from "./Credentials.ts";
 import { gitCheckout } from "./Dev.ts";
-import { githubRepository } from "./selection/Git.ts";
+import { githubRepository, repoRoot } from "./selection/Git.ts";
+import { formatModules, localAdvice } from "./modules/Local.ts";
 import { CredentialSource, httpTransport, Transport, TransportError } from "./Transport.ts";
 
 const DEFAULT_URL = "https://warmbuild-cache-dev.mikitahimpel.com";
@@ -124,4 +125,40 @@ export const whyMissCommand = Command.make(
     ),
 ).pipe(Command.withDescription("A target's cache hits and misses across recent CI jobs, and what differed from the last job without misses"));
 
-export const analyticsCommands = [buildsCommand, reportCommand, findingsCommand, whyMissCommand] as const;
+export const insightsCommand = Command.make(
+  "insights",
+  {
+    repo: repoFlag,
+    local: Flag.Boolean("local").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Read the splits from this checkout and its git history (compile times still come from CI when signed in)"),
+    ),
+    commits: Flag.Int("commits").pipe(Flag.withDescription("With --local: how many recent commits count as changes"), Flag.withDefault(300)),
+    json,
+    url,
+  },
+  (o) =>
+    Effect.gen(function* () {
+      const checkout = gitCheckout(process.cwd());
+      const remote = yield* withTransport(
+        o.url,
+        Effect.gen(function* () {
+          const repository = yield* resolveRepo(o.repo);
+          return yield* (yield* Transport).insights(repository, 200);
+        }),
+      ).pipe(Effect.map((x) => x ?? null));
+      if (!o.local) {
+        if (!remote) return;
+        const view = remote.modules ?? null;
+        return yield* print(o.json, { repository: remote.repository, modules: view }, () => formatModules(remote.repository, view, null, "pull requests"));
+      }
+      if (!checkout) return yield* Effect.sync(() => (process.stderr.write("warmbuild: --local needs a git checkout\n"), (process.exitCode = 1)));
+      process.exitCode = 0;
+      const compileMs = new Map((remote?.modules?.modules ?? []).map((m) => [m.target, m.compileMs] as const));
+      const advice = localAdvice(repoRoot(checkout), Math.max(1, o.commits), compileMs);
+      const name = remote?.repository ?? githubRepository(checkout) ?? checkout;
+      yield* print(o.json, { repository: name, modules: remote?.modules ?? null, local: advice }, () => formatModules(name, remote?.modules ?? null, advice, "commits"));
+    }),
+).pipe(Command.withDescription("Which module recompiles most and pulls others with it, and which of its parts could move into a package"));
+
+export const analyticsCommands = [buildsCommand, reportCommand, findingsCommand, whyMissCommand, insightsCommand] as const;
