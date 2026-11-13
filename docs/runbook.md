@@ -79,16 +79,16 @@ INSERT INTO admin_audit (at, admin_id, action, tenant_id, detail) VALUES (unixep
 
 ## Rotate secrets
 
-The owner changes the value in the vault **Warmbuild**; agents only read it. Then deploy each
-affected stage.
+The owner changes the value in the vault **Development** (items `Warmbuild <name>`); agents only
+read it. Then deploy each affected stage.
 
 | Item / field | Where to make a new one | Effect of rotating |
 | --- | --- | --- |
-| `Session/SECRET` | `openssl rand -hex 32` | Every cache session (≤ 2 h, clients re-exchange by themselves) and every dashboard session (users sign in again) becomes invalid. API tokens are unaffected. |
-| `GitHub App/CLIENT_SECRET` | GitHub → App settings → Client secrets: generate, deploy, then delete the old one | None if done in that order |
-| `GitHub App/PRIVATE_KEY` | App settings → Private keys: generate, deploy, then delete the old one | Default-branch lookups fall back to main/master meanwhile; the team access re-check and logins by GitHub access wait (recorded access stays) |
-| `GitHub App/WEBHOOK_SECRET` | App settings → Webhook secret (set the same value in the vault) | Deliveries between the two steps fail; redeliver them from the App's Advanced tab |
-| `Cloudflare/API_TOKEN` | Cloudflare → API tokens: roll, update the vault | Deploys and the quota sweep / dashboard stats (Analytics reads) |
+| `Warmbuild Session/SECRET` | `openssl rand -hex 32` | Every cache session (≤ 2 h, clients re-exchange by themselves) and every dashboard session (users sign in again) becomes invalid. API tokens are unaffected. |
+| `Warmbuild GitHub App/CLIENT_SECRET` | GitHub → App settings → Client secrets: generate, deploy, then delete the old one | None if done in that order |
+| `Warmbuild GitHub App/PRIVATE_KEY` | App settings → Private keys: generate, deploy, then delete the old one | Default-branch lookups fall back to main/master meanwhile; the team access re-check and logins by GitHub access wait (recorded access stays) |
+| `Warmbuild GitHub App/WEBHOOK_SECRET` | App settings → Webhook secret (set the same value in the vault) | Deliveries between the two steps fail; redeliver them from the App's Advanced tab |
+| `Warmbuild Cloudflare/API_TOKEN` | Cloudflare → API tokens: roll, update the vault | Deploys and the quota sweep / dashboard stats (Analytics reads) |
 
 A leaked customer API token: the tenant's admin revokes it in the dashboard (**API tokens →
 Revoke**). The site admin can do the same on any tenant.
@@ -113,7 +113,7 @@ Before the owner's first prod deploy:
    *Redirect on update*, webhook `/github/webhook`, Device Flow on, permissions Metadata R,
    Organization members R, Email R, "Request user authorization during installation" off).
 2. Prod vault items, and a prod `.env.pass` (for example `.env.pass.prod`) pointing at them,
-   including a separate `Session/SECRET`.
+   including a separate `Warmbuild Session/SECRET`.
 3. Hostnames: `warmbuild-cache.mikitahimpel.com` and `warmbuild.mikitahimpel.com` are reserved in
    `alchemy.run.ts`. For warmbuild.dev, set `DOMAIN_ZONE=warmbuild.dev`, `CACHE_API_HOSTNAME` and
    `WEB_HOSTNAME`, and update the App's URLs.

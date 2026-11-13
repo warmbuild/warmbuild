@@ -2,12 +2,14 @@
 
 ## Secrets
 
-- Every secret lives in the Proton Pass vault **Warmbuild**. Agents have read-only access and never
-  write to it: no new items, no edits.
+- Every secret lives in the Proton Pass vault **Development**, folder Warmbuild, in items titled
+  `Warmbuild <name>`. Agents have read-only access and never write to it: no new items, no edits.
+  A reference names the vault and the item title, never the folder, and titles must be unique in the
+  vault (other projects there have their own `Cloudflare` items).
 - Never generate a secret that has to persist (signing keys, webhook secrets, tokens for services).
   The owner creates it in the vault, and the code reads it from there. Values that only live for one
   request or one test may be random.
-- `.env.pass` holds `pass://Warmbuild/<item>/<field>` references and nothing else. Run anything that
+- `.env.pass` holds `pass://Development/Warmbuild <name>/<field>` references and nothing else. Run anything that
   needs them through `pp run --env-file .env.pass -- <command>`, with `PROTON_PASS_AGENT_REASON` set
   to a short reason.
 - Never print, log or commit a secret value. To check one, print only its length or format.
