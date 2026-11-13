@@ -33,6 +33,10 @@ link, tests, waiting for the Simulator) with findings and an estimated saving fo
 summary and per repository on the dashboard's *CI report* tab. See
 [docs/architecture.md](docs/architecture.md#ci-report).
 
+On pull requests the summary also names where Swift is slow to type-check and what the pull
+request added against the base branch, and every job reports where the compiler gave up on an
+expression; see [docs/architecture.md](docs/architecture.md#type-checking).
+
 With `select-tests: true`, pull requests run only the tests their change can reach (the default
 branch runs everything), and `warmbuild tests --changed` does the same for a local diff. See
 [docs/test-selection.md](docs/test-selection.md).

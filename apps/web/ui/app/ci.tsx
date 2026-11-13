@@ -1,4 +1,5 @@
 import type { CiReport, FindingView, Insights, JobRow, SelectionView, TestCacheView } from "@warmbuild/api";
+import { entriesOf } from "@warmbuild/api/Typecheck";
 import { useMemo, useState } from "react";
 import {
   Badge,
@@ -260,12 +261,17 @@ function Latest({ report }: { readonly report: CiReport }) {
   }, [report]);
   const tasks = report.builds.flatMap((b) => b.slowTasks).sort((a, b) => b.ms - a.ms).slice(0, 15);
   const tests = report.tests.flatMap((t) => t.cases).sort((a, b) => b.ms - a.ms).slice(0, 15);
+  const typecheck = useMemo(
+    () => entriesOf(report).sort((a, b) => (a.kind === "error" ? 0 : 1) - (b.kind === "error" ? 0 : 1) || b.ms - a.ms).slice(0, 20),
+    [report],
+  );
   const hasCache = targets.some((t) => t.hits + t.misses > 0);
   const [tab, setTab] = useState("targets");
   const items = [
     { id: "targets", label: "Targets", count: targets.length },
     { id: "tasks", label: "Slowest tasks", count: tasks.length },
     ...(tests.length > 0 ? [{ id: "tests", label: "Slowest tests", count: tests.length }] : []),
+    ...(typecheck.length > 0 ? [{ id: "typecheck", label: "Type-checking", count: typecheck.length }] : []),
   ];
   const j = report.job;
   return (
@@ -314,6 +320,35 @@ function Latest({ report }: { readonly report: CiReport }) {
               },
               { key: "target", header: "Target", shrink: true, hideOnMobile: true, cell: (t) => <Text as="span" tone="muted" size="sm">{t.target}</Text> },
               { key: "time", header: "Time", numeric: true, cell: (t) => duration(t.ms) },
+            ]}
+          />
+        )}
+        {tab === "typecheck" && (
+          <Table
+            caption="Slowest type-checking"
+            rows={typecheck}
+            rowKey={(e) => `${e.file}:${e.line}:${e.column}:${e.kind}`}
+            note={
+              report.typecheck?.targets.length
+                ? `Timed in ${report.typecheck.targets.join(", ")}, the targets this pull request changes, from ${report.typecheck.thresholdMs} ms.`
+                : "Only type-check failures: timing runs in pull requests, in the targets they change."
+            }
+            columns={[
+              {
+                key: "where",
+                header: "Where",
+                truncate: true,
+                cell: (e) => <TwoLine top={<Text as="span" mono size="sm">{`${e.file.split("/").pop()}:${e.line}`}</Text>} bottom={e.kind === "expression" ? "expression" : e.kind === "error" ? "the compiler gave up" : e.name} />,
+              },
+              { key: "target", header: "Target", shrink: true, hideOnMobile: true, cell: (e) => <Text as="span" tone="muted" size="sm">{e.target}</Text> },
+              {
+                key: "status",
+                header: "Code",
+                shrink: true,
+                cell: (e) =>
+                  e.kind === "error" ? <Badge tone="error" dot>Failed</Badge> : e.added ? <Badge tone="accent">New</Badge> : e.changed ? <Badge tone="warning">Changed</Badge> : <Text as="span" tone="muted" size="sm">–</Text>,
+              },
+              { key: "time", header: "Time", numeric: true, cell: (e) => (e.kind === "error" ? "–" : duration(e.ms)) },
             ]}
           />
         )}

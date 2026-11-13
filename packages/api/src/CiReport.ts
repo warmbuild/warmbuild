@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { Crash, MAX_CRASHES } from "./Crashes.ts";
+import { MAX_TYPECHECK_ENTRIES, TypecheckEntry, TypecheckRun } from "./Typecheck.ts";
 
 export const MAX_SELECTION_IDS = 3000;
 
@@ -53,6 +54,9 @@ export const BuildLog = Schema.Struct({
   slowTasks: Schema.Array(SlowTask),
   cacheHits: Schema.Int,
   cacheMisses: Schema.Int,
+  // Slow type-checking and type-check failures in this build (Typecheck.ts): errors first, then
+  // the slowest.
+  typecheck: Schema.optional(Schema.Array(TypecheckEntry).check(Schema.isMaxLength(MAX_TYPECHECK_ENTRIES))),
 });
 export type BuildLog = typeof BuildLog.Type;
 
@@ -195,6 +199,8 @@ export const CiReport = Schema.Struct({
   testCache: Schema.optional(Schema.NullOr(TestCache)),
   // Apps and test runners that crashed during the job's tests (Crashes.ts).
   crashes: Schema.optional(Schema.Array(Crash).check(Schema.isMaxLength(MAX_CRASHES))),
+  // Which targets had type-check timing (pull requests only), or why none did.
+  typecheck: Schema.optional(Schema.NullOr(TypecheckRun)),
   // What could not be read, for support; never contents.
   problems: Schema.Array(Schema.String.check(Schema.isMaxLength(300))).check(Schema.isMaxLength(20)),
 });

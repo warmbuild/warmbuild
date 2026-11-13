@@ -2,6 +2,7 @@ import { Context, Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api";
 import { CiReport } from "./CiReport.ts";
 import { Crash, CrashGroup } from "./Crashes.ts";
+import { TypecheckView } from "./Typecheck.ts";
 
 export class SignedOut extends Schema.TaggedError<SignedOut>()("SignedOut", {}, { httpApiStatus: 401 }) {}
 
@@ -182,6 +183,8 @@ export const Insights = Schema.Struct({
   testCache: Schema.optional(Schema.NullOr(TestCacheView)),
   // Crashes during the tests, grouped by their top frames (Crashes.ts), newest first.
   crashes: Schema.optional(Schema.Array(CrashGroup)),
+  // Slow type-checking and type-check failures, when jobs reported any (Typecheck.ts).
+  typecheck: Schema.optional(Schema.NullOr(TypecheckView)),
 });
 export type Insights = typeof Insights.Type;
 

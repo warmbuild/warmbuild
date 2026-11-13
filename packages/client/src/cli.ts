@@ -11,12 +11,14 @@ import { devPaths, gitCheckout, readRepos, SLOTS, slotSockets } from "./Dev.ts";
 import { githubRepository } from "./selection/Git.ts";
 import { linkSourceRoot, SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
 import { login } from "./Login.ts";
-import { collect, DEFAULT_BUDGET_MS, defaultRoots, markdown } from "./Report.ts";
+import { collect, DEFAULT_BUDGET_MS, defaultRoots, markdown, type History } from "./Report.ts";
 import { crashLog, crashSummary, type Uploaded } from "./crash/Summary.ts";
 import { CredentialSource, httpTransport, Transport } from "./Transport.ts";
 import { selftest } from "./Selftest.ts";
 import { testsCommand } from "./selection/command.ts";
 import { testCacheCommand } from "./testcache/command.ts";
+import { typecheckCommand } from "./typecheck/command.ts";
+import { typecheckAnnotations } from "./typecheck/Summary.ts";
 import { analyticsCommands } from "./AnalyticsCommands.ts";
 import { serve } from "./Server.ts";
 import { VERSION } from "./Version.ts";
@@ -299,21 +301,36 @@ const collectCommand = Command.make(
       yield* Console.log(`warmbuild: CI report from ${builds} build log${builds === 1 ? "" : "s"} and ${tests} result bundle${tests === 1 ? "" : "s"}`);
       for (const p of report.problems) yield* Console.log(`warmbuild: not read: ${p}`);
       if (Option.isSome(o.out)) writeFileSync(o.out.value, JSON.stringify(report));
+      const transport = httpTransport(o.url).pipe(Layer.provide(CredentialSource.fromEnv));
+      // Earlier jobs of this repository, asked before this one is stored: the type-check times of the
+      // same functions unchanged.
+      const wantsHistory = o.upload && (report.typecheck?.targets.length ?? 0) > 0;
+      const history: History | null = wantsHistory
+        ? yield* Effect.gen(function* () {
+            const insights = yield* (yield* Transport).insights(undefined, 60);
+            return { typecheckBaselines: insights.typecheck?.baselines ?? [] };
+          }).pipe(
+            Effect.provide(transport),
+            Effect.timeout("20 seconds"),
+            Effect.catch((e) => Console.log(`warmbuild: no earlier jobs to compare with (${"message" in e ? e.message : String(e)})`).pipe(Effect.as(null))),
+          )
+        : null;
+      if (process.env.GITHUB_ACTIONS === "true") for (const a of typecheckAnnotations(report)) yield* Console.log(a);
       const summaryFile = Option.getOrUndefined(o.summary);
-      if (summaryFile) appendFileSync(summaryFile, `${markdown(report)}\n`);
+      if (summaryFile) appendFileSync(summaryFile, `${markdown(report, undefined, history)}\n`);
       for (const l of crashLog(report, !!process.env.GITHUB_ACTIONS)) yield* Console.log(l);
       let uploaded: Uploaded | undefined;
       if (o.upload && builds + tests > 0) {
         yield* Effect.gen(function* () {
-          const transport = yield* Transport;
-          yield* transport.ciReport(report);
+          const t = yield* Transport;
+          yield* t.ciReport(report);
           yield* Console.log("warmbuild: CI report uploaded");
           // With crashes: the earlier runs with the same crash, and the report's id for the link.
           if (report.crashes?.length) {
-            uploaded = { insights: yield* transport.insights(undefined, 60), tenantId: yield* transport.tenantId, cacheUrl: o.url };
+            uploaded = { insights: yield* t.insights(undefined, 60), tenantId: yield* t.tenantId, cacheUrl: o.url };
           }
         }).pipe(
-          Effect.provide(httpTransport(o.url).pipe(Layer.provide(CredentialSource.fromEnv))),
+          Effect.provide(transport),
           Effect.catch((e) => Console.log(`warmbuild: CI report not uploaded or crash history not read: ${e.message}`)),
         );
       }
@@ -390,6 +407,7 @@ const root = Command.make("warmbuild").pipe(
     ...analyticsCommands,
     testsCommand,
     testCacheCommand,
+    typecheckCommand,
     flagsCommand,
     daemonCommand,
     serveCommand,

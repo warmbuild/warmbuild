@@ -196,7 +196,8 @@ Where a CI job's minutes go, from files Xcode writes anyway. The Action's post s
 - **Asset catalogs** in the checkout: image sets, SVG/PDF files and how many have *Preserve Vector
   Data*; and `Assets.car` sizes in the build products.
 - **Privacy.** Only rule, target, test and file names (directories cut, long opaque tokens such as
-  cache keys replaced by `…`), durations, counts and sizes. Never source, command lines, log text or
+  cache keys replaced by `…`), durations, counts and sizes; for type-checking, a source path within
+  the checkout, a line and the declaration name the compiler printed. Never source, command lines, log text or
   environment. At most 256 KB; detail is dropped until it fits.
 
 The report goes to `POST /v1/ci-report` with the job's session (CI sessions only: the repository
@@ -215,6 +216,50 @@ finding states its estimate's assumption:
 | Waiting for the Simulator (≥ 20 s) | the wait minus 10 s for install and launch |
 | Time after the last test (≥ 30 s) | that time minus 10 s |
 | SDK stat cache built on a fresh runner (≥ 10 s) | its task time |
+
+| Slow type-checking (functions ≥ 500 ms) | each down to 100 ms, times compile parallelism, for builds that recompile them |
+| Type-check failures | none (they fail the build) |
+
+### Type-checking
+
+`packages/client/src/typecheck`, `packages/api/src/Typecheck.ts`.
+
+- **Failures** need nothing: every build log's compile output is scanned for "… in reasonable time"
+  errors (`Notes.ts`), in `.xcactivitylog` section text and in a result bundle's `emittedOutput`.
+- **Times** need the compiler's timers. Measured with swiftc 6.4.2 and `-cache-compile-job`: every
+  timing flag (`-warn-long-function-bodies`, `-warn-long-expression-type-checking`,
+  `-debug-time-function-bodies`, `-debug-time-expression-type-checking`, `-stats-output-dir`) changes
+  the cache key; only output paths (`-serialize-diagnostics-path`) do not. So `warmbuild typecheck plan`
+  (`Plan.ts`, the Action's main step) turns them on in pull requests only, and only in the targets
+  whose Swift files the pull request changed (`Targets.ts`: `Sources/<Target>` or a literal `path:`
+  in a Package.swift, XcodeGen `sources:`, an .xcodeproj's synchronized folders or Sources phases).
+  Those targets compile without the cache in that job; one with more than `typecheck-max-files` (60)
+  unchanged Swift files is left out. The default branch never gets the flags, so its fills keep their
+  keys. The xcconfig lines:
+
+  ```
+  WARMBUILD_TYPECHECK_FLAGS_NO = -Xfrontend -warn-long-function-bodies=100 -Xfrontend -warn-long-expression-type-checking=100
+  WARMBUILD_TYPECHECK_TARGET_FeatureUs = $(WARMBUILD_TYPECHECK_FLAGS_$(SWIFT_TREAT_WARNINGS_AS_ERRORS:default=NO))
+  OTHER_SWIFT_FLAGS = $(inherited) $(WARMBUILD_TYPECHECK_TARGET_$(TARGET_NAME:c99extidentifier))
+  ```
+
+  Every other target's `OTHER_SWIFT_FLAGS` resolves to its own value. A target whose
+  `SWIFT_TREAT_WARNINGS_AS_ERRORS` is not `NO` names an undefined setting and gets nothing; a
+  package, project.yml, pbxproj or xcconfig that passes `-warnings-as-errors` itself is left out by
+  the plan (the timings are warnings: with warnings as errors, swiftc exits 1).
+  `-debug-time-function-bodies` would print instead of warn, but to stderr, which Xcode 26+ does not
+  keep for its in-process Swift compiles. Overhead at 100 ms: within run-to-run noise (60 files, 7,440
+  lines, 5 runs each); `-debug-time-*` cost 3–8% and 2.3 MB of output.
+- **Report.** Each build's entries (`BuildLog.typecheck`, ≤ 100: errors, then slowest) carry the
+  path relative to the checkout (a file outside it: its name), line, column, kind, the name the
+  compiler printed, which declaration of that name in the file it is (`nth`), and in a pull request
+  `changed` (the function's body, found by brace matching, overlaps the diff) and `added` (all of it
+  is new). `CiReport.typecheck` says which targets were timed and why none were.
+- **Against the base branch.** Before uploading, the post step asks `GET /v1/insights` for
+  `typecheck.baselines`: each function's median time in jobs where its code was unchanged. Added time
+  is the whole time of new code plus the difference for changed code with a baseline; changed code
+  without one is counted as unknown. Annotations: `::error` where the compiler gave up, `::warning` on
+  changed functions over `typecheck-warn` (1 s).
 
 The cache API serves the same data to the CLI, with the cache's Bearer sessions: a CI session reads
 only its own repository, an API or CLI token names one of its tenant's with `?repository=`.
