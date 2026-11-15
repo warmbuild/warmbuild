@@ -28,8 +28,9 @@ import {
 import { call } from "./api.ts";
 import { bytes, count, dateTime } from "./format.ts";
 import { Problem, useLoad } from "./hooks.tsx";
+import { AutoApprove, InviteLinks } from "./invites.tsx";
 
-type AdminTenant = Tenant & { readonly members: number };
+type AdminTenant = Tenant & { readonly members: number; readonly creditCents?: number | undefined };
 const GB = 1e9;
 const ORDER: Record<string, number> = { pending: 0, approved: 1, revoked: 2 };
 
@@ -37,17 +38,18 @@ export function Admin({ tab }: { readonly tab: string }) {
   return (
     <Stack gap={6}>
       <div>
-        <PageHeader title="Admin" description="Approve the accounts that installed the GitHub App, set their quotas, and see who changed what." />
+        <PageHeader title="Admin" description="Approve the accounts that installed the GitHub App, set their quotas, hand out invite links, and see who changed what." />
         <TabLinks
           label="Admin sections"
           current={tab}
           items={[
             { id: "tenants", label: "Accounts", href: "#/admin/tenants" },
+            { id: "invites", label: "Invite links", href: "#/admin/invites" },
             { id: "audit", label: "Audit log", href: "#/admin/audit" },
           ]}
         />
       </div>
-      {tab === "audit" ? <Audit /> : <AdminTenants />}
+      {tab === "audit" ? <Audit /> : tab === "invites" ? <InviteLinks /> : <AdminTenants />}
     </Stack>
   );
 }
@@ -85,6 +87,7 @@ function AdminTenants() {
   return (
     <Stack gap={6}>
       {dialog}
+      <AutoApprove />
       {editing && <QuotaDialog tenant={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); toast(`Quotas for ${editing.login} saved.`, "success"); tenants.reload(); }} />}
       {all.length > 0 && (
         <Stats label="Accounts at a glance">
@@ -133,6 +136,7 @@ function AdminTenants() {
                       bottom={
                         <>
                           {t.accountType === "User" ? "Personal account" : t.accountType}
+                          {t.inviteCode && <> · via /r/{t.inviteCode}</>}
                           {!t.installed && <> · <span className="tbl-sub" data-tone="warning">app not installed</span></>}
                           {t.overQuota && <> · <span className="tbl-sub" data-tone="error">over {t.overQuota} quota</span></>}
                         </>

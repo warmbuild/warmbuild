@@ -43,6 +43,8 @@ export const Me = Schema.Struct({
   cacheUrl: Schema.String,
   // What workflows put in `uses:` on this stage.
   actionRef: Schema.String,
+  // The invite link this browser arrived through (/r/<code>), while it can still be redeemed.
+  invite: Schema.optional(Schema.NullOr(Schema.Struct({ code: Schema.String, creditCents: Schema.Number }))),
 });
 export type Me = typeof Me.Type;
 
@@ -61,8 +63,10 @@ export const Tenant = Schema.Struct({
   usageSweptAt: Schema.NullOr(Schema.Number),
   installed: Schema.Boolean,
   createdAt: Schema.Number,
+  // The invite link (/r/<code>) the account came through.
+  inviteCode: Schema.optional(Schema.NullOr(Schema.String)),
 });
-export type Tenant = typeof Tenant.Type;
+export type Tenant =typeof Tenant.Type;
 
 export const ApiToken = Schema.Struct({
   id: Schema.String,
@@ -205,7 +209,71 @@ export const CrashView = Schema.Struct({
 });
 export type CrashView = typeof CrashView.Type;
 
-export const AdminTenant = Schema.Struct({ ...Tenant.fields, members: Schema.Number });
+export const AdminTenant = Schema.Struct({
+  ...Tenant.fields,
+  members: Schema.Number,
+  creditCents: Schema.optional(Schema.Number),
+});
+
+export const InviteLinkStatus = Schema.Literals(["active", "expired", "exhausted", "disabled"]);
+
+// An invite link the site admin hands out: credit and approval for the accounts that install through it.
+export const InviteLink = Schema.Struct({
+  id: Schema.String,
+  code: Schema.String,
+  url: Schema.String,
+  label: Schema.String,
+  creditCents: Schema.Number,
+  maxRedemptions: Schema.Number,
+  redemptions: Schema.Number,
+  createdBy: Schema.String,
+  createdAt: Schema.Number,
+  expiresAt: Schema.NullOr(Schema.Number),
+  disabledAt: Schema.NullOr(Schema.Number),
+  status: InviteLinkStatus,
+});
+export type InviteLink = typeof InviteLink.Type;
+
+export const NewInviteLink = Schema.Struct({
+  // Empty for a generated code; else 3–40 of a-z, 0-9 and -, starting with a letter or digit.
+  code: Schema.String.check(Schema.isMaxLength(40)),
+  label: Schema.String.check(Schema.isMaxLength(120)),
+  creditCents: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 })),
+  maxRedemptions: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
+  expiresInDays: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 730 }))),
+});
+
+export const InviteRedemption = Schema.Struct({
+  tenantId: Schema.String,
+  login: Schema.String,
+  status: TenantStatus,
+  userId: Schema.String,
+  userLogin: Schema.NullOr(Schema.String),
+  creditCents: Schema.Number,
+  createdAt: Schema.Number,
+});
+
+export const CreditEntry = Schema.Struct({
+  id: Schema.Number,
+  amountCents: Schema.Number,
+  // invite, grant or usage.
+  reason: Schema.String,
+  inviteCode: Schema.NullOr(Schema.String),
+  note: Schema.String,
+  createdAt: Schema.Number,
+  expiresAt: Schema.NullOr(Schema.Number),
+});
+
+export const Credits = Schema.Struct({ balanceCents: Schema.Number, entries: Schema.Array(CreditEntry) });
+export type Credits = typeof Credits.Type;
+
+export const SiteSettings = Schema.Struct({
+  // New installations start approved at the default quotas; off, they wait for the admin.
+  autoApprove: Schema.Boolean,
+});
+export type SiteSettings = typeof SiteSettings.Type;
+
+export const RedeemedInviteLink = Schema.Struct({ code: Schema.String, creditCents: Schema.Number, tenant: Tenant });
 
 export const AuditEntry = Schema.Struct({
   id: Schema.Number,
@@ -367,6 +435,13 @@ export class AccountGroup extends HttpApiGroup.make("account")
       success: Redeemed,
       error: [NotFound, Forbidden],
     }),
+    HttpApiEndpoint.get("credits", "/api/tenants/:tenantId/credits", { params: TenantParams, success: Credits, error: [NotFound] }),
+    // Redeems the invite link this browser arrived through for an account the user is an admin of.
+    HttpApiEndpoint.post("redeemInviteLink", "/api/tenants/:tenantId/invite-link", {
+      params: TenantParams,
+      success: RedeemedInviteLink,
+      error: [NotFound, Forbidden, Invalid],
+    }),
     HttpApiEndpoint.get("stats", "/api/tenants/:tenantId/stats", { params: TenantParams, success: Stats, error: [NotFound] }),
     HttpApiEndpoint.get("repositories", "/api/tenants/:tenantId/repositories", { params: TenantParams, success: Schema.Array(Repository), error: [NotFound] }),
     // Where a repository's CI minutes go, from the reports its jobs uploaded.
@@ -401,6 +476,21 @@ export class AdminGroup extends HttpApiGroup.make("admin")
       error: [NotFound, Invalid],
     }),
     HttpApiEndpoint.get("audit", "/api/admin/audit", { success: Schema.Array(AuditEntry) }),
+    HttpApiEndpoint.get("settings", "/api/admin/settings", { success: SiteSettings }),
+    HttpApiEndpoint.put("setSettings", "/api/admin/settings", { payload: SiteSettings, success: SiteSettings }),
+    HttpApiEndpoint.get("inviteLinks", "/api/admin/invite-links", { success: Schema.Array(InviteLink) }),
+    HttpApiEndpoint.post("createInviteLink", "/api/admin/invite-links", { payload: NewInviteLink, success: InviteLink, error: [Invalid] }),
+    HttpApiEndpoint.post("setInviteLinkActive", "/api/admin/invite-links/:linkId/active", {
+      params: { linkId: Schema.String },
+      payload: Schema.Struct({ active: Schema.Boolean }),
+      success: InviteLink,
+      error: [NotFound],
+    }),
+    HttpApiEndpoint.get("inviteLinkRedemptions", "/api/admin/invite-links/:linkId/redemptions", {
+      params: { linkId: Schema.String },
+      success: Schema.Array(InviteRedemption),
+      error: [NotFound],
+    }),
   )
   .middleware(UserAuth) {}
 

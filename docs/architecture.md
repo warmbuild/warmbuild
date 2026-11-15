@@ -444,15 +444,25 @@ built into `apps/web/dist` and served as static assets), plus the Worker routes,
 | Route | What |
 | --- | --- |
 | `GET /auth/github/login` | GitHub App user authorisation; the state is signed and tied to a cookie |
-| `GET /auth/github/callback` | Exchanges the code, reads `/user` and `/user/installations`, stores the user, tenants (new ones `pending`) and memberships (an organisation's members with their org role; a user account's owner as its admin; nobody else, see *Team access*), sets a 7-day session cookie |
+| `GET /auth/github/callback` | Exchanges the code, reads `/user` and `/user/installations`, stores the user, tenants (new ones `approved` or `pending`, per the *auto-approve* setting) and memberships (an organisation's members with their org role; a user account's owner as its admin; nobody else, see *Team access*), sets a 7-day session cookie |
 | `GET /setup` | GitHub's post-install redirect: back through sign-in, so a new installation is linked only when it appears in the user's `/user/installations` |
-| `POST /github/webhook` | HMAC-verified. `installation` created → pending tenant; deleted/suspended → installation dropped (status stays the admin's call) |
+| `POST /github/webhook` | HMAC-verified. `installation` created → new tenant (approved or pending, per the setting) and the installer's invite claim redeemed; deleted/suspended → installation dropped (status stays the admin's call) |
+| `GET /r/<code>` | An invite link (docs/runbook.md, *Invite links*): sets the signed `wb_invite` cookie and goes on to `/?invite=<code>` (or `/app/` when signed in); an unusable link gets a page that still offers sign-up |
 | `/api/*` | `WebApi` (`packages/api/src/WebApi.ts`): account, tokens, write rules, stats, CI reports (repositories, insights), team and invites, admin, CLI login |
 
 - **Sessions:** HMAC-signed cookie (`HttpOnly`, `SameSite=Lax`, `Secure`), key derived from
   `SESSION_SECRET` with a purpose prefix, so cache and dashboard tokens never verify as each other.
   Every API call that changes something must carry `x-warmbuild: 1`, which a cross-site form
   cannot set.
+- **Invite links:** `/r/<code>` sets `wb_invite` (HttpOnly, 7 days, signed with the `invite-link:`
+  prefix) naming the code. At sign-in it becomes a claim (`invite_claims`, by GitHub user) and is
+  redeemed for the account just installed (the installation id `/setup` passes on) or the one
+  account the user administers installed since the visit; the `installation` webhook redeems the
+  installer's (`sender`) claim. A redemption (`invite_redemptions`, one per tenant) is a single
+  `INSERT … SELECT` that checks the link is enabled, unexpired and under its cap, so concurrent
+  redemptions cannot exceed it. It credits the link's amount to `credit_ledger` (integer cents,
+  balance = sum), approves a pending tenant (never a revoked one), stores the code on
+  `tenants.invite_code` and writes an `invite-link:redeem` audit entry.
 - **Signed-in hint:** next to the session, the callback sets `wb_signed_in=1` (not `HttpOnly`, no
   credential in it; cleared on logout). The static pages render the signed-out header and only when
   the hint is present ask `/api/me` and swap in *Dashboard* and the account menu, so most visitors

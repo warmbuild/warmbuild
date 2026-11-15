@@ -33,10 +33,27 @@ export const cookie = (name: string, value: string, options: { maxAge: number; s
 // credential (always "1"); the page confirms the session with /api/me before trusting it.
 export const SIGNED_IN_HINT = "wb_signed_in";
 
-export const readCookie = (request: Request, name: string) => {
-  for (const part of (request.headers.get("cookie") ?? "").split(";")) {
+export const readCookie = (request: Request, name: string) => cookieOf(request.headers.get("cookie") ?? undefined, name);
+
+export const cookieOf = (header: string | undefined, name: string) => {
+  for (const part of (header ?? "").split(";")) {
     const [k, ...v] = part.trim().split("=");
     if (k === name) return v.join("=");
   }
   return undefined;
+};
+
+// The invite link a browser came through (/r/<code>), carried across GitHub sign-in and the App
+// install. Signed with its own purpose prefix; it grants nothing until a redemption checks the link.
+export const INVITE_COOKIE = "wb_invite";
+export const INVITE_DAYS = 7;
+const inviteKey = (secret: string) => `invite-link:${secret}`;
+
+export const signInvite = (secret: string, invite: { code: string; visitedAt: number }) =>
+  signJson(inviteKey(secret), { ...invite, exp: invite.visitedAt + INVITE_DAYS * 86_400_000 });
+
+export const verifyInvite = async (secret: string, token: string | undefined) => {
+  if (!token) return undefined;
+  const value = (await verifyJson(inviteKey(secret), token)) as { code: string; visitedAt: number; exp: number } | undefined;
+  return value && typeof value.code === "string" && value.exp >= Date.now() ? { code: value.code, visitedAt: value.visitedAt } : undefined;
 };

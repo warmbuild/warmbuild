@@ -7,7 +7,8 @@ shares results through Cloudflare. A fresh CI runner then builds from what earli
 ## Use it
 
 1. Sign in at the dashboard and install the Warmbuild GitHub App on your account or organisation.
-   Accounts are approved by hand; until then builds run as before, without the cache.
+   New accounts are approved right away unless the admin switched that off; until approval builds
+   run as before, without the cache.
 2. Add one line before `xcodebuild`:
 
 ```yaml

@@ -8,7 +8,8 @@ import { type Env, WebEnv } from "./env.ts";
 import { GitHub, GitHubApp } from "./GitHub.ts";
 import { ApiLive } from "./Http.ts";
 import { mcpSignIn } from "./McpSignIn.ts";
-import { DASHBOARD, finishLogin, logout, setup, startLogin, webhook } from "./Routes.ts";
+import { InviteLinks } from "./InviteLinks.ts";
+import { DASHBOARD, finishLogin, inviteVisit, logout, setup, startLogin, webhook } from "./Routes.ts";
 import { Store } from "./Store.ts";
 import { recheckAccess } from "./TeamAccess.ts";
 import { TeamStore } from "./TeamStore.ts";
@@ -39,6 +40,7 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
   const team = TeamStore.layer.pipe(Layer.provide(sql));
   const services = Layer.mergeAll(
     Store.layer.pipe(Layer.provide(sql)),
+    InviteLinks.layer.pipe(Layer.provide(sql)),
     team,
     githubApp,
     CiReports.layer.pipe(Layer.provide(sql)),
@@ -50,7 +52,7 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
   const api = HttpRouter.toWebHandler(ApiLive.pipe(Layer.provide(services), Layer.provide(HttpServer.layerServices)), {
     disableLogger: true,
   });
-  const run = <A, E>(effect: Effect.Effect<A, E, GitHub | Store>) => Effect.runPromise(effect.pipe(Effect.provide(services), Effect.orDie));
+  const run = <A, E>(effect: Effect.Effect<A, E, GitHub | Store | InviteLinks>) => Effect.runPromise(effect.pipe(Effect.provide(services), Effect.orDie));
 
   const fetch = async (request: Request): Promise<Response> => {
     const { pathname } = new URL(request.url);
@@ -60,6 +62,7 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
     if (pathname === "/auth/logout") return logout(env);
     if (request.method === "GET" && pathname === "/auth/mcp") return mcpSignIn(env, request);
     if (request.method === "GET" && pathname === "/setup") return setup(request);
+    if (request.method === "GET" && pathname.startsWith("/r/")) return inviteVisit(env, request, run);
     if (request.method === "POST" && pathname === "/github/webhook") return webhook(env, request, run);
     if (pathname === "/app") return Response.redirect(new URL(DASHBOARD, request.url).toString(), 301);
     if (env.ASSETS) return env.ASSETS.fetch(request);

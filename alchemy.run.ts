@@ -107,7 +107,7 @@ export default Alchemy.Stack(
       assets: {
         directory: "./apps/web/dist",
         htmlHandling: "auto-trailing-slash",
-        runWorkerFirst: ["/api/*", "/auth/*", "/github/*", "/setup", "/app"],
+        runWorkerFirst: ["/api/*", "/auth/*", "/github/*", "/setup", "/app", "/r/*"],
       },
       env: {
         DB: db,
