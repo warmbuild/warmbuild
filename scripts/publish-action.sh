@@ -8,7 +8,7 @@ set -euo pipefail
 version="${1:?usage: scripts/publish-action.sh X.Y.Z}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be X.Y.Z" >&2; exit 1; }
 major="v${version%%.*}"
-repo="${ACTION_REPO:-mikitahimpel/warmbuild-action}"
+repo="${ACTION_REPO:-warmbuild/action}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 source_sha="$(git -C "$root" rev-parse --short HEAD)"
 
@@ -102,15 +102,15 @@ if gh release view "v$version" --repo "$repo" > /dev/null 2>&1; then
   gh release upload "v$version" --repo "$repo" --clobber "$assets/warmbuild.mjs" "$assets/warmbuild.mjs.sha256"
 else
   gh release create "v$version" --repo "$repo" --verify-tag --title "v$version" \
-    --notes "Warmbuild v$version (warmbuild $source_sha). Install the CLI on a Mac: see install.sh; the Action: mikitahimpel/warmbuild-action@$major." \
+    --notes "Warmbuild v$version (warmbuild $source_sha). Install the CLI on a Mac: see install.sh; the Action: warmbuild/action@$major." \
     "$assets/warmbuild.mjs" "$assets/warmbuild.mjs.sha256"
 fi
 sha256="$(awk '{print $1}' "$assets/warmbuild.mjs.sha256")"
 echo "published $repo v$version ($major) at $(git rev-parse HEAD), warmbuild.mjs sha256 $sha256"
 
-# The Homebrew tap (brew install mikitahimpel/tap/warmbuild, or a Brewfile): the formula points at
+# The Homebrew tap (brew install warmbuild/tap/warmbuild, or a Brewfile): the formula points at
 # the release asset just uploaded, by version and SHA-256.
-tap="${TAP_REPO:-mikitahimpel/homebrew-tap}"
+tap="${TAP_REPO:-warmbuild/homebrew-tap}"
 if ! gh repo view "$tap" > /dev/null 2>&1; then
   gh repo create "$tap" --public --description "Homebrew formulae: warmbuild (Xcode compilation cache)"
 fi

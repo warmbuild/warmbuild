@@ -17,7 +17,7 @@ export const teamMessage = (web = webUrl()) =>
     `  ${installLine(web)}`,
     "",
     "It installs the warmbuild CLI in ~/.warmbuild (no sudo), signs you in with GitHub (read access to the repository is enough), and starts the cache, which comes back after a reboot and updates itself. Check it with: warmbuild status",
-    "Homebrew: brew install mikitahimpel/tap/warmbuild, then warmbuild login && warmbuild start in the repository.",
+    "Homebrew: brew install warmbuild/tap/warmbuild, then warmbuild login && warmbuild start in the repository.",
     "No GitHub access to the repository? Ask an admin for an invite link (dashboard, Team tab).",
   ].join("\n");
 

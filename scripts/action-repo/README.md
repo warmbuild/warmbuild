@@ -12,7 +12,7 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
-      - uses: mikitahimpel/warmbuild-action@v1
+      - uses: warmbuild/action@v1
       - run: xcodebuild build -scheme App -destination 'generic/platform=iOS Simulator'
 ```
 
@@ -58,7 +58,7 @@ everything, so the default branch catches anything selection skipped. Pass the a
 `xcodebuild test` (or `swift test --filter` for a package):
 
 ```yaml
-      - uses: mikitahimpel/warmbuild-action@v1
+      - uses: warmbuild/action@v1
         id: warmbuild
         with:
           select-tests: true
@@ -112,7 +112,7 @@ again; the job summary says which run it reused. Add the `test-cache` step betwe
 
 ```yaml
       - run: xcodebuild build-for-testing -scheme App -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd"
-      - uses: mikitahimpel/warmbuild-action/test-cache@v1
+      - uses: warmbuild/action/test-cache@v1
         id: tests
         with:
           derived-data: ${{ runner.temp }}/dd

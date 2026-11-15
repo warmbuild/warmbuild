@@ -103,7 +103,7 @@ describe("doctor", () => {
     expect(byId(checks, "ci")).toMatchObject({ ok: false, detail: expect.stringContaining("1 newer commit") });
     expect(byId(checks, "version")).toMatchObject({ ok: true });
     const none = await diagnose({ paths, cwd: dir, network: true, env: {}, answers: async () => true, xcodeDerivedData: () => undefined, latest: async () => "99.0.0", ci: async () => undefined, account: { tenant: "acme", expiresAt: Date.now() + 86_400_000 } });
-    expect(byId(none, "ci")).toMatchObject({ ok: false, fix: expect.stringContaining("warmbuild-action@v1") });
+    expect(byId(none, "ci")).toMatchObject({ ok: false, fix: expect.stringContaining("warmbuild/action@v1") });
     expect(byId(none, "version")).toMatchObject({ ok: false, fix: "warmbuild update" });
   });
 

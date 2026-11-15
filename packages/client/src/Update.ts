@@ -8,7 +8,7 @@ import { VERSION } from "./Version.ts";
 // checks it (the bundle against the SHA-256 published beside it), installed over
 // ~/.warmbuild/bin/warmbuild.mjs. The daemon notices the new bundle and restarts on it between builds.
 
-export const RELEASES = process.env.WARMBUILD_RELEASES_URL ?? "https://github.com/mikitahimpel/warmbuild-action/releases";
+export const RELEASES = process.env.WARMBUILD_RELEASES_URL ?? "https://github.com/warmbuild/action/releases";
 export const CHECK_EVERY_MS = 24 * 3600_000;
 
 export const parseVersion = (v: string) => {

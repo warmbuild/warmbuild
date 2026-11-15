@@ -31,7 +31,7 @@ const GiB = 1024 ** 3;
 const storeDown = Effect.die;
 const INSIGHT_JOBS = 60;
 
-export const DEFAULT_ACTION_REF = "mikitahimpel/warmbuild-action@v1";
+export const DEFAULT_ACTION_REF = "warmbuild/action@v1";
 const actionRef = (env: { readonly ACTION_REF?: string }) => env.ACTION_REF || DEFAULT_ACTION_REF;
 
 export const UserAuthLive = Layer.effect(

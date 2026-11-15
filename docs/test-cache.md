@@ -10,12 +10,12 @@ the UI tests again; on a customer repository that run takes about 25 minutes.
 ## Where it runs
 
 ```yaml
-      - uses: mikitahimpel/warmbuild-action@v1        # cache, select-tests as before
+      - uses: warmbuild/action@v1        # cache, select-tests as before
         id: warmbuild
         with:
           select-tests: true
       - run: xcodebuild build-for-testing -scheme App -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" …
-      - uses: mikitahimpel/warmbuild-action/test-cache@v1
+      - uses: warmbuild/action/test-cache@v1
         id: tests
         with:
           derived-data: ${{ runner.temp }}/dd

@@ -19,7 +19,7 @@ curl -fsSL https://warmbuild.dev/install.sh | sh
 That one command:
 
 1. downloads `warmbuild.mjs` from a pinned release of
-   [mikitahimpel/warmbuild-action](https://github.com/mikitahimpel/warmbuild-action/releases), checks
+   [warmbuild/action](https://github.com/warmbuild/action/releases), checks
    it against the `warmbuild.mjs.sha256` published beside it, and writes `~/.warmbuild/bin/warmbuild`
    (no sudo; needs macOS and Node 20+, otherwise it stops with a message and installs nothing);
 2. offers to add `~/.warmbuild/bin` to PATH in `~/.zshrc` (`~/.bash_profile` for bash). Without a
@@ -105,7 +105,7 @@ on the *Team* tab).
 **Homebrew**, e.g. in the team's `Brewfile`:
 
 ```ruby
-tap "mikitahimpel/tap"
+tap "warmbuild/tap"
 brew "warmbuild"
 ```
 
@@ -115,7 +115,7 @@ Homebrew's. The `warmbuild` command runs whichever was installed last, so neithe
 other.
 
 **Coding agents** set it up from the repository's `AGENTS.md` or `CLAUDE.md`: paste
-[`skills/warmbuild/AGENTS-snippet.md`](https://github.com/mikitahimpel/warmbuild-action/blob/v1/skills/warmbuild/AGENTS-snippet.md).
+[`skills/warmbuild/AGENTS-snippet.md`](https://github.com/warmbuild/action/blob/v1/skills/warmbuild/AGENTS-snippet.md).
 It tells them to install when `warmbuild` is missing, hand the GitHub sign-in code to you, build
 with the cache and fall back to a plain build.
 
@@ -397,12 +397,12 @@ cache, build with it, read hits and misses, and fall back to a plain build:
 ```sh
 # Claude Code, for you: ~/.claude/skills; for one repository: .claude/skills
 mkdir -p ~/.claude/skills/warmbuild
-curl -fsSL https://raw.githubusercontent.com/mikitahimpel/warmbuild-action/v1/skills/warmbuild/SKILL.md \
+curl -fsSL https://raw.githubusercontent.com/warmbuild/action/v1/skills/warmbuild/SKILL.md \
   -o ~/.claude/skills/warmbuild/SKILL.md
 ```
 
 Other agents: paste
-[`skills/warmbuild/AGENTS-snippet.md`](https://github.com/mikitahimpel/warmbuild-action/blob/v1/skills/warmbuild/AGENTS-snippet.md)
+[`skills/warmbuild/AGENTS-snippet.md`](https://github.com/warmbuild/action/blob/v1/skills/warmbuild/AGENTS-snippet.md)
 into the repository's `AGENTS.md`.
 
 ## Security

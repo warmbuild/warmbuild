@@ -170,7 +170,7 @@ describe("the build step for Macs without Warmbuild", () => {
   it("warmbuild invite: the install line and what it does", () => {
     const m = teamMessage(WEB);
     expect(m).toContain(`curl -fsSL ${WEB}/install.sh | sh`);
-    expect(m).toContain("brew install mikitahimpel/tap/warmbuild");
+    expect(m).toContain("brew install warmbuild/tap/warmbuild");
     expect(m).toContain("invite link");
   });
 });

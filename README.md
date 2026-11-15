@@ -19,7 +19,7 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
-      - uses: mikitahimpel/warmbuild-action@v1
+      - uses: warmbuild/action@v1
       - run: xcodebuild build -scheme App -destination 'generic/platform=iOS Simulator'
 ```
 

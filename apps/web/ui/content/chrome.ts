@@ -3,7 +3,7 @@
 // pages carry the same markup and need no script for it. site/site.ts swaps the session slot when a
 // visitor is signed in, and wires the search button and the theme toggle.
 
-const GITHUB = "https://github.com/mikitahimpel/warmbuild-action";
+const GITHUB = "https://github.com/warmbuild/action";
 
 const THEME_TOGGLE =
   '<button type="button" class="btn" data-variant="ghost" data-size="sm" data-icon="" data-theme-toggle aria-label="Switch theme">' +

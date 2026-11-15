@@ -17,13 +17,13 @@
 | `Cloudflare` | `ACCOUNT_ID`, `API_TOKEN` | Alchemy deploys (Warmbuild-only token), Analytics reads for quotas and stats |
 | `Session` | `SECRET` | cache and dashboard session signing |
 | `GitHub App` | `APP_ID`, `APP_SLUG`, `CLIENT_ID`, `CLIENT_SECRET`, `PRIVATE_KEY`, `WEBHOOK_SECRET` | the dev GitHub App: login, installations, default branches |
-| `Session Prod`, `GitHub App Prod` | the same fields | prod (`.env.pass.prod`) |
 
 ## Cloudflare
 
 - Every resource is named `warmbuild-…`. Never touch a resource without that prefix, and never
   change a DNS record outside the `warmbuild.dev` zone.
-- Agents deploy the `dev` stage only. Run `alchemy plan` first, then
+- Prod secrets live in the owner's vault **Warmbuild Prod** (`.env.pass.prod`), which agents cannot
+  read. Agents deploy the `dev` stage only. Run `alchemy plan` first, then
   `alchemy deploy --stage dev --no-input --yes`. `prod` is deployed by the owner.
 - Before a deploy, build the dashboard: `pnpm --filter @warmbuild/web build`.
 

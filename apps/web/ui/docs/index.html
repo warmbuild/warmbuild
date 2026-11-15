@@ -126,7 +126,7 @@
           <p>
             Optional. When a test target’s built products are the same as in an earlier passing run, the job leaves it
             out and reports that run’s result. It works on pushes and pull requests, with the
-            <code>mikitahimpel/warmbuild-action/test-cache</code> step between <code>xcodebuild build-for-testing</code> and
+            <code>warmbuild/action/test-cache</code> step between <code>xcodebuild build-for-testing</code> and
             <code>xcodebuild test-without-building</code>.
           </p>
           <ul>
@@ -135,7 +135,7 @@
             <li><b>Nothing left to run:</b> the step’s <code>tests</code> output is <code>none</code>; skip the Simulator boot and the test step with <code>if: steps.tests.outputs.tests != 'none'</code>.</li>
             <li><b>Anything else that changes results</b> (a fixture version, a server under test) goes in <code>extra-key</code>. <code>cache-tests: false</code> runs every target and still records the ones that pass.</li>
           </ul>
-          <p>The job summary lists each target as reused (with the run and commit it came from) or run. Inputs and a full workflow are in the <a href="https://github.com/mikitahimpel/warmbuild-action" rel="noopener">Action’s README</a>.</p>
+          <p>The job summary lists each target as reused (with the run and commit it came from) or run. Inputs and a full workflow are in the <a href="https://github.com/warmbuild/action" rel="noopener">Action’s README</a>.</p>
         </section>
 
         <section id="crashes" aria-labelledby="crashes-title">

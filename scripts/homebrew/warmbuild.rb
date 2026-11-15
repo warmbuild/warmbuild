@@ -1,8 +1,8 @@
 # Written by scripts/publish-action.sh for each release (@VERSION@ and @SHA256@ filled in).
 class Warmbuild < Formula
   desc "Xcode compilation cache: local builds reuse what CI already compiled"
-  homepage "https://github.com/mikitahimpel/warmbuild-action"
-  url "https://github.com/mikitahimpel/warmbuild-action/releases/download/v@VERSION@/warmbuild.mjs"
+  homepage "https://github.com/warmbuild/action"
+  url "https://github.com/warmbuild/action/releases/download/v@VERSION@/warmbuild.mjs"
   version "@VERSION@"
   sha256 "@SHA256@"
   license "MIT"

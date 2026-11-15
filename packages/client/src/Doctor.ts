@@ -255,7 +255,7 @@ export const diagnose = async (input: DoctorInput): Promise<Array<Check>> => {
         id: "ci",
         ok: false,
         detail: `CI has not reported a build of ${repository} yet, so there is nothing to hit.`,
-        fix: "Add - uses: mikitahimpel/warmbuild-action@v1 before xcodebuild in the workflow that builds the default branch, and push.",
+        fix: "Add - uses: warmbuild/action@v1 before xcodebuild in the workflow that builds the default branch, and push.",
       });
     else {
       const mine = (input.xcode ?? localXcode)();

@@ -71,8 +71,8 @@ export default Alchemy.Stack(
       prod: { cacheApi: `cache.${zone}`, web: zone, mcp: `mcp.${zone}` },
     };
     // The Action reference in setup snippets: the public release repository (scripts/publish-action.sh).
-    const actionRefs: Record<string, string> = { dev: "mikitahimpel/warmbuild-action@v1", prod: "mikitahimpel/warmbuild-action@v1" };
-    const actionRef = yield* Config.String("ACTION_REF").pipe(Config.withDefault(actionRefs[stage] ?? "mikitahimpel/warmbuild-action@v1"));
+    const actionRefs: Record<string, string> = { dev: "warmbuild/action@v1", prod: "warmbuild/action@v1" };
+    const actionRef = yield* Config.String("ACTION_REF").pipe(Config.withDefault(actionRefs[stage] ?? "warmbuild/action@v1"));
     const cacheApiHost = yield* Config.String("CACHE_API_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.cacheApi ?? ""));
     const webHost = yield* Config.String("WEB_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.web ?? ""));
     const mcpHost = yield* Config.String("MCP_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.mcp ?? ""));

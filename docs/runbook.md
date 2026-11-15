@@ -32,7 +32,7 @@ Then run the macOS e2e by hand: `gh workflow run e2e-macos.yml --ref main`.
 
 ## Publish the Action
 
-Workflows use the Action from the public repository `mikitahimpel/warmbuild-action`, which holds
+Workflows use the Action from the public repository `warmbuild/action`, which holds
 only released builds: `action.yml`, `action/main.mjs`, `action/post.mjs`, the bundled client in
 `action/client/`, a README and the MIT license. Release from a clean `main` with your own `gh`
 login (no deploy keys or tokens):
@@ -113,8 +113,8 @@ Before the owner's first prod deploy:
 1. A prod GitHub App (callback `https://<web host>/auth/github/callback`, Setup URL `/setup` with
    *Redirect on update*, webhook `/github/webhook`, Device Flow on, permissions Metadata R,
    Organization members R, Email R, "Request user authorization during installation" off).
-2. Prod vault items, and a prod `.env.pass` (for example `.env.pass.prod`) pointing at them,
-   including a separate `Session/SECRET`.
+2. The vault **Warmbuild Prod** (no agent access) with the items `.env.pass.prod` names:
+   `Cloudflare`, `Session`, `GitHub App`, the same fields as in **Warmbuild**.
 3. Hostnames: `warmbuild.dev`, `cache.warmbuild.dev` and `mcp.warmbuild.dev` are the prod
    defaults in `alchemy.run.ts`; the prod App's URLs use `https://warmbuild.dev`.
 4. Approve the first tenants in the admin panel.
