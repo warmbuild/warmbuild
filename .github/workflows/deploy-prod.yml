@@ -63,6 +63,8 @@ jobs:
           GITHUB_WEBHOOK_SECRET: ${{ secrets.GH_WEBHOOK_SECRET }}
       - if: ${{ !inputs.plan_only }}
         name: Smoke test
+        # New custom domains take a few minutes to resolve and get certificates.
         run: |
-          curl -fsS https://cache.warmbuild.dev/
-          curl -fsS https://warmbuild.dev/api/cli/config
+          for url in https://cache.warmbuild.dev/ https://warmbuild.dev/api/cli/config; do
+            curl -fsS --retry 20 --retry-delay 15 --retry-all-errors "$url"; echo
+          done
