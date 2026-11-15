@@ -16,61 +16,106 @@ export interface SwiftFacts {
   readonly ui: boolean;
 }
 
+const blank = (text: string) => text.replace(/[^\n]/g, " ");
+
+// Where a `//` comment starting at `start` ends: at its line break, which stays.
+const lineCommentEnd = (text: string, start: number) => {
+  const end = text.indexOf("\n", start);
+  return end < 0 ? text.length : end;
+};
+
+// Where a `/* … */` comment starting at `start` ends. Swift block comments nest.
+const blockCommentEnd = (text: string, start: number) => {
+  let depth = 1;
+  let at = start + 2;
+  while (at < text.length && depth > 0) {
+    if (text.startsWith("/*", at)) {
+      depth += 1;
+      at += 2;
+    } else if (text.startsWith("*/", at)) {
+      depth -= 1;
+      at += 2;
+    } else {
+      at += 1;
+    }
+  }
+  return at;
+};
+
+const RAW_STRING_START = /^#+"/;
+// Raw strings open with a few `#`; looking this far ahead is enough to tell.
+const RAW_STRING_LOOKAHEAD = 8;
+
+const startsString = (text: string, at: number) =>
+  text[at] === '"' ||
+  (text[at] === "#" && RAW_STRING_START.test(text.slice(at, at + RAW_STRING_LOOKAHEAD)));
+
+// Where a string literal starting at `start` ends: `"…"`, `"""…"""` or a raw `#"…"#`. An
+// unterminated single-line string ends at its line break.
+const stringEnd = (text: string, start: number) => {
+  const hashes = text[start] === "#" ? /^#+/.exec(text.slice(start))![0] : "";
+  const quote = start + hashes.length;
+  const multiline = text.startsWith('"""', quote);
+  const close = (multiline ? '"""' : '"') + hashes;
+  let at = quote + (multiline ? 3 : 1);
+  while (at < text.length) {
+    if (!hashes && text[at] === "\\") {
+      at += 2;
+      continue;
+    }
+    if (!multiline && text[at] === "\n") return at;
+    if (text.startsWith(close, at)) return at + close.length;
+    at += 1;
+  }
+  return at;
+};
+
+// A blanked string literal keeps its opening quote and, when it has one, its closing one.
+const blankString = (literal: string) => {
+  const inside = blank(literal.slice(1, -1));
+  return `"${inside}${literal.length > 1 ? '"' : ""}`;
+};
+
 // Blanks out comments and string literals, keeping line breaks and every other character in place.
 export const stripSwift = (text: string): string => {
   let out = "";
-  let i = 0;
-  const n = text.length;
-  const blank = (s: string) => s.replace(/[^\n]/g, " ");
-  while (i < n) {
-    const c = text[i]!;
-    const next = text[i + 1];
-    if (c === "/" && next === "/") {
-      const end = text.indexOf("\n", i);
-      const stop = end < 0 ? n : end;
-      out += blank(text.slice(i, stop));
-      i = stop;
-    } else if (c === "/" && next === "*") {
-      // Swift block comments nest.
-      let depth = 1;
-      let j = i + 2;
-      while (j < n && depth > 0) {
-        if (text[j] === "/" && text[j + 1] === "*") (depth++, (j += 2));
-        else if (text[j] === "*" && text[j + 1] === "/") (depth--, (j += 2));
-        else j++;
-      }
-      out += blank(text.slice(i, j));
-      i = j;
-    } else if (c === '"' || (c === "#" && /^#+"/.test(text.slice(i, i + 8)))) {
-      const hashes = c === "#" ? /^#+/.exec(text.slice(i))![0] : "";
-      const start = i + hashes.length;
-      const multi = text.startsWith('"""', start);
-      const close = (multi ? '"""' : '"') + hashes;
-      let j = start + (multi ? 3 : 1);
-      while (j < n) {
-        if (!hashes && text[j] === "\\") {
-          j += 2;
-          continue;
-        }
-        if (!multi && text[j] === "\n") break;
-        if (text.startsWith(close, j)) {
-          j += close.length;
-          break;
-        }
-        j++;
-      }
-      out += '"' + blank(text.slice(i + 1, j - 1)) + (j - 1 > i ? '"' : "");
-      i = j;
+  let at = 0;
+  while (at < text.length) {
+    if (text.startsWith("//", at)) {
+      const end = lineCommentEnd(text, at);
+      out += blank(text.slice(at, end));
+      at = end;
+    } else if (text.startsWith("/*", at)) {
+      const end = blockCommentEnd(text, at);
+      out += blank(text.slice(at, end));
+      at = end;
+    } else if (startsString(text, at)) {
+      const end = stringEnd(text, at);
+      out += blankString(text.slice(at, end));
+      at = end;
     } else {
-      out += c;
-      i++;
+      out += text[at];
+      at += 1;
     }
   }
   return out;
 };
 
-const MODIFIERS = String.raw`(?:(?:public|internal|private|fileprivate|package|open|final|indirect|nonisolated|@\w+(?:\([^)\n]*\))?)\s+)*`;
-const DECL = new RegExp(String.raw`^\s*${MODIFIERS}(class|struct|enum|protocol|actor|typealias|extension)\s+([A-Z]\w*)`);
+const MODIFIER = [
+  "public",
+  "internal",
+  "private",
+  "fileprivate",
+  "package",
+  "open",
+  "final",
+  "indirect",
+  "nonisolated",
+  String.raw`@\w+(?:\([^)\n]*\))?`,
+].join("|");
+const MODIFIERS = String.raw`(?:(?:${MODIFIER})\s+)*`;
+const DECLARATION_KIND = "class|struct|enum|protocol|actor|typealias|extension";
+const DECL = new RegExp(String.raw`^\s*${MODIFIERS}(${DECLARATION_KIND})\s+([A-Z]\w*)`);
 const TEST_ATTRIBUTE = /@Test\b/;
 const FUNC = /\bfunc\s+(\w+)\s*[(<]/;
 const XCTEST_METHOD = /\bfunc\s+(test\w*)\s*\(\s*\)/;

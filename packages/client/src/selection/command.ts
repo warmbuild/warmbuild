@@ -98,9 +98,8 @@ export const markdown = (s: Selection, base: string): string => {
   const rows = shown.map((f) => `| \`${f.path}\` | ${f.tests} | ${whyText(s, f.path)} |`);
   const more = s.files.length - SUMMARY_FILES;
   const moreRow = more > 0 ? [`| … ${more} more | | |`] : [];
-  return [head, "", "| Test file | Tests | Why |", "| --- | --: | --- |", ...rows, ...moreRow, ""].join(
-    "\n",
-  );
+  const table = ["| Test file | Tests | Why |", "| --- | --: | --- |", ...rows, ...moreRow];
+  return [head, "", ...table, ""].join("\n");
 };
 
 const errorMessage = (error: unknown) =>
@@ -195,7 +194,8 @@ const ignorePatterns = (patterns: ReadonlyArray<string>) =>
   Effect.forEach(patterns, (pattern) =>
     Effect.try({
       try: () => new RegExp(pattern),
-      catch: (error) => new SelectionError({ message: `--ignore ${pattern}: ${errorMessage(error)}` }),
+      catch: (error) =>
+        new SelectionError({ message: `--ignore ${pattern}: ${errorMessage(error)}` }),
     }),
   );
 

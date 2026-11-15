@@ -11,18 +11,19 @@ import { type TargetIndex, targetIndex } from "./Targets.ts";
 //
 // The compiler times functions and expressions only with -warn-long-function-bodies and
 // -warn-long-expression-type-checking. Every frontend flag is part of the compilation cache key
-// (measured with swiftc 6.4 -cache-compile-job: each of these flags, -debug-time-function-bodies and
-// -stats-output-dir changes the key; only output paths such as -serialize-diagnostics-path do not).
+// (measured with swiftc 6.4 -cache-compile-job: each of these flags, -debug-time-function-bodies
+// and -stats-output-dir changes the key; only output paths such as -serialize-diagnostics-path do
+// not).
 // Turned on for a whole build, a pull request would miss the cache for every Swift file. So:
 // - pull requests only: the default branch fills the cache and never gets the flags;
 // - only the targets with Swift files the pull request changed, which miss for those files anyway
 //   (their other files miss too: that is the cost, reported as the timed targets);
-// - not where warnings are errors: the timings are warnings, and with SWIFT_TREAT_WARNINGS_AS_ERRORS
-//   or -warnings-as-errors they would fail the build. The xcconfig adds them only when the target's
-//   SWIFT_TREAT_WARNINGS_AS_ERRORS is NO, and a package or project that passes -warnings-as-errors
-//   itself is left out here.
-// -debug-time-function-bodies would avoid the warnings, but it prints to the compiler's stderr, which
-// Xcode 26+ does not keep for its in-process Swift compiles.
+// - not where warnings are errors: the timings are warnings, and with
+//   SWIFT_TREAT_WARNINGS_AS_ERRORS or -warnings-as-errors they would fail the build. The xcconfig
+//   adds them only when the target's SWIFT_TREAT_WARNINGS_AS_ERRORS is NO, and a package or
+//   project that passes -warnings-as-errors itself is left out here.
+// -debug-time-function-bodies would avoid the warnings, but it prints to the compiler's stderr,
+// which Xcode 26+ does not keep for its in-process Swift compiles.
 
 export const PLAN_VERSION = 1;
 export const DEFAULT_THRESHOLD_MS = 100;
@@ -274,62 +275,110 @@ export const c99 = (name: string) => name.replace(/[^A-Za-z0-9_]/g, "_").replace
 // it gets nothing.
 export const xcconfigLines = (plan: TypecheckPlan): Array<string> => {
   if (plan.targets.length === 0) return [];
-  const flags = `-Xfrontend -warn-long-function-bodies=${plan.thresholdMs} -Xfrontend -warn-long-expression-type-checking=${plan.thresholdMs}`;
+  const flags = [
+    `-Xfrontend -warn-long-function-bodies=${plan.thresholdMs}`,
+    `-Xfrontend -warn-long-expression-type-checking=${plan.thresholdMs}`,
+  ].join(" ");
+  // Resolves to FLAGS_NO, which is defined, only where warnings are not errors.
+  const whenWarningsAreNotErrors =
+    "$(WARMBUILD_TYPECHECK_FLAGS_$(SWIFT_TREAT_WARNINGS_AS_ERRORS:default=NO))";
+  const targetLines = [...new Set(plan.targets.map(c99))].map(
+    (target) => `WARMBUILD_TYPECHECK_TARGET_${target} = ${whenWarningsAreNotErrors}`,
+  );
   return [
     `WARMBUILD_TYPECHECK_FLAGS_NO = ${flags}`,
-    ...[...new Set(plan.targets.map(c99))].map((t) => `WARMBUILD_TYPECHECK_TARGET_${t} = $(WARMBUILD_TYPECHECK_FLAGS_$(SWIFT_TREAT_WARNINGS_AS_ERRORS:default=NO))`),
-    "OTHER_SWIFT_FLAGS = $(inherited) $(WARMBUILD_TYPECHECK_TARGET_$(TARGET_NAME:c99extidentifier))",
+    ...targetLines,
+    "OTHER_SWIFT_FLAGS = $(inherited) " +
+      "$(WARMBUILD_TYPECHECK_TARGET_$(TARGET_NAME:c99extidentifier))",
   ];
 };
 
 // The lines of the declaration that starts at `line`:`column` (1-based), through its closing brace;
 // just that line when no body follows.
+// The offset each line of `text` starts at.
+const lineStartsOf = (text: string) => {
+  const starts = [0];
+  for (const match of text.matchAll(/\n/g)) starts.push(match.index + 1);
+  return starts;
+};
+
+// The 1-based line holding `offset`, by binary search over the line starts.
+const lineAt = (lineStarts: ReadonlyArray<number>, offset: number) => {
+  let low = 0;
+  let high = lineStarts.length - 1;
+  while (low < high) {
+    const middle = (low + high + 1) >> 1;
+    if (lineStarts[middle]! <= offset) low = middle;
+    else high = middle - 1;
+  }
+  return low + 1;
+};
+
+// How far past a declaration's start its body's brace may be: signatures are not longer.
+const MAX_SIGNATURE_LENGTH = 2000;
+
+// The body's brace: the first { after the declaration, before a ;, a } or a blank line ends it.
+const bodyBrace = (text: string, start: number) => {
+  const end = Math.min(text.length, start + MAX_SIGNATURE_LENGTH);
+  for (let at = start; at < end; at++) {
+    const char = text[at];
+    if (char === "{") return at;
+    if (char === ";" || char === "}") return -1;
+    if (char === "\n" && text[at + 1] === "\n") return -1;
+  }
+  return -1;
+};
+
+// The offset of the brace that closes the one at `open`, or the text's last offset.
+const closingBrace = (text: string, open: number) => {
+  let depth = 0;
+  for (let at = open; at < text.length; at++) {
+    if (text[at] === "{") depth += 1;
+    if (text[at] !== "}") continue;
+    depth -= 1;
+    if (depth === 0) return at;
+  }
+  return text.length - 1;
+};
+
 export const bodyRange = (source: string, line: number, column: number): [number, number] => {
   const text = stripSwift(source);
-  const lineStarts = [0];
-  for (let i = 0; i < text.length; i++) if (text[i] === "\n") lineStarts.push(i + 1);
-  const at = (lineStarts[line - 1] ?? text.length) + Math.max(0, column - 1);
-  const lineOf = (offset: number) => {
-    let lo = 0;
-    let hi = lineStarts.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (lineStarts[mid]! <= offset) lo = mid;
-      else hi = mid - 1;
-    }
-    return lo + 1;
-  };
-  // The body's brace: the first { after the declaration, before any ; or a blank line ends it.
-  let open = -1;
-  for (let i = at; i < text.length && i < at + 2000; i++) {
-    const c = text[i];
-    if (c === "{") {
-      open = i;
-      break;
-    }
-    if (c === ";" || c === "}" || (c === "\n" && text[i + 1] === "\n")) break;
-  }
+  const lineStarts = lineStartsOf(text);
+  const start = (lineStarts[line - 1] ?? text.length) + Math.max(0, column - 1);
+  const open = bodyBrace(text, start);
   if (open < 0) return [line, line];
-  let depth = 0;
-  for (let i = open; i < text.length; i++) {
-    if (text[i] === "{") depth++;
-    else if (text[i] === "}" && --depth === 0) return [line, lineOf(i)];
+  return [line, lineAt(lineStarts, closingBrace(text, open))];
+};
+
+// How a declaration named `identifier` starts: `init(`/`subscript(`, or `var`/`let`/`func`/`case`.
+const declarationPattern = (identifier: string) => {
+  const escaped = identifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (identifier === "init" || identifier === "subscript") {
+    return new RegExp(String.raw`\b${escaped}\s*[(<]`, "g");
   }
-  return [line, lineOf(text.length - 1)];
+  return new RegExp(String.raw`\b(?:var|let|func|case)\s+${escaped}\b`, "g");
 };
 
-// Which declaration named `identifier` (by var/let/func/init/subscript) in the file the one at `line` is.
+// Which declaration named `identifier` (by var/let/func/init/subscript) in the file the one at
+// `line` is.
 export const nthDeclaration = (source: string, name: string, line: number): number => {
-  const ident = /'([^'(]+)/.exec(name)?.[1]?.trim();
-  if (!ident) return 0;
-  const text = stripSwift(source).split("\n").slice(0, Math.max(0, line - 1)).join("\n");
-  const escaped = ident.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const decl = ident === "init" || ident === "subscript" ? new RegExp(String.raw`\b${escaped}\s*[(<]`, "g") : new RegExp(String.raw`\b(?:var|let|func|case)\s+${escaped}\b`, "g");
-  return [...text.matchAll(decl)].length;
+  const identifier = /'([^'(]+)/.exec(name)?.[1]?.trim();
+  if (!identifier) return 0;
+  const before = stripSwift(source).split("\n").slice(0, Math.max(0, line - 1)).join("\n");
+  return [...before.matchAll(declarationPattern(identifier))].length;
 };
 
-export const overlaps = (ranges: ReadonlyArray<readonly [number, number]>, from: number, to: number) => ranges.some(([a, b]) => a <= to && b >= from);
-export const covered = (ranges: ReadonlyArray<readonly [number, number]>, from: number, to: number) => {
-  for (let l = from; l <= to; l++) if (!ranges.some(([a, b]) => a <= l && l <= b)) return false;
+type LineRanges = ReadonlyArray<readonly [number, number]>;
+
+export const overlaps = (ranges: LineRanges, from: number, to: number) =>
+  ranges.some(([first, last]) => first <= to && last >= from);
+
+const inRanges = (ranges: LineRanges, line: number) =>
+  ranges.some(([first, last]) => first <= line && line <= last);
+
+export const covered = (ranges: LineRanges, from: number, to: number) => {
+  for (let line = from; line <= to; line++) {
+    if (!inRanges(ranges, line)) return false;
+  }
   return true;
 };

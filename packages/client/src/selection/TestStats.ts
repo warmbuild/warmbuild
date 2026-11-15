@@ -1,6 +1,9 @@
 import type { TestKind, TestStat } from "@warmbuild/api/TestStats";
 
-const seconds = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`);
+const seconds = (ms: number) => {
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`;
+};
 
 const HEADS: Record<TestKind, string> = {
   slow: "slowest tests (median of the jobs that recorded them)",
@@ -8,14 +11,39 @@ const HEADS: Record<TestKind, string> = {
   failing: "failing tests (failed every run of a job)",
 };
 
+// In how many jobs the test was slow, flaky or failing.
+const jobsText = (kind: TestKind, test: TestStat) => {
+  if (kind === "slow") return `${test.jobs} job${test.jobs === 1 ? "" : "s"}`;
+  const matching = kind === "flaky" ? test.flakyJobs : test.failedJobs;
+  return `${matching} of ${test.jobs} jobs`;
+};
+
+const lastText = (test: TestStat) => {
+  const pr = test.lastPr === null ? "" : ` in PR #${test.lastPr}`;
+  return `last ${test.lastResult.toLowerCase() || "?"}${pr}`;
+};
+
+// The id, then for slow tests the time and the jobs, for the others the jobs and the last result.
+const rowOf = (kind: TestKind, test: TestStat): [string, string, string] => {
+  if (kind === "slow") {
+    const time = `${seconds(test.medianMs)} (max ${seconds(test.maxMs)})`;
+    return [test.id, time, jobsText(kind, test)];
+  }
+  return [test.id, jobsText(kind, test), lastText(test)];
+};
+
 // A table of the slowest, flaky or failing tests over a repository's recent CI jobs.
-export const formatTestStats = (repository: string, kind: TestKind, tests: ReadonlyArray<TestStat>): Array<string> => {
+export const formatTestStats = (
+  repository: string,
+  kind: TestKind,
+  tests: ReadonlyArray<TestStat>,
+): Array<string> => {
   if (tests.length === 0) return [`${repository}: no ${kind} tests in the recent CI reports`];
-  const rows = tests.map((t) => {
-    const count = kind === "slow" ? `${t.jobs} job${t.jobs === 1 ? "" : "s"}` : `${kind === "flaky" ? t.flakyJobs : t.failedJobs} of ${t.jobs} jobs`;
-    const last = `last ${t.lastResult.toLowerCase() || "?"}${t.lastPr === null ? "" : ` in PR #${t.lastPr}`}`;
-    return [t.id, kind === "slow" ? `${seconds(t.medianMs)} (max ${seconds(t.maxMs)})` : count, kind === "slow" ? count : last];
-  });
-  const widths = [0, 1].map((i) => Math.max(...rows.map((r) => r[i]!.length)));
-  return [`${repository}: ${HEADS[kind]}`, "", ...rows.map((r) => `${r[0]!.padEnd(widths[0]!)}  ${r[1]!.padEnd(widths[1]!)}  ${r[2]}`)];
+  const rows = tests.map((test) => rowOf(kind, test));
+  const idWidth = Math.max(...rows.map((row) => row[0].length));
+  const secondWidth = Math.max(...rows.map((row) => row[1].length));
+  const lines = rows.map(
+    ([id, second, third]) => `${id.padEnd(idWidth)}  ${second.padEnd(secondWidth)}  ${third}`,
+  );
+  return [`${repository}: ${HEADS[kind]}`, "", ...lines];
 };

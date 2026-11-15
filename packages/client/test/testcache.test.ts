@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, type FileSystem } from "effect";
+import { Effect, type FileSystem, Schema } from "effect";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -9,7 +9,8 @@ import type { TestRun } from "@warmbuild/api/CiReport";
 import { testCacheOf } from "../src/report-inputs.ts";
 import { inReport } from "./report-harness.ts";
 import { contentOf, normalized, treeHash } from "../src/testcache/Products.ts";
-import { forcedOff, keyOf, markdown, parseArgs, plan, scopeOf, testTargets, type KeyInputs } from "../src/testcache/Plan.ts";
+import { forcedOff, keyOf, markdown, parseArgs, Plan, plan, scopeOf, testTargets, type KeyInputs } from "../src/testcache/Plan.ts";
+import { matchDevice, parseDestination } from "../src/testcache/command.ts";
 import { summarizeTests } from "../src/TestSummary.ts";
 
 // A 64-bit Mach-O with a UUID, a symbol table holding one debug-map entry (N_OSO, whose value is
@@ -349,5 +350,42 @@ describe("tool outputs that differ between clean builds", () => {
     expect(a.equals(await metal(lib("OrqnTH", "x")))).toBe(false);
     const release = Buffer.from("MTLB\0\0NAME\0splats\0bitcode", "latin1");
     expect((await metal(release)).equals(release)).toBe(true);
+  });
+});
+
+describe("the test-result cache plan file", () => {
+  it("decodes the plan it writes", () => {
+    const written = plan(planFixture.targets, "", [found(planFixture.targets[1]!.key, "AppUITests")], null, 5);
+    const decoded = Schema.decodeUnknownSync(Plan)(JSON.parse(JSON.stringify(written)));
+    expect(decoded).toEqual(written);
+    expect(() => Schema.decodeUnknownSync(Plan)({ ...written, tests: "maybe" })).toThrow();
+  });
+});
+
+describe("test destinations", () => {
+  const runtimes = [
+    { identifier: "iOS-26-0", version: "26.0" },
+    { identifier: "iOS-27-2", version: "27.2" },
+  ];
+  const runtimeOf = (id: string) => runtimes.find((runtime) => runtime.identifier === id);
+  const device = (runtime: string, udid: string, name = "iPhone 17") => ({ runtime, device: { udid, name } });
+  const devices = [device("iOS-26-0", "OLD"), device("iOS-27-2", "NEW"), device("iOS-27-2", "PAD", "iPad")];
+
+  it("reads xcodebuild's key=value list, trimming each part", () => {
+    expect(parseDestination("platform=iOS Simulator, name=iPhone 17 ,OS=latest,")).toEqual({
+      platform: "iOS Simulator",
+      name: "iPhone 17",
+      OS: "latest",
+    });
+  });
+
+  it("matches by id first, else the newest runtime's device of that name and OS", () => {
+    const match = (destination: string) => matchDevice(parseDestination(destination), devices, runtimeOf)?.device.udid;
+    expect(match("id=OLD,name=iPad")).toBe("OLD");
+    expect(match("name=iPhone 17")).toBe("NEW");
+    expect(match("name=iPhone 17,OS=latest")).toBe("NEW");
+    expect(match("name=iPhone 17,OS=26.0")).toBe("OLD");
+    expect(match("name=iPhone 17,OS=25.0")).toBeUndefined();
+    expect(match("platform=iOS Simulator")).toBeUndefined();
   });
 });

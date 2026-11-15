@@ -1,5 +1,7 @@
 import { dirname, join } from "node:path";
+import { Option, Schema } from "effect";
 import { parse } from "yaml";
+import type { ReadFile } from "../checkout-files.ts";
 
 // The test targets `xcodebuild test -scheme …` can run. xcodebuild refuses the whole run when an
 // -only-testing or -skip-testing names a target the scheme (or its test plan) does not hold, so
@@ -12,127 +14,230 @@ export interface SchemeTargets {
   readonly source: string;
 }
 
-const isTestType = (type: unknown) => typeof type === "string" && /^bundle\.(unit-test|ui-testing)$/.test(type);
+const TEST_BUNDLE_TYPE = /^bundle\.(unit-test|ui-testing)$/;
+const PBX_TEST_PRODUCT = /\.bundle\.(unit-test|ui-testing)$/;
+const XCODEGEN_SPEC = /(^|\/)project\.yml$/;
+
+const isTestType = (type: unknown) => typeof type === "string" && TEST_BUNDLE_TYPE.test(type);
+
+// An .xctestplan: JSON naming its test targets.
+const TestPlan = Schema.fromJsonString(
+  Schema.Struct({
+    testTargets: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          target: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String) })),
+        }),
+      ),
+    ),
+  }),
+);
 
 const planTargets = (text: string | null): Array<string> | null => {
   if (text === null) return null;
+  const plan = Schema.decodeUnknownOption(TestPlan)(text);
+  if (Option.isNone(plan)) return null;
+  const entries = plan.value.testTargets ?? [];
+  return entries.flatMap((entry) => (entry.target?.name ? [entry.target.name] : []));
+};
+
+// The targets of several test plans; null when one cannot be read.
+const allPlanTargets = (texts: ReadonlyArray<string | null>): Array<string> | null => {
+  const names: Array<string> = [];
+  for (const text of texts) {
+    const planNames = planTargets(text);
+    if (!planNames) return null;
+    names.push(...planNames);
+  }
+  return names;
+};
+
+// A scheme's test entry: a target name, `{ name: … }` / `{ target: … }`, or `package: Pkg/Target`
+// (a local package's test target added to the scheme).
+const entryName = (entry: unknown): string | null => {
+  if (typeof entry === "string") return entry;
+  if (!entry || typeof entry !== "object") return null;
+  const fields = entry as { name?: unknown; target?: unknown; package?: unknown };
+  if (typeof fields.name === "string") return fields.name;
+  if (typeof fields.target === "string") return fields.target;
+  if (typeof fields.package === "string") return fields.package.split("/").pop() ?? null;
+  return null;
+};
+
+const entryNames = (entries: unknown) =>
+  Array.isArray(entries) ? entries.flatMap((entry) => entryName(entry) ?? []) : [];
+
+const objectOr = <A>(value: unknown, fallback: A): A =>
+  (value && typeof value === "object" ? value : fallback) as A;
+
+const parseYaml = (text: string): unknown => {
   try {
-    const plan = JSON.parse(text) as { testTargets?: Array<{ target?: { name?: string } }> };
-    return (plan.testTargets ?? []).flatMap((t) => (t.target?.name ? [t.target.name] : []));
+    return parse(text);
   } catch {
-    return null;
+    return undefined;
   }
 };
 
-const entryName = (e: unknown): string | null => {
-  if (typeof e === "string") return e;
-  if (e && typeof e === "object") {
-    const o = e as { name?: unknown; target?: unknown; package?: unknown };
-    for (const v of [o.name, o.target]) if (typeof v === "string") return v;
-    // `package: Name/TargetName` (a local package's test target added to the scheme).
-    if (typeof o.package === "string") return o.package.split("/").pop() ?? null;
-  }
-  return null;
+type XcodegenTargets = Record<string, Record<string, unknown> | null>;
+
+interface SchemeSpec {
+  readonly test?: { readonly targets?: unknown; readonly testPlans?: unknown };
+}
+
+// A target's own `scheme:` block.
+interface TargetScheme {
+  readonly testTargets?: unknown;
+  readonly testPlans?: unknown;
+}
+
+const planPath = (plan: unknown) => {
+  if (typeof plan === "string") return plan;
+  if (plan && typeof plan === "object") return (plan as { path?: unknown }).path;
+  return undefined;
 };
+
+// XcodeGen's `testPlans:` entries (paths relative to the spec), read; null when one is unreadable.
+const xcodegenPlanTargets = (plans: unknown, dir: string, read: ReadFile) => {
+  if (!Array.isArray(plans) || plans.length === 0) return null;
+  const texts = plans.map((plan) => {
+    const path = planPath(plan);
+    return typeof path === "string" ? read(join(dir, path)) : null;
+  });
+  return allPlanTargets(texts);
+};
+
+const declaredTestTargets = (targets: XcodegenTargets) =>
+  Object.entries(targets).flatMap(([name, target]) => (isTestType(target?.type) ? [name] : []));
 
 // One XcodeGen spec: the named scheme's test targets (schemes:, a target's own scheme:, or the
 // test plans either names), or every test target the spec declares.
-const fromProjectYml = (text: string, dir: string, scheme: string | undefined, read: (path: string) => string | null): Array<string> | null => {
-  let spec: Record<string, unknown>;
-  try {
-    spec = parse(text) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
+const fromProjectYml = (
+  text: string,
+  dir: string,
+  scheme: string | undefined,
+  read: ReadFile,
+): Array<string> | null => {
+  const spec = parseYaml(text);
   if (!spec || typeof spec !== "object") return null;
-  const targets = (spec.targets && typeof spec.targets === "object" ? spec.targets : {}) as Record<string, Record<string, unknown> | null>;
-  if (!scheme) return Object.entries(targets).flatMap(([name, t]) => (isTestType(t?.type) ? [name] : []));
-  const fromPlans = (plans: unknown): Array<string> | null => {
-    if (!Array.isArray(plans) || plans.length === 0) return null;
-    const out: Array<string> = [];
-    for (const p of plans) {
-      const path = typeof p === "string" ? p : p && typeof p === "object" ? (p as { path?: unknown }).path : undefined;
-      const names = typeof path === "string" ? planTargets(read(join(dir, path))) : null;
-      if (!names) return null;
-      out.push(...names);
-    }
-    return out;
-  };
-  const schemes = (spec.schemes && typeof spec.schemes === "object" ? spec.schemes : {}) as Record<string, { test?: { targets?: unknown; testPlans?: unknown } } | null>;
-  const s = schemes[scheme];
-  if (s) {
-    const plans = s.test?.testPlans;
-    if (plans !== undefined) return fromPlans(plans);
-    return Array.isArray(s.test?.targets) ? s.test.targets.flatMap((e) => entryName(e) ?? []) : [];
+  const fields = spec as Record<string, unknown>;
+  const targets = objectOr<XcodegenTargets>(fields.targets, {});
+  if (!scheme) return declaredTestTargets(targets);
+  const schemes = objectOr<Record<string, SchemeSpec | null>>(fields.schemes, {});
+  const named = schemes[scheme];
+  if (named) {
+    const plans = named.test?.testPlans;
+    if (plans !== undefined) return xcodegenPlanTargets(plans, dir, read);
+    return entryNames(named.test?.targets);
   }
   // A target's own `scheme:` makes a scheme named after the target.
-  const own = targets[scheme]?.scheme as { testTargets?: unknown; testPlans?: unknown } | undefined;
-  if (own && typeof own === "object") {
-    if (own.testPlans !== undefined) return fromPlans(own.testPlans);
-    return Array.isArray(own.testTargets) ? own.testTargets.flatMap((e) => entryName(e) ?? []) : [];
-  }
-  return null;
+  const own = targets[scheme]?.scheme as TargetScheme | undefined;
+  if (!own || typeof own !== "object") return null;
+  if (own.testPlans !== undefined) return xcodegenPlanTargets(own.testPlans, dir, read);
+  return entryNames(own.testTargets);
 };
 
-const xmlAttr = (tag: string, name: string) => new RegExp(`\\b${name}\\s*=\\s*"([^"]*)"`).exec(tag)?.[1];
+const xmlAttr = (tag: string, name: string) =>
+  new RegExp(`\\b${name}\\s*=\\s*"([^"]*)"`).exec(tag)?.[1];
+
+const CONTAINER_PREFIX = "container:";
+
+// A test plan reference is relative to the directory holding the .xcodeproj.
+const referencedPlanPath = (reference: string | undefined, projectDir: string) => {
+  if (!reference?.startsWith(CONTAINER_PREFIX)) return null;
+  return join(dirname(projectDir), reference.slice(CONTAINER_PREFIX.length));
+};
 
 // A shared .xcscheme: its Testables, or the test plans it references.
-const fromXcscheme = (text: string, projectDir: string, read: (path: string) => string | null): Array<string> | null => {
+const fromXcscheme = (text: string, projectDir: string, read: ReadFile): Array<string> | null => {
   const testAction = /<TestAction\b[\s\S]*?<\/TestAction>/.exec(text)?.[0];
   if (!testAction) return [];
-  const plans = [...testAction.matchAll(/<TestPlanReference\b[^>]*>/g)].map((m) => xmlAttr(m[0], "reference"));
-  if (plans.length > 0) {
-    const out: Array<string> = [];
-    for (const ref of plans) {
-      const path = ref?.startsWith("container:") ? join(dirname(projectDir), ref.slice("container:".length)) : null;
-      const names = path ? planTargets(read(path)) : null;
-      if (!names) return null;
-      out.push(...names);
-    }
-    return out;
+  const planTags = [...testAction.matchAll(/<TestPlanReference\b[^>]*>/g)];
+  if (planTags.length > 0) {
+    const texts = planTags.map((tag) => {
+      const path = referencedPlanPath(xmlAttr(tag[0], "reference"), projectDir);
+      return path ? read(path) : null;
+    });
+    return allPlanTargets(texts);
   }
   const testables = /<Testables>[\s\S]*?<\/Testables>/.exec(testAction)?.[0] ?? "";
-  return [...testables.matchAll(/<BuildableReference\b[^>]*>/g)].flatMap((m) => xmlAttr(m[0], "BlueprintName") ?? []);
+  const references = [...testables.matchAll(/<BuildableReference\b[^>]*>/g)];
+  return references.flatMap((tag) => xmlAttr(tag[0], "BlueprintName") ?? []);
 };
 
 // Every native test target of a project.pbxproj.
 const fromPbxproj = (text: string): Array<string> => {
-  const out: Array<string> = [];
-  for (const m of text.matchAll(/isa = PBXNativeTarget;([\s\S]*?)\n\t\t};/g)) {
-    const body = m[1]!;
+  const names: Array<string> = [];
+  for (const match of text.matchAll(/isa = PBXNativeTarget;([\s\S]*?)\n\t\t};/g)) {
+    const body = match[1]!;
     const type = /productType = "([^"]+)";/.exec(body)?.[1] ?? "";
     const name = /\n\t\t\tname = "?([^";\n]+)"?;/.exec(body)?.[1];
-    if (name && /\.bundle\.(unit-test|ui-testing)$/.test(type)) out.push(name);
+    if (name && PBX_TEST_PRODUCT.test(type)) names.push(name);
   }
-  return out;
+  return names;
 };
 
-export const schemeTargets = (paths: ReadonlyArray<string>, read: (path: string) => string | null, scheme?: string): SchemeTargets => {
-  const found = new Set<string>();
+interface Found {
+  readonly names: ReadonlyArray<string>;
+  readonly sources: ReadonlyArray<string>;
+}
+
+const fromXcodegen = (paths: ReadonlyArray<string>, read: ReadFile, scheme?: string): Found => {
+  const names: Array<string> = [];
   const sources: Array<string> = [];
-  for (const p of paths.filter((p) => /(^|\/)project\.yml$/.test(p))) {
-    const text = read(p);
-    const names = text === null ? null : fromProjectYml(text, dirname(p), scheme, read);
-    if (names === null) continue;
-    names.forEach((n) => found.add(n));
-    sources.push(p);
+  for (const path of paths.filter((candidate) => XCODEGEN_SPEC.test(candidate))) {
+    const text = read(path);
+    const specNames = text === null ? null : fromProjectYml(text, dirname(path), scheme, read);
+    if (specNames === null) continue;
+    names.push(...specNames);
+    sources.push(path);
   }
-  if (sources.length === 0) {
-    if (scheme) {
-      const file = paths.find((p) => p.endsWith(`/xcshareddata/xcschemes/${scheme}.xcscheme`));
-      const text = file ? read(file) : null;
-      const project = file?.slice(0, file.indexOf("/xcshareddata/"));
-      const names = text !== null && project ? fromXcscheme(text, project, read) : null;
-      if (names) return { targets: new Set(names), source: file! };
-    } else {
-      for (const p of paths.filter((p) => p.endsWith(".xcodeproj/project.pbxproj"))) {
-        const text = read(p);
-        if (text === null) continue;
-        fromPbxproj(text).forEach((n) => found.add(n));
-        sources.push(p);
-      }
-    }
+  return { names, sources };
+};
+
+// The shared scheme of that name in an .xcodeproj.
+const fromSharedScheme = (
+  paths: ReadonlyArray<string>,
+  read: ReadFile,
+  scheme: string,
+): SchemeTargets | undefined => {
+  const file = paths.find((path) => path.endsWith(`/xcshareddata/xcschemes/${scheme}.xcscheme`));
+  if (!file) return undefined;
+  const text = read(file);
+  const project = file.slice(0, file.indexOf("/xcshareddata/"));
+  const names = text !== null && project ? fromXcscheme(text, project, read) : null;
+  return names ? { targets: new Set(names), source: file } : undefined;
+};
+
+const fromProjects = (paths: ReadonlyArray<string>, read: ReadFile): Found => {
+  const names: Array<string> = [];
+  const sources: Array<string> = [];
+  const projects = paths.filter((candidate) => candidate.endsWith(".xcodeproj/project.pbxproj"));
+  for (const path of projects) {
+    const text = read(path);
+    if (text === null) continue;
+    names.push(...fromPbxproj(text));
+    sources.push(path);
   }
-  if (sources.length === 0) return { targets: null, source: scheme ? `no scheme ${scheme} found` : "no Xcode project found" };
-  return { targets: found, source: sources.join(", ") };
+  return { names, sources };
+};
+
+const notFound = (scheme: string | undefined): SchemeTargets => ({
+  targets: null,
+  source: scheme ? `no scheme ${scheme} found` : "no Xcode project found",
+});
+
+const fromFound = (found: Found): SchemeTargets | undefined =>
+  found.sources.length > 0
+    ? { targets: new Set(found.names), source: found.sources.join(", ") }
+    : undefined;
+
+export const schemeTargets = (
+  paths: ReadonlyArray<string>,
+  read: ReadFile,
+  scheme?: string,
+): SchemeTargets => {
+  const xcodegen = fromFound(fromXcodegen(paths, read, scheme));
+  if (xcodegen) return xcodegen;
+  if (scheme) return fromSharedScheme(paths, read, scheme) ?? notFound(scheme);
+  return fromFound(fromProjects(paths, read)) ?? notFound(scheme);
 };

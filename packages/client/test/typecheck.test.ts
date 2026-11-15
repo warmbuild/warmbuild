@@ -15,13 +15,14 @@ import { inReport, parsedLog } from "./report-harness.ts";
 import { finishTypecheck } from "../src/typecheck/Collect.ts";
 import { typecheckNotes } from "../src/typecheck/Notes.ts";
 import { NodeServices } from "@effect/platform-node";
-import { ConfigProvider, Effect, Layer } from "effect";
+import { ConfigProvider, Effect, Layer, Schema } from "effect";
 import {
   bodyRange,
   c99,
   changedRanges,
   nthDeclaration,
   type PlanOptions,
+  TypecheckPlan,
   planTypecheck,
   xcconfigLines,
 } from "../src/typecheck/Plan.ts";
@@ -242,6 +243,8 @@ describe("type-check plan", () => {
     expect(lines[0]).toBe("WARMBUILD_TYPECHECK_FLAGS_NO = -Xfrontend -warn-long-function-bodies=100 -Xfrontend -warn-long-expression-type-checking=100");
     expect(xcconfigLines({ ...plan, targets: [] })).toEqual([]);
     expect(c99("My-App Widget")).toBe("My_App_Widget");
+    const decode = Schema.decodeUnknownSync(TypecheckPlan);
+    expect(decode(JSON.parse(JSON.stringify(plan)))).toEqual(plan);
     }),
   );
 
@@ -420,5 +423,16 @@ describe("type-check report", () => {
     expect(view.slowest[0]).toMatchObject({ ms: 900, maxMs: 2000, jobs: 3 });
     expect(view.baselines).toEqual([{ file: "A.swift", name: "getter for property 'body'", nth: 0, ms: 850, jobs: 2 }]);
     expect(findings(reports).find((f) => f.kind === "slow-typecheck")?.items[0]).toEqual({ name: "A.swift:10 getter for property 'body'", value: "0.9 s (median of 3)" });
+  });
+});
+
+describe("declaration bodies", () => {
+  it("ends at the closing brace, at the declaration's line without a body, at the end unclosed", () => {
+    const source = "struct A {\n  func f() {\n    if x { y() }\n  }\n  var v: Int\n\n  func g() {\n";
+    expect(bodyRange(source, 2, 3)).toEqual([2, 4]);
+    expect(bodyRange(source, 5, 3)).toEqual([5, 5]);
+    expect(bodyRange(source, 7, 3)).toEqual([7, 7]);
+    // A brace inside a string or comment does not close the body.
+    expect(bodyRange('func h() { let s = "}" // }\n}\n', 1, 1)).toEqual([1, 2]);
   });
 });

@@ -146,7 +146,8 @@ export const formatModules = (
 const pullsText = (stat: ModuleStat) => {
   if (!stat.pulls.length) return "";
   const pulls = stat.pulls.slice(0, SHOWN_PULLS);
-  return `; recompiles with ${pulls.map((pull) => `${pull.target} (${pct(pull.share)})`).join(", ")}`;
+  const shares = pulls.map((pull) => `${pull.target} (${pct(pull.share)})`);
+  return `; recompiles with ${shares.join(", ")}`;
 };
 
 export const moduleLine = (stat: ModuleStat) =>
