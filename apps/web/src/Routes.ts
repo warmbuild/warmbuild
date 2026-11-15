@@ -2,16 +2,30 @@ import { SESSION_COOKIE } from "@warmbuild/api";
 import { hmacKey, randomToken } from "@warmbuild/backend/crypto";
 import { Protocol } from "@warmbuild/api";
 import { Effect } from "effect";
-import type { Env } from "./env.ts";
+import { markMilestone, recordEvent, visitOf } from "@warmbuild/backend/Events";
+import type { Env, WebEnv } from "./env.ts";
 import { GitHub } from "./GitHub.ts";
 import { membershipsOf } from "./Http.ts";
-import { cookie, readCookie, SESSION_DAYS, SIGNED_IN_HINT, signSession, signState, verifyState } from "./Sessions.ts";
-import { Store } from "./Store.ts";
+import { AUTO_REDEEM_SLACK_MS, CODE, InviteLinks, linkStatus, normalizeCode, redeemInviteLink } from "./InviteLinks.ts";
+import {
+  cookie,
+  INVITE_COOKIE,
+  INVITE_DAYS,
+  readCookie,
+  SESSION_DAYS,
+  SIGNED_IN_HINT,
+  signInvite,
+  signSession,
+  signState,
+  verifyInvite,
+  verifyState,
+} from "./Sessions.ts";
+import { type NewTenant, Store } from "./Store.ts";
 
 const STATE_COOKIE = "wb_oauth";
 export const DASHBOARD = "/app/";
 
-type Run = <A, E>(effect: Effect.Effect<A, E, GitHub | Store>) => Promise<A>;
+type Run = <A, E>(effect: Effect.Effect<A, E, GitHub | Store | InviteLinks | WebEnv>) => Promise<A>;
 
 const safeNext = (next: string | null) => (next && next.startsWith("/") && !next.startsWith("//") ? next : DASHBOARD);
 
@@ -21,12 +35,97 @@ const redirect = (location: string, cookies: Array<string> = []) => {
   return new Response(null, { status: 302, headers });
 };
 
-const page = (status: number, title: string, text: string) =>
+const page = (status: number, title: string, text: string, headers: Record<string, string> = {}) =>
   new Response(
     `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title>` +
       `<body style="font:16px system-ui;max-width:36rem;margin:4rem auto;padding:0 1rem"><h1>${title}</h1><p>${text}</p><p><a href="/">Warmbuild</a></p>`,
-    { status, headers: { "content-type": "text/html; charset=utf-8" } },
+    { status, headers: { "content-type": "text/html; charset=utf-8", ...headers } },
   );
+
+const auditNew = (env: Env, created: ReadonlyArray<NewTenant>) =>
+  Effect.gen(function* () {
+    const store = yield* Store;
+    for (const t of created) {
+      if (!t.approved) continue;
+      yield* store.audit({ adminId: "auto", action: "status:approved", tenantId: t.id, detail: { login: t.login, auto: true } });
+      yield* Effect.promise(() => markMilestone(env.DB, env.EVENTS, t.id, "approved", "auto").catch(() => false));
+    }
+  });
+
+// GET /r/<code>: an invite link. A good one sets a signed cookie that survives the GitHub sign-in
+// and the App install, then sends the visitor on: to the dashboard when signed in, else to the
+// landing page. A bad one says so; signing up still works, without the invite.
+export const inviteVisit = async (env: Env, request: Request, run: Run) => {
+  let raw = "";
+  try {
+    raw = decodeURIComponent(new URL(request.url).pathname.slice("/r/".length)).replace(/\/+$/, "");
+  } catch {
+    raw = "";
+  }
+  const code = normalizeCode(raw);
+  const found = CODE.test(code) ? await run(InviteLinks.use((l) => l.byCode(code))) : undefined;
+  const link = found && found._tag === "Some" ? found.value : undefined;
+  const status = link ? linkStatus(link) : "unknown";
+  recordEvent(env.EVENTS, { ...visitOf(request), path: "/r/", name: "invite_visit", invite: link?.code ?? (CODE.test(code) ? code : "invalid"), detail: status });
+  if (!link || status !== "active") {
+    const why =
+      status === "expired" ? "has expired" : status === "exhausted" ? "has been used by as many accounts as it allows" : status === "disabled" ? "is no longer active" : "is not one we know";
+    return page(
+      status === "unknown" ? 404 : 410,
+      "This invite link can’t be used",
+      `The link ${why}. You can still sign up: install the GitHub App and your account is set up as usual. <a href="/auth/github/login?next=${encodeURIComponent(DASHBOARD)}">Sign up with GitHub</a>`,
+      { "cache-control": "no-store" },
+    );
+  }
+  const secure = env.PUBLIC_URL.startsWith("https:");
+  const value = await signInvite(env.SESSION_SECRET, { code: link.code, visitedAt: Date.now() });
+  const signedIn = readCookie(request, SIGNED_IN_HINT) === "1";
+  return redirect(signedIn ? DASHBOARD : `/?invite=${encodeURIComponent(link.code)}`, [cookie(INVITE_COOKIE, value, { maxAge: INVITE_DAYS * 86_400, secure })]);
+};
+
+// At sign-in with an invite cookie: remember the claim for the installation webhook, and redeem
+// it right away for the account just installed (the installation id /setup passed on), or else for
+// the one account the user administers that was installed since the visit.
+const attachInvite = (
+  userId: string,
+  memberships: ReadonlyArray<{ readonly installation: { readonly id: string; readonly account: { readonly id: string } }; readonly role: "admin" | "member" }>,
+  invite: { readonly code: string; readonly visitedAt: number },
+  installedId: string | null,
+) =>
+  Effect.gen(function* () {
+    const links = yield* InviteLinks;
+    const store = yield* Store;
+    const link = yield* links.byCode(invite.code);
+    if (link._tag === "None" || linkStatus(link.value) !== "active") return false;
+    yield* links.claim(userId, link.value.id, invite.visitedAt);
+    let eligible: Array<string> = [];
+    for (const m of memberships) {
+      if (m.role !== "admin") continue;
+      const tenant = yield* store.tenant(m.installation.account.id);
+      if (tenant._tag === "None" || tenant.value.status === "revoked") continue;
+      if ((yield* links.redemptionOf(tenant.value.id))._tag === "Some") continue;
+      if (installedId && m.installation.id === installedId) {
+        eligible = [tenant.value.id];
+        break;
+      }
+      if (tenant.value.created_at >= invite.visitedAt - AUTO_REDEEM_SLACK_MS) eligible.push(tenant.value.id);
+    }
+    if (eligible.length !== 1) return false;
+    const result = yield* redeemInviteLink(eligible[0]!, link.value.id, userId);
+    return result._tag === "Redeemed";
+  });
+
+// The installer's invite claim, redeemed for an account installed since their visit.
+const redeemClaim = (userId: string, tenantId: string) =>
+  Effect.gen(function* () {
+    const links = yield* InviteLinks;
+    const store = yield* Store;
+    const claim = yield* links.claimOf(userId);
+    if (claim._tag === "None") return;
+    const tenant = yield* store.tenant(tenantId);
+    if (tenant._tag === "None" || tenant.value.created_at < claim.value.visitedAt - AUTO_REDEEM_SLACK_MS) return;
+    yield* redeemInviteLink(tenantId, claim.value.linkId, userId);
+  });
 
 // GET /auth/github: off to GitHub with a signed state that also lives in a cookie.
 export const startLogin = async (env: Env, request: Request) => {
@@ -50,16 +149,22 @@ export const finishLogin = async (env: Env, request: Request, run: Run) => {
     return page(400, "Sign-in expired", 'That sign-in link is no longer valid. <a href="/auth/github/login">Try again</a>.');
   }
   const secure = env.PUBLIC_URL.startsWith("https:");
+  const invite = await verifyInvite(env.SESSION_SECRET, readCookie(request, INVITE_COOKIE));
+  const installedId = new URL(state.next, "https://next.invalid").searchParams.get("installed") || null;
   try {
-    const user = await run(
+    const { user, redeemed } = await run(
       Effect.gen(function* () {
         const github = yield* GitHub;
         const store = yield* Store;
         const token = yield* github.exchangeCode(code, `${env.PUBLIC_URL}/auth/github/callback`);
         const user = yield* github.user(token);
         const memberships = yield* membershipsOf(token);
-        yield* store.signIn(user, memberships);
-        return user;
+        const signedIn = yield* store.signIn(user, memberships);
+        yield* auditNew(env, signedIn.tenants);
+        recordEvent(env.EVENTS, { name: "sign_in", detail: signedIn.newUser ? "new" : "returning", country: visitOf(request).country });
+        // The sign-in stands even if the invite cannot be attached.
+        const redeemed = invite ? yield* attachInvite(user.id, memberships, invite, installedId).pipe(Effect.orElseSucceed(() => false)) : false;
+        return { user, redeemed };
       }),
     );
     const session = await signSession(env.SESSION_SECRET, { userId: user.id, login: user.login, isAdmin: user.id === env.ADMIN_GITHUB_ID });
@@ -67,6 +172,7 @@ export const finishLogin = async (env: Env, request: Request, run: Run) => {
       cookie(SESSION_COOKIE, session, { maxAge: SESSION_DAYS * 86_400, secure }),
       cookie(SIGNED_IN_HINT, "1", { maxAge: SESSION_DAYS * 86_400, secure, script: true }),
       cookie(STATE_COOKIE, "", { maxAge: 0, secure, path: "/auth" }),
+      ...(redeemed ? [cookie(INVITE_COOKIE, "", { maxAge: 0, secure })] : []),
     ]);
   } catch {
     return page(502, "Sign-in failed", 'GitHub did not complete the sign-in. <a href="/auth/github/login">Try again</a>.');
@@ -102,10 +208,13 @@ const verifySignature = async (secret: string, body: Uint8Array, header: string 
 interface InstallationEvent {
   readonly action: string;
   readonly installation: { readonly id: number; readonly account: { readonly id: number; readonly login: string; readonly type: string } };
+  // The GitHub user who installed or uninstalled.
+  readonly sender?: { readonly id: number; readonly login: string };
 }
 
-// POST /github/webhook: installations create pending tenants; an uninstall drops the installation
-// (the tenant's status is the admin's call).
+// POST /github/webhook: installations create tenants (approved or pending, per the auto_approve
+// setting) and redeem the installer's invite claim; an uninstall drops the installation (the
+// tenant's status is the admin's call).
 export const webhook = async (env: Env, request: Request, run: Run) => {
   if (!env.GITHUB_WEBHOOK_SECRET) return new Response("webhook secret not configured", { status: 503 });
   const body = new Uint8Array(await request.arrayBuffer());
@@ -129,10 +238,14 @@ export const webhook = async (env: Env, request: Request, run: Run) => {
     Effect.gen(function* () {
       const store = yield* Store;
       if (payload.action === "created" || payload.action === "unsuspend" || payload.action === "new_permissions_accepted") {
-        yield* store.installed(installation);
+        const created = yield* store.installed(installation);
         yield* store.audit({ adminId: "github", action: `installation:${payload.action}`, tenantId: installation.account.id, detail: { login: installation.account.login } });
+        yield* auditNew(env, created._tag === "Some" ? [created.value] : []);
+        if (payload.action === "created") recordEvent(env.EVENTS, { name: "app_install", tenantId: installation.account.id, detail: installation.account.type });
+        if (payload.action === "created" && payload.sender) yield* redeemClaim(String(payload.sender.id), installation.account.id).pipe(Effect.ignore);
       } else if (payload.action === "deleted" || payload.action === "suspend") {
         const tenant = yield* store.uninstalled(installation.id);
+        if (payload.action === "deleted") recordEvent(env.EVENTS, { name: "app_uninstall", tenantId: installation.account.id });
         yield* store.audit({ adminId: "github", action: `installation:${payload.action}`, tenantId: tenant._tag === "Some" ? tenant.value : installation.account.id, detail: { login: installation.account.login } });
       }
     }),

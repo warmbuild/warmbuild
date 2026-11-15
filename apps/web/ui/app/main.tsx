@@ -26,6 +26,7 @@ import { call } from "./api.ts";
 import { Problem, useHash, useLoad } from "./hooks.tsx";
 import { CiInsights } from "./ci.tsx";
 import { CrashPage } from "./crashes.tsx";
+import { InviteOffer, InviteWaiting } from "./invites.tsx";
 import { Overview } from "./overview.tsx";
 import { Rules, Tokens } from "./settings.tsx";
 import { RedeemInvite, Team } from "./team.tsx";
@@ -112,6 +113,7 @@ function NoTenants({ me }: { readonly me: Me }) {
   return (
     <div>
       <PageHeader title={`Welcome, ${me.user.login}`} description="Connect a GitHub account to start caching its Xcode builds." />
+      {me.invite && <InviteWaiting invite={me.invite} />}
       <EmptyState
         icon="inbox"
         level={2}
@@ -162,6 +164,7 @@ function TenantView({ me, tenantId, tab, rest }: { readonly me: Me; readonly ten
         />
         <TabLinks label="Account sections" current={tab} items={TABS.map(([id, label]) => ({ id, label, href: `#/t/${tenantId}/${id}` }))} />
       </div>
+      {me.invite && role === "admin" && !t.inviteCode && t.status !== "revoked" && <InviteOffer invite={me.invite} tenant={t} onRedeemed={tenant.reload} />}
       {t.status === "pending" && (
         <Callout tone="warning">
           <b>Waiting for approval.</b> Until then the cache answers “not approved” and builds run without it. Nothing fails.

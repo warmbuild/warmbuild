@@ -8,7 +8,7 @@
 //   ?preview=empty    no accounts, no tokens, no reports, nothing in the admin lists
 //   ?preview=error    every call after /api/me fails
 //   ?preview=loading  every call after /api/me never answers
-import type { ApiToken, CiReport, DayStats, Developer, Insights, Invite, JobRow, Me, Tenant, WriteRule } from "@warmbuild/api";
+import type { ApiToken, CiReport, DayStats, Developer, Insights, Invite, InviteLink, JobRow, Me, Tenant, WriteRule } from "@warmbuild/api";
 import { type Crash, crashGroups, crashSignature } from "@warmbuild/api/Crashes";
 import { Effect } from "effect";
 import type { Client } from "./api.ts";
@@ -206,6 +206,15 @@ const audit = empty
     }));
 
 // Answers after a short delay, so loading states show; fails or hangs in the error and loading scenarios.
+let autoApprove = true;
+let inviteLinks: Array<InviteLink> = empty
+  ? []
+  : [
+      { id: "inl_1", code: "iosdevweekly", url: "https://warmbuild.example/r/iosdevweekly", label: "iOS Dev Weekly, issue 712", creditCents: 10_000, maxRedemptions: 30, redemptions: 18, createdBy: "1", createdAt: NOW - 20 * DAY, expiresAt: null, disabledAt: null, status: "active" },
+      { id: "inl_2", code: "jane-acme", url: "https://warmbuild.example/r/jane-acme", label: "jane", creditCents: 0, maxRedemptions: 5, redemptions: 5, createdBy: "1", createdAt: NOW - 9 * DAY, expiresAt: null, disabledAt: null, status: "exhausted" },
+      { id: "inl_3", code: "h4ckm2qz", url: "https://warmbuild.example/r/h4ckm2qz", label: "twitter", creditCents: 5_000, maxRedemptions: 30, redemptions: 2, createdBy: "1", createdAt: NOW - 70 * DAY, expiresAt: NOW - 10 * DAY, disabledAt: null, status: "expired" },
+    ];
+
 const answer = <A>(value: () => A, ms = 350): Effect.Effect<A, unknown> => {
   if (scenario === "loading") return Effect.never;
   if (scenario === "error") return Effect.fail({ _tag: "Unavailable", message: "The dashboard API did not answer (503). Try again in a minute." }).pipe(Effect.delay(ms));
@@ -246,6 +255,13 @@ const client = {
     revokeInvite: ({ params }: { params: { inviteId: string } }) => answer(() => void (invites = invites.map((i) => (i.id === params.inviteId ? { ...i, revoked: true } : i)))),
     redeemInvite: () => answer(() => ({ tenant: "acme-ios", repository: REPO, expiresAt: NOW + 14 * DAY, webUrl: window.location.origin })),
     me: () => Effect.succeed(me).pipe(Effect.delay(200)),
+    credits: () =>
+      answer(() =>
+        empty
+          ? { balanceCents: 0, entries: [] }
+          : { balanceCents: 10_000, entries: [{ id: 1, amountCents: 10_000, reason: "invite", inviteCode: "iosdevweekly", note: "", createdAt: NOW - 12 * DAY, expiresAt: null }] },
+      ),
+    redeemInviteLink: ({ params }: P) => answer(() => ({ code: "iosdevweekly", creditCents: 10_000, tenant: { ...tenant(params.tenantId), status: "approved" as const, inviteCode: "iosdevweekly" } })),
     tenant: ({ params }: P) => answer(() => tenant(params.tenantId)),
     stats: () => answer(() => ({ available: true, days: empty ? [] : days, timeSavedMs: empty ? 0 : 41 * 3600_000 })),
     tokens: () => answer(() => tokens),
@@ -263,6 +279,47 @@ const client = {
     crash: () => answer(() => ({ repository: REPO, reportId: 1036, index: 0, job: { ...latest.job, runId: "9000036", ref: "refs/pull/1190/merge", pr: 1190 }, crash })),
   },
   admin: {
+    growth: ({ query }: { query: { days?: string } }) =>
+      answer(() => {
+        const n = Number(query.days ?? "30");
+        const daily = Array.from({ length: n }, (_, i) => {
+          const d = new Date(NOW - (n - 1 - i) * DAY).toISOString().slice(0, 10);
+          const v = empty ? 0 : 40 + ((i * 37) % 60);
+          return { day: d, visits: v, installScripts: Math.round(v / 6), signIns: Math.round(v / 15), installs: Math.round(v / 30), activated: i % 4 === 0 ? 1 : 0 };
+        });
+        const sum = (k: "visits" | "installScripts" | "signIns" | "installs" | "activated") => daily.reduce((s, d) => s + d[k], 0);
+        return {
+          days: n,
+          eventsAvailable: true,
+          usageAvailable: true,
+          funnel: { visits: sum("visits"), installScripts: sum("installScripts"), signIns: sum("signIns"), installs: sum("installs"), approved: sum("installs"), ciSessions: Math.round(sum("installs") * 0.7), activated: sum("activated"), warmPullRequests: Math.round(sum("activated") / 2) },
+          events: empty ? {} : { page_view: sum("visits"), install_script: sum("installScripts"), "sign_in:new": sum("signIns"), "sign_in:returning": 41, cli_login: 12, mcp_sign_in: 3, install_copy: 77 },
+          daily,
+          referrers: empty ? [] : [{ host: "news.ycombinator.com", visits: 420 }, { host: "github.com", visits: 133 }, { host: "iosdevweekly.com", visits: 87 }],
+          campaigns: empty ? [] : [{ source: "newsletter", medium: "email", campaign: "launch", visits: 91 }, { source: "twitter", medium: "", campaign: "", visits: 40 }],
+          invites: inviteLinks.map((l, i) => ({ code: l.code, label: l.label, status: l.status, visits: 30 - i * 9, redemptions: Math.max(0, 6 - i * 3), totalRedemptions: l.redemptions, maxRedemptions: l.maxRedemptions })),
+          weeklyActive: Array.from({ length: 12 }, (_, i) => ({ week: new Date(NOW - (11 - i) * 7 * DAY).toISOString().slice(0, 10), tenants: empty ? 0 : 3 + i * 2 })),
+          retention: { week2: { cohort: 14, retained: 9 }, week4: { cohort: 9, retained: 5 } },
+          warmRepositories: empty ? 0 : 11,
+        };
+      }),
+    settings: () => answer(() => ({ autoApprove })),
+    setSettings: ({ payload }: { payload: { autoApprove: boolean } }) => answer(() => ((autoApprove = payload.autoApprove), { autoApprove })),
+    inviteLinks: () => answer(() => inviteLinks),
+    createInviteLink: ({ payload }: { payload: { code: string; label: string; creditCents: number; maxRedemptions: number; expiresInDays: number | null } }) =>
+      answer(() => {
+        const code = payload.code || "k7pq3xwm";
+        const link: InviteLink = { id: `inl_${inviteLinks.length + 10}`, code, url: `${window.location.origin}/r/${code}`, label: payload.label, creditCents: payload.creditCents, maxRedemptions: payload.maxRedemptions, redemptions: 0, createdBy: me.user.id, createdAt: NOW, expiresAt: payload.expiresInDays ? NOW + payload.expiresInDays * DAY : null, disabledAt: null, status: "active" };
+        inviteLinks = [link, ...inviteLinks];
+        return link;
+      }),
+    setInviteLinkActive: ({ params, payload }: { params: { linkId: string }; payload: { active: boolean } }) =>
+      answer(() => {
+        inviteLinks = inviteLinks.map((l) => (l.id === params.linkId ? { ...l, disabledAt: payload.active ? null : NOW, status: payload.active ? "active" : "disabled" } : l));
+        return inviteLinks.find((l) => l.id === params.linkId);
+      }),
+    inviteLinkRedemptions: () =>
+      answer(() => adminTenants.slice(0, 4).map((t, i) => ({ tenantId: t.id, login: t.login, status: t.status, userId: String(100 + i), userLogin: `dev-${i}`, creditCents: 10_000, createdAt: NOW - i * DAY }))),
     tenants: () => answer(() => adminTenants),
     audit: () => answer(() => audit),
     setStatus: ({ params, payload }: P & { payload: { status: Tenant["status"] } }) =>

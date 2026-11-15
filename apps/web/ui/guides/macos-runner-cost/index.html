@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>What macOS runner minutes cost on GitHub Actions, and how to cut them · Warmbuild</title>
+    <meta name="description" content="GitHub’s current per-minute prices for macOS runners, how included usage and rounding work, a worked monthly estimate, and the workflow changes that cut macOS minutes." />
+    <link rel="canonical" href="https://warmbuild.dev/guides/macos-runner-cost/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Warmbuild" />
+    <meta property="og:title" content="What macOS runner minutes cost on GitHub Actions, and how to cut them" />
+    <meta property="og:description" content="Per-minute prices from GitHub’s docs, a worked monthly estimate, and seven levers with the YAML for each." />
+    <meta property="og:url" content="https://warmbuild.dev/guides/macos-runner-cost/" />
+    <meta property="article:published_time" content="2026-11-15" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ea580c' d='M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z'/%3E%3C/svg%3E" />
+    <script>try{var t=localStorage.getItem("warmbuild-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "TechArticle",
+            "headline": "What macOS runner minutes cost on GitHub Actions, and how to cut them",
+            "description": "GitHub’s current per-minute prices for macOS runners, how included usage and rounding work, a worked monthly estimate, and the workflow changes that cut macOS minutes.",
+            "datePublished": "2026-11-15",
+            "dateModified": "2026-11-15",
+            "author": { "@type": "Organization", "name": "Warmbuild", "url": "https://warmbuild.dev/" },
+            "publisher": { "@type": "Organization", "name": "Warmbuild", "url": "https://warmbuild.dev/" },
+            "mainEntityOfPage": "https://warmbuild.dev/guides/macos-runner-cost/",
+            "url": "https://warmbuild.dev/guides/macos-runner-cost/",
+            "about": ["GitHub Actions", "macOS runners", "CI cost"]
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Warmbuild", "item": "https://warmbuild.dev/" },
+              { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://warmbuild.dev/guides/" },
+              { "@type": "ListItem", "position": 3, "name": "What macOS runner minutes cost on GitHub Actions" }
+            ]
+          }
+        ]
+      }
+    </script>
+    <script type="module" src="../main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <!--topbar:/guides/-->
+
+    <div class="frame docs">
+      <nav class="toc" aria-label="On this page">
+        <div class="toc-group">
+          <p class="label">On this page</p>
+          <a href="#prices">The prices</a>
+          <a href="#billing">How billing counts</a>
+          <a href="#example">A worked month</a>
+          <a href="#levers">Seven levers</a>
+          <a href="#order">Where to start</a>
+          <a href="#sources">Sources</a>
+        </div>
+        <div class="toc-group">
+          <p class="label">Guides</p>
+          <a href="/guides/xcode-26-compilation-caching/">Xcode 26 compilation caching</a>
+          <a href="/guides/deriveddata-actions-cache/">DerivedData and actions/cache</a>
+          <a href="/guides/xcode-builds-for-coding-agents/">Coding agents</a>
+        </div>
+      </nav>
+
+      <main id="main" class="prose guide">
+        <section class="docs-intro" aria-labelledby="title">
+          <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Warmbuild</a><span aria-hidden="true">/</span><a href="/guides/">Guides</a></nav>
+          <h1 id="title">What macOS runner minutes cost on GitHub Actions, and how to cut them</h1>
+          <p class="lead">
+            A minute on a GitHub-hosted macOS runner costs about ten times a minute on Linux, and iOS jobs are long. Here are
+            the current prices from GitHub’s documentation, how they are counted, a worked monthly estimate, and the changes
+            that bring the number down, roughly in the order they pay off.
+          </p>
+          <p class="byline">Prices checked on docs.github.com on 15 November 2026 · USD</p>
+          <div class="tldr">
+            <p class="label">TL;DR</p>
+            <ul>
+              <li>Standard macOS runners (<code>macos-26</code>, <code>macos-latest</code>, <code>macos-26-intel</code>) cost $0.062 a minute; Linux 2-core costs $0.006.</li>
+              <li>Each job is rounded up to a whole minute. Included usage is a dollar amount: $12 a month on Free covers about 193 macOS minutes.</li>
+              <li>A team running 13,000 macOS minutes a month pays about $806, before the included amount.</li>
+              <li>Cut it in this order: stop runs nobody needs (cancel superseded, path filters, timeouts), move non-Xcode work to Linux, then make the remaining runs shorter (caching, test selection), and only then try bigger runners.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section id="prices" aria-labelledby="prices-title">
+          <h2 id="prices-title">The prices</h2>
+          <p>Per-minute rates for GitHub-hosted runners, from GitHub’s <em>Actions runner pricing</em> reference:</p>
+          <div class="card"><div class="tbl-wrap"><table class="tbl">
+            <caption class="sr-only">GitHub-hosted runner prices per minute</caption>
+            <thead><tr><th scope="col">Runner</th><th scope="col">Labels</th><th scope="col" data-align="right">Per minute</th></tr></thead>
+            <tbody>
+              <tr><td>macOS 3-core (M1)</td><td><code>macos-26</code>, <code>macos-latest</code>, <code>macos-15</code>, <code>xcode-27</code></td><td data-align="right" data-num>$0.062</td></tr>
+              <tr><td>macOS 4-core (Intel)</td><td><code>macos-26-intel</code>, <code>macos-15-intel</code></td><td data-align="right" data-num>$0.062</td></tr>
+              <tr><td>macOS 12-core (Intel), larger</td><td><code>macos-26-large</code>, <code>macos-latest-large</code></td><td data-align="right" data-num>$0.077</td></tr>
+              <tr><td>macOS 5-core (M2 Pro), larger</td><td><code>macos-26-xlarge</code>, <code>macos-latest-xlarge</code>, <code>xcode-27-xlarge</code></td><td data-align="right" data-num>$0.102</td></tr>
+              <tr><td>Linux 2-core (x64), for comparison</td><td><code>ubuntu-latest</code></td><td data-align="right" data-num>$0.006</td></tr>
+            </tbody>
+          </table></div></div>
+          <p class="note">Larger runners are available on the Team and Enterprise Cloud plans only, and are billed even for public repositories.</p>
+        </section>
+
+        <section id="billing" aria-labelledby="billing-title">
+          <h2 id="billing-title">How billing counts</h2>
+          <ul>
+            <li><b>Per job, rounded up.</b> “GitHub rounds the minutes and partial minutes each job uses up to the nearest whole minute.” Three macOS jobs of 4 min 10 s are billed as 15 minutes, not 12.5.</li>
+            <li><b>Included usage is money, not minutes.</b> Each plan includes compute per month: $12 on Free, $18 on Pro and Team, $300 on Enterprise Cloud. Runner usage is deducted at the rates above, so $12 is about 193 macOS minutes and $300 about 4,838.</li>
+            <li><b>Public repositories</b> use standard GitHub-hosted runners for free; larger runners are billed.</li>
+            <li><b>Self-hosted runners</b> are free on GitHub’s side and do not use the included amount. You pay for the Mac, its upkeep and its security instead.</li>
+            <li><b>Failed and re-run jobs count.</b> GitHub’s own example: a 10-minute workflow that fails after 5 and is re-run costs 15 minutes.</li>
+          </ul>
+        </section>
+
+        <section id="example" aria-labelledby="example-title">
+          <h2 id="example-title">A worked month</h2>
+          <p>An example team, numbers chosen to be easy to follow. Put in your own:</p>
+          <ul>
+            <li>30 pull requests a week, 4 pushes each: 120 runs.</li>
+            <li>30 merges to the default branch a week, which run the same job: 30 runs.</li>
+            <li>One job, build and test, 20 minutes on <code>macos-26</code>.</li>
+          </ul>
+          <div class="card"><div class="tbl-wrap"><table class="tbl">
+            <caption class="sr-only">Example monthly cost</caption>
+            <tbody>
+              <tr><td>Minutes per week</td><td data-align="right" data-num>150 × 20 = 3,000</td></tr>
+              <tr><td>Minutes per month (× 52 / 12)</td><td data-align="right" data-num>13,000</td></tr>
+              <tr><td>At $0.062</td><td data-align="right" data-num>$806</td></tr>
+              <tr><td>The same minutes on Linux 2-core, for scale</td><td data-align="right" data-num>$78</td></tr>
+            </tbody>
+          </table></div></div>
+          <p>Every minute taken off that job is worth 650 minutes, about $40, a month. That is the yardstick for the levers below.</p>
+        </section>
+
+        <section id="levers" aria-labelledby="levers-title">
+          <h2 id="levers-title">Seven levers</h2>
+
+          <h3>1. Cancel runs that a newer push replaced</h3>
+          <p>
+            On a pull request, only the run for the latest commit matters. A concurrency group per branch cancels the older
+            run when a new one starts. Keep default-branch runs, which other things may depend on:
+          </p>
+<pre data-code=".github/workflows/build.yml">
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == &#39;pull_request&#39; }}
+</pre>
+          <p>In the example, if one push in four arrives while the previous run is halfway, this saves about 1,300 minutes a month, $81.</p>
+
+          <h3>2. Don’t start macOS for changes that can’t affect it</h3>
+<pre data-code=".github/workflows/build.yml">
+on:
+  pull_request:
+    paths-ignore:
+      - &#39;**.md&#39;
+      - &#39;docs/**&#39;
+      - &#39;.github/ISSUE_TEMPLATE/**&#39;
+</pre>
+          <p>
+            One catch: a workflow skipped by a path filter leaves its checks “Pending”, and a pull request that requires them
+            cannot merge. If the job is a required check, keep the workflow running and skip the expensive steps inside it
+            instead, or make a cheap Linux job the required check.
+          </p>
+
+          <h3>3. Cap hung jobs</h3>
+          <p>
+            A job’s default timeout is 360 minutes. A Simulator that never boots or a test that waits forever costs
+            360 × $0.062 = $22.32 per job. Set a ceiling a little above your slowest normal run:
+          </p>
+<pre data-code=".github/workflows/build.yml">
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+</pre>
+
+          <h3>4. Move everything that isn’t Xcode to Linux</h3>
+          <p>
+            Linting, formatting checks, danger-style pull request checks, documentation builds and anything that only needs a
+            shell run at a tenth of the price on <code>ubuntu-latest</code>. Split them into their own job so the macOS job
+            only builds and tests.
+          </p>
+
+          <h3>5. Stop recompiling what didn’t change</h3>
+          <p>
+            Most of an iOS job is usually compilation. Caching DerivedData looks like the fix and mostly isn’t:
+            <a href="/guides/deriveddata-actions-cache/">why caching DerivedData doesn’t speed up Xcode builds</a>. Cache Swift
+            package checkouts by <code>Package.resolved</code>, and for compiled code use Xcode 26’s compilation cache with a
+            cache that outlives the runner (<a href="/guides/xcode-26-compilation-caching/">how, and what it takes</a>).
+          </p>
+          <div class="aside">
+            <p class="label">Where Warmbuild fits</p>
+            <p>
+              Warmbuild is a hosted remote compilation cache for this lever: one step before <code>xcodebuild</code>; the
+              default branch fills it and pull requests read it. In one measured case, a pull request’s build step went from
+              521 s to 212 s at 97% hits (<a href="/docs/#case-billet">how it was measured</a>). In the example above, 5 minutes
+              off the job would be about $200 a month. After each job it also reports where the minutes went, so you can see
+              which lever applies to you. <a href="/docs/#ci">Set up the Action</a>.
+            </p>
+          </div>
+
+          <h3>6. Run only the tests the change reaches</h3>
+          <p>
+            Tests are the other large share. Two things help regardless of tooling: boot the Simulator explicitly before the
+            test step, so the boot doesn’t hide inside the first test’s timeout, and run only what a pull request can affect,
+            with <code>xcodebuild -only-testing:</code> or <code>-skip-testing:</code>. Keep running everything on the default
+            branch, so anything selection skipped is caught one push later.
+          </p>
+<pre data-code=".github/workflows/build.yml">
+- run: |
+    UDID=$(xcrun simctl list devices available -j | jq -r &#39;[.devices[][] | select(.name == &quot;iPhone 17&quot;)][0].udid&#39;)
+    xcrun simctl bootstatus &quot;$UDID&quot; -b
+    xcodebuild test -scheme App -destination &quot;id=$UDID&quot; -only-testing:AppTests
+</pre>
+          <p class="note">
+            The device name is an example; pick one the runner image lists. Warmbuild’s <code>select-tests: true</code> computes the
+            <code>-only-testing</code> arguments per pull request from what the diff reaches; in a replay of 100 default-branch
+            commits of one app, the median commit ran 34 of 505 unit tests (<a href="/docs/#selection">test selection</a>).
+          </p>
+
+          <h3>7. Pick the runner by cost per job, not per minute</h3>
+          <p>
+            The M2 Pro runner costs 1.65 times the standard rate. A 20-minute job costs $1.24 on <code>macos-26</code>; on
+            <code>macos-26-xlarge</code> it costs less only if it finishes in under about 12 minutes. Measure the same job on both
+            before switching. Self-hosted Macs remove GitHub’s per-minute charge, but a Mac that runs pull requests from forks
+            runs untrusted code, and someone has to keep Xcode and the Simulators current.
+          </p>
+        </section>
+
+        <section id="order" aria-labelledby="order-title">
+          <h2 id="order-title">Where to start</h2>
+          <ol>
+            <li>Find where the minutes go: GitHub’s billing usage report per repository, and each job’s step timings.</li>
+            <li>Remove runs: levers 1 to 3 are a few lines of YAML each and have no downside for most teams.</li>
+            <li>Move work off macOS (lever 4).</li>
+            <li>Shorten what is left: compilation (lever 5), then tests (lever 6).</li>
+            <li>Re-measure, then decide on runner size (lever 7).</li>
+          </ol>
+        </section>
+
+        <section id="sources" class="sources" aria-labelledby="sources-title">
+          <h2 id="sources-title">Sources</h2>
+          <ol>
+            <li>GitHub Docs, <a href="https://docs.github.com/en/billing/reference/actions-runner-pricing" rel="noopener">Actions runner pricing</a>: per-minute rates, rounding, larger runner rules. Checked 15 November 2026.</li>
+            <li>GitHub Docs, <a href="https://docs.github.com/en/billing/concepts/product-billing/github-actions" rel="noopener">GitHub Actions billing</a>: included compute by plan, public repositories, self-hosted runners, the re-run example. Checked 15 November 2026.</li>
+            <li>GitHub Docs, <a href="https://docs.github.com/en/actions/reference/runners/github-hosted-runners" rel="noopener">GitHub-hosted runners</a> and <a href="https://docs.github.com/en/actions/reference/runners/larger-runners" rel="noopener">Larger runners</a>: labels and hardware. Checked 15 November 2026.</li>
+            <li>GitHub Docs, <a href="https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency" rel="noopener">Control the concurrency of workflows and jobs</a>.</li>
+            <li>GitHub Docs, <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax" rel="noopener">Workflow syntax</a>: <code>paths-ignore</code>, skipped workflows and required checks, <code>timeout-minutes</code> (default 360).</li>
+            <li>Warmbuild docs, <a href="/docs/#case-billet">case note: billet</a> and <a href="/docs/#selection">test selection</a>.</li>
+          </ol>
+        </section>
+
+        <nav class="next" aria-label="More guides">
+          <a href="/guides/deriveddata-actions-cache/"><b>Why caching DerivedData doesn’t speed up Xcode builds</b><span>Timestamps, paths and restore cost, measured.</span></a>
+          <a href="/guides/xcode-26-compilation-caching/"><b>Xcode 26 compilation caching on GitHub Actions</b><span>Turn it on, and what sharing it takes.</span></a>
+        </nav>
+      </main>
+    </div>
+
+    <!--footer-->
+    <!--icons-->
+  </body>
+</html>

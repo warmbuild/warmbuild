@@ -6,6 +6,8 @@ export interface Env {
   readonly STORE_ENAM: R2Bucket;
   readonly DB: D1Database;
   readonly USAGE?: AnalyticsEngineDataset;
+  // Product analytics (docs/analytics.md): tenants' first writes and hits.
+  readonly EVENTS?: AnalyticsEngineDataset;
   readonly STAGE: string;
   readonly SESSION_SECRET: string;
   readonly OIDC_AUDIENCE?: string;

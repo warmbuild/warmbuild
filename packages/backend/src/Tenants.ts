@@ -26,6 +26,8 @@ export class TenantRow extends Schema.Class<TenantRow>("TenantRow")({
   usage_egress_bytes: Schema.Number,
   usage_ops: Schema.Number,
   usage_swept_at: Schema.NullOr(Schema.Number),
+  // The invite link the account came through (migrations/0007_invite_links.sql).
+  invite_code: Schema.optional(Schema.NullOr(Schema.String)),
   created_at: Schema.Number,
   updated_at: Schema.Number,
 }) {}

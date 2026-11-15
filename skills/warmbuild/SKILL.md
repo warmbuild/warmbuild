@@ -14,7 +14,7 @@ is optional: builds work the same without it.
 | Command | What it does |
 | --- | --- |
 | `curl -fsSL https://warmbuild.dev/install.sh \| sh` | Installs `~/.warmbuild/bin/warmbuild` (macOS, Node 20+), and in a repository also starts the cache. Without a terminal it does not sign in or edit the shell profile; it prints those steps. The daemon updates itself daily; `warmbuild update` does it now. |
-| `warmbuild login` | GitHub device flow; the user enters a code in a browser. Stores a read-only token in the macOS Keychain. Interactive: the user runs it. |
+| `warmbuild login` | GitHub device flow: prints a URL and a code, then waits up to 15 minutes for the user to enter the code in a browser. Run it in the background (or let the user run it) and show them both. Stores a read-only token in the macOS Keychain. |
 | `warmbuild start` | In a repository: starts the cache server (LaunchAgent), writes `~/.warmbuild/warmbuild.xcconfig`, and maps every worktree of the repository the way CI maps its checkout, so builds in any worktree (also several at once) share CI's keys. Once per repository. |
 | `warmbuild stop` | Stops the server and empties the xcconfig; builds then run without the cache. |
 | `warmbuild link [dir]` | Links the repository at `dir` (default `.`) too, and points `/tmp/warmbuild/src` at this checkout. `#filePath` and the debugger resolve through that link; the daemon also moves it to the checkout of each `xcodebuild` it sees start. |
@@ -36,8 +36,12 @@ XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig" xcodebuild …
 Passing it is harmless when the project includes it too, so always pass it. When a build hits little,
 `warmbuild status` names the likely cause and `warmbuild doctor` lists every check with its fix. Keys equal CI's only
 for the same Xcode version, configuration, destination and architecture as the CI job that filled
-the cache. A `-derivedDataPath` or worktree below `/tmp` (or `/private/tmp`) loses hits: use
-Xcode's default DerivedData or a folder in the home directory (e.g. `~/Library/Caches/<name>/dd`). `#filePath` is `/tmp/warmbuild/src/…` in every
+the cache. Xcode 26 also puts the DerivedData path into Swift keys: Swift compilations hit only when
+DerivedData is at the same path as on CI (Clang modules hit anywhere; Xcode 27 does not have this
+limit). A `-derivedDataPath` or worktree below `/tmp` (or `/private/tmp`) loses hits: use
+Xcode's default DerivedData or a folder in the home directory (e.g. `~/Library/Caches/<name>/dd`).
+A new worktree needs no setup: the daemon picks it up within seconds; one whose path has a space
+cannot be mapped (`unmappable` in `status --json`) and builds without CI's keys. `#filePath` is `/tmp/warmbuild/src/…` in every
 worktree; tests that find files through it read the checkout that link points at.
 
 ## Status: hits and misses
@@ -106,6 +110,6 @@ repository, unknown job).
 
 - Never read, print or log the token: not with `security`, not from `~/.config/warmbuild`, not
   from the environment. `warmbuild status` shows the account.
-- `warmbuild login` and `--write` are the user's to run.
+- The user enters the `warmbuild login` code; `--write` (uploading from this Mac) is the user's call.
 - When a Warmbuild command fails, or a build reports a compilation cache or remote service error,
   `warmbuild stop` turns the cache off and the build runs as a plain local build.

@@ -67,15 +67,45 @@ To turn it back on, deploy again without `CACHE_DISABLED`. For a single tenant, 
 
 - In the dashboard as the admin (GitHub id `ADMIN_GITHUB_ID`, default 35845120): **Admin → Accounts**.
   *Approve* or *Revoke*, *Quotas* per tenant. Every action lands in **Admin → Audit log**.
-- A new install shows up as `pending`, from the installation webhook or the user's first sign-in.
-  Pending and revoked tenants can sign in and set up; the cache answers "not approved" and their
-  builds run without it.
+- **Admin → Accounts → New accounts**: *Approve new accounts automatically* (D1 `settings`,
+  `auto_approve`, on by default). On, a new install starts `approved` at the default quotas (audit
+  entry `status:approved` by `auto`). Off, it shows up as `pending`, from the installation webhook
+  or the user's first sign-in, and waits for *Approve*; invite links still approve. Pending and
+  revoked tenants can sign in and set up; the cache answers "not approved" and their builds run
+  without it. The setting applies to new tenants only; an existing one keeps its status on a
+  re-install.
 - Changes reach the cache API within 60 s (in-isolate tenant cache).
 - Without the dashboard (e.g. it is down), in D1 directly. Add an audit row by hand:
 
 ```sql
 UPDATE tenants SET status = 'approved', updated_at = unixepoch() * 1000 WHERE login = '<account>';
 INSERT INTO admin_audit (at, admin_id, action, tenant_id, detail) VALUES (unixepoch() * 1000, '<your id>', 'status:approved', '<tenant id>', '{"via":"sql"}');
+```
+
+## Invite links
+
+Links like `https://warmbuild.dev/r/iosdevweekly`, one per channel or person, to see where accounts
+come from and, optionally, to give them credit.
+
+- **Admin → Invite links → New link**: code (empty for a generated 8-character one, or a slug of
+  3–40 of `a-z 0-9 -`; case does not matter), label (where it went out: `twitter`, `jane`; only the
+  admin sees it), credit in USD (default 0: attribution only), max accounts (default 30), expiry in
+  days (default none). The table shows each link's redemptions against its cap; click the count for
+  the accounts. *Disable* stops new redemptions at once; *Enable* undoes it.
+- What a visitor gets: `/r/<code>` sets a 7-day cookie and goes on to the landing page. Whoever then
+  signs in with GitHub and installs the App gets the account approved (if pending) and credited, once.
+  An account redeems one link ever, whatever the link. A disabled, expired or used-up link shows a
+  page that says so and still offers sign-up; that account follows the normal flow.
+- If the automatic redemption did not happen (the user already had accounts, or installed on an
+  older account), the dashboard offers *Redeem for <account>* to the account's admin while the
+  cookie lasts.
+- Each redemption writes an `invite-link:redeem` audit entry and keeps the code on the account
+  (`tenants.invite_code`, shown as "via /r/<code>" in Admin → Accounts).
+- Credit lives in `credit_ledger` in integer cents; the balance is the sum. Nothing spends it yet. To
+  grant credit by hand:
+
+```sql
+INSERT INTO credit_ledger (tenant_id, amount_cents, reason, note, created_by, created_at) VALUES ('<tenant id>', 5000, 'grant', 'conference', '<your id>', unixepoch() * 1000);
 ```
 
 ## Rotate secrets

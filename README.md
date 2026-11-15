@@ -7,7 +7,8 @@ shares results through Cloudflare. A fresh CI runner then builds from what earli
 ## Use it
 
 1. Sign in at the dashboard and install the Warmbuild GitHub App on your account or organisation.
-   Accounts are approved by hand; until then builds run as before, without the cache.
+   New accounts are approved right away unless the admin switched that off; until approval builds
+   run as before, without the cache.
 2. Add one line before `xcodebuild`:
 
 ```yaml
@@ -69,7 +70,8 @@ nightly and on manual dispatch.
 | Doc | |
 | --- | --- |
 | [docs/architecture.md](docs/architecture.md) | packages, store layout, bundles, expiry, auth, regions, web |
-| [docs/runbook.md](docs/runbook.md) | deploy, kill switch, approve tenants, rotate secrets, prod |
+| [docs/runbook.md](docs/runbook.md) | deploy, kill switch, approve tenants, invite links, rotate secrets, prod |
+| [docs/analytics.md](docs/analytics.md) | first-party product analytics: events, the Growth page |
 | [docs/costs.md](docs/costs.md) | what a build costs and what the quotas bound |
 | [docs/crashes.md](docs/crashes.md) | crashes during CI tests: collected, symbolicated on the runner, grouped on the dashboard |
 | [docs/dev-cache.md](docs/dev-cache.md) | the cache on developers' Macs: setup, worktrees, status, agents |

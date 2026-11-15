@@ -21,7 +21,10 @@ export const duration = (ms: number) => {
   return `${(s / 3600).toFixed(1)}${NBSP}h`;
 };
 
-export const count = (n: number) => Math.round(n).toLocaleString("en-US");
+/** Integer cents as dollars: $100, $12.50. */
+export const usd = (cents: number) => `${cents < 0 ? "−" : ""}$${(Math.abs(cents) / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
+
+export const count =(n: number) => Math.round(n).toLocaleString("en-US");
 export const percent = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "–");
 export const date = (ms: number | null) => (ms === null ? "never" : new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }));
 export const dateTime = (ms: number) => new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });

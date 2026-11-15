@@ -4,6 +4,7 @@ import { BarChart, Card, CodeBlock, EmptyState, Grid, Meter, SkeletonCard, Stack
 import { call } from "./api.ts";
 import { bytes, count, dateTime, duration, percent } from "./format.ts";
 import { Problem, useLoad } from "./hooks.tsx";
+import { CreditsCard } from "./invites.tsx";
 
 export function Overview({ tenant, actionRef }: { readonly tenant: Tenant; readonly actionRef: string }) {
   const stats = useLoad(() => call((c) => c.account.stats({ params: { tenantId: tenant.id } })), [tenant.id]);
@@ -33,6 +34,7 @@ steps:
         </Stack>
       </Card>
       <Usage tenant={tenant} />
+      <CreditsCard tenant={tenant} />
     </Stack>
   );
 }

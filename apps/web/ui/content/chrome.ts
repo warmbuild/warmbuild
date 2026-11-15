@@ -15,10 +15,13 @@ const LOGO = '<a class="logo" href="/" aria-label="Warmbuild home"><svg viewBox=
 
 export const topbar = (path: string) => {
   const docs = path.startsWith("/docs");
+  const guides = path.startsWith("/guides");
   const next = path === "/" ? "" : `?next=${encodeURIComponent(path)}`;
   return (
     `<header class="top"><div class="frame top-in">${LOGO}` +
     `<nav class="top-links" aria-label="Site"><a href="/docs/"${docs ? ' aria-current="page"' : ""}>Docs</a>` +
+    `<a class="top-wide" href="/guides/"${guides ? ' aria-current="page"' : ""}>Guides</a>` +
+    `<a class="top-wide" href="/#pricing">Pricing</a>` +
     `<a class="top-gh" href="${GITHUB}" rel="noopener">GitHub</a></nav>` +
     `<div class="top-side">` +
     `<button type="button" class="search-btn" data-search aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K">` +
@@ -44,6 +47,8 @@ export const footer = () =>
     ["Test results", "/#test-cache"],
     ["CI report", "/#report"],
     ["Crashes", "/#crashes"],
+    ["Coding agents", "/#agents"],
+    ["Pricing", "/#pricing"],
   ]) +
   col("Docs", [
     ["Before you start", "/docs/#start"],
@@ -53,9 +58,11 @@ export const footer = () =>
     ["Security", "/docs/#security"],
   ]) +
   col("Resources", [
+    ["Guides", "/guides/"],
     ["Dashboard", "/app/"],
     ["GitHub", GITHUB],
     ["Install script", "/install.sh"],
+    ["For agents: llms.txt", "/llms.txt"],
   ]) +
   `</div>` +
   `<div class="foot-base"><span>Warmbuild · Beta</span><span>Xcode 26 and later</span></div>` +

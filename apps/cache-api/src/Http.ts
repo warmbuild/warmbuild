@@ -30,6 +30,7 @@ import { ObjectStore, orderRegions } from "./ObjectStore.ts";
 import { Oidc } from "./Oidc.ts";
 import { Sessions } from "./Sessions.ts";
 import { Usage } from "./Usage.ts";
+import { Activation } from "./Activation.ts";
 
 // Pull requests run untrusted code, and `pull_request_target` runs it on the base branch's ref,
 // so neither may write whatever the rules say.
@@ -98,6 +99,7 @@ const SessionLive = HttpApiBuilder.group(
     const tenants = yield* TenantDirectory;
     const defaultBranch = yield* DefaultBranch;
     const usage = yield* Usage;
+    const activation = yield* Activation;
 
     const issue = (claims: Omit<SessionClaims, "expiresAt">, tokenExpiresAt?: number | null) =>
       Effect.gen(function* () {
@@ -125,6 +127,7 @@ const SessionLive = HttpApiBuilder.group(
           const branch = yield* defaultBranch.get(claims.repository, tenant.installation_id);
           const canWrite =
             !READ_ONLY_EVENTS.has(claims.event_name) && ruleAllows(rules, claims.repository, claims.ref, branch);
+          yield* activation.mark(tenant.id, "first_ci_session");
           return yield* issue({
             tenantId: tenant.id,
             tenant: tenant.login,
@@ -185,6 +188,7 @@ const CacheLive = HttpApiBuilder.group(
     const store = yield* ObjectStore;
     const reports = yield* CiReports;
     const testResults = yield* TestResults;
+    const activation = yield* Activation;
     const event = (session: SessionClaims, kind: "batch" | "build", counters: Parameters<typeof usage.record>[0]["counters"]) =>
       usage.record({
         kind,
@@ -214,6 +218,9 @@ const CacheLive = HttpApiBuilder.group(
           const started = Date.now();
           const outcome = yield* runBatch(session, scope, ops, { storageFull }).pipe(Effect.provideService(ObjectStore, store));
           yield* event(session, "batch", { ...outcome.counters, durationMs: Date.now() - started });
+          const c = outcome.counters;
+          if (c.kvPuts + c.bundlePuts > c.invalid) yield* activation.mark(session.tenantId, "first_write");
+          if (c.kvHits + c.bundleHits > 0) yield* activation.mark(session.tenantId, "first_hit");
           return Protocol.encodeResults(outcome.results);
         }),
       )
@@ -229,6 +236,10 @@ const CacheLive = HttpApiBuilder.group(
             bytesOut: payload.bytesDown,
             bytesIn: payload.bytesUp,
           });
+          // A pull request's build that took at least half its compile results from the cache.
+          if (session.ref.startsWith("refs/pull/") && payload.hits > 0 && payload.hits >= payload.misses) {
+            yield* activation.mark(session.tenantId, "first_warm_pr");
+          }
         }),
       )
       .handle("ciReport", ({ payload }) =>

@@ -1,4 +1,5 @@
 import { SESSION_COOKIE } from "@warmbuild/api";
+import { recordEvent } from "@warmbuild/backend/Events";
 import { signMcpGrant } from "@warmbuild/backend/McpGrant";
 import type { Env } from "./env.ts";
 import { readCookie, verifySession } from "./Sessions.ts";
@@ -19,6 +20,7 @@ export const mcpSignIn = async (env: Env, request: Request) => {
     return new Response(null, { status: 302, headers });
   }
   const grant = await signMcpGrant(env.SESSION_SECRET, { state, userId: session.userId, login: session.login, isAdmin: session.isAdmin });
+  recordEvent(env.EVENTS, { name: "mcp_sign_in" });
   headers.set("location", `${env.MCP_URL}/callback?state=${encodeURIComponent(state)}&grant=${encodeURIComponent(grant)}`);
   return new Response(null, { status: 302, headers });
 };

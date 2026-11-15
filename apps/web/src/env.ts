@@ -25,6 +25,9 @@ export interface Env {
   readonly CLOUDFLARE_ACCOUNT_ID?: string;
   readonly ANALYTICS_API_TOKEN?: string;
   readonly USAGE_DATASET?: string;
+  // Product analytics (docs/analytics.md): written through EVENTS, read by name for the Growth page.
+  readonly EVENTS?: AnalyticsEngineDataset;
+  readonly EVENTS_DATASET?: string;
 }
 
 export class WebEnv extends Context.Service<WebEnv, Env>()("warmbuild/WebEnv") {}

@@ -13,12 +13,16 @@ import {
 } from "@warmbuild/api";
 import { Findings } from "@warmbuild/api";
 import { CiReports } from "@warmbuild/backend/CiReports";
+import { markMilestone, recordEvent } from "@warmbuild/backend/Events";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { WebEnv } from "./env.ts";
 import { GitHub, GitHubApp } from "./GitHub.ts";
-import { verifySession } from "./Sessions.ts";
+import { growth, GrowthSource } from "./Growth.ts";
+import { SqlClient } from "effect/sql";
+import { CODE, InviteLinks, linkStatus, linkView, normalizeCode, redeemInviteLink } from "./InviteLinks.ts";
+import { cookieOf, INVITE_COOKIE, verifyInvite, verifySession } from "./Sessions.ts";
 import { Store, tenantView } from "./Store.ts";
 import { checkRepositories } from "./TeamAccess.ts";
 import { type TeamRows, TeamStore } from "./TeamStore.ts";
@@ -75,6 +79,15 @@ const AccountLive = HttpApiBuilder.group(
     const stats = yield* UsageStats;
     const reports = yield* CiReports;
     const team = yield* TeamStore;
+    const links = yield* InviteLinks;
+    // The still-active invite link named by this browser's invite cookie (Routes.inviteVisit).
+    const inviteOfRequest = Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const invite = yield* Effect.promise(() => verifyInvite(env.SESSION_SECRET, cookieOf(request.headers.cookie, INVITE_COOKIE)));
+      if (!invite) return undefined;
+      const link = yield* links.byCode(invite.code).pipe(Effect.orElseSucceed(() => Option.none()));
+      return Option.isSome(link) && linkStatus(link.value) === "active" ? link.value : undefined;
+    });
     return handlers
       .handle("team", ({ params }) =>
         Effect.gen(function* () {
@@ -150,11 +163,39 @@ const AccountLive = HttpApiBuilder.group(
           return { tenant: found.value.tenant, repository: found.value.repository, expiresAt: found.value.expiresAt, webUrl: env.PUBLIC_URL };
         }),
       )
+      .handle("credits", ({ params }) =>
+        Effect.gen(function* () {
+          yield* tenantFor(store, yield* CurrentUser, params.tenantId);
+          return yield* links.credits(params.tenantId).pipe(Effect.catch(storeDown));
+        }),
+      )
+      .handle("redeemInviteLink", ({ params }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const { role, tenant } = yield* tenantFor(store, user, params.tenantId);
+          yield* requireTenantAdmin(role, "redeem an invite link");
+          const link = yield* inviteOfRequest;
+          if (!link) return yield* new NotFound({ message: "no invite link to redeem: open the link again" });
+          const result = yield* redeemInviteLink(tenant.id, link.id, user.userId).pipe(
+            Effect.provideService(InviteLinks, links),
+            Effect.provideService(Store, store),
+            Effect.provideService(WebEnv, env),
+            Effect.catch(storeDown),
+          );
+          if (result._tag === "AlreadyRedeemed") return yield* new Invalid({ message: `${tenant.login} already redeemed an invite link` });
+          if (result._tag === "Revoked") return yield* new Forbidden({ message: `${tenant.login}'s access is revoked` });
+          if (result._tag === "Unavailable") return yield* new NotFound({ message: "this invite link expired, was used up or was disabled" });
+          const updated = yield* store.tenant(tenant.id).pipe(Effect.catch(storeDown));
+          return { code: result.code, creditCents: result.creditCents, tenant: tenantView(Option.getOrElse(updated, () => tenant)) };
+        }),
+      )
       .handle("me", () =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
           const tenants = yield* store.tenantsOf(user.userId).pipe(Effect.catch(storeDown));
+          const invite = yield* inviteOfRequest;
           return {
+            invite: invite ? { code: invite.code, creditCents: invite.credit_cents } : null,
             user: { id: user.userId, login: user.login, avatarUrl: `https://avatars.githubusercontent.com/u/${user.userId}?v=4` },
             isAdmin: user.isAdmin,
             tenants,
@@ -255,7 +296,72 @@ const AdminLive = HttpApiBuilder.group(
   "admin",
   Effect.fn(function* (handlers) {
     const store = yield* Store;
+    const env = yield* WebEnv;
+    const links = yield* InviteLinks;
+    const view = (l: Parameters<typeof linkView>[0]) => linkView(l, env.PUBLIC_URL);
+    const sql = yield* SqlClient.SqlClient;
+    const growthSource = yield* GrowthSource;
     return handlers
+      .handle("growth", ({ query }) =>
+        Effect.gen(function* () {
+          yield* requireAdmin;
+          const all = yield* links.list.pipe(Effect.catch(storeDown));
+          return yield* growth(Number(query.days ?? "30"), all).pipe(
+            Effect.provideService(SqlClient.SqlClient, sql),
+            Effect.provideService(GrowthSource, growthSource),
+            Effect.catch(storeDown),
+          );
+        }),
+      )
+      .handle("settings", () => requireAdmin.pipe(Effect.andThen(store.autoApprove.pipe(Effect.catch(storeDown))), Effect.map((autoApprove) => ({ autoApprove }))))
+      .handle("setSettings", ({ payload }) =>
+        Effect.gen(function* () {
+          const admin = yield* requireAdmin;
+          yield* store.setAutoApprove(payload.autoApprove, admin.userId).pipe(Effect.catch(storeDown));
+          yield* store.audit({ adminId: admin.userId, action: "settings", tenantId: null, detail: payload }).pipe(Effect.catch(storeDown));
+          return { autoApprove: payload.autoApprove };
+        }),
+      )
+      .handle("inviteLinks", () =>
+        requireAdmin.pipe(Effect.andThen(links.list.pipe(Effect.catch(storeDown))), Effect.map((rows) => rows.map(view))),
+      )
+      .handle("createInviteLink", ({ payload }) =>
+        Effect.gen(function* () {
+          const admin = yield* requireAdmin;
+          const code = normalizeCode(payload.code);
+          if (code && !CODE.test(code)) return yield* new Invalid({ message: "a code is 3–40 letters, digits and dashes, starting with a letter or digit" });
+          const created = yield* links
+            .create(admin.userId, {
+              code,
+              label: payload.label.trim(),
+              creditCents: payload.creditCents,
+              maxRedemptions: payload.maxRedemptions,
+              expiresAt: payload.expiresInDays === null ? null : Date.now() + payload.expiresInDays * 86_400_000,
+            })
+            .pipe(Effect.catch(storeDown));
+          if (Option.isNone(created)) return yield* new Invalid({ message: `the code ${code} is taken` });
+          yield* store.audit({ adminId: admin.userId, action: "invite-link:create", tenantId: null, detail: { code: created.value.code, creditCents: payload.creditCents, maxRedemptions: payload.maxRedemptions } }).pipe(Effect.catch(storeDown));
+          return view(created.value);
+        }),
+      )
+      .handle("setInviteLinkActive", ({ params, payload }) =>
+        Effect.gen(function* () {
+          const admin = yield* requireAdmin;
+          const link = yield* links.setActive(params.linkId, payload.active).pipe(Effect.catch(storeDown));
+          if (Option.isNone(link)) return yield* new NotFound({ message: "no such invite link" });
+          yield* store.audit({ adminId: admin.userId, action: payload.active ? "invite-link:enable" : "invite-link:disable", tenantId: null, detail: { code: link.value.code } }).pipe(Effect.catch(storeDown));
+          return view(link.value);
+        }),
+      )
+      .handle("inviteLinkRedemptions", ({ params }) =>
+        Effect.gen(function* () {
+          yield* requireAdmin;
+          const link = yield* links.get(params.linkId).pipe(Effect.catch(storeDown));
+          if (Option.isNone(link)) return yield* new NotFound({ message: "no such invite link" });
+          const rows = yield* links.redemptions(params.linkId).pipe(Effect.catch(storeDown));
+          return rows.map((r) => ({ tenantId: r.tenant_id, login: r.login, status: r.status, userId: r.user_id, userLogin: r.user_login, creditCents: r.credit_cents, createdAt: r.created_at }));
+        }),
+      )
       .handle("tenants", () => requireAdmin.pipe(Effect.andThen(store.allTenants.pipe(Effect.catch(storeDown)))))
       .handle("setStatus", ({ params, payload }) =>
         Effect.gen(function* () {
@@ -263,6 +369,7 @@ const AdminLive = HttpApiBuilder.group(
           const tenant = yield* store.setStatus(params.tenantId, payload.status).pipe(Effect.catch(storeDown));
           if (Option.isNone(tenant)) return yield* new NotFound({ message: "no such tenant" });
           yield* store.audit({ adminId: admin.userId, action: `status:${payload.status}`, tenantId: params.tenantId, detail: { login: tenant.value.login } }).pipe(Effect.catch(storeDown));
+          if (payload.status === "approved") yield* Effect.promise(() => markMilestone(env.DB, env.EVENTS, params.tenantId, "approved", "admin").catch(() => false));
           return tenantView(tenant.value);
         }),
       )
@@ -301,7 +408,8 @@ const CliLive = HttpApiBuilder.group(
         Effect.gen(function* () {
           const user = yield* github.user(payload.githubToken).pipe(Effect.mapError(() => new SignedOut()));
           const memberships = yield* membershipsOf(payload.githubToken).pipe(Effect.provideService(GitHub, github), Effect.mapError(() => new SignedOut()));
-          yield* store.signIn(user, memberships).pipe(Effect.catch(storeDown));
+          const signedIn = yield* store.signIn(user, memberships).pipe(Effect.catch(storeDown));
+          recordEvent(env.EVENTS, { name: "cli_login", detail: signedIn.newUser ? "new" : "returning" });
           if (payload.repositories && payload.repositories.length > 0) {
             yield* checkRepositories(user, payload.repositories).pipe(Effect.provideService(TeamStore, team), Effect.provideService(GitHubApp, app), Effect.catch(storeDown));
           }
