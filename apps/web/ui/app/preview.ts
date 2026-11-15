@@ -87,7 +87,7 @@ const days: Array<DayStats> = Array.from({ length: 30 }, (_, i) => {
   const builds = Math.round(40 + 30 * Math.sin(i / 2.3) + (i % 7 === 5 || i % 7 === 6 ? -35 : 0) + i * 1.4);
   const b = Math.max(2, builds);
   const hits = Math.round(b * 380 * (0.72 + (i % 5) * 0.04));
-  return { day: new Date(NOW - (29 - i) * DAY).toISOString().slice(0, 10), builds: b, hits, misses: Math.round(hits * 0.18), bytesDown: hits * 410_000, bytesUp: hits * 40_000, durationMs: b * 6 * 60_000 };
+  return { day: new Date(NOW - (29 - i) * DAY).toISOString().slice(0, 10), builds: b, hits, misses: Math.round(hits * (i === 16 ? 0.75 : i === 17 ? 0.4 : i === 18 ? 0.22 : 0.06 + ((i * 7) % 5) * 0.03)), bytesDown: hits * 410_000, bytesUp: hits * 40_000, durationMs: b * 6 * 60_000 };
 });
 
 let tokens: Array<ApiToken> = empty

@@ -262,10 +262,38 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
         </div>
       </section>
 
+      <section id="dashboard" class="sec sec-shots" aria-labelledby="dashboard-title">
+        <div class="frame">
+          <header class="sec-head">
+            <p class="eyebrow"><span>03</span>Dashboard</p>
+            <h2 id="dashboard-title">Every build, warm or cold, in one place.</h2>
+            <p class="sum">How much of each day came from the cache, what the latest jobs did, which targets compile longest and where each job’s minutes went. Per account and repository, for everyone on the team.</p>
+          </header>
+          <div class="shots-tabs" role="tablist" aria-label="Dashboard pages">
+            <button type="button" role="tab" id="shot-tab-overview" aria-controls="shot-overview" aria-selected="true" data-shot="overview">Overview</button>
+            <button type="button" role="tab" id="shot-tab-ci" aria-controls="shot-ci" aria-selected="false" tabindex="-1" data-shot="ci">CI report</button>
+          </div>
+          <figure class="window" aria-labelledby="shots-cap">
+            <div class="window-bar" aria-hidden="true"><span class="window-dots"><i></i><i></i><i></i></span><span class="window-url">warmbuild / app</span></div>
+            <div class="window-body">
+              <div class="shot" id="shot-overview" role="tabpanel" aria-labelledby="shot-tab-overview">
+                <img class="shot-dark" src="/shots/overview-dark.webp" alt="The dashboard's overview: a 30-day cache hit rate, time saved, builds per day coloured by hit rate, the latest CI jobs and the slowest targets." width="2560" height="1600" loading="lazy" decoding="async" />
+                <img class="shot-light" src="/shots/overview-light.webp" alt="The dashboard's overview: a 30-day cache hit rate, time saved, builds per day coloured by hit rate, the latest CI jobs and the slowest targets." width="2560" height="1600" loading="lazy" decoding="async" />
+              </div>
+              <div class="shot" id="shot-ci" role="tabpanel" aria-labelledby="shot-tab-ci" hidden>
+                <img class="shot-dark" src="/shots/ci-dark.webp" alt="The CI report: median job time, compilation cache hits, and where a job's minutes go by kind of work." width="2560" height="1600" loading="lazy" decoding="async" />
+                <img class="shot-light" src="/shots/ci-light.webp" alt="The CI report: median job time, compilation cache hits, and where a job's minutes go by kind of work." width="2560" height="1600" loading="lazy" decoding="async" />
+              </div>
+            </div>
+          </figure>
+          <p id="shots-cap" class="viz-cap shots-cap"><span class="ex">Example data</span>The real dashboard, filled with sample data. Yours shows your own builds after the first job.</p>
+        </div>
+      </section>
+
       <section id="agents" class="sec sec-agents" aria-labelledby="agents-title">
         <div class="frame agents-in">
           <div class="sec-head">
-            <p class="eyebrow"><span>03</span>For coding agents</p>
+            <p class="eyebrow"><span>04</span>For coding agents</p>
             <h2 id="agents-title">Agents and fresh worktrees start cold. Warmbuild makes them warm.</h2>
             <p class="sum">Every worktree of a repository reads the same cache as CI, so an agent’s first build compiles only what it changed.</p>
             <div class="agent-ways">
@@ -312,7 +340,7 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
       <section id="security" class="sec" aria-labelledby="security-title">
         <div class="frame">
           <header class="sec-head">
-            <p class="eyebrow"><span>04</span>Security</p>
+            <p class="eyebrow"><span>05</span>Security</p>
             <h2 id="security-title">What leaves the runner, and who can read it.</h2>
             <p class="sum">Compiler outputs and build metadata, per account, checked by hash. Never source code or logs.</p>
           </header>
@@ -331,7 +359,7 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
       <section id="pricing" class="sec" aria-labelledby="pricing-title">
         <div class="frame">
           <header class="sec-head">
-            <p class="eyebrow"><span>05</span>Pricing</p>
+            <p class="eyebrow"><span>06</span>Pricing</p>
             <h2 id="pricing-title">{{PRICING_HEADLINE}}</h2>
             <p class="sum">{{PRICING_SUMMARY}}</p>
           </header>
@@ -342,7 +370,7 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
       <section id="faq" class="sec" aria-labelledby="faq-title">
         <div class="frame faq-in">
           <header class="sec-head">
-            <p class="eyebrow"><span>06</span>FAQ</p>
+            <p class="eyebrow"><span>07</span>FAQ</p>
             <h2 id="faq-title">Questions, answered.</h2>
             <p class="sum">The rest is in <a href="/docs/">the docs</a>.</p>
           </header>

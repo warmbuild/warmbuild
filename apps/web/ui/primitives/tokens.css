@@ -41,6 +41,10 @@
   --accent: #ea580c;
   --accent-text: #c2410c;
   --accent-soft: #fff1e8;
+  /* Warmth: ember is work that came from the cache, gray is work that compiled. */
+  --warm: var(--accent);
+  --warm-text: var(--accent-text);
+  --cold: var(--gray-6);
 
   --success: #15803d;
   --success-soft: #ecfdf3;
@@ -109,6 +113,7 @@
     --accent: #f97316;
     --accent-text: #fb923c;
     --accent-soft: #2a160a;
+    --cold: var(--gray-7);
     --success: #4ade80;
     --success-soft: #0c2416;
     --warning: #fbbf24;
@@ -144,6 +149,7 @@
   --accent: #f97316;
   --accent-text: #fb923c;
   --accent-soft: #2a160a;
+  --cold: var(--gray-7);
   --success: #4ade80;
   --success-soft: #0c2416;
   --warning: #fbbf24;

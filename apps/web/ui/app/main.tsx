@@ -189,7 +189,7 @@ function TenantView({ me, tenantId, tab, rest }: { readonly me: Me; readonly ten
       ) : tab === "rules" ? (
         <Rules tenantId={tenantId} role={role} />
       ) : (
-        <Overview tenant={t} actionRef={me.actionRef} />
+        <Overview tenant={t} actionRef={me.actionRef} installUrl={me.installUrl} />
       )}
     </Stack>
   );
