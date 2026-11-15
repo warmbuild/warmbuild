@@ -31,7 +31,7 @@ inputs:
   url:
     description: Cache API URL
     required: false
-    default: https://cache-dev.warmbuild.dev
+    default: https://cache.warmbuild.dev
 outputs:
   tests:
     description: "'all', 'some' or 'none' (every target passed before: skip the Simulator boot and the test step)"

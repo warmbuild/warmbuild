@@ -2,7 +2,7 @@
 
 `apps/mcp` is a remote MCP server for agents without a shell (Claude on the web and desktop, cloud
 agents). Agents with a shell keep the CLI and the skill. It runs as the `warmbuild-mcp-<stage>`
-Worker at `https://mcp-dev.warmbuild.dev/mcp` (dev), Streamable HTTP.
+Worker at `https://mcp.warmbuild.dev/mcp` (dev), Streamable HTTP.
 
 ## Tools
 

@@ -84,7 +84,7 @@ export interface CiFill {
 }
 
 export const ciFill = async (repository: string): Promise<CiFill | undefined> => {
-  const base = process.env.WARMBUILD_URL || readAccount()?.cacheUrl || "https://cache-dev.warmbuild.dev";
+  const base = process.env.WARMBUILD_URL || readAccount()?.cacheUrl || "https://cache.warmbuild.dev";
   const work = Effect.gen(function* () {
     const transport = yield* Transport;
     const insights = yield* transport.insights(repository, 30);

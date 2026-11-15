@@ -17,14 +17,15 @@ pp run --env-file .env.pass -- pnpm exec alchemy deploy --stage dev --no-input -
 ```
 
 `prod` is deployed by the owner only, the same way with `--stage prod`, from `main`. It needs its
-own GitHub App and vault items first (see *Prod* below).
+own GitHub App and vault items (`.env.pass.prod`, see *Prod* below):
+`pp run --env-file .env.pass.prod -- pnpm exec alchemy deploy --stage prod --no-input --yes`.
 
 Smoke test after a deploy:
 
 ```sh
 curl -s https://cache-dev.warmbuild.dev/            # {"service":"warmbuild-cache-api","status":"ok"}
 curl -s https://dev.warmbuild.dev/api/cli/config    # githubClientId is set
-curl -sI https://dev.warmbuild.dev/auth/github/login | grep -i location   # github.com/login/oauth/authorize…
+curl -s -o /dev/null -w "%{redirect_url}\n" https://dev.warmbuild.dev/auth/github/login   # github.com/login/oauth/authorize…
 ```
 
 Then run the macOS e2e by hand: `gh workflow run e2e-macos.yml --ref main`.
@@ -117,6 +118,5 @@ Before the owner's first prod deploy:
 3. Hostnames: `warmbuild.dev`, `cache.warmbuild.dev` and `mcp.warmbuild.dev` are the prod
    defaults in `alchemy.run.ts`; the prod App's URLs use `https://warmbuild.dev`.
 4. Approve the first tenants in the admin panel.
-5. Before customers on prod: publish the Action as `warmbuild/action` (run the publish script with
-   `ACTION_REPO=warmbuild/action`), and point `DEFAULT_URL`/`DEFAULT_WEB` in
-   `packages/client/src/cli.ts` and the `url` default in `action.yml` at prod.
+5. The client, the Action's `url` default and the setup snippets point at prod; `WARMBUILD_URL` (or
+   the Action's `url` input) points them at dev.

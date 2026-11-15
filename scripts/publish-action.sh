@@ -74,7 +74,7 @@ if grep -rIlE 'pass://|BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{20,}|githu
   echo "refusing to publish: the files above contain secrets or internal references" >&2
   exit 1
 fi
-unexpected="$(grep -rhoIE 'https://[a-z0-9.-]*(mikitahimpel\.com|warmbuild\.dev)' . --exclude-dir=.git | sort -u | grep -vxE 'https://((cache|mcp)-)?dev\.warmbuild\.dev' || true)"
+unexpected="$(grep -rhoIE 'https://[a-z0-9.-]*(mikitahimpel\.com|warmbuild\.dev)' . --exclude-dir=.git | sort -u | grep -vxE 'https://((cache|mcp)\.)?warmbuild\.dev' || true)"
 if [ -n "$unexpected" ]; then
   echo "refusing to publish: unexpected hosts: $unexpected" >&2
   exit 1

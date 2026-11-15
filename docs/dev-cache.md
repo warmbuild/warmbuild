@@ -13,7 +13,7 @@ In your repository:
 
 ```sh
 cd ~/src/your-app
-curl -fsSL https://dev.warmbuild.dev/install.sh | sh
+curl -fsSL https://warmbuild.dev/install.sh | sh
 ```
 
 That one command:
@@ -89,7 +89,7 @@ restores them.
    build shows one Xcode warning:
 
    ```
-   warning: Builds can reuse CI's compiled code: curl -fsSL https://dev.warmbuild.dev/install.sh | sh
+   warning: Builds can reuse CI's compiled code: curl -fsSL https://warmbuild.dev/install.sh | sh
    ```
 
    It only checks the build setting `WARMBUILD_INSTALLED`, which Warmbuild's xcconfigs set on every

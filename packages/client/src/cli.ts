@@ -26,7 +26,7 @@ import { readAccount } from "./Credentials.ts";
 import { supervise } from "./Supervisor.ts";
 import { DEFAULT_WEB, devInit, teamMessage } from "./TeamCommands.ts";
 
-export const DEFAULT_URL = "https://cache-dev.warmbuild.dev";
+export const DEFAULT_URL = "https://cache.warmbuild.dev";
 export { DEFAULT_WEB };
 
 const home = join(tmpdir(), "warmbuild");

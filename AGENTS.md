@@ -17,6 +17,7 @@
 | `Cloudflare` | `ACCOUNT_ID`, `API_TOKEN` | Alchemy deploys (Warmbuild-only token), Analytics reads for quotas and stats |
 | `Session` | `SECRET` | cache and dashboard session signing |
 | `GitHub App` | `APP_ID`, `APP_SLUG`, `CLIENT_ID`, `CLIENT_SECRET`, `PRIVATE_KEY`, `WEBHOOK_SECRET` | the dev GitHub App: login, installations, default branches |
+| `Session Prod`, `GitHub App Prod` | the same fields | prod (`.env.pass.prod`) |
 
 ## Cloudflare
 

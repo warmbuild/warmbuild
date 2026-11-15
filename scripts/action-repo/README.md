@@ -143,7 +143,7 @@ title or body) runs everything; passes are still recorded.
 The same cache for local Xcode builds, read-only: what CI compiled on the default branch.
 
 ```sh
-curl -fsSL https://dev.warmbuild.dev/install.sh | sh   # or: sh install.sh from this repository
+curl -fsSL https://warmbuild.dev/install.sh | sh   # or: sh install.sh from this repository
 ~/.warmbuild/bin/warmbuild login       # GitHub device code, token in the Keychain
 cd your-app && ~/.warmbuild/bin/warmbuild start   # LaunchAgent + ~/.warmbuild/warmbuild.xcconfig
 export XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"   # for xcodebuild; restart Xcode once
@@ -176,7 +176,7 @@ or a repository's `.claude/skills/warmbuild/`), and `skills/warmbuild/AGENTS-sni
 for an `AGENTS.md`.
 
 Your GitHub account or organisation needs the Warmbuild GitHub App and an approved account. Sign in
-and set it up at the [Warmbuild dashboard](https://dev.warmbuild.dev) (early access).
+and set it up at the [Warmbuild dashboard](https://warmbuild.dev) (early access).
 
 | Input | Default | |
 | --- | --- | --- |
