@@ -48,3 +48,7 @@
   .tldr, .aside { padding: var(--s-4); }
   .next { grid-template-columns: 1fr; }
 }
+
+/* The setup prompt is prose, not code: wrap it instead of scrolling sideways. */
+#prompt .code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#prompt .code pre code { min-width: 0; }
