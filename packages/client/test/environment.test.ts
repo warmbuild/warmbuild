@@ -3,7 +3,7 @@ import type { CiReport } from "@warmbuild/api/CiReport";
 import { environmentChanges, environmentOf, environmentView, seenOf } from "@warmbuild/api/Environment";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { environmentNotice, markdown } from "../src/Report.ts";
+import { environmentNotice, markdown } from "../src/report-summary.ts";
 import { summarizeTests } from "../src/TestSummary.ts";
 
 const XCODE_1 = "Xcode 27.1 Build version 27A400";

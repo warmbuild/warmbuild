@@ -1,5 +1,6 @@
 import { crashGroups, crashSignature, earlierOccurrence, headlineFrame } from "@warmbuild/api/Crashes";
 import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +9,9 @@ import { crashText, parseIps, scrub } from "../src/crash/Ips.ts";
 import { machOUuids } from "../src/crash/MachO.ts";
 import { crashMarkdown } from "../src/crash/Markdown.ts";
 import { crashLog, crashSummary, dashboardOf } from "../src/crash/Summary.ts";
-import { collect, fit } from "../src/Report.ts";
+import { collect } from "../src/Report.ts";
+import { fit } from "../src/report-fit.ts";
+import { inReport } from "./report-harness.ts";
 
 // crash-app-sigabrt.ips and crash-runner-sigtrap.ips: the two crash reports in billet's run
 // 43266519149 (a UI test on a 3-CPU macOS runner), trimmed to the crashing thread and one more. The
@@ -111,78 +114,86 @@ describe("crash reports", () => {
     expect(text).not.toMatch(/\/Users\/|CoreSimulator\/Devices/);
   });
 
-  it("finds the crash of a failed test in its result bundle, symbolicates the job's frames and ties it to the test", () => {
-    const s = setup();
-    const r = collectCrashes({ since: 0, bundles: [{ path: "/runner/app-tests.xcresult", tests: { testNodes } }], products: [s.products], tmp: join(s.dir, "tmp"), xcrun: s.xcrun, diagnosticReports: [s.empty] });
-    expect(r.problems).toEqual([]);
-    expect(r.crashes.map((c) => c.process)).toEqual(["Billet", "OurioUITests-Runner"]);
-    const [app, runner] = r.crashes;
-    expect(app!.test).toBe("OurioUITests/RearrangeRoomTests/testAFineTurnTurnsFortyFiveDegreesAndCanBeTakenBack");
-    expect(app!.exception).toBe("EXC_CRASH (SIGABRT)");
-    expect(app!.reason).toBe("METAL Connection to SimMetalHost (version=L10/R10, profile=6) XPC service was lost: XPC_ERROR_CONNECTION_INTERRUPTED");
-    expect(app!.thread).toBe("com.apple.main-thread");
-    expect(app!.bundleId).toBe("com.ourio.app");
-    expect(app!.source).toBe("result bundle");
-    expect(app!.frames.map((f) => f.symbol).slice(3, 7)).toEqual([
-      "MTLSimulator_encountered_XPC_error(char const*, int)",
-      "sendXPCMessageWithReplySync(NSObject<OS_xpc_object>*, NSObject<OS_xpc_object>*)",
-      "-[MTLSimDevice newBufferWithLength:options:pointer:copyBytes:deallocator:]",
-      "re::ecs2::SkeletalPoseBufferComponent::update(re::RenderManager const&, unsigned long long, bool)",
-    ]);
-    expect(headlineFrame(app!.frames)?.module).toBe("MTLSimDriver");
-    // The app's own frames (deep in the stack here) got lines from atos.
-    expect(app!.symbolication.status).toBe("full");
-    expect(app!.text).toContain("static OurioApp.$main() (OurioApp.swift:14)");
-    expect(app!.at).toBe(Date.parse("2026-11-12T17:50:15.007Z"));
-    expect(runner!.exception).toBe("EXC_BREAKPOINT (SIGTRAP)");
-    expect(runner!.frames[0]!.symbol).toBe("closure #2 in XCTCrashLogTracker.waitForPendingCrashlogs()");
-    expect(runner!.frames[0]!.own).toBe(false);
-    // One export for the one crashed test; atos once for the one own image with frames.
-    expect(s.calls.map((c) => c[0])).toEqual(["xcresulttool", "atos"]);
-    expect(s.calls[1]).toContain(join(s.products, "Debug-iphonesimulator/Billet.app/Billet.debug.dylib"));
-  });
+  it.effect("finds the crash of a failed test in its result bundle, symbolicates the job's frames and ties it to the test", () =>
+    Effect.gen(function* () {
+      const s = setup();
+      const r = yield* inReport(collectCrashes({ since: 0, bundles: [{ path: "/runner/app-tests.xcresult", tests: { testNodes } }], products: [s.products], tmp: join(s.dir, "tmp"), diagnosticReports: [s.empty] }), { xcrun: s.xcrun });
+      expect(r.problems).toEqual([]);
+      expect(r.crashes.map((c) => c.process)).toEqual(["Billet", "OurioUITests-Runner"]);
+      const [app, runner] = r.crashes;
+      expect(app!.test).toBe("OurioUITests/RearrangeRoomTests/testAFineTurnTurnsFortyFiveDegreesAndCanBeTakenBack");
+      expect(app!.exception).toBe("EXC_CRASH (SIGABRT)");
+      expect(app!.reason).toBe("METAL Connection to SimMetalHost (version=L10/R10, profile=6) XPC service was lost: XPC_ERROR_CONNECTION_INTERRUPTED");
+      expect(app!.thread).toBe("com.apple.main-thread");
+      expect(app!.bundleId).toBe("com.ourio.app");
+      expect(app!.source).toBe("result bundle");
+      expect(app!.frames.map((f) => f.symbol).slice(3, 7)).toEqual([
+        "MTLSimulator_encountered_XPC_error(char const*, int)",
+        "sendXPCMessageWithReplySync(NSObject<OS_xpc_object>*, NSObject<OS_xpc_object>*)",
+        "-[MTLSimDevice newBufferWithLength:options:pointer:copyBytes:deallocator:]",
+        "re::ecs2::SkeletalPoseBufferComponent::update(re::RenderManager const&, unsigned long long, bool)",
+      ]);
+      expect(headlineFrame(app!.frames)?.module).toBe("MTLSimDriver");
+      // The app's own frames (deep in the stack here) got lines from atos.
+      expect(app!.symbolication.status).toBe("full");
+      expect(app!.text).toContain("static OurioApp.$main() (OurioApp.swift:14)");
+      expect(app!.at).toBe(Date.parse("2026-11-12T17:50:15.007Z"));
+      expect(runner!.exception).toBe("EXC_BREAKPOINT (SIGTRAP)");
+      expect(runner!.frames[0]!.symbol).toBe("closure #2 in XCTCrashLogTracker.waitForPendingCrashlogs()");
+      expect(runner!.frames[0]!.own).toBe(false);
+      // One export for the one crashed test; atos once for the one own image with frames.
+      expect(s.calls.map((c) => c[0])).toEqual(["xcresulttool", "atos"]);
+      expect(s.calls[1]).toContain(join(s.products, "Debug-iphonesimulator/Billet.app/Billet.debug.dylib"));
+    }),
+  );
 
-  it("does nothing on a green run: no export, no atos", () => {
-    const s = setup();
-    const passed = JSON.parse(JSON.stringify(testNodes).replace('"Failed"', '"Passed"').replace("com.ourio.app crashed", "ok"));
-    const r = collectCrashes({ since: 0, bundles: [{ path: "/b.xcresult", tests: { testNodes: passed } }], products: [s.products], tmp: join(s.dir, "tmp"), xcrun: s.xcrun, diagnosticReports: [s.empty] });
-    expect(r.crashes).toEqual([]);
-    expect(s.calls).toEqual([]);
-  });
+  it.effect("does nothing on a green run: no export, no atos", () =>
+    Effect.gen(function* () {
+      const s = setup();
+      const passed = JSON.parse(JSON.stringify(testNodes).replace('"Failed"', '"Passed"').replace("com.ourio.app crashed", "ok"));
+      const r = yield* inReport(collectCrashes({ since: 0, bundles: [{ path: "/b.xcresult", tests: { testNodes: passed } }], products: [s.products], tmp: join(s.dir, "tmp"), diagnosticReports: [s.empty] }), { xcrun: s.xcrun });
+      expect(r.crashes).toEqual([]);
+      expect(s.calls).toEqual([]);
+    }),
+  );
 
-  it("takes new reports from DiagnosticReports and ties them to the test whose failure names the app", () => {
-    const s = setup();
-    mkdirSync(s.empty);
-    copyFileSync(APP, join(s.empty, "Billet-2026-11-12-175102.ips"));
-    copyFileSync(RUNNER, join(s.empty, "old.ips"));
-    utimesSync(join(s.empty, "old.ips"), new Date(1000), new Date(1000));
-    const failingXcresult = (args: ReadonlyArray<string>) => (args[0] === "atos" ? s.xcrun(args) : undefined);
-    const r = collectCrashes({ since: 10_000, bundles: [{ path: "/b.xcresult", tests: { testNodes } }], products: [s.products], tmp: join(s.dir, "tmp"), xcrun: failingXcresult, diagnosticReports: [s.empty] });
-    expect(r.crashes.map((c) => [c.process, c.source, c.test])).toEqual([["Billet", "DiagnosticReports", "OurioUITests/RearrangeRoomTests/testAFineTurnTurnsFortyFiveDegreesAndCanBeTakenBack"]]);
-    expect(r.crashes[0]!.symbolication.status).toBe("full");
-    expect(r.problems[0]).toMatch(/could not export/);
-  });
+  it.effect("takes new reports from DiagnosticReports and ties them to the test whose failure names the app", () =>
+    Effect.gen(function* () {
+      const s = setup();
+      mkdirSync(s.empty);
+      copyFileSync(APP, join(s.empty, "Billet-2026-11-12-175102.ips"));
+      copyFileSync(RUNNER, join(s.empty, "old.ips"));
+      utimesSync(join(s.empty, "old.ips"), new Date(1000), new Date(1000));
+      const failingXcresult = (args: ReadonlyArray<string>) => (args[0] === "atos" ? s.xcrun(args) : undefined);
+      const r = yield* inReport(collectCrashes({ since: 10_000, bundles: [{ path: "/b.xcresult", tests: { testNodes } }], products: [s.products], tmp: join(s.dir, "tmp"), diagnosticReports: [s.empty] }), { xcrun: failingXcresult });
+      expect(r.crashes.map((c) => [c.process, c.source, c.test])).toEqual([["Billet", "DiagnosticReports", "OurioUITests/RearrangeRoomTests/testAFineTurnTurnsFortyFiveDegreesAndCanBeTakenBack"]]);
+      expect(r.crashes[0]!.symbolication.status).toBe("full");
+      expect(r.problems[0]).toMatch(/could not export/);
+    }),
+  );
 
   it("lists failed tests that crashed", () => {
     expect(crashedTests(testNodes).map((t) => t.id)).toEqual(["OurioUITests/RearrangeRoomTests/testAFineTurnTurnsFortyFiveDegreesAndCanBeTakenBack"]);
   });
 
-  it("reads Mach-O UUIDs, thin and universal", () => {
-    const dir = mkdtempSync(join(tmpdir(), "wb-macho-"));
-    writeFileSync(join(dir, "thin"), machO(DEBUG_DYLIB_UUID));
-    const slice = machO("11111111-2222-3333-4444-555555555555");
-    const fat = Buffer.alloc(4096 + slice.length);
-    fat.writeUInt32BE(0xcafebabe, 0);
-    fat.writeUInt32BE(1, 4);
-    fat.writeUInt32BE(0x0100000c, 8);
-    fat.writeUInt32BE(4096, 16);
-    fat.writeUInt32BE(slice.length, 20);
-    slice.copy(fat, 4096);
-    writeFileSync(join(dir, "fat"), fat);
-    expect(machOUuids(join(dir, "thin"))).toEqual([{ arch: "arm64", uuid: DEBUG_DYLIB_UUID }]);
-    expect(machOUuids(join(dir, "fat"))).toEqual([{ arch: "arm64", uuid: "11111111-2222-3333-4444-555555555555" }]);
-    expect(machOUuids(join(dir, "missing"))).toEqual([]);
-  });
+  it.effect("reads Mach-O UUIDs, thin and universal", () =>
+    Effect.gen(function* () {
+      const dir = mkdtempSync(join(tmpdir(), "wb-macho-"));
+      writeFileSync(join(dir, "thin"), machO(DEBUG_DYLIB_UUID));
+      const slice = machO("11111111-2222-3333-4444-555555555555");
+      const fat = Buffer.alloc(4096 + slice.length);
+      fat.writeUInt32BE(0xcafebabe, 0);
+      fat.writeUInt32BE(1, 4);
+      fat.writeUInt32BE(0x0100000c, 8);
+      fat.writeUInt32BE(4096, 16);
+      fat.writeUInt32BE(slice.length, 20);
+      slice.copy(fat, 4096);
+      writeFileSync(join(dir, "fat"), fat);
+      expect(yield* inReport(machOUuids(join(dir, "thin")))).toEqual([{ arch: "arm64", uuid: DEBUG_DYLIB_UUID }]);
+      expect(yield* inReport(machOUuids(join(dir, "fat")))).toEqual([{ arch: "arm64", uuid: "11111111-2222-3333-4444-555555555555" }]);
+      expect(yield* inReport(machOUuids(join(dir, "missing")))).toEqual([]);
+    }),
+  );
 
   it("cuts directories, ids and addresses out of text that leaves the runner", () => {
     expect(scrub("Fatal error: Index out of range at /Users/runner/work/app/Sources/Feed.swift:42 for jane@example.com")).toBe(
@@ -194,9 +205,14 @@ describe("crash reports", () => {
   });
 });
 
+const groupSetup = setup();
+// The crashes of one job, for every test below.
+const groupCrashes = await Effect.runPromise(
+  inReport(collectCrashes({ since: 0, bundles: [{ path: "/b.xcresult", tests: { testNodes } }], products: [groupSetup.products], tmp: join(groupSetup.dir, "tmp"), diagnosticReports: [groupSetup.empty] }), { xcrun: groupSetup.xcrun }),
+);
+
 describe("crash groups", () => {
-  const s = setup();
-  const crashes = collectCrashes({ since: 0, bundles: [{ path: "/b.xcresult", tests: { testNodes } }], products: [s.products], tmp: join(s.dir, "tmp"), xcrun: s.xcrun, diagnosticReports: [s.empty] }).crashes;
+  const crashes = groupCrashes.crashes;
   const job = (runId: string, ref: string, pr: number | null) => ({ runId, runAttempt: 1, ref, pr, sha: "abc" });
 
   it("gives the same crash in another build the same signature: offsets, lines and closure numbers do not count", () => {
@@ -274,34 +290,39 @@ describe("the CI report", () => {
       }
       return s.xcrun(args);
     };
-    return { ...s, run: (budgetMs?: number) => collect({ since: Date.now() - 60_000, workspace: s.dir, roots: [s.dir], xcrun, budgetMs, diagnosticReports: [s.empty] }) };
+    const run = () => inReport(collect({ since: Date.now() - 60_000, workspace: s.dir, roots: [s.dir], diagnosticReports: [s.empty] }), { xcrun });
+    return { ...s, run };
   };
 
-  it("carries the job's crashes, symbolicated, and fits them into the upload limit text first", () => {
-    const j = job();
-    const r = j.run();
-    expect(r.crashes?.map((c) => [c.process, c.test, c.symbolication.status])).toEqual([
-      ["Billet", "OurioUITests/RearrangeRoomTests/testAFineTurnTurnsFortyFiveDegreesAndCanBeTakenBack", "full"],
-      // The runner's own frames keep the names in the report: its binary is not in these products.
-      ["OurioUITests-Runner", "OurioUITests/RearrangeRoomTests/testAFineTurnTurnsFortyFiveDegreesAndCanBeTakenBack", "names"],
-    ]);
-    expect(r.problems).toEqual([]);
-    const big = { ...r, crashes: Array.from({ length: 10 }, () => ({ ...r.crashes![0]!, text: "x".repeat(40_000) })) };
-    const fitted = fit(big);
-    expect(fitted.crashes!.filter((c) => c.text)).toHaveLength(2);
-    expect(fitted.crashes).toHaveLength(10);
-  });
+  it.effect("carries the job's crashes, symbolicated, and fits them into the upload limit text first", () =>
+    Effect.gen(function* () {
+      const j = job();
+      const r = yield* j.run();
+      expect(r.crashes?.map((c) => [c.process, c.test, c.symbolication.status])).toEqual([
+        ["Billet", "OurioUITests/RearrangeRoomTests/testAFineTurnTurnsFortyFiveDegreesAndCanBeTakenBack", "full"],
+        // The runner's own frames keep the names in the report: its binary is not in these products.
+        ["OurioUITests-Runner", "OurioUITests/RearrangeRoomTests/testAFineTurnTurnsFortyFiveDegreesAndCanBeTakenBack", "names"],
+      ]);
+      expect(r.problems).toEqual([]);
+      const big = { ...r, crashes: Array.from({ length: 10 }, () => ({ ...r.crashes![0]!, text: "x".repeat(40_000) })) };
+      const fitted = fit(big);
+      expect(fitted.crashes!.filter((c) => c.text)).toHaveLength(2);
+      expect(fitted.crashes).toHaveLength(10);
+    }),
+  );
 
-  it("has no crashes field and runs no crash tools when nothing crashed", () => {
-    const j = job();
-    const passing = JSON.parse(JSON.stringify(testNodes).replace('"Failed"', '"Passed"').replace("com.ourio.app crashed", "ok"));
-    testNodes.splice(0, 1, ...passing);
-    try {
-      const r = j.run();
-      expect(r.crashes).toBeUndefined();
-      expect(j.calls.filter((c) => c[0] === "atos" || c[0] === "dsymutil" || c[1] === "export")).toEqual([]);
-    } finally {
-      testNodes.splice(0, 1, ...JSON.parse(JSON.stringify(passing).replace('"Passed"', '"Failed"').replace('"ok"', '"com.ourio.app crashed"')));
-    }
-  });
+  it.effect("has no crashes field and runs no crash tools when nothing crashed", () =>
+    Effect.gen(function* () {
+      const j = job();
+      const passing = JSON.parse(JSON.stringify(testNodes).replace('"Failed"', '"Passed"').replace("com.ourio.app crashed", "ok"));
+      testNodes.splice(0, 1, ...passing);
+      try {
+        const r = yield* j.run();
+        expect(r.crashes).toBeUndefined();
+        expect(j.calls.filter((c) => c[0] === "atos" || c[0] === "dsymutil" || c[1] === "export")).toEqual([]);
+      } finally {
+        testNodes.splice(0, 1, ...JSON.parse(JSON.stringify(passing).replace('"Passed"', '"Failed"').replace('"ok"', '"com.ourio.app crashed"')));
+      }
+    }),
+  );
 });

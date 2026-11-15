@@ -1,0 +1,166 @@
+import { jobCacheability } from "@warmbuild/api/Cacheability";
+import type { CiReport } from "@warmbuild/api/CiReport";
+import {
+  changeText,
+  environmentChanges,
+  environmentOf,
+  hitRateOf,
+  type EnvironmentView,
+} from "@warmbuild/api/Environment";
+import { findings, seconds, timeSplit, type Finding } from "@warmbuild/api/Findings";
+import type { TypecheckBaseline } from "@warmbuild/api/Typecheck";
+import { typecheckMarkdown } from "./typecheck/Summary.ts";
+
+// The job summary: where the time went and what to fix, from this job alone, and how it compares
+// with the repository's earlier jobs when the post step could ask.
+
+// What the repository's earlier jobs say, when the post step could ask.
+export interface History {
+  // Type-check times of the same functions, unchanged, to compare this job's with.
+  readonly typecheckBaselines: ReadonlyArray<TypecheckBaseline> | null;
+  // What the jobs before this one ran on (Environment.ts).
+  readonly environment?: EnvironmentView | null | undefined;
+}
+
+const SPLIT_LABELS: Readonly<Record<string, string>> = {
+  compile: "Compile",
+  cache: "Cache",
+  assets: "Asset catalogs",
+  link: "Link",
+  scripts: "Scripts",
+  other: "Other build tasks",
+  tests: "Tests",
+  waiting: "Waiting (Simulator, teardown)",
+  outside: "Outside Xcode",
+};
+// Rows under half a second would only list rounding.
+const MIN_ROW_MS = 500;
+// Package resolution under a second is not worth a line.
+const MIN_RESOLVE_MS = 1000;
+const ITEMS_PER_FINDING = 5;
+
+const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
+
+// Against the jobs before it: a new Xcode, runner image or Simulator runtime, and what it means
+// here.
+export const environmentNotice = (report: CiReport, history: History | null): string | null => {
+  const seen = history?.environment?.seen;
+  if (!seen) return null;
+  const changes = environmentChanges(seen, environmentOf(report));
+  if (changes.length === 0) return null;
+  return changeText(changes, {
+    xcode: report.job.xcode || null,
+    hitRate: hitRateOf(report),
+    before: history?.environment?.recentHitRate ?? null,
+    testCache: !!report.testCache,
+  });
+};
+
+const timeTable = (report: CiReport) => {
+  const total = report.finishedAt - report.startedAt;
+  const rows = Object.entries(timeSplit(report))
+    .filter(([, ms]) => ms >= MIN_ROW_MS)
+    .map(([kind, ms]) => {
+      const label = SPLIT_LABELS[kind] ?? kind;
+      return `| ${label} | ${seconds(ms)} | ${percent(ms, total)}% |`;
+    });
+  return [
+    "### Where this job's minutes went",
+    "",
+    "| | Time | Share |",
+    "| --- | ---: | ---: |",
+    ...rows,
+    `| **Job (from the Warmbuild step)** | **${seconds(total)}** | |`,
+    "",
+  ];
+};
+
+const noticeSection = (report: CiReport, history: History | null) => {
+  const notice = environmentNotice(report, history);
+  return notice ? [`> [!NOTE]\n> ${notice}`, ""] : [];
+};
+
+const notCachedText = (report: CiReport) => {
+  const cacheability = jobCacheability(report.builds);
+  if (!cacheability || cacheability.uncacheable === 0) return "";
+  const compileTasks = cacheability.cacheable + cacheability.uncacheable;
+  const share = percent(cacheability.uncacheable, compileTasks);
+  const seeFindings = cacheability.reasons.length > 0 ? "; see the findings" : "";
+  return (
+    ` ${cacheability.uncacheable} of ${compileTasks} compile tasks (${share}%) could not use the ` +
+    `cache${seeFindings}.`
+  );
+};
+
+const cacheSection = (report: CiReport) => {
+  const hits = report.builds.reduce((total, build) => total + build.cacheHits, 0);
+  const misses = report.builds.reduce((total, build) => total + build.cacheMisses, 0);
+  const notCached = notCachedText(report);
+  if (hits + misses === 0 && !notCached) return [];
+  const rate = percent(hits, hits + misses);
+  return [`Xcode compilation cache: ${hits} hits, ${misses} misses (${rate}%).${notCached}`, ""];
+};
+
+const packagesSection = (report: CiReport) => {
+  const packages = report.packages;
+  if (packages?.resolveMs == null || packages.resolveMs < MIN_RESOLVE_MS) return [];
+  const fetching = packages.fetchMs
+    ? `, ${seconds(packages.fetchMs)} of it fetching and checking out`
+    : "";
+  const remote = packages.remotePins != null ? ` (${packages.remotePins} remote)` : "";
+  return [`Swift packages: resolved in ${seconds(packages.resolveMs)}${fetching}${remote}.`, ""];
+};
+
+const testRunLine = (run: CiReport["tests"][number]) => {
+  const flaky = run.flaky ? `, ${run.flaky} flaky` : "";
+  return (
+    `${run.title} on ${run.destination || "?"}: ${run.passed} passed, ${run.failed} failed, ` +
+    `${run.skipped} skipped${flaky}; tests ${seconds(run.testMs)}, waiting ` +
+    `${seconds(run.waitMs)} before and ${seconds(run.afterMs)} after.`
+  );
+};
+
+const testsSection = (report: CiReport) =>
+  report.tests.length > 0 ? [...report.tests.map(testRunLine), ""] : [];
+
+const findingLines = (finding: Finding) => {
+  const saving = finding.saveMs
+    ? ` — fix it and save about ${seconds(finding.saveMs)} per build`
+    : "";
+  return [
+    `- **${finding.title}**${saving}. ${finding.detail} ${finding.fix}`,
+    ...finding.items
+      .slice(0, ITEMS_PER_FINDING)
+      .map((item) => `  - \`${item.name}\`: ${item.value}`),
+  ];
+};
+
+const findingsSection = (found: ReadonlyArray<Finding>) =>
+  found.length > 0 ? ["#### Findings", "", ...found.flatMap(findingLines), ""] : [];
+
+const typecheckSection = (report: CiReport, history: History | null) => {
+  const text = typecheckMarkdown(report, history?.typecheckBaselines ?? null);
+  return text ? [text] : [];
+};
+
+const problemsSection = (report: CiReport) => {
+  if (report.problems.length === 0) return [];
+  const list = report.problems.map((problem) => `- ${problem}`).join("\n");
+  return [`<details><summary>Not read</summary>\n\n${list}\n\n</details>`, ""];
+};
+
+export const markdown = (
+  report: CiReport,
+  found: ReadonlyArray<Finding> = findings([report]),
+  history: History | null = null,
+): string =>
+  [
+    ...timeTable(report),
+    ...noticeSection(report, history),
+    ...cacheSection(report),
+    ...packagesSection(report),
+    ...testsSection(report),
+    ...findingsSection(found),
+    ...typecheckSection(report, history),
+    ...problemsSection(report),
+  ].join("\n");
