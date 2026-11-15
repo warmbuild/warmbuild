@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Warm Xcode builds for coding agents · Warmbuild</title>
+    <meta name="description" content="Why Claude Code, Codex and Cursor sessions in fresh worktrees rebuild your Xcode project from scratch, and how a shared compilation cache makes those builds warm. Setup prompt included." />
+    <link rel="canonical" href="https://warmbuild.dev/guides/xcode-builds-for-coding-agents/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Warmbuild" />
+    <meta property="og:title" content="Warm Xcode builds for coding agents" />
+    <meta property="og:description" content="Every fresh worktree, agent session or CI runner starts with a cold Xcode build. A shared compilation cache makes it warm. Setup prompt included." />
+    <meta property="og:url" content="https://warmbuild.dev/guides/xcode-builds-for-coding-agents/" />
+    <meta property="article:published_time" content="2026-11-15" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ea580c' d='M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z'/%3E%3C/svg%3E" />
+    <script>try{var t=localStorage.getItem("warmbuild-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "TechArticle",
+            "headline": "Warm Xcode builds for coding agents",
+            "description": "Why Claude Code, Codex and Cursor sessions in fresh worktrees rebuild your Xcode project from scratch, and how a shared compilation cache makes those builds warm.",
+            "datePublished": "2026-11-15",
+            "dateModified": "2026-11-15",
+            "author": { "@type": "Organization", "name": "Warmbuild", "url": "https://warmbuild.dev/" },
+            "publisher": { "@type": "Organization", "name": "Warmbuild", "url": "https://warmbuild.dev/" },
+            "mainEntityOfPage": "https://warmbuild.dev/guides/xcode-builds-for-coding-agents/",
+            "url": "https://warmbuild.dev/guides/xcode-builds-for-coding-agents/",
+            "about": ["Xcode", "Coding agents", "git worktree", "Model Context Protocol"]
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Warmbuild", "item": "https://warmbuild.dev/" },
+              { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://warmbuild.dev/guides/" },
+              { "@type": "ListItem", "position": 3, "name": "Warm Xcode builds for coding agents" }
+            ]
+          }
+        ]
+      }
+    </script>
+    <script type="module" src="../main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <!--topbar:/guides/-->
+
+    <div class="frame docs">
+      <nav class="toc" aria-label="On this page">
+        <div class="toc-group">
+          <p class="label">On this page</p>
+          <a href="#cold">Why agents build cold</a>
+          <a href="#how">How a shared cache helps</a>
+          <a href="#prompt">Set it up: paste this</a>
+          <a href="#manual">Set it up by hand</a>
+          <a href="#using">What the agent then does</a>
+          <a href="#mcp">CI reports over MCP</a>
+          <a href="#limits">Limits</a>
+          <a href="#sources">Sources</a>
+        </div>
+        <div class="toc-group">
+          <p class="label">Guides</p>
+          <a href="/guides/xcode-26-compilation-caching/">Xcode 26 compilation caching</a>
+          <a href="/guides/deriveddata-actions-cache/">DerivedData and actions/cache</a>
+          <a href="/guides/macos-runner-cost/">macOS runner minutes</a>
+        </div>
+      </nav>
+
+      <main id="main" class="prose guide">
+        <section class="docs-intro" aria-labelledby="title">
+          <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Warmbuild</a><span aria-hidden="true">/</span><a href="/guides/">Guides</a></nav>
+          <h1 id="title">Warm Xcode builds for coding agents</h1>
+          <p class="lead">
+            Every fresh worktree, agent session or new CI runner starts with a cold Xcode build. Coding agents make that the
+            normal case: Claude Code, Codex and Cursor work best in a worktree per task, often several at once, and each one
+            compiles the whole app before it can check its first change. A shared compilation cache makes those builds warm.
+          </p>
+          <p class="byline">Updated 15 November 2026 · macOS, Xcode 26 and later</p>
+          <div class="tldr">
+            <p class="label">TL;DR</p>
+            <ul>
+              <li>Each worktree gets its own DerivedData folder, and Xcode’s local caches live inside it, so a new worktree compiles everything again.</li>
+              <li>With Warmbuild, CI fills a shared compilation cache from the default branch. <code>warmbuild start</code> on the Mac maps every worktree of the repository, including ones created later, so each reads it with CI’s keys.</li>
+              <li>Paste the prompt below into your agent to set it up; you only enter one GitHub sign-in code.</li>
+              <li>Agents without a shell read the same CI reports through the MCP server at <code>https://mcp.warmbuild.dev/mcp</code>.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section id="cold" aria-labelledby="cold-title">
+          <h2 id="cold-title">Why agents build cold</h2>
+          <p>
+            <b>A worktree is a new checkout path.</b> Xcode names the default DerivedData folder after the project and where it
+            is, so <code>git worktree add ../app-fix-login</code> gets a fresh, empty folder. Build records, module caches and
+            the index are all per folder; nothing from the main checkout is reused. Even
+            <a href="/guides/deriveddata-actions-cache/">copying DerivedData across</a> doesn’t help: it is tied to absolute paths
+            and file times.
+          </p>
+          <p>
+            <b>Xcode’s own compilation cache is per folder too.</b> With Xcode 26 compilation caching on, the cache is kept in each
+            DerivedData folder (<code>CompilationCache.noindex</code>). You can point every checkout at one with
+            <code>COMPILATION_CACHE_CAS_PATH</code>, but keys contain paths: in our test, a second checkout of a small app missed
+            every one of its own compilations against a shared cache, and hit only the SDK modules.
+          </p>
+          <p>
+            <b>Parallel agents multiply it.</b> Three agents in three worktrees compile the same unchanged modules three times,
+            on the same Mac, competing for the same cores. And when they push, every CI job starts on a new runner with nothing
+            at all.
+          </p>
+        </section>
+
+        <section id="how" aria-labelledby="how-title">
+          <h2 id="how-title">How a shared cache helps</h2>
+          <ol>
+            <li><b>CI fills it.</b> The <code>warmbuild/action@v1</code> step runs before <code>xcodebuild</code> on GitHub Actions. Pushes to the default branch write their compile results; pull requests only read.</li>
+            <li><b>The Mac reads it.</b> The <code>warmbuild</code> CLI runs a local cache server and an xcconfig that points Xcode and <code>xcodebuild</code> at it. A compilation whose key CI already produced is fetched instead of compiled. Laptops only read.</li>
+            <li><b>Every worktree matches CI.</b> <code>warmbuild start</code>, run once in any checkout, maps all worktrees of that repository, including ones created later, the way CI maps its checkout. A build in any worktree, at any path, gets CI’s keys for the files it hasn’t changed, and several worktrees can build at the same time.</li>
+            <li><b>One local store for all of them.</b> The server’s store in <code>~/.warmbuild/store</code> is shared by every DerivedData folder, so what one worktree fetched, the next one has locally.</li>
+            <li><b>Never in the way.</b> If the server stops, the xcconfig is emptied and builds run as plain local builds. If Warmbuild can’t be reached, the server answers from the Mac’s own cache.</li>
+          </ol>
+          <p>
+            <code>warmbuild status</code> shows the last build of all worktrees together and each worktree’s own, so you, or the
+            agent, can see whether a session was warm.
+          </p>
+        </section>
+
+        <section id="prompt" aria-labelledby="prompt-title">
+          <h2 id="prompt-title">Set it up: paste this into your agent</h2>
+          <p>
+            Prerequisites: a Mac with Xcode 26 or later and Node 20 or later, and a repository whose GitHub account has the
+            Warmbuild GitHub App installed (<a href="/docs/#start">before you start</a>). Open your agent in the repository and
+            paste:
+          </p>
+<pre data-code="Prompt for Claude Code, Codex or Cursor">
+Set up Warmbuild (a shared Xcode compilation cache) for this repository on this Mac. Ask me before installing anything.
+
+1. Check whether it is installed: `command -v warmbuild || ls ~/.warmbuild/bin/warmbuild`.
+   If not, run in the repository root: `curl -fsSL https://warmbuild.dev/install.sh | sh -s -- --add-to-path`
+   (or `brew install warmbuild/tap/warmbuild`). Use `~/.warmbuild/bin/warmbuild` if `warmbuild` is not on PATH yet.
+2. Run `warmbuild status`. If no account is signed in, run `warmbuild login` in the background: it prints a GitHub URL
+   and a code, then waits up to 15 minutes. Show me both; I will enter the code. Never read or print the token.
+3. Run `warmbuild start` in the repository. Once is enough for every worktree, including ones created later.
+4. Add the instructions for future sessions: append
+   https://raw.githubusercontent.com/warmbuild/action/v1/skills/warmbuild/AGENTS-snippet.md to AGENTS.md
+   (CLAUDE.md for Claude Code). Show me the diff; don't commit it.
+5. Build once with `XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig" xcodebuild …` (keep -derivedDataPath
+   out of /tmp), then run `warmbuild status` and tell me the hit rate. If it is low, run `warmbuild doctor`.
+6. If .github/workflows does not use warmbuild/action yet, show me the change (`uses: warmbuild/action@v1` before
+   xcodebuild, and `permissions: id-token: write`) but don't commit it.
+
+If a warmbuild command fails, run `warmbuild stop` and build without it.
+</pre>
+          <p class="note">
+            Every command in it is in the <a href="https://github.com/warmbuild/action/blob/v1/skills/warmbuild/SKILL.md" rel="noopener">Warmbuild skill</a>.
+            The cache stays useful only once CI fills it: until a default-branch job with the Action has run, builds miss.
+          </p>
+        </section>
+
+        <section id="manual" aria-labelledby="manual-title">
+          <h2 id="manual-title">Set it up by hand</h2>
+          <p>In CI, add the step before <code>xcodebuild</code>:</p>
+<pre data-code=".github/workflows/build.yml">
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - uses: warmbuild/action@v1
+      - run: xcodebuild build -scheme App -destination &#39;generic/platform=iOS Simulator&#39;
+</pre>
+          <p>On the Mac, in the repository:</p>
+<pre data-code="Terminal">
+curl -fsSL https://warmbuild.dev/install.sh | sh   # installs, signs in, runs warmbuild start
+warmbuild status
+</pre>
+          <p>Then tell the agent about it. For Claude Code, install the skill (for one repository, use <code>.claude/skills/warmbuild/</code>):</p>
+<pre data-code="Terminal">
+mkdir -p ~/.claude/skills/warmbuild &amp;&amp; curl -fsSL \
+  https://raw.githubusercontent.com/warmbuild/action/v1/skills/warmbuild/SKILL.md \
+  -o ~/.claude/skills/warmbuild/SKILL.md
+</pre>
+          <p>
+            For Codex, Cursor and others, paste the
+            <a href="https://github.com/warmbuild/action/blob/v1/skills/warmbuild/AGENTS-snippet.md" rel="noopener">AGENTS.md snippet</a>
+            into the repository’s <code>AGENTS.md</code>. Full details: <a href="/docs/#mac">the Mac CLI</a> and
+            <a href="/docs/#agents">coding agents</a> in the docs.
+          </p>
+        </section>
+
+        <section id="using" aria-labelledby="using-title">
+          <h2 id="using-title">What the agent then does</h2>
+          <p>With the skill or snippet in place, an agent working in any worktree:</p>
+<pre data-code="Terminal">
+# build with the cache; reaches Swift package targets too
+XCODE_XCCONFIG_FILE=&quot;$HOME/.warmbuild/warmbuild.xcconfig&quot; xcodebuild build -scheme App \
+  -destination &#39;generic/platform=iOS Simulator&#39;
+
+warmbuild status --json            # hits, misses, hit rate, per worktree
+warmbuild doctor                   # why a build hit little, with the fix
+
+# only the tests the diff against the default branch reaches (empty output: all tests)
+xcodebuild test -scheme App -destination &#39;platform=iOS Simulator,name=iPhone 17&#39; $(warmbuild tests --changed)
+</pre>
+          <p>
+            It can also read CI’s results from the terminal: <code>warmbuild builds</code> for recent jobs,
+            <code>warmbuild report</code> for where a job’s time went, <code>warmbuild why-miss &lt;target&gt;</code> for a target that
+            stopped hitting, and <code>warmbuild tests --flaky</code>. All take <code>--json</code>.
+          </p>
+        </section>
+
+        <section id="mcp" aria-labelledby="mcp-title">
+          <h2 id="mcp-title">CI reports over MCP</h2>
+          <p>
+            Agents without a shell (Claude on the web and desktop, cloud agents) read the same CI report data through Warmbuild’s
+            remote MCP server: <code>https://mcp.warmbuild.dev/mcp</code>, Streamable HTTP, signed in with the same GitHub account
+            as the dashboard. Every tool only reads, and results are names, durations and counts, never source or logs.
+          </p>
+          <div class="card"><div class="tbl-wrap"><table class="tbl">
+            <caption class="sr-only">MCP tools</caption>
+            <thead><tr><th scope="col">Tool</th><th scope="col">Returns</th></tr></thead>
+            <tbody>
+              <tr><td><code>list_repositories</code></td><td>Repositories with CI reports you can read</td></tr>
+              <tr><td><code>latest_ci_report</code></td><td>The newest job for a repository, branch or pull request: where the minutes went, cache hits and misses, failed and flaky tests, findings</td></tr>
+              <tr><td><code>why_cache_miss</code></td><td>A target’s hits and misses over recent jobs, and what changed since the last job without misses</td></tr>
+              <tr><td><code>tests</code></td><td>Slow, flaky or failing tests</td></tr>
+              <tr><td><code>pr_test_selection</code></td><td>What a pull request’s test selection ran, and why</td></tr>
+              <tr><td><code>build_insights</code></td><td>The median job, findings with estimated savings, cache hit rate</td></tr>
+            </tbody>
+          </table></div></div>
+          <ul>
+            <li><b>Claude Code:</b> <code>claude mcp add --transport http warmbuild https://mcp.warmbuild.dev/mcp</code>, then <code>/mcp</code> to sign in.</li>
+            <li><b>Claude (web and desktop):</b> Settings → Connectors → <em>Add custom connector</em>, paste the URL.</li>
+            <li><b>Cursor:</b> in <code>~/.cursor/mcp.json</code>, <code>{"mcpServers": {"warmbuild": {"url": "https://mcp.warmbuild.dev/mcp"}}}</code>.</li>
+            <li><b>Codex:</b> in <code>~/.codex/config.toml</code>, <code>[mcp_servers.warmbuild]</code> with <code>url = "https://mcp.warmbuild.dev/mcp"</code>, then <code>codex mcp login warmbuild</code>.</li>
+          </ul>
+          <p>A useful first question: “Why did the last CI job on my branch miss the cache?”, which the agent answers with <code>latest_ci_report</code> and <code>why_cache_miss</code>.</p>
+        </section>
+
+        <section id="limits" aria-labelledby="limits-title">
+          <h2 id="limits-title">Limits worth knowing</h2>
+          <ul>
+            <li><b>Same build as CI.</b> Keys match CI’s only for the same Xcode version, configuration, destination and architecture as the job that filled the cache. Changed files and code CI hasn’t built yet always compile.</li>
+            <li><b>Xcode 26 and DerivedData paths.</b> Xcode 26 puts the DerivedData path into Swift keys despite the maps, so Swift compilations hit only when DerivedData is at the same path as on CI; Clang modules hit anywhere. Xcode 27 doesn’t have this limit.</li>
+            <li><b>Not under /tmp.</b> Keep worktrees and <code>-derivedDataPath</code> out of <code>/tmp</code> and <code>/private/tmp</code>; there, compilations that use the project’s C modules miss. A folder in your home directory, or Xcode’s default DerivedData, hits.</li>
+            <li><b>No spaces in worktree paths.</b> Xcode’s prefix maps are space-separated, so such a worktree can’t be mapped. <code>warmbuild status --json</code> lists it under <code>unmappable</code>.</li>
+            <li><b><code>#filePath</code></b> is <code>/tmp/warmbuild/src/…</code> in every worktree, and that link points at one checkout at a time. Tests that read files next to their sources through it should run <code>warmbuild link</code> first, or find their files another way.</li>
+            <li><b>macOS only.</b> Agents in Linux cloud sandboxes can’t run Xcode at all; they can still read CI reports over MCP.</li>
+          </ul>
+        </section>
+
+        <section id="sources" class="sources" aria-labelledby="sources-title">
+          <h2 id="sources-title">Sources</h2>
+          <ol>
+            <li>Warmbuild, <a href="https://github.com/warmbuild/action/blob/v1/skills/warmbuild/SKILL.md" rel="noopener">skills/warmbuild/SKILL.md</a> and <a href="https://github.com/warmbuild/action/blob/v1/skills/warmbuild/AGENTS-snippet.md" rel="noopener">AGENTS-snippet.md</a>: every command on this page.</li>
+            <li>Warmbuild docs: <a href="/docs/#mac">the Mac CLI</a>, <a href="/docs/#agents">coding agents</a>, <a href="/docs/#mcp">the MCP server</a>.</li>
+            <li>Apple, <a href="https://developer.apple.com/documentation/xcode-release-notes/xcode-26-release-notes" rel="noopener">Xcode 26 release notes</a>, “Compilation caching”.</li>
+            <li>Measurements behind the shared-cache example: Warmbuild’s <code>fixtures/ios</code> app, Xcode 27.2, 15 November 2026 (details in <a href="/guides/xcode-26-compilation-caching/#diy">Xcode 26 compilation caching on GitHub Actions</a>).</li>
+          </ol>
+        </section>
+
+        <nav class="next" aria-label="More guides">
+          <a href="/guides/xcode-26-compilation-caching/"><b>Xcode 26 compilation caching on GitHub Actions</b><span>Turn it on, and what sharing it takes.</span></a>
+          <a href="/guides/macos-runner-cost/"><b>What macOS runner minutes cost</b><span>GitHub’s rates, worked examples and the levers.</span></a>
+        </nav>
+      </main>
+    </div>
+
+    <!--footer-->
+    <!--icons-->
+  </body>
+</html>
