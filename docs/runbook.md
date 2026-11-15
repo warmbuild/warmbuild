@@ -17,8 +17,8 @@ pp run --env-file .env.pass -- pnpm exec alchemy deploy --stage dev --no-input -
 ```
 
 `prod` is deployed by the owner only, the same way with `--stage prod`, from `main`. It needs its
-own GitHub App and vault items (`.env.pass.prod`, see *Prod* below):
-`pp run --env-file .env.pass.prod -- pnpm exec alchemy deploy --stage prod --no-input --yes`.
+own GitHub App and secrets (see *Prod* below), and runs in GitHub Actions: Actions → *Deploy prod* →
+Run workflow on `main` (first with *Only print the plan*, then without). The environment admits only `main`.
 
 Smoke test after a deploy:
 
@@ -113,8 +113,10 @@ Before the owner's first prod deploy:
 1. A prod GitHub App (callback `https://<web host>/auth/github/callback`, Setup URL `/setup` with
    *Redirect on update*, webhook `/github/webhook`, Device Flow on, permissions Metadata R,
    Organization members R, Email R, "Request user authorization during installation" off).
-2. The vault **Warmbuild Prod** (no agent access) with the items `.env.pass.prod` names:
-   `Cloudflare`, `Session`, `GitHub App`, the same fields as in **Warmbuild**.
+2. The vault **Warmbuild Prod** (no agent access), copied by the owner into the repository's
+   environment `prod` (Settings → Environments; deployments from `main` only): `CLOUDFLARE_ACCOUNT_ID`,
+   `CLOUDFLARE_API_TOKEN`, `SESSION_SECRET`, `GH_APP_ID`, `GH_APP_SLUG`, `GH_CLIENT_ID`,
+   `GH_CLIENT_SECRET`, `GH_APP_PRIVATE_KEY`, `GH_WEBHOOK_SECRET`.
 3. Hostnames: `warmbuild.dev`, `cache.warmbuild.dev` and `mcp.warmbuild.dev` are the prod
    defaults in `alchemy.run.ts`; the prod App's URLs use `https://warmbuild.dev`.
 4. Approve the first tenants in the admin panel.

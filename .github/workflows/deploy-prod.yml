@@ -1,0 +1,53 @@
+name: Deploy prod
+
+# The owner starts it from main; the `prod` environment admits only main and holds the
+# prod secrets (copied from the owner's Proton Pass vault, which agents cannot read).
+on:
+  workflow_dispatch:
+    inputs:
+      plan_only:
+        description: Only print the plan
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: prod
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      ANALYTICS_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+      GITHUB_APP_ID: ${{ secrets.GH_APP_ID }}
+      GITHUB_APP_SLUG: ${{ secrets.GH_APP_SLUG }}
+      GITHUB_CLIENT_ID: ${{ secrets.GH_CLIENT_ID }}
+      GITHUB_CLIENT_SECRET: ${{ secrets.GH_CLIENT_SECRET }}
+      GITHUB_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
+      GITHUB_WEBHOOK_SECRET: ${{ secrets.GH_WEBHOOK_SECRET }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @warmbuild/web build
+      - run: pnpm exec alchemy plan --stage prod --no-input
+      - if: ${{ !inputs.plan_only }}
+        run: pnpm exec alchemy deploy --stage prod --no-input --yes
+      - if: ${{ !inputs.plan_only }}
+        name: Smoke test
+        run: |
+          curl -fsS https://cache.warmbuild.dev/
+          curl -fsS https://warmbuild.dev/api/cli/config
