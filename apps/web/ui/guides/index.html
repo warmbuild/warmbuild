@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Guides: faster Xcode builds on CI · Warmbuild</title>
+    <meta name="description" content="Guides to Xcode build times and cost on GitHub Actions: Xcode 26 compilation caching, why DerivedData caching fails, macOS runner pricing, and warm builds for coding agents." />
+    <link rel="canonical" href="https://warmbuild.dev/guides/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Warmbuild" />
+    <meta property="og:title" content="Guides: faster Xcode builds on CI" />
+    <meta property="og:description" content="Xcode 26 compilation caching, DerivedData caching, macOS runner pricing and warm builds for coding agents." />
+    <meta property="og:url" content="https://warmbuild.dev/guides/" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ea580c' d='M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z'/%3E%3C/svg%3E" />
+    <script>try{var t=localStorage.getItem("warmbuild-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        "name": "Warmbuild guides",
+        "url": "https://warmbuild.dev/guides/",
+        "hasPart": [
+          { "@type": "TechArticle", "headline": "Xcode 26 compilation caching on GitHub Actions", "url": "https://warmbuild.dev/guides/xcode-26-compilation-caching/" },
+          { "@type": "TechArticle", "headline": "Why caching DerivedData with actions/cache doesn’t speed up Xcode builds", "url": "https://warmbuild.dev/guides/deriveddata-actions-cache/" },
+          { "@type": "TechArticle", "headline": "What macOS runner minutes cost on GitHub Actions, and how to cut them", "url": "https://warmbuild.dev/guides/macos-runner-cost/" },
+          { "@type": "TechArticle", "headline": "Warm Xcode builds for coding agents", "url": "https://warmbuild.dev/guides/xcode-builds-for-coding-agents/" }
+        ]
+      }
+    </script>
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <!--topbar:/guides/-->
+
+    <div class="frame docs">
+      <nav class="toc" aria-label="Docs">
+        <div class="toc-group">
+          <p class="label">Warmbuild</p>
+          <a href="/">What it does</a>
+          <a href="/docs/">Docs</a>
+          <a href="/docs/#ci">GitHub Action</a>
+          <a href="/docs/#mac">Mac CLI</a>
+        </div>
+      </nav>
+
+      <main id="main" class="prose guide">
+        <section class="docs-intro" aria-labelledby="title">
+          <p class="label">Guides</p>
+          <h1 id="title">Faster Xcode builds on CI</h1>
+          <p class="lead">
+            How Xcode’s caches behave on GitHub Actions, what macOS minutes cost, and what actually shortens a build. Each guide
+            stands on its own and cites its sources; where Warmbuild fits, it says so separately.
+          </p>
+        </section>
+
+        <nav class="guides" aria-label="Guides">
+          <a href="/guides/xcode-26-compilation-caching/">
+            <small>Caching</small>
+            <b>Xcode 26 compilation caching on GitHub Actions</b>
+            <span>What the feature is, how to turn it on, why a fresh runner gets nothing from it, and what sharing it between runners takes.</span>
+          </a>
+          <a href="/guides/deriveddata-actions-cache/">
+            <small>Caching</small>
+            <b>Why caching DerivedData with actions/cache doesn’t speed up Xcode builds</b>
+            <span>Timestamps, absolute paths, size and cache rules, measured on a real build, and what to cache instead.</span>
+          </a>
+          <a href="/guides/macos-runner-cost/">
+            <small>Cost</small>
+            <b>What macOS runner minutes cost on GitHub Actions, and how to cut them</b>
+            <span>Current per-minute prices, how billing counts, a worked month, and seven levers with the YAML for each.</span>
+          </a>
+          <a href="/guides/xcode-builds-for-coding-agents/">
+            <small>Coding agents</small>
+            <b>Warm Xcode builds for coding agents</b>
+            <span>Why every worktree builds cold for Claude Code, Codex and Cursor, how a shared cache fixes it, and a prompt that sets it up.</span>
+          </a>
+        </nav>
+      </main>
+    </div>
+
+    <!--footer-->
+    <!--icons-->
+  </body>
+</html>

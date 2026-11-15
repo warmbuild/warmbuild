@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Why caching DerivedData with actions/cache doesn’t speed up Xcode builds · Warmbuild</title>
+    <meta name="description" content="A restored DerivedData folder still rebuilds everything on GitHub Actions. The reasons (timestamps, absolute paths, size, cache rules), measured, and what to cache instead." />
+    <link rel="canonical" href="https://warmbuild.dev/guides/deriveddata-actions-cache/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Warmbuild" />
+    <meta property="og:title" content="Why caching DerivedData with actions/cache doesn’t speed up Xcode builds" />
+    <meta property="og:description" content="Timestamps, absolute paths, restore cost and cache rules, measured on a real build, and what works instead." />
+    <meta property="og:url" content="https://warmbuild.dev/guides/deriveddata-actions-cache/" />
+    <meta property="article:published_time" content="2026-11-15" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ea580c' d='M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z'/%3E%3C/svg%3E" />
+    <script>try{var t=localStorage.getItem("warmbuild-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "TechArticle",
+            "headline": "Why caching DerivedData with actions/cache doesn’t speed up Xcode builds",
+            "description": "A restored DerivedData folder still rebuilds everything on GitHub Actions. The reasons (timestamps, absolute paths, size, cache rules), measured, and what to cache instead.",
+            "datePublished": "2026-11-15",
+            "dateModified": "2026-11-15",
+            "author": { "@type": "Organization", "name": "Warmbuild", "url": "https://warmbuild.dev/" },
+            "publisher": { "@type": "Organization", "name": "Warmbuild", "url": "https://warmbuild.dev/" },
+            "mainEntityOfPage": "https://warmbuild.dev/guides/deriveddata-actions-cache/",
+            "url": "https://warmbuild.dev/guides/deriveddata-actions-cache/",
+            "about": ["Xcode", "DerivedData", "GitHub Actions", "actions/cache"]
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Warmbuild", "item": "https://warmbuild.dev/" },
+              { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://warmbuild.dev/guides/" },
+              { "@type": "ListItem", "position": 3, "name": "Why caching DerivedData doesn’t speed up Xcode builds" }
+            ]
+          }
+        ]
+      }
+    </script>
+    <script type="module" src="../main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <!--topbar:/guides/-->
+
+    <div class="frame docs">
+      <nav class="toc" aria-label="On this page">
+        <div class="toc-group">
+          <p class="label">On this page</p>
+          <a href="#usual">The usual workflow</a>
+          <a href="#measured">What happens, measured</a>
+          <a href="#mtimes">1. Timestamps</a>
+          <a href="#paths">2. Absolute paths</a>
+          <a href="#size">3. Size and restore time</a>
+          <a href="#rules">4. actions/cache rules</a>
+          <a href="#instead">What works instead</a>
+          <a href="#sources">Sources</a>
+        </div>
+        <div class="toc-group">
+          <p class="label">Guides</p>
+          <a href="/guides/xcode-26-compilation-caching/">Xcode 26 compilation caching</a>
+          <a href="/guides/macos-runner-cost/">macOS runner minutes</a>
+          <a href="/guides/xcode-builds-for-coding-agents/">Coding agents</a>
+        </div>
+      </nav>
+
+      <main id="main" class="prose guide">
+        <section class="docs-intro" aria-labelledby="title">
+          <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Warmbuild</a><span aria-hidden="true">/</span><a href="/guides/">Guides</a></nav>
+          <h1 id="title">Why caching DerivedData with actions/cache doesn’t speed up Xcode builds</h1>
+          <p class="lead">
+            Caching DerivedData between GitHub Actions runs looks like the obvious fix for slow iOS CI. Usually the cache
+            restores, the build starts, and Xcode compiles everything anyway. Here is why, measured on a real build, and what
+            to cache instead.
+          </p>
+          <p class="byline">Updated 15 November 2026</p>
+          <div class="tldr">
+            <p class="label">TL;DR</p>
+            <ul>
+              <li>Xcode’s incremental build compares file modification times. A fresh checkout gives every file a new one, so a restored DerivedData rebuilds every compile task: 28 of 28 Swift compiles re-ran in our test.</li>
+              <li>DerivedData is tied to the project’s path and full of absolute paths; move the checkout or the DerivedData folder and it starts over.</li>
+              <li>It is large and mostly not your code: 196 MB for an 8-file app, 132 MB of it precompiled SDK modules. Packing it took 11 s.</li>
+              <li>actions/cache entries are immutable, branch-scoped, capped at 10 GB per repository by default and evicted after 7 idle days.</li>
+              <li>Cache what is keyed by content instead: Swift package checkouts, and compile results through Xcode 26 compilation caching.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section id="usual" aria-labelledby="usual-title">
+          <h2 id="usual-title">The usual workflow</h2>
+<pre data-code=".github/workflows/build.yml">
+- uses: actions/cache@v6
+  with:
+    path: ~/Library/Developer/Xcode/DerivedData
+    key: deriveddata-${{ runner.os }}-${{ hashFiles(&#39;**/Package.resolved&#39;) }}
+    restore-keys: deriveddata-${{ runner.os }}-
+- run: xcodebuild build -scheme App -destination &#39;generic/platform=iOS Simulator&#39;
+</pre>
+          <p>
+            The step reports a cache hit, the folder is there, and the build takes about as long as before. Nothing is broken;
+            Xcode is doing what it is designed to do with what it finds.
+          </p>
+        </section>
+
+        <section id="measured" aria-labelledby="measured-title">
+          <h2 id="measured-title">What happens, measured</h2>
+          <p>
+            We built Warmbuild’s fixture app (8 Swift files, one local Swift package with a C target) for the iOS Simulator with
+            Xcode 27.2, with compilation caching off, and repeated the build in the situations CI creates:
+          </p>
+          <div class="card"><div class="tbl-wrap"><table class="tbl">
+            <caption class="sr-only">Compile tasks per build</caption>
+            <thead><tr><th scope="col">Build</th><th scope="col" data-align="right">Swift compiles</th><th scope="col" data-align="right">C compiles</th></tr></thead>
+            <tbody>
+              <tr><td>Cold, empty DerivedData</td><td data-align="right" data-num>28</td><td data-align="right" data-num>2</td></tr>
+              <tr><td>Again, nothing changed</td><td data-align="right" data-num>0</td><td data-align="right" data-num>0</td></tr>
+              <tr><td>Same folder, every file touched (what a checkout does)</td><td data-align="right" data-num>28</td><td data-align="right" data-num>2</td></tr>
+              <tr><td>Same sources, DerivedData copied to another path</td><td data-align="right" data-num>28</td><td data-align="right" data-num>2</td></tr>
+              <tr><td>Sources copied to another folder with their times kept, DerivedData copied along</td><td data-align="right" data-num>28</td><td data-align="right" data-num>2</td></tr>
+            </tbody>
+          </table></div></div>
+          <p class="note">
+            Counts are <code>SwiftCompile</code> and <code>CompileC</code> tasks in the <code>xcodebuild</code> log. The app is tiny,
+            so read the counts, not the seconds (the cold build took 24 s, the touched one 5 s): what matters is that a restored DerivedData re-ran every compile.
+          </p>
+          <p>Touching the files without changing a byte was enough to redo all the work. Four things are behind that.</p>
+        </section>
+
+        <section id="mtimes" aria-labelledby="mtimes-title">
+          <h2 id="mtimes-title">1. Timestamps decide what is out of date</h2>
+          <p>
+            Xcode’s incremental build records each input file’s modification time (with nanosecond resolution) in DerivedData
+            and redoes a task when an input’s time differs. Git does not store modification times, so
+            <code>actions/checkout</code> writes every file with the time of the checkout. To the build system every source
+            file is new, and every task that reads one runs again.
+          </p>
+          <p>
+            The workaround is to save the files’ modification times with the cache and put them back after checkout, only for
+            files whose content is unchanged. The <code>irgaly/xcode-cache</code> action does exactly this (it stores times and
+            SHA-256 hashes and restores matching ones). It works, with two conditions: the checkout path must stay the same,
+            and you still pay for the size below.
+          </p>
+        </section>
+
+        <section id="paths" aria-labelledby="paths-title">
+          <h2 id="paths-title">2. DerivedData is full of absolute paths</h2>
+          <p>
+            Xcode’s default DerivedData folder is named after the project plus a suffix derived from where the project is,
+            so a second checkout of the same repository gets a second folder and restores into one that is never used. Inside,
+            build records, module caches, dependency files and the index point at absolute paths. Move either one, as in the last two rows of the table, and nothing matches, even with every file’s
+            time preserved.
+          </p>
+          <p>
+            GitHub-hosted runners check out to the same path on every run (<code>/Users/runner/work/&lt;repo&gt;/&lt;repo&gt;</code>), so
+            this matters less there than timestamps do. It matters for self-hosted runners with several workspaces, for jobs
+            that check out with <code>path:</code>, and for every git worktree on a developer’s Mac or in a coding agent’s
+            session.
+          </p>
+        </section>
+
+        <section id="size" aria-labelledby="size-title">
+          <h2 id="size-title">3. It is big, and mostly not your code</h2>
+          <p>After one Debug build of the fixture app:</p>
+          <div class="card"><div class="tbl-wrap"><table class="tbl" data-dense>
+            <caption class="sr-only">DerivedData size by folder</caption>
+            <thead><tr><th scope="col">Folder</th><th scope="col" data-align="right">Size</th></tr></thead>
+            <tbody>
+              <tr><td><code>SDKExplicitPrecompiledModules</code></td><td data-align="right" data-num>132 MB</td></tr>
+              <tr><td><code>Index.noindex</code></td><td data-align="right" data-num>34 MB</td></tr>
+              <tr><td><code>ModuleCache.noindex</code></td><td data-align="right" data-num>17 MB</td></tr>
+              <tr><td><code>Build</code> (your products and intermediates)</td><td data-align="right" data-num>12 MB</td></tr>
+              <tr><td>Total</td><td data-align="right" data-num>196 MB</td></tr>
+            </tbody>
+          </table></div></div>
+          <p>
+            <code>tar -czf</code> took 11 s and produced 80 MB, for an app with 8 Swift files. A production app’s DerivedData
+            is easily several gigabytes; check yours with <code>du -sh ~/Library/Developer/Xcode/DerivedData/*</code>. Every
+            restore downloads and unpacks it, and every save packs and uploads it, before and after the build. If the build
+            rebuilds everything anyway, that is pure overhead.
+          </p>
+        </section>
+
+        <section id="rules" aria-labelledby="rules-title">
+          <h2 id="rules-title">4. actions/cache works against it</h2>
+          <ul>
+            <li><b>Entries are immutable.</b> “You cannot change the contents of an existing cache”, so an incremental cache needs a key per commit (<code>github.sha</code>) and a full new upload each time.</li>
+            <li><b>Branch scope.</b> A run restores caches from its own branch or the default branch, never from a sibling branch. Two pull requests never share.</li>
+            <li><b>Limits.</b> 10 GB per repository by default (more is billed), oldest-accessed entries go first, and entries unused for 7 days are removed. A few multi-gigabyte DerivedData entries evict each other and your package caches.</li>
+            <li><b>Stale restores.</b> With <code>restore-keys</code>, the newest prefix match wins, which may be a build of different code with different settings. Even with times restored, much of it is then out of date.</li>
+          </ul>
+        </section>
+
+        <section id="instead" aria-labelledby="instead-title">
+          <h2 id="instead-title">What works instead</h2>
+          <h3>Cache Swift package checkouts, keyed by Package.resolved</h3>
+          <p>
+            Resolving and cloning packages is network work that a cache really does skip, and its key is exact. Put the
+            checkouts in a folder of their own:
+          </p>
+<pre data-code=".github/workflows/build.yml">
+- uses: actions/cache@v6
+  with:
+    path: SourcePackages
+    key: spm-${{ runner.os }}-${{ hashFiles(&#39;**/Package.resolved&#39;) }}
+    restore-keys: spm-${{ runner.os }}-
+- run: |
+    xcodebuild build -scheme App -destination &#39;generic/platform=iOS Simulator&#39; \
+      -clonedSourcePackagesDirPath SourcePackages
+</pre>
+          <h3>Cache compile results by content: Xcode 26 compilation caching</h3>
+          <p>
+            Compilation caching (<code>COMPILATION_CACHE_ENABLE_CACHING=YES</code>, Xcode 26 and later) keys each compile by the
+            content of its inputs, not by timestamps. In the same test with caching on and the cache kept outside DerivedData,
+            touching every file still re-ran the 22 compile tasks of the project’s own code, but all 22 were cache hits. After
+            deleting DerivedData entirely, the next build hit 218 of 218 keys.
+          </p>
+          <p>
+            The hard part is sharing that cache between runners: either save and restore it with actions/cache, with most of
+            the costs above, or run a remote cache service that Xcode calls during the build.
+            <a href="/guides/xcode-26-compilation-caching/">Xcode 26 compilation caching on GitHub Actions</a> covers both routes
+            in detail.
+          </p>
+          <div class="aside">
+            <p class="label">Where Warmbuild fits</p>
+            <p>
+              Warmbuild is the second route as a hosted service: one step, <code>uses: warmbuild/action@v1</code>, before
+              <code>xcodebuild</code>. The default branch fills the cache; pull requests, other runners and developers’ Macs read
+              it, with paths mapped so their keys match. Nothing to save or restore. <a href="/docs/#ci">Set up the Action</a>.
+            </p>
+          </div>
+          <h3>Build less</h3>
+          <p>
+            The cheapest compile is the one you skip: cancel superseded runs, filter by path, and run only the tests a change
+            reaches. <a href="/guides/macos-runner-cost/">What macOS runner minutes cost</a> goes through each with the
+            workflow YAML.
+          </p>
+        </section>
+
+        <section id="sources" class="sources" aria-labelledby="sources-title">
+          <h2 id="sources-title">Sources</h2>
+          <ol>
+            <li>Measurements: Warmbuild’s <code>fixtures/ios</code> app, Xcode 27.2 on an Apple-silicon Mac, <code>generic/platform=iOS Simulator</code>, Debug, 15 November 2026. Rows 1–4 with <code>COMPILATION_CACHE_ENABLE_CACHING=NO</code>; the compilation caching figures with it on and <code>COMPILATION_CACHE_CAS_PATH</code> outside DerivedData.</li>
+            <li>irgaly, <a href="https://github.com/irgaly/xcode-cache" rel="noopener">xcode-cache</a>: Xcode stores input modification times with nanosecond resolution in DerivedData; restoring them after checkout.</li>
+            <li>GitHub Docs, <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching" rel="noopener">Dependency caching reference</a>: immutability, branch scope, 10 GB limit, 7-day eviction, key matching. Checked 15 November 2026.</li>
+            <li>GitHub, <a href="https://github.com/actions/cache" rel="noopener">actions/cache</a> README (v6).</li>
+            <li>Swift Forums, <a href="https://forums.swift.org/t/about-swift-shared-cache-across-machines/81850" rel="noopener">About Swift shared cache across machines</a>: absolute paths, and why copying the compilation cache on CI is not the intended use.</li>
+            <li>Apple, <a href="https://developer.apple.com/documentation/xcode-release-notes/xcode-26-release-notes" rel="noopener">Xcode 26 release notes</a>, “Compilation caching”.</li>
+          </ol>
+        </section>
+
+        <nav class="next" aria-label="More guides">
+          <a href="/guides/xcode-26-compilation-caching/"><b>Xcode 26 compilation caching on GitHub Actions</b><span>Turn it on, and what sharing it takes.</span></a>
+          <a href="/guides/macos-runner-cost/"><b>What macOS runner minutes cost</b><span>GitHub’s rates, worked examples and the levers.</span></a>
+        </nav>
+      </main>
+    </div>
+
+    <!--footer-->
+    <!--icons-->
+  </body>
+</html>
