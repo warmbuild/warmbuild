@@ -34,11 +34,11 @@ jobs:
       - name: Format and lint
         continue-on-error: true
         run: vp check --continue-on-error
+      - name: Workflow and action files parse
+        run: ruby -ryaml -e 'ARGV.each { |f| YAML.safe_load_file(f) }' action.yml .github/workflows/*.yml
       - run: vp run build
-      - run: vp test
       - name: The Action's bundled client is up to date
         run: |
           vp run --filter @warmbuild/client build:action
           git diff --exit-code -- action/client || { echo "::error::run vp run --filter @warmbuild/client build:action and commit action/client"; exit 1; }
-      - name: Workflow and action files parse
-        run: ruby -ryaml -e 'ARGV.each { |f| YAML.safe_load_file(f) }' action.yml .github/workflows/*.yml
+      - run: vp test
