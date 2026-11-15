@@ -1,17 +1,34 @@
-import { readCredentials } from "./Credentials.ts";
+import {
+  CacheApi,
+  type BuildReport,
+  type Credential,
+  Protocol,
+  SessionAuth,
+  type Session,
+  type StoredCiReport,
+  type TestHints,
+  type TestResult,
+} from "@warmbuild/api";
 import type { CiReport } from "@warmbuild/api/CiReport";
-import type { Insights } from "@warmbuild/api/WebApi";
 import type { TestKind, TestStat } from "@warmbuild/api/TestStats";
-import { CacheApi, type BuildReport, type Credential, Protocol, SessionAuth, type Session, type StoredCiReport, type TestHints, type TestResult } from "@warmbuild/api";
-import { Context, Effect, Layer, Redacted, Schema } from "effect";
+import type { Insights } from "@warmbuild/api/WebApi";
+import { Context, Effect, Layer, Redacted, Schema, Semaphore } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { HttpApiClient, HttpApiMiddleware } from "effect/http-api";
+import { readCredentials } from "./Credentials.ts";
+import { oidcRequestToken, oidcRequestUrl, warmbuildToken } from "./environment-variables.ts";
 
 export class TransportError extends Schema.TaggedError<TransportError>()("TransportError", {
   message: Schema.String,
   // The service said no for a while (not approved, over quota, switched off): stop asking.
   unavailable: Schema.Boolean,
 }) {}
+
+export interface RepositorySummary {
+  readonly repository: string;
+  readonly reports: number;
+  readonly lastAt: number;
+}
 
 // One HTTP round trip carrying many operations.
 export class Transport extends Context.Service<
@@ -20,145 +37,220 @@ export class Transport extends Context.Service<
     readonly canWrite: Effect.Effect<boolean, TransportError>;
     // The session's tenant, for links to the dashboard.
     readonly tenantId: Effect.Effect<string, TransportError>;
-    readonly send: (ops: ReadonlyArray<Protocol.BatchOp>) => Effect.Effect<ReadonlyArray<Protocol.BatchResult>, TransportError>;
+    readonly send: (
+      ops: ReadonlyArray<Protocol.BatchOp>,
+    ) => Effect.Effect<ReadonlyArray<Protocol.BatchResult>, TransportError>;
     readonly report: (report: BuildReport) => Effect.Effect<void, TransportError>;
     readonly ciReport: (report: CiReport) => Effect.Effect<void, TransportError>;
     // Suites that failed or flaked on the default branch lately; `repository` for token sessions.
-    readonly testHints: (repository: string | undefined) => Effect.Effect<TestHints, TransportError>;
+    readonly testHints: (
+      repository: string | undefined,
+    ) => Effect.Effect<TestHints, TransportError>;
     // Earlier passes of test targets by key, for the test-result cache (CI sessions only).
-    readonly testResults: (keys: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<TestResult>, TransportError>;
+    readonly testResults: (
+      keys: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyArray<TestResult>, TransportError>;
     // Read-only analytics for the CLI: the dashboard's CI report data.
-    readonly repositories: Effect.Effect<ReadonlyArray<{ readonly repository: string; readonly reports: number; readonly lastAt: number }>, TransportError>;
-    readonly insights: (repository: string | undefined, limit?: number) => Effect.Effect<Insights, TransportError>;
+    readonly repositories: Effect.Effect<ReadonlyArray<RepositorySummary>, TransportError>;
+    readonly insights: (
+      repository: string | undefined,
+      limit?: number,
+    ) => Effect.Effect<Insights, TransportError>;
     readonly ciReportById: (id: number) => Effect.Effect<StoredCiReport, TransportError>;
-    readonly tests: (repository: string | undefined, kind: TestKind, limit: number) => Effect.Effect<ReadonlyArray<TestStat>, TransportError>;
+    readonly tests: (
+      repository: string | undefined,
+      kind: TestKind,
+      limit: number,
+    ) => Effect.Effect<ReadonlyArray<TestStat>, TransportError>;
   }
 >()("warmbuild/Transport") {}
+
+const OidcToken = Schema.Struct({ value: Schema.String });
+
+const NO_CREDENTIALS =
+  "no credentials: run in GitHub Actions with id-token: write, or set WARMBUILD_TOKEN or run " +
+  "warmbuild login";
+
+// GitHub Actions' OIDC token for audience `warmbuild` (the job needs `id-token: write`).
+const requestOidcToken = (client: HttpClient.HttpClient, url: string, bearer: string) =>
+  Effect.gen(function* () {
+    const request = HttpClientRequest.get(`${url}&audience=warmbuild`).pipe(
+      HttpClientRequest.bearerToken(bearer),
+    );
+    const response = yield* client.execute(request);
+    if (response.status < 200 || response.status >= 300) {
+      return yield* Effect.fail(new Error(`OIDC token request ${response.status}`));
+    }
+    const body = yield* Schema.decodeUnknownEffect(OidcToken)(yield* response.json);
+    return body.value;
+  }).pipe(
+    Effect.mapError((error) => new TransportError({ message: String(error), unavailable: false })),
+  );
+
+const credentialFromEnvironment = (client: HttpClient.HttpClient) =>
+  Effect.gen(function* () {
+    const url = yield* oidcRequestUrl;
+    const bearer = yield* oidcRequestToken;
+    if (url && bearer) {
+      const token = yield* requestOidcToken(client, url, bearer);
+      return { kind: "oidc", token } as const;
+    }
+    const apiToken = (yield* warmbuildToken) ?? readCredentials()?.token;
+    if (apiToken) return { kind: "apiToken", token: apiToken } as const;
+    return yield* new TransportError({ message: NO_CREDENTIALS, unavailable: true });
+  });
 
 export class CredentialSource extends Context.Service<
   CredentialSource,
   { readonly get: Effect.Effect<Credential, TransportError> }
 >()("warmbuild/CredentialSource") {
   // GitHub Actions: an OIDC token for audience `warmbuild` (the job needs `id-token: write`).
-  // Elsewhere: WARMBUILD_TOKEN.
-  static readonly fromEnv = Layer.succeed(CredentialSource, {
-    get: Effect.gen(function* () {
-      const url = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
-      const bearer = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
-      if (url && bearer) {
-        const token = yield* Effect.tryPromise({
-          try: async () => {
-            const response = await fetch(`${url}&audience=warmbuild`, { headers: { authorization: `Bearer ${bearer}` } });
-            if (!response.ok) throw new Error(`OIDC token request ${response.status}`);
-            return ((await response.json()) as { value: string }).value;
-          },
-          catch: (e) => new TransportError({ message: String(e), unavailable: false }),
-        });
-        return { kind: "oidc", token } as const;
-      }
-      const apiToken = process.env.WARMBUILD_TOKEN ?? readCredentials()?.token;
-      if (apiToken) return { kind: "apiToken", token: apiToken } as const;
-      return yield* new TransportError({
-        message: "no credentials: run in GitHub Actions with id-token: write, or set WARMBUILD_TOKEN or run warmbuild login",
-        unavailable: true,
-      });
+  // Elsewhere: WARMBUILD_TOKEN, else the token `warmbuild login` stored.
+  static readonly fromEnv = Layer.effect(
+    CredentialSource,
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      return { get: credentialFromEnvironment(client) };
     }),
-  });
+  ).pipe(Layer.provide(FetchHttpClient.layer));
 
-  static readonly fixed = (credential: Credential) => Layer.succeed(CredentialSource, { get: Effect.succeed(credential) });
+  static readonly fixed = (credential: Credential) =>
+    Layer.succeed(CredentialSource, { get: Effect.succeed(credential) });
 }
 
-const REFRESH_BEFORE = 10 * 60 * 1000;
+// A session is exchanged again when it has less than this left, so no request carries a token
+// that expires on the way.
+const REFRESH_BEFORE_MS = 10 * 60 * 1000;
 
-const toTransportError = (e: unknown): TransportError => {
-  const tag = (e as { _tag?: string })?._tag;
-  switch (tag) {
+const isFresh = (session: Session | undefined): session is Session =>
+  session !== undefined && session.expiresAt - Date.now() > REFRESH_BEFORE_MS;
+
+const tagOf = (error: unknown) => (error as { _tag?: string })?._tag;
+
+const messageOf = (error: unknown) =>
+  error instanceof Error
+    ? error.message
+    : String((error as { message?: string })?.message ?? error);
+
+const toTransportError = (error: unknown): TransportError => {
+  switch (tagOf(error)) {
+    case "TransportError":
+      return error as TransportError;
     case "NotApproved":
-      return new TransportError({ message: "this account is not approved for Warmbuild yet", unavailable: true });
+      return new TransportError({
+        message: "this account is not approved for Warmbuild yet",
+        unavailable: true,
+      });
     case "QuotaExceeded":
-      return new TransportError({ message: `quota used up: ${(e as { quota: string }).quota}`, unavailable: true });
+      return new TransportError({
+        message: `quota used up: ${(error as { quota: string }).quota}`,
+        unavailable: true,
+      });
     case "CacheDisabled":
       return new TransportError({ message: "Warmbuild is switched off", unavailable: true });
     case "Unauthorized":
-      return new TransportError({ message: `unauthorized: ${(e as { message: string }).message}`, unavailable: false });
+      return new TransportError({
+        message: `unauthorized: ${messageOf(error)}`,
+        unavailable: false,
+      });
     default:
-      return new TransportError({ message: e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e), unavailable: false });
+      return new TransportError({ message: messageOf(error), unavailable: false });
   }
 };
 
-// The HTTP transport against the cache API, with the session token kept fresh.
-export const httpTransport = (baseUrl: string) =>
-  Layer.effect(
-    Transport,
-    Effect.gen(function* () {
-      const credentials = yield* CredentialSource;
-      let session: Session | undefined;
-      let pending: Promise<Session> | undefined;
+const decodeBatchResults = (bytes: Uint8Array) =>
+  Effect.try({
+    try: () => Protocol.decodeResults(bytes),
+    catch: (error) =>
+      new TransportError({ message: `bad response: ${String(error)}`, unavailable: false }),
+  });
 
-      const plain = yield* HttpApiClient.make(CacheApi, {
-        transformClient: HttpClient.mapRequest(HttpClientRequest.prependUrl(baseUrl)),
-      }).pipe(
-        Effect.provide(
-          HttpApiMiddleware.layerClient(SessionAuth, ({ next, request }) =>
-            next(session ? HttpClientRequest.bearerToken(request, Redacted.make(session.token)) : request),
+const makeHttpTransport = (baseUrl: string) =>
+  Effect.gen(function* () {
+    const credentials = yield* CredentialSource;
+    const exchangeLock = yield* Semaphore.make(1);
+    let session: Session | undefined;
+
+    const api = yield* HttpApiClient.make(CacheApi, {
+      transformClient: HttpClient.mapRequest(HttpClientRequest.prependUrl(baseUrl)),
+    }).pipe(
+      Effect.provide(
+        HttpApiMiddleware.layerClient(SessionAuth, ({ next, request }) =>
+          next(
+            session
+              ? HttpClientRequest.bearerToken(request, Redacted.make(session.token))
+              : request,
           ),
+        ),
+      ),
+    );
+
+    const exchange = Effect.gen(function* () {
+      const credential = yield* credentials.get;
+      const next = yield* api.session
+        .exchange({ payload: credential })
+        .pipe(Effect.mapError(toTransportError));
+      session = next;
+      return next;
+    });
+
+    // Concurrent callers share one exchange: whoever waited on the lock finds the fresh session.
+    const current = Effect.suspend(() => {
+      if (isFresh(session)) return Effect.succeed(session);
+      const refresh = Effect.suspend(() => (isFresh(session) ? Effect.succeed(session) : exchange));
+      return exchangeLock.withPermits(1)(refresh);
+    });
+
+    // A call with a valid session; an Unauthorized answer (a revoked session) exchanges once more.
+    const authorized = <A>(call: Effect.Effect<A, unknown>) =>
+      Effect.gen(function* () {
+        yield* current;
+        const retryUnauthorized = (error: unknown) => {
+          if (tagOf(error) !== "Unauthorized") return Effect.fail(error);
+          session = undefined;
+          return current.pipe(Effect.andThen(call));
+        };
+        return yield* call.pipe(Effect.catch(retryUnauthorized), Effect.mapError(toTransportError));
+      });
+
+    const send = (ops: ReadonlyArray<Protocol.BatchOp>) =>
+      authorized(api.cache.batch({ payload: Protocol.encodeBatch(ops) })).pipe(
+        Effect.flatMap(decodeBatchResults),
+        Effect.filterOrFail(
+          (results) => results.length === ops.length,
+          () =>
+            new TransportError({
+              message: "response does not match the batch",
+              unavailable: false,
+            }),
         ),
       );
 
-      const fresh = Effect.gen(function* () {
-        if (session && session.expiresAt - Date.now() > REFRESH_BEFORE) return session;
-        const credential = yield* credentials.get;
-        const next = yield* plain.session.exchange({ payload: credential }).pipe(Effect.mapError(toTransportError));
-        session = next;
-        return next;
-      });
+    return {
+      canWrite: current.pipe(Effect.map((active) => active.canWrite)),
+      tenantId: current.pipe(Effect.map((active) => active.tenantId)),
+      send,
+      report: (report: BuildReport) => authorized(api.cache.report({ payload: report })),
+      ciReport: (report: CiReport) => authorized(api.cache.ciReport({ payload: report })),
+      testHints: (repository: string | undefined) =>
+        authorized(api.cache.testHints({ query: { repository } })),
+      testResults: (keys: ReadonlyArray<string>) =>
+        authorized(api.cache.testResults({ payload: { keys } })).pipe(
+          Effect.map((response) => response.results),
+        ),
+      repositories: authorized(api.cache.repositories()),
+      insights: (repository: string | undefined, limit?: number) =>
+        authorized(api.cache.insights({ query: { repository, limit } })),
+      ciReportById: (id: number) => authorized(api.cache.ciReportById({ params: { id } })),
+      tests: (repository: string | undefined, kind: TestKind, limit: number) =>
+        authorized(api.cache.tests({ query: { repository, kind, limit } })),
+    };
+  });
 
-      // Concurrent callers share one exchange.
-      const current = Effect.suspend(() => {
-        if (session && session.expiresAt - Date.now() > REFRESH_BEFORE) return Effect.succeed(session);
-        return Effect.tryPromise({
-          try: () => (pending ??= Effect.runPromise(fresh).finally(() => (pending = undefined))),
-          catch: (e) => (e instanceof TransportError ? e : toTransportError(e)),
-        });
-      });
+// The HTTP transport against the cache API, with the session token kept fresh.
+export const httpTransport = (baseUrl: string) =>
+  Layer.effect(Transport, makeHttpTransport(baseUrl)).pipe(Layer.provide(FetchHttpClient.layer));
 
-      const authorized = <A>(call: Effect.Effect<A, unknown>) =>
-        Effect.gen(function* () {
-          yield* current;
-          return yield* call.pipe(
-            Effect.catch((e) => {
-              if ((e as { _tag?: string })?._tag !== "Unauthorized") return Effect.fail(e);
-              session = undefined;
-              return current.pipe(Effect.andThen(call));
-            }),
-            Effect.mapError(toTransportError),
-          );
-        });
-
-      return {
-        canWrite: current.pipe(Effect.map((s) => s.canWrite)),
-        tenantId: current.pipe(Effect.map((s) => s.tenantId)),
-        send: (ops) =>
-          authorized(plain.cache.batch({ payload: Protocol.encodeBatch(ops) })).pipe(
-            Effect.flatMap((bytes) =>
-              Effect.try({
-                try: () => Protocol.decodeResults(bytes),
-                catch: (e) => new TransportError({ message: `bad response: ${String(e)}`, unavailable: false }),
-              }),
-            ),
-            Effect.filterOrFail(
-              (results) => results.length === ops.length,
-              () => new TransportError({ message: "response does not match the batch", unavailable: false }),
-            ),
-          ),
-        report: (report) => authorized(plain.cache.report({ payload: report })),
-        ciReport: (report) => authorized(plain.cache.ciReport({ payload: report })),
-        testHints: (repository) => authorized(plain.cache.testHints({ query: { repository } })),
-        testResults: (keys) => authorized(plain.cache.testResults({ payload: { keys } })).pipe(Effect.map((r) => r.results)),
-        repositories: authorized(plain.cache.repositories()),
-        insights: (repository, limit) => authorized(plain.cache.insights({ query: { repository, limit } })),
-        ciReportById: (id) => authorized(plain.cache.ciReportById({ params: { id } })),
-        tests: (repository, kind, limit) => authorized(plain.cache.tests({ query: { repository, kind, limit } })),
-      };
-    }),
-  ).pipe(Layer.provide(FetchHttpClient.layer));
+// The transport for this environment's credentials (OIDC in GitHub Actions, else a token).
+export const environmentTransport = (baseUrl: string) =>
+  httpTransport(baseUrl).pipe(Layer.provide(CredentialSource.fromEnv));

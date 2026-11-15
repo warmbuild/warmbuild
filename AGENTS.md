@@ -38,3 +38,38 @@
   `vp run build`, `vp test`. Without a global `vp`, prefix with `pnpm exec`.
 - After changing `packages/client`, run `vp run --filter @warmbuild/client build:action` and commit
   `action/client` (CI checks it).
+
+## Code style
+
+Readability comes first: a module reads top to bottom as a list of small, named steps.
+
+1. One function, one job. A long function is split into named steps; no helper closures declared
+   in the middle of a loop.
+2. One statement per line. No comma operator, no side effects inside conditions or expressions, no
+   `while (…) for (…) if (…)` one-liners, no `continue` behind a ternary. Prefer early returns and
+   small, named guard functions.
+3. Thresholds and limits are named constants, each with a one-line comment saying why that value.
+4. Comments say why, and match the code. A comment that claims behaviour the code does not have is
+   a bug: implement it (with a test) or delete the claim.
+5. Lines are at most 100 characters. Prefer data pipelines (effect's `Array`, `Record`, `Order`,
+   `Array.groupBy`, …) over hand-rolled `Map` spreading such as `[...(m.get(k) ?? []), x]`.
+6. Names say what things are: no `o`, `t`, `p`, or `fs` for something that is not a file system.
+   Options objects get descriptive field names.
+7. New files are kebab-case (`grpc-server.ts`). Existing PascalCase files keep their names until
+   the repository-wide rename.
+
+### Effect in `packages/client`
+
+- Side effects go through Effect services: `FileSystem` and `Path` for files, `ChildProcess` (via
+  `src/run-command.ts`) for processes, `HttpClient` for the network, `Config` for environment
+  variables (`src/environment-variables.ts`), `Console` for the CLI's output and `Effect.log*` for
+  diagnostics.
+- Expected failures are tagged errors in the error channel (`Schema.TaggedError`), never
+  thrown. Unexpected ones are defects.
+- JSON from files, processes and HTTP is decoded with `Schema`.
+- Public effectful functions are `Effect.fn("name")(function* …)` so they show up in traces, except
+  on the cache server's per-request paths (`GrpcServer`, `Cas`, `LocalStore`), where the span would
+  cost every compile.
+- Resources (servers, clients, child processes, signal handlers) are acquired with
+  `Effect.acquireRelease` in a `Scope`.
+- Pure functions stay plain functions: parsing, formatting and planning need no Effect.
