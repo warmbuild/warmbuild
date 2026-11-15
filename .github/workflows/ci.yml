@@ -18,17 +18,27 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+      # Installs vp, the Node.js from .node-version and pnpm from packageManager, and caches the store.
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm test
+          cache: true
+          run-install: false
+      - run: vp install --frozen-lockfile
+      - name: Type-check (TypeScript Go, through Oxlint)
+        run: vp check --no-fmt --no-lint
+      - name: Type-check (tsc)
+        run: vp run typecheck
+      # Report-only until the follow-up PR formats the codebase and fixes the lint errors;
+      # then this step becomes a plain `vp check` and the type-check step above goes.
+      - name: Format and lint
+        continue-on-error: true
+        run: vp check --continue-on-error
+      - run: vp run build
+      - run: vp test
       - name: The Action's bundled client is up to date
         run: |
-          pnpm --filter @warmbuild/client build:action
-          git diff --exit-code -- action/client || { echo "::error::run pnpm --filter @warmbuild/client build:action and commit action/client"; exit 1; }
+          vp run --filter @warmbuild/client build:action
+          git diff --exit-code -- action/client || { echo "::error::run vp run --filter @warmbuild/client build:action and commit action/client"; exit 1; }
       - name: Workflow and action files parse
         run: ruby -ryaml -e 'ARGV.each { |f| YAML.safe_load_file(f) }' action.yml .github/workflows/*.yml

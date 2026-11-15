@@ -25,12 +25,16 @@
 - Prod secrets live in the owner's vault **Warmbuild Prod** and in the GitHub environment `prod`;
   agents read neither. Prod deploys run in the *Deploy prod* workflow. Agents deploy the `dev` stage only. Run `alchemy plan` first, then
   `alchemy deploy --stage dev --no-input --yes`. `prod` is deployed by the owner.
-- Before a deploy, build the dashboard: `pnpm --filter @warmbuild/web build`.
+- Before a deploy, build the dashboard: `vp run --filter @warmbuild/web build`. Run Alchemy with
+  `vp exec alchemy …` (`vp run` hides most environment variables from the script).
 
 ## Repository
 
 - One branch and PR per change, Conventional Commits, squash-merge once CI is green. Never
   force-push `main`.
 - CI runs on ubuntu. The macOS e2e runs nightly and on manual dispatch only.
-- After changing `packages/client`, run `pnpm --filter @warmbuild/client build:action` and commit
+- The toolchain is Vite+ (`vp`), configured in the root `vite.config.ts` (format, lint, test
+  projects); pnpm stays the package manager. Before a PR: `vp check`, `vp run typecheck`,
+  `vp run build`, `vp test`. Without a global `vp`, prefix with `pnpm exec`.
+- After changing `packages/client`, run `vp run --filter @warmbuild/client build:action` and commit
   `action/client` (CI checks it).

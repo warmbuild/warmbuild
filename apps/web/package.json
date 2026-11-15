@@ -3,10 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build",
-    "dev:ui": "vite --host 0.0.0.0",
+    "build": "vp build",
+    "dev:ui": "vp dev --host 0.0.0.0",
     "typecheck": "tsc -p . && tsc -p ui",
-    "test": "vitest run"
+    "test": "vp test"
   },
   "dependencies": {
     "@fontsource-variable/geist": "catalog:",
@@ -30,6 +30,7 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
-    "vite": "catalog:"
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

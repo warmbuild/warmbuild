@@ -57,12 +57,24 @@ See [docs/dev-cache.md](docs/dev-cache.md), also for the agent skill in `skills/
 
 ## Develop
 
+The toolchain is [Vite+](https://viteplus.dev) (`vp`: Vite, Vitest, Oxlint, Oxfmt, tsdown and its
+task runner), configured in `vite.config.ts`; pnpm stays the package manager. Without the global
+`vp`, run the same commands as `pnpm exec vp …`.
+
 ```sh
-pnpm install
-pnpm typecheck && pnpm test          # Workers in workerd, the client against the Worker in Miniflare
-pnpm dev                             # alchemy dev: cache-api on :8787, web on :8788
-pnpm --filter @warmbuild/web dev:ui  # dashboard with hot reload, proxied to :8788
+vp install
+vp check                               # format, lint and type-check (TypeScript Go)
+vp run typecheck                       # tsc in every package, cached
+vp run build                           # the dashboard (vp build) and the CLI bundle (vp pack), cached
+vp test                                # every package's tests (build first: e2e runs the bundle);
+                                       # Workers in workerd, the client against the Worker in Miniflare
+vp exec alchemy dev                    # cache-api on :8787, web on :8788
+vp -C apps/web dev                     # dashboard with hot reload, proxied to :8788
 ```
+
+`vp run` runs a script in dependency order across packages (`-r`, `--filter`) and, with `--cache`,
+replays it when its inputs have not changed. It passes only a few environment variables (`PATH`,
+`HOME`, `CI`, `*_TOKEN`, …) to the script, so run commands that need secrets with `vp exec`.
 
 The macOS e2e (`.github/workflows/e2e-macos.yml`) builds `fixtures/ios` against the dev stage
 nightly and on manual dispatch.

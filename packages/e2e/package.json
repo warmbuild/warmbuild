@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "test": "vp test"
   },
   "devDependencies": {
     "@grpc/grpc-js": "catalog:",
@@ -16,6 +16,7 @@
     "esbuild": "catalog:",
     "miniflare": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

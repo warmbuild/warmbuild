@@ -10,10 +10,10 @@ pp run --env-file .env.pass -- <command>
 ## Deploy
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm --filter @warmbuild/web build          # the dashboard's static files
-pp run --env-file .env.pass -- pnpm exec alchemy plan --stage dev --no-input
-pp run --env-file .env.pass -- pnpm exec alchemy deploy --stage dev --no-input --yes
+vp install --frozen-lockfile
+vp run --filter @warmbuild/web build          # the dashboard's static files
+pp run --env-file .env.pass -- vp exec alchemy plan --stage dev --no-input
+pp run --env-file .env.pass -- vp exec alchemy deploy --stage dev --no-input --yes
 ```
 
 `prod` is deployed by the owner only, the same way with `--stage prod`, from `main`. It needs its
@@ -57,7 +57,7 @@ Turns the cache off for everyone. Every cache call answers 503 and clients build
 nothing fails, builds are just slower.
 
 ```sh
-CACHE_DISABLED=1 pp run --env-file .env.pass -- pnpm exec alchemy deploy --stage <stage> --no-input --yes
+CACHE_DISABLED=1 pp run --env-file .env.pass -- vp exec alchemy deploy --stage <stage> --no-input --yes
 ```
 
 To turn it back on, deploy again without `CACHE_DISABLED`. For a single tenant, revoke it instead

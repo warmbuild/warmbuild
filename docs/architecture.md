@@ -433,7 +433,7 @@ post step:
 - **post** stops the server (waits up to 120 s for uploads; the build report is sent then),
   writes hits, misses and bytes to the job summary, then runs the CI report (below).
 - The client runs from `action/client/warmbuild.mjs`, a committed copy of the bundle
-  (`pnpm --filter @warmbuild/client build:action`; CI fails when it is stale).
+  (`vp run --filter @warmbuild/client build:action`; CI fails when it is stale).
 
 The nightly `E2E (macOS)` workflow builds `fixtures/ios` (an app and a local Swift package with a
 C target, generated with XcodeGen) on two fresh runners against the dev stage: the first fills the
