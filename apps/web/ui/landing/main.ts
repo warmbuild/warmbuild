@@ -1,6 +1,7 @@
 import "../site/site.css";
 import "./landing.css";
 import "../site/site.ts";
+import { track } from "../site/track.ts";
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const belowFold = (el: Element) => el.getBoundingClientRect().top >= innerHeight;
@@ -178,3 +179,22 @@ for (const term of document.querySelectorAll<HTMLElement>("[data-term]")) {
   term.dataset.playing = "";
   onceVisible(term, () => void play(), 0.5);
 }
+
+// Sign-up clicks for the Growth funnel.
+for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href="/app/"]')) {
+  link.addEventListener("click", () => track("cta_click"));
+}
+
+// Arrived through an invite link (/r/<code> redirects here with ?invite=). A toast, not a banner,
+// so the first screen doesn't move.
+const showInviteToast = () => {
+  const code = new URLSearchParams(location.search).get("invite");
+  if (!code) return;
+  const toast = document.createElement("p");
+  toast.className = "invite-toast";
+  toast.setAttribute("role", "status");
+  toast.textContent = "Invite applied: sign in and install the GitHub App, and your account is ready.";
+  document.body.append(toast);
+  history.replaceState(null, "", location.pathname + location.hash);
+};
+showInviteToast();

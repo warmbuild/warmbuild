@@ -14,10 +14,10 @@ export const CASE = { app: "billet", coldS: 521, warmS: 212, hitRate: 97, testsR
 
 /** Guides under /guides/ (written separately); keep in step with the slugs that ship. */
 export const GUIDES: ReadonlyArray<readonly [title: string, slug: string]> = [
-  ["Xcode compilation caching on GitHub Actions", "xcode-compilation-caching-github-actions"],
-  ["DerivedData in the Actions cache", "deriveddata-actions-cache"],
-  ["What macOS runner minutes cost", "macos-runner-minutes-cost"],
-  ["Warm builds for coding agents", "coding-agents-warm-builds"],
+  ["Xcode 26 compilation caching on GitHub Actions", "xcode-26-compilation-caching"],
+  ["Why caching DerivedData with actions/cache doesn't speed up Xcode builds", "deriveddata-actions-cache"],
+  ["What macOS runner minutes cost on GitHub Actions", "macos-runner-cost"],
+  ["Warm Xcode builds for coding agents", "xcode-builds-for-coding-agents"],
 ];
 
 /** Squares per row in the hero's cache visual. Misses on the warm row keep the measured hit rate. */

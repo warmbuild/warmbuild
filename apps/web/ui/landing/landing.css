@@ -463,3 +463,18 @@
   .reveal { opacity: 1; transform: none; transition: none; }
   .tile.reveal:not(.in) .bars i { transform: none; }
 }
+
+.invite-toast {
+  position: fixed;
+  inset-inline: 16px;
+  bottom: 16px;
+  z-index: 50;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--accent-text);
+  color: #fff;
+  font-size: 14px;
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.25);
+}

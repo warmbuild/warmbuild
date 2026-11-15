@@ -1,6 +1,7 @@
 // Behaviour shared by the static pages: theme toggle, copy buttons, the account menu and the
 // session-aware header. Signed-out is what the HTML shows; a signed-in hint cookie (no credential in
 // it) makes the page ask /api/me, and only then is the header swapped. Everyone else makes no request.
+import { track } from "./track.ts";
 
 const $$ = <T extends Element>(sel: string, root: ParentNode = document) => [...root.querySelectorAll<T>(sel)];
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -40,6 +41,7 @@ for (const b of $$<HTMLButtonElement>("[data-copy]")) {
     } catch {
       ok = false;
     }
+    if (ok && b.dataset.copy?.includes("/install.sh")) track("install_copy");
     b.setAttribute("aria-label", ok ? "Copied" : "Copy failed: select the text and press ⌘C");
     b.dataset.done = ok ? "ok" : "fail";
     setTimeout(() => {
