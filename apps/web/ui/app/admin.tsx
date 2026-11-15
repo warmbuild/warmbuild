@@ -28,6 +28,7 @@ import {
 import { call } from "./api.ts";
 import { bytes, count, dateTime } from "./format.ts";
 import { Problem, useLoad } from "./hooks.tsx";
+import { Growth } from "./growth.tsx";
 import { AutoApprove, InviteLinks } from "./invites.tsx";
 
 type AdminTenant = Tenant & { readonly members: number; readonly creditCents?: number | undefined };
@@ -44,12 +45,13 @@ export function Admin({ tab }: { readonly tab: string }) {
           current={tab}
           items={[
             { id: "tenants", label: "Accounts", href: "#/admin/tenants" },
+            { id: "growth", label: "Growth", href: "#/admin/growth" },
             { id: "invites", label: "Invite links", href: "#/admin/invites" },
             { id: "audit", label: "Audit log", href: "#/admin/audit" },
           ]}
         />
       </div>
-      {tab === "audit" ? <Audit /> : tab === "invites" ? <InviteLinks /> : <AdminTenants />}
+      {tab === "audit" ? <Audit /> : tab === "invites" ? <InviteLinks /> : tab === "growth" ? <Growth /> : <AdminTenants />}
     </Stack>
   );
 }

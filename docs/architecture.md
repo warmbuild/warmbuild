@@ -448,6 +448,8 @@ built into `apps/web/dist` and served as static assets), plus the Worker routes,
 | `GET /setup` | GitHub's post-install redirect: back through sign-in, so a new installation is linked only when it appears in the user's `/user/installations` |
 | `POST /github/webhook` | HMAC-verified. `installation` created → new tenant (approved or pending, per the setting) and the installer's invite claim redeemed; deleted/suspended → installation dropped (status stays the admin's call) |
 | `GET /r/<code>` | An invite link (docs/runbook.md, *Invite links*): sets the signed `wb_invite` cookie and goes on to `/?invite=<code>` (or `/app/` when signed in); an unusable link gets a page that still offers sign-up |
+| `GET /`, `/docs…`, `/install.sh` | Counted (docs/analytics.md), then served from the assets |
+| `POST /api/e` | The pages' beacon: whitelisted event names only, no cookies (docs/analytics.md) |
 | `/api/*` | `WebApi` (`packages/api/src/WebApi.ts`): account, tokens, write rules, stats, CI reports (repositories, insights), team and invites, admin, CLI login |
 
 - **Sessions:** HMAC-signed cookie (`HttpOnly`, `SameSite=Lax`, `Secure`), key derived from

@@ -59,7 +59,7 @@ export class Store extends Context.Service<
     readonly signIn: (
       user: GitHubUser,
       memberships: ReadonlyArray<{ readonly installation: GitHubInstallation; readonly role: Role }>,
-    ) => Effect.Effect<ReadonlyArray<NewTenant>, StoreError>;
+    ) => Effect.Effect<{ readonly tenants: ReadonlyArray<NewTenant>; readonly newUser: boolean }, StoreError>;
     readonly installed: (installation: GitHubInstallation) => Effect.Effect<Option.Option<NewTenant>, StoreError>;
     readonly autoApprove: Effect.Effect<boolean, StoreError>;
     readonly setAutoApprove: (on: boolean, adminId: string) => Effect.Effect<void, StoreError>;
@@ -112,9 +112,10 @@ export class Store extends Context.Service<
           wrap(
             Effect.gen(function* () {
               const now = Date.now();
-              yield* sql`INSERT INTO users (id, login, name, avatar_url, created_at, last_login_at)
+              const users = yield* sql<{ created_at: number }>`INSERT INTO users (id, login, name, avatar_url, created_at, last_login_at)
                 VALUES (${user.id}, ${user.login}, ${user.name}, ${user.avatarUrl}, ${now}, ${now})
-                ON CONFLICT (id) DO UPDATE SET login = excluded.login, name = excluded.name, avatar_url = excluded.avatar_url, last_login_at = excluded.last_login_at`;
+                ON CONFLICT (id) DO UPDATE SET login = excluded.login, name = excluded.name, avatar_url = excluded.avatar_url, last_login_at = excluded.last_login_at
+                RETURNING created_at`;
               const created: Array<NewTenant> = [];
               for (const m of memberships) {
                 const t = yield* upsertTenant(m.installation, now);
@@ -124,7 +125,7 @@ export class Store extends Context.Service<
               for (const m of memberships) {
                 yield* sql`INSERT INTO memberships (user_id, tenant_id, role, created_at) VALUES (${user.id}, ${m.installation.account.id}, ${m.role}, ${now})`;
               }
-              return created;
+              return { tenants: created, newUser: users[0]?.created_at === now };
             }),
           ),
         installed: (installation) => wrap(upsertTenant(installation, Date.now())),

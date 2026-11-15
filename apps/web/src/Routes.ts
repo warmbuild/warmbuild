@@ -2,7 +2,8 @@ import { SESSION_COOKIE } from "@warmbuild/api";
 import { hmacKey, randomToken } from "@warmbuild/backend/crypto";
 import { Protocol } from "@warmbuild/api";
 import { Effect } from "effect";
-import type { Env } from "./env.ts";
+import { markMilestone, recordEvent, visitOf } from "@warmbuild/backend/Events";
+import type { Env, WebEnv } from "./env.ts";
 import { GitHub } from "./GitHub.ts";
 import { membershipsOf } from "./Http.ts";
 import { AUTO_REDEEM_SLACK_MS, CODE, InviteLinks, linkStatus, normalizeCode, redeemInviteLink } from "./InviteLinks.ts";
@@ -24,7 +25,7 @@ import { type NewTenant, Store } from "./Store.ts";
 const STATE_COOKIE = "wb_oauth";
 export const DASHBOARD = "/app/";
 
-type Run = <A, E>(effect: Effect.Effect<A, E, GitHub | Store | InviteLinks>) => Promise<A>;
+type Run = <A, E>(effect: Effect.Effect<A, E, GitHub | Store | InviteLinks | WebEnv>) => Promise<A>;
 
 const safeNext = (next: string | null) => (next && next.startsWith("/") && !next.startsWith("//") ? next : DASHBOARD);
 
@@ -41,11 +42,13 @@ const page = (status: number, title: string, text: string, headers: Record<strin
     { status, headers: { "content-type": "text/html; charset=utf-8", ...headers } },
   );
 
-const auditNew = (created: ReadonlyArray<NewTenant>) =>
+const auditNew = (env: Env, created: ReadonlyArray<NewTenant>) =>
   Effect.gen(function* () {
     const store = yield* Store;
     for (const t of created) {
-      if (t.approved) yield* store.audit({ adminId: "auto", action: "status:approved", tenantId: t.id, detail: { login: t.login, auto: true } });
+      if (!t.approved) continue;
+      yield* store.audit({ adminId: "auto", action: "status:approved", tenantId: t.id, detail: { login: t.login, auto: true } });
+      yield* Effect.promise(() => markMilestone(env.DB, env.EVENTS, t.id, "approved", "auto").catch(() => false));
     }
   });
 
@@ -63,6 +66,7 @@ export const inviteVisit = async (env: Env, request: Request, run: Run) => {
   const found = CODE.test(code) ? await run(InviteLinks.use((l) => l.byCode(code))) : undefined;
   const link = found && found._tag === "Some" ? found.value : undefined;
   const status = link ? linkStatus(link) : "unknown";
+  recordEvent(env.EVENTS, { ...visitOf(request), path: "/r/", name: "invite_visit", invite: link?.code ?? (CODE.test(code) ? code : "invalid"), detail: status });
   if (!link || status !== "active") {
     const why =
       status === "expired" ? "has expired" : status === "exhausted" ? "has been used by as many accounts as it allows" : status === "disabled" ? "is no longer active" : "is not one we know";
@@ -155,7 +159,9 @@ export const finishLogin = async (env: Env, request: Request, run: Run) => {
         const token = yield* github.exchangeCode(code, `${env.PUBLIC_URL}/auth/github/callback`);
         const user = yield* github.user(token);
         const memberships = yield* membershipsOf(token);
-        yield* auditNew(yield* store.signIn(user, memberships));
+        const signedIn = yield* store.signIn(user, memberships);
+        yield* auditNew(env, signedIn.tenants);
+        recordEvent(env.EVENTS, { name: "sign_in", detail: signedIn.newUser ? "new" : "returning", country: visitOf(request).country });
         // The sign-in stands even if the invite cannot be attached.
         const redeemed = invite ? yield* attachInvite(user.id, memberships, invite, installedId).pipe(Effect.orElseSucceed(() => false)) : false;
         return { user, redeemed };
@@ -234,10 +240,12 @@ export const webhook = async (env: Env, request: Request, run: Run) => {
       if (payload.action === "created" || payload.action === "unsuspend" || payload.action === "new_permissions_accepted") {
         const created = yield* store.installed(installation);
         yield* store.audit({ adminId: "github", action: `installation:${payload.action}`, tenantId: installation.account.id, detail: { login: installation.account.login } });
-        yield* auditNew(created._tag === "Some" ? [created.value] : []);
+        yield* auditNew(env, created._tag === "Some" ? [created.value] : []);
+        if (payload.action === "created") recordEvent(env.EVENTS, { name: "app_install", tenantId: installation.account.id, detail: installation.account.type });
         if (payload.action === "created" && payload.sender) yield* redeemClaim(String(payload.sender.id), installation.account.id).pipe(Effect.ignore);
       } else if (payload.action === "deleted" || payload.action === "suspend") {
         const tenant = yield* store.uninstalled(installation.id);
+        if (payload.action === "deleted") recordEvent(env.EVENTS, { name: "app_uninstall", tenantId: installation.account.id });
         yield* store.audit({ adminId: "github", action: `installation:${payload.action}`, tenantId: tenant._tag === "Some" ? tenant.value : installation.account.id, detail: { login: installation.account.login } });
       }
     }),

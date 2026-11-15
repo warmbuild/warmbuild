@@ -4,6 +4,7 @@ import { TenantDirectory } from "@warmbuild/backend/Tenants";
 import { TestResults } from "@warmbuild/backend/TestResults";
 import { Context, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
+import { Activation } from "./Activation.ts";
 import { type Env, ExecutionCtx, WorkerEnv } from "./env.ts";
 import { DefaultBranch } from "./GitHub.ts";
 import { ApiLive } from "./Http.ts";
@@ -25,6 +26,7 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
   const d1 = D1Client.layer({ db: env.DB }).pipe(Layer.orDie);
   const services = Layer.mergeAll(
     ObjectStore.layer,
+    Activation.layer,
     Sessions.layer,
     overrides.usage ?? Usage.layer,
     overrides.defaultBranch ?? DefaultBranch.layer,

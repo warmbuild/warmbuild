@@ -50,6 +50,8 @@ export default Alchemy.Stack(
       local ? Config.withDefault(Redacted.make("local-dev-only-session-secret-not-for-any-stage")) : (c) => c,
     );
     const usage = yield* Cloudflare.AnalyticsEngine.Dataset("Usage", { dataset: `warmbuild_${stage}_usage` });
+    // First-party product analytics (docs/analytics.md): page views, sign-ups, activation.
+    const events = yield* Cloudflare.AnalyticsEngine.Dataset("Events", { dataset: `warmbuild_${stage}_events` });
     // The GitHub App, once the owner has created it (docs/runbook.md). Without it `@default`
     // write rules mean main or master.
     const githubAppId = yield* Config.String("GITHUB_APP_ID").pipe(Config.withDefault(""));
@@ -87,6 +89,7 @@ export default Alchemy.Stack(
         ...stores,
         DB: db,
         USAGE: usage,
+        EVENTS: events,
         STAGE: stage,
         SESSION_SECRET: sessionSecret,
         OIDC_AUDIENCE: "warmbuild",
@@ -107,10 +110,13 @@ export default Alchemy.Stack(
       assets: {
         directory: "./apps/web/dist",
         htmlHandling: "auto-trailing-slash",
-        runWorkerFirst: ["/api/*", "/auth/*", "/github/*", "/setup", "/app", "/r/*"],
+        // "/", the docs and install.sh go through the Worker to be counted (docs/analytics.md).
+        runWorkerFirst: ["/api/*", "/auth/*", "/github/*", "/setup", "/app", "/r/*", "/", "/docs", "/docs/*", "/install.sh"],
       },
       env: {
         DB: db,
+        EVENTS: events,
+        EVENTS_DATASET: `warmbuild_${stage}_events`,
         STAGE: stage,
         SESSION_SECRET: sessionSecret,
         PUBLIC_URL: webUrl,

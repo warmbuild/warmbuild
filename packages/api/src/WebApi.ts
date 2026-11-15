@@ -273,6 +273,45 @@ export const SiteSettings = Schema.Struct({
 });
 export type SiteSettings = typeof SiteSettings.Type;
 
+const Count = Schema.Number;
+
+// The admin's Growth page (docs/analytics.md): funnel, sources, invite links, activity.
+export const Growth = Schema.Struct({
+  days: Schema.Number,
+  // False when Analytics Engine could not be read: the D1 parts still show.
+  eventsAvailable: Schema.Boolean,
+  usageAvailable: Schema.Boolean,
+  funnel: Schema.Struct({
+    visits: Count,
+    installScripts: Count,
+    signIns: Count,
+    installs: Count,
+    approved: Count,
+    ciSessions: Count,
+    activated: Count,
+    warmPullRequests: Count,
+  }),
+  // Event counts in the period by name, and name:detail (e.g. sign_in:returning).
+  events: Schema.Record(Schema.String, Count),
+  daily: Schema.Array(Schema.Struct({ day: Schema.String, visits: Count, installScripts: Count, signIns: Count, installs: Count, activated: Count })),
+  referrers: Schema.Array(Schema.Struct({ host: Schema.String, visits: Count })),
+  campaigns: Schema.Array(Schema.Struct({ source: Schema.String, medium: Schema.String, campaign: Schema.String, visits: Count })),
+  invites: Schema.Array(
+    Schema.Struct({ code: Schema.String, label: Schema.String, status: InviteLinkStatus, visits: Count, redemptions: Count, totalRedemptions: Count, maxRedemptions: Count }),
+  ),
+  // Tenants with cache traffic per week (Monday, UTC), the last 12 weeks.
+  weeklyActive: Schema.Array(Schema.Struct({ week: Schema.String, tenants: Count })),
+  // Of the tenants whose first hit was at least 2 (4) weeks ago, those with cache traffic in their
+  // second (fourth) week after it.
+  retention: Schema.Struct({
+    week2: Schema.Struct({ cohort: Count, retained: Count }),
+    week4: Schema.Struct({ cohort: Count, retained: Count }),
+  }),
+  // Repositories with a pull-request build that hit the cache at least half the time, last 7 days.
+  warmRepositories: Schema.NullOr(Count),
+});
+export type Growth = typeof Growth.Type;
+
 export const RedeemedInviteLink = Schema.Struct({ code: Schema.String, creditCents: Schema.Number, tenant: Tenant });
 
 export const AuditEntry = Schema.Struct({
@@ -476,6 +515,10 @@ export class AdminGroup extends HttpApiGroup.make("admin")
       error: [NotFound, Invalid],
     }),
     HttpApiEndpoint.get("audit", "/api/admin/audit", { success: Schema.Array(AuditEntry) }),
+    HttpApiEndpoint.get("growth", "/api/admin/growth", {
+      query: { days: Schema.optional(Schema.Literals(["7", "30", "90"])) },
+      success: Growth,
+    }),
     HttpApiEndpoint.get("settings", "/api/admin/settings", { success: SiteSettings }),
     HttpApiEndpoint.put("setSettings", "/api/admin/settings", { payload: SiteSettings, success: SiteSettings }),
     HttpApiEndpoint.get("inviteLinks", "/api/admin/invite-links", { success: Schema.Array(InviteLink) }),

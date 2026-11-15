@@ -13,11 +13,14 @@ import {
 } from "@warmbuild/api";
 import { Findings } from "@warmbuild/api";
 import { CiReports } from "@warmbuild/backend/CiReports";
+import { markMilestone, recordEvent } from "@warmbuild/backend/Events";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { WebEnv } from "./env.ts";
 import { GitHub, GitHubApp } from "./GitHub.ts";
+import { growth, GrowthSource } from "./Growth.ts";
+import { SqlClient } from "effect/sql";
 import { CODE, InviteLinks, linkStatus, linkView, normalizeCode, redeemInviteLink } from "./InviteLinks.ts";
 import { cookieOf, INVITE_COOKIE, verifyInvite, verifySession } from "./Sessions.ts";
 import { Store, tenantView } from "./Store.ts";
@@ -176,6 +179,7 @@ const AccountLive = HttpApiBuilder.group(
           const result = yield* redeemInviteLink(tenant.id, link.id, user.userId).pipe(
             Effect.provideService(InviteLinks, links),
             Effect.provideService(Store, store),
+            Effect.provideService(WebEnv, env),
             Effect.catch(storeDown),
           );
           if (result._tag === "AlreadyRedeemed") return yield* new Invalid({ message: `${tenant.login} already redeemed an invite link` });
@@ -295,7 +299,20 @@ const AdminLive = HttpApiBuilder.group(
     const env = yield* WebEnv;
     const links = yield* InviteLinks;
     const view = (l: Parameters<typeof linkView>[0]) => linkView(l, env.PUBLIC_URL);
+    const sql = yield* SqlClient.SqlClient;
+    const growthSource = yield* GrowthSource;
     return handlers
+      .handle("growth", ({ query }) =>
+        Effect.gen(function* () {
+          yield* requireAdmin;
+          const all = yield* links.list.pipe(Effect.catch(storeDown));
+          return yield* growth(Number(query.days ?? "30"), all).pipe(
+            Effect.provideService(SqlClient.SqlClient, sql),
+            Effect.provideService(GrowthSource, growthSource),
+            Effect.catch(storeDown),
+          );
+        }),
+      )
       .handle("settings", () => requireAdmin.pipe(Effect.andThen(store.autoApprove.pipe(Effect.catch(storeDown))), Effect.map((autoApprove) => ({ autoApprove }))))
       .handle("setSettings", ({ payload }) =>
         Effect.gen(function* () {
@@ -352,6 +369,7 @@ const AdminLive = HttpApiBuilder.group(
           const tenant = yield* store.setStatus(params.tenantId, payload.status).pipe(Effect.catch(storeDown));
           if (Option.isNone(tenant)) return yield* new NotFound({ message: "no such tenant" });
           yield* store.audit({ adminId: admin.userId, action: `status:${payload.status}`, tenantId: params.tenantId, detail: { login: tenant.value.login } }).pipe(Effect.catch(storeDown));
+          if (payload.status === "approved") yield* Effect.promise(() => markMilestone(env.DB, env.EVENTS, params.tenantId, "approved", "admin").catch(() => false));
           return tenantView(tenant.value);
         }),
       )
@@ -390,7 +408,8 @@ const CliLive = HttpApiBuilder.group(
         Effect.gen(function* () {
           const user = yield* github.user(payload.githubToken).pipe(Effect.mapError(() => new SignedOut()));
           const memberships = yield* membershipsOf(payload.githubToken).pipe(Effect.provideService(GitHub, github), Effect.mapError(() => new SignedOut()));
-          yield* store.signIn(user, memberships).pipe(Effect.catch(storeDown));
+          const signedIn = yield* store.signIn(user, memberships).pipe(Effect.catch(storeDown));
+          recordEvent(env.EVENTS, { name: "cli_login", detail: signedIn.newUser ? "new" : "returning" });
           if (payload.repositories && payload.repositories.length > 0) {
             yield* checkRepositories(user, payload.repositories).pipe(Effect.provideService(TeamStore, team), Effect.provideService(GitHubApp, app), Effect.catch(storeDown));
           }
