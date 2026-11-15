@@ -2,7 +2,7 @@ import { basename, join } from "node:path";
 import type { BuildLog } from "@warmbuild/api/CiReport";
 import type { TypecheckEntry, TypecheckRun } from "@warmbuild/api/Typecheck";
 import { Array as Arr, Effect } from "effect";
-import { readTextIfPresent, realPathIfPresent } from "../files.ts";
+import { readJsonIfPresent, readTextIfPresent, realPathIfPresent } from "../files.ts";
 import { SOURCE_ROOT } from "../Flags.ts";
 import {
   PLAN_VERSION,
@@ -10,7 +10,7 @@ import {
   covered,
   nthDeclaration,
   overlaps,
-  type TypecheckPlan,
+  TypecheckPlan,
 } from "./Plan.ts";
 
 // Makes the builds' type-check entries fit to leave the machine (paths relative to the checkout,
@@ -22,21 +22,12 @@ const MAX_CHANGED_FILES = 500;
 const MAX_PLAN_TARGETS = 200;
 const MAX_SKIPPED = 50;
 
-const parsePlan = (text: string): TypecheckPlan | null => {
-  try {
-    const plan = JSON.parse(text) as TypecheckPlan;
-    return plan.version === PLAN_VERSION ? plan : null;
-  } catch {
-    return null;
-  }
-};
-
 // The plan the main step wrote (`warmbuild typecheck plan`), when it wrote one of this version.
 const readPlan = (file: string | undefined) =>
   Effect.gen(function* () {
     if (!file) return null;
-    const text = yield* readTextIfPresent(file);
-    return text === undefined ? null : parsePlan(text);
+    const plan = yield* readJsonIfPresent(file, TypecheckPlan);
+    return plan?.version === PLAN_VERSION ? plan : null;
   });
 
 export const relativeTo = (roots: ReadonlyArray<string>) => (path: string) => {

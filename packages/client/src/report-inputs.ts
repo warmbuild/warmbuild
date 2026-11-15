@@ -19,8 +19,8 @@ import {
   runnerEnvironment,
   runnerOs,
 } from "./environment-variables.ts";
-import { readJsonIfPresent, readTextIfPresent } from "./files.ts";
-import { PLAN_VERSION, type Plan } from "./testcache/Plan.ts";
+import { readJsonIfPresent } from "./files.ts";
+import { Plan, PLAN_VERSION } from "./testcache/Plan.ts";
 
 // What a CI report says about its job beyond Xcode's files: the job itself (from GitHub's
 // environment), and what the Action's main step left for the post step: the test selection, the
@@ -94,16 +94,6 @@ type PlannedTarget = Plan["targets"][number];
 // What every target's entry has, whatever happened to it.
 type TargetBase = Pick<TestCacheTarget, "target" | "configuration" | "key">;
 
-const readPlan = (file: string) =>
-  Effect.map(readTextIfPresent(file), (text): Plan | undefined => {
-    if (text === undefined) return undefined;
-    try {
-      return JSON.parse(text) as Plan;
-    } catch {
-      return undefined;
-    }
-  });
-
 const reusedTarget = (
   base: TargetBase,
   reused: NonNullable<PlannedTarget["reused"]>,
@@ -154,7 +144,7 @@ export const testCacheOf = Effect.fn("testCacheOf")(function* (
   tests: ReadonlyArray<TestRun>,
 ) {
   if (!file) return null;
-  const plan = yield* readPlan(file);
+  const plan = yield* readJsonIfPresent(file, Plan);
   if (!plan || plan.version !== PLAN_VERSION) return null;
   const testsAfter = tests.filter((run) => run.startedAt >= plan.createdAt);
   const testCache: CiReport["testCache"] = {
