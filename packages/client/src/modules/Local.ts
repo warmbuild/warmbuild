@@ -1,71 +1,155 @@
-import { adviseSplits, partFolders, type ModuleAdvice, type ModuleStat, type ModulesView } from "@warmbuild/api/Modules";
+import {
+  adviseSplits,
+  type ModuleAdvice,
+  type ModuleStat,
+  type ModulesView,
+  partFolders,
+} from "@warmbuild/api/Modules";
 import { seconds } from "@warmbuild/api/Findings";
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { Effect } from "effect";
+import { withCheckoutFiles } from "../checkout-files.ts";
+import { gitIfSucceeds } from "../selection/Git.ts";
 import { moduleStructure } from "./Structure.ts";
 
 // Module advice from a checkout: its structure now, and the Swift files each of the last commits on
 // the current branch's first-parent line changed (a squash-merged pull request is one commit).
 
-const git = (repo: string, args: ReadonlyArray<string>) => {
-  const r = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8", maxBuffer: 512 * 1024 * 1024 });
-  return r.status === 0 ? r.stdout : "";
-};
+// Separates the commits in `git log` output: no file name holds it.
+const COMMIT_SEPARATOR = "\x01";
 
-export const commitChanges = (repo: string, commits: number): Array<Array<string>> =>
-  git(repo, ["log", "--first-parent", "--no-merges", `-n${commits}`, "--name-only", "--no-renames", "--format=%x01"])
-    .split("\x01")
-    .map((c) => c.split("\n").map((l) => l.trim()).filter((l) => l.endsWith(".swift")))
-    .filter((c) => c.length > 0);
+const git = (repo: string, args: ReadonlyArray<string>) =>
+  gitIfSucceeds(repo, args).pipe(Effect.map((output) => output ?? ""));
 
-export const localAdvice = (repo: string, commits: number, compileMs: ReadonlyMap<string, number>): Array<ModuleAdvice> => {
-  const paths = git(repo, ["ls-files", "-z"]).split("\0").filter(Boolean);
-  const read = (p: string) => {
-    try {
-      return readFileSync(join(repo, p), "utf8");
-    } catch {
-      return null;
-    }
-  };
-  const changes = commitChanges(repo, commits);
-  return moduleStructure(paths, read).map((s) => adviseSplits(s, changes, compileMs.get(s.target) ?? null));
-};
+// The Swift files of each commit in `git log --name-only --format=%x01` output.
+export const swiftFilesPerCommit = (log: string): Array<Array<string>> =>
+  log
+    .split(COMMIT_SEPARATOR)
+    .map((commit) =>
+      commit
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.endsWith(".swift")),
+    )
+    .filter((files) => files.length > 0);
+
+export const commitChanges = Effect.fn("commitChanges")(function* (repo: string, commits: number) {
+  const log = yield* git(repo, [
+    "log",
+    "--first-parent",
+    "--no-merges",
+    `-n${commits}`,
+    "--name-only",
+    "--no-renames",
+    "--format=%x01",
+  ]);
+  return swiftFilesPerCommit(log);
+});
+
+// Files moduleStructure reads: manifests to find the targets, and the Swift files in them.
+const STRUCTURE_FILE = /\.swift$|(^|\/)project\.yml$|\.pbxproj$/;
+
+export const localAdvice = Effect.fn("localAdvice")(function* (
+  repo: string,
+  commits: number,
+  compileMs: ReadonlyMap<string, number>,
+) {
+  const listed = yield* git(repo, ["ls-files", "-z"]);
+  const paths = listed.split("\0").filter(Boolean);
+  const structures = yield* withCheckoutFiles(
+    repo,
+    paths.filter((path) => STRUCTURE_FILE.test(path)),
+    (read) => moduleStructure(paths, read),
+  );
+  const changes = yield* commitChanges(repo, commits);
+  const adviceFor = (structure: (typeof structures)[number]) =>
+    adviseSplits(structure, changes, compileMs.get(structure.target) ?? null);
+  return structures.map(adviceFor);
+});
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const minutes = (ms: number) => (ms >= 60_000 ? `${(ms / 60_000).toFixed(1)} min` : seconds(ms));
+const count = (n: number) => n.toLocaleString("en");
 
-export const formatModules = (repository: string, view: ModulesView | null, local: ReadonlyArray<ModuleAdvice> | null, changesLabel: string): Array<string> => {
-  const lines: Array<string> = [];
-  if (view && view.modules.length) {
-    lines.push(`${repository}: modules that recompile most (recent CI jobs)`, "");
-    for (const m of view.modules.slice(0, 8)) lines.push(`  ${moduleLine(m)}`);
-    lines.push("");
-  }
-  const advice = local ?? view?.advice ?? [];
-  if (advice.length === 0) {
-    lines.push(view ? "No split to suggest yet: it needs a default-branch job's module structure and pull requests that touch a big module." : "No module with 30 or more Swift files.");
-    return lines;
-  }
-  for (const a of advice) {
-    lines.push(
-      `${a.target}: ${a.fileCount} files, ${a.lines.toLocaleString("en")} lines; ${a.touched} of ${a.changes} ${changesLabel} touched it (${pct(a.changes ? a.touched / a.changes : 0)})` +
-        (a.compileMs !== null ? `, ~${minutes(a.compileMs)} of build time when it misses` : ""),
-    );
-    if (a.splits.length === 0) lines.push("  no part of it could move out on its own (every folder needs most of the module)");
-    for (const s of a.splits) {
-      const save = a.compileMs !== null ? `would save ~${minutes(s.saveMs)} on ${pct(s.sparedShare)} of the ${changesLabel} that touch ${a.target}` : `would have come from the cache on ${pct(s.sparedShare)} of the ${changesLabel} that touch ${a.target} (${s.spared} of ${a.touched})`;
-      const root = a.root;
-      const from = partFolders(root, s.files).map((f) => `${f.folder} (${f.files})`).slice(0, 5).join(", ");
-      lines.push(
-        `  - ${s.folder}${s.pulledIn ? " and what it uses" : ""}: ${s.fileCount} files, ${s.lines.toLocaleString("en")} lines (${from}); used by ${s.usedBy.length ? s.usedBy.slice(0, 5).join(", ") : "nothing else in the module"}. Moving them to a package ${save}.`,
-      );
-    }
-    lines.push("");
-  }
-  return lines;
+// Modules shown from CI; the rest are smaller.
+const SHOWN_MODULES = 8;
+// Folders and users named per split; more would not fit on the line.
+const SHOWN_FOLDERS = 5;
+const SHOWN_USERS = 5;
+// Modules a module pulls in, named per line.
+const SHOWN_PULLS = 4;
+
+const ciModuleLines = (repository: string, view: ModulesView) => [
+  `${repository}: modules that recompile most (recent CI jobs)`,
+  "",
+  ...view.modules.slice(0, SHOWN_MODULES).map((stat) => `  ${moduleLine(stat)}`),
+  "",
+];
+
+const noAdvice = (view: ModulesView | null) =>
+  view
+    ? "No split to suggest yet: it needs a default-branch job's module structure and pull " +
+      "requests that touch a big module."
+    : "No module with 30 or more Swift files.";
+
+const adviceHead = (advice: ModuleAdvice, changesLabel: string) => {
+  const share = pct(advice.changes ? advice.touched / advice.changes : 0);
+  const buildTime =
+    advice.compileMs !== null ? `, ~${minutes(advice.compileMs)} of build time when it misses` : "";
+  return (
+    `${advice.target}: ${advice.fileCount} files, ${count(advice.lines)} lines; ` +
+    `${advice.touched} of ${advice.changes} ${changesLabel} touched it (${share})${buildTime}`
+  );
 };
 
-export const moduleLine = (m: ModuleStat) =>
-  `${m.target}: missed in ${m.missJobs} of ${m.jobs} jobs (${m.prs} pull request${m.prs === 1 ? "" : "s"}), ${minutes(m.compileMs)} per miss, ${minutes(m.totalMs)} in all` +
-  (m.pulls.length ? `; recompiles with ${m.pulls.slice(0, 4).map((p) => `${p.target} (${pct(p.share)})`).join(", ")}` : "");
+type Split = ModuleAdvice["splits"][number];
+
+const splitSaving = (advice: ModuleAdvice, split: Split, changesLabel: string) => {
+  const spared = `${pct(split.sparedShare)} of the ${changesLabel} that touch ${advice.target}`;
+  if (advice.compileMs !== null) return `would save ~${minutes(split.saveMs)} on ${spared}`;
+  return `would have come from the cache on ${spared} (${split.spared} of ${advice.touched})`;
+};
+
+const splitLine = (advice: ModuleAdvice, split: Split, changesLabel: string) => {
+  const folders = partFolders(advice.root, split.files)
+    .map((part) => `${part.folder} (${part.files})`)
+    .slice(0, SHOWN_FOLDERS)
+    .join(", ");
+  const usedBy = split.usedBy.length
+    ? split.usedBy.slice(0, SHOWN_USERS).join(", ")
+    : "nothing else in the module";
+  const pulledIn = split.pulledIn ? " and what it uses" : "";
+  return (
+    `  - ${split.folder}${pulledIn}: ${split.fileCount} files, ${count(split.lines)} lines ` +
+    `(${folders}); used by ${usedBy}. ` +
+    `Moving them to a package ${splitSaving(advice, split, changesLabel)}.`
+  );
+};
+
+const adviceLines = (advice: ModuleAdvice, changesLabel: string) => {
+  const none = "  no part of it could move out on its own (every folder needs most of the module)";
+  const splits = advice.splits.map((split) => splitLine(advice, split, changesLabel));
+  return [adviceHead(advice, changesLabel), ...(splits.length ? splits : [none]), ""];
+};
+
+export const formatModules = (
+  repository: string,
+  view: ModulesView | null,
+  local: ReadonlyArray<ModuleAdvice> | null,
+  changesLabel: string,
+): Array<string> => {
+  const fromCi = view && view.modules.length ? ciModuleLines(repository, view) : [];
+  const advice = local ?? view?.advice ?? [];
+  if (advice.length === 0) return [...fromCi, noAdvice(view)];
+  return [...fromCi, ...advice.flatMap((entry) => adviceLines(entry, changesLabel))];
+};
+
+const pullsText = (stat: ModuleStat) => {
+  if (!stat.pulls.length) return "";
+  const pulls = stat.pulls.slice(0, SHOWN_PULLS);
+  return `; recompiles with ${pulls.map((pull) => `${pull.target} (${pct(pull.share)})`).join(", ")}`;
+};
+
+export const moduleLine = (stat: ModuleStat) =>
+  `${stat.target}: missed in ${stat.missJobs} of ${stat.jobs} jobs ` +
+  `(${stat.prs} pull request${stat.prs === 1 ? "" : "s"}), ${minutes(stat.compileMs)} per miss, ` +
+  `${minutes(stat.totalMs)} in all${pullsText(stat)}`;

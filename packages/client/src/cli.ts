@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import type { CiReport } from "@warmbuild/api/CiReport";
 import {
+  Array as Arr,
   Clock,
   Config,
   Console,
@@ -18,6 +19,7 @@ import {
 import { Argument, Command, Flag } from "effect/cli";
 import { FetchHttpClient } from "effect/http";
 import { analyticsCommands } from "./AnalyticsCommands.ts";
+import { reportFailure } from "./command-failure.ts";
 import { crashLog, crashSummary, type Uploaded } from "./crash/Summary.ts";
 import { readAccount, SecretStore } from "./Credentials.ts";
 import { currentDevPaths, gitCheckout, readRepos, SLOTS, slotSockets } from "./Dev.ts";
@@ -105,10 +107,6 @@ const workspace = Flag.String("workspace").pipe(Flag.withDefault(process.cwd()))
 const json = Flag.Boolean("json").pipe(Flag.withDefault(false), Flag.withDescription("Print JSON"));
 
 // ---- Shared steps
-
-// An error the user can act on: one line on stderr, exit code 1.
-const reportFailure = (message: string) =>
-  Console.error(`warmbuild: ${message}`).pipe(Effect.andThen(setExitCode(1)));
 
 const exitWith = (code: number) => (code === 0 ? Effect.void : setExitCode(code));
 
@@ -454,11 +452,9 @@ const TOKEN_RENEWAL_MARGIN_MS = 7 * 86_400_000;
 const macRepositories = Effect.gen(function* () {
   const here = yield* gitCheckout(process.cwd());
   const linked = yield* readRepos(yield* currentDevPaths);
-  const repositories = [here, ...linked]
-    .filter((checkout): checkout is string => checkout !== undefined)
-    .map((checkout) => githubRepository(checkout))
-    .filter((repository): repository is string => repository !== undefined);
-  return [...new Set(repositories)];
+  const checkouts = [here, ...linked].filter((checkout) => checkout !== undefined);
+  const repositories = yield* Effect.forEach(checkouts, githubRepository);
+  return Arr.dedupe(repositories.filter((repository) => repository !== undefined));
 });
 
 const checkLogin = Effect.gen(function* () {

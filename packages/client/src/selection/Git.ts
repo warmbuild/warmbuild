@@ -1,149 +1,275 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { Array as Arr, Effect, Path, Schema } from "effect";
+import { githubBaseRef, githubEventName, githubSha } from "../environment-variables.ts";
+import { exists, readTextIfPresent } from "../files.ts";
+import type { ChildProcessSpawner } from "effect/process";
+import { type CommandError, runCommand, runCommandBytes } from "../run-command.ts";
 import { projectRoots, underRoot, type Tree } from "./Select.ts";
-import { scanSwift } from "./SwiftSource.ts";
+import { type SwiftFacts, scanSwift } from "./SwiftSource.ts";
 
-export class GitError extends Error {}
+// What test selection and type-check timing read from git: trees, changed paths and the commit a
+// change is compared with.
 
-const git = (repo: string, args: ReadonlyArray<string>, input?: string): string => {
-  const r = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8", maxBuffer: 512 * 1024 * 1024, input });
-  if (r.status !== 0) throw new GitError(`git ${args.join(" ")}: ${(r.stderr ?? "").trim().split("\n")[0]}`);
-  return r.stdout;
-};
+export class GitError extends Schema.TaggedError<GitError>()("GitError", {
+  message: Schema.String,
+}) {}
 
-const tryGit = (repo: string, args: ReadonlyArray<string>): string | null => {
-  try {
-    return git(repo, args);
-  } catch {
-    return null;
-  }
-};
+interface GitResult<Output> {
+  readonly exitCode: number;
+  readonly stdout: Output;
+  readonly stderr: string;
+}
 
-const lines = (s: string) => s.split("\n").filter(Boolean);
-const nul = (s: string) => s.split("\0").filter(Boolean);
+// stdout when git exits 0; otherwise "git <args>: <git's first line of stderr>", the message the
+// CLI prints.
+const checked =
+  (args: ReadonlyArray<string>) =>
+  <Output>(run: Effect.Effect<GitResult<Output>, CommandError, ChildProcessSpawner.ChildProcessSpawner>) =>
+    run.pipe(
+      Effect.mapError((error) => new GitError({ message: `git ${args.join(" ")}: ${error.message}` })),
+      Effect.flatMap((result) => {
+        if (result.exitCode === 0) return Effect.succeed(result.stdout);
+        const firstLine = result.stderr.trim().split("\n")[0];
+        return Effect.fail(new GitError({ message: `git ${args.join(" ")}: ${firstLine}` }));
+      }),
+    );
+
+const git = (repo: string, args: ReadonlyArray<string>) =>
+  runCommand("git", ["-C", repo, ...args], { stderr: "capture" }).pipe(checked(args));
+
+// Output when git succeeds, else null: for probes and fetches whose failure only means "no".
+export const gitIfSucceeds = (repo: string, args: ReadonlyArray<string>) =>
+  git(repo, args).pipe(Effect.orElseSucceed((): string | null => null));
+
+const lines = (text: string) => text.split("\n").filter(Boolean);
+const nulSeparated = (text: string) => text.split("\0").filter(Boolean);
 
 // Directories whose Swift files are never the project's own sources.
 const SKIP = /(^|\/)(\.build|DerivedData|Pods|Carthage|SourcePackages|\.swiftpm|node_modules)\//;
 
-export const repoRoot = (cwd: string): string => git(cwd, ["rev-parse", "--show-toplevel"]).trim();
+export const repoRoot = Effect.fn("repoRoot")(function* (cwd: string) {
+  const output = yield* git(cwd, ["rev-parse", "--show-toplevel"]);
+  return output.trim();
+});
 
-const isManifest = (p: string) => /(^|\/)project\.yml$/.test(p) && !SKIP.test(p);
+const isManifest = (path: string) => /(^|\/)project\.yml$/.test(path) && !SKIP.test(path);
 
 const swiftPaths = (paths: ReadonlyArray<string>) => {
   const roots = projectRoots(paths);
-  return paths.filter((p) => p.endsWith(".swift") && !SKIP.test(p) && underRoot(roots, p));
+  return paths.filter((path) => path.endsWith(".swift") && !SKIP.test(path) && underRoot(roots, path));
 };
+
+// Files read at once from the working tree.
+const READ_CONCURRENCY = 16;
+
+const readTexts = (repo: string, paths: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const pathService = yield* Path.Path;
+    const texts = yield* Effect.forEach(
+      paths,
+      (path) => readTextIfPresent(pathService.join(repo, path)),
+      { concurrency: READ_CONCURRENCY },
+    );
+    return paths.map((path, index) => [path, texts[index] ?? ""] as const);
+  });
+
+const existingPaths = (repo: string, paths: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const pathService = yield* Path.Path;
+    const present = yield* Effect.forEach(paths, (path) => exists(pathService.join(repo, path)), {
+      concurrency: READ_CONCURRENCY,
+    });
+    return paths.filter((_, index) => present[index]);
+  });
 
 // The working tree: tracked files that still exist and untracked files that are not ignored.
-export const worktree = (repo: string): Tree => {
-  const paths = nul(git(repo, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])).filter((p) => existsSync(join(repo, p)));
-  const unique = [...new Set(paths)];
-  const swift = new Map(swiftPaths(unique).map((p) => [p, scanSwift(readFileSync(join(repo, p), "utf8"))] as const));
-  const manifests = new Map(unique.filter(isManifest).map((p) => [p, readFileSync(join(repo, p), "utf8")] as const));
-  return { paths: unique, swift, manifests };
+export const worktree = Effect.fn("worktree")(function* (repo: string) {
+  const listed = yield* git(repo, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
+  const paths = Arr.dedupe(yield* existingPaths(repo, nulSeparated(listed)));
+  const swiftTexts = yield* readTexts(repo, swiftPaths(paths));
+  const manifests = yield* readTexts(repo, paths.filter(isManifest));
+  const swift = new Map(swiftTexts.map(([path, text]) => [path, scanSwift(text)] as const));
+  const tree: Tree = { paths, swift, manifests: new Map(manifests) };
+  return tree;
+});
+
+interface BatchEntry {
+  readonly path: string;
+  // Undefined when the object is missing.
+  readonly text: string | undefined;
+}
+
+const NEWLINE = 10;
+
+// `git cat-file --batch` output: per object a "<oid> <type> <size>" header (or "<name> missing"),
+// then <size> bytes and a newline.
+export const parseCatFileBatch = (
+  output: Uint8Array,
+  paths: ReadonlyArray<string>,
+): Array<BatchEntry> => {
+  const decoder = new TextDecoder();
+  const entries: Array<BatchEntry> = [];
+  let at = 0;
+  for (const path of paths) {
+    const headerEnd = output.indexOf(NEWLINE, at);
+    const header = decoder.decode(output.subarray(at, headerEnd)).split(" ");
+    if (header[1] === "missing") {
+      entries.push({ path, text: undefined });
+      at = headerEnd + 1;
+      continue;
+    }
+    const size = Number(header[2]);
+    const text = decoder.decode(output.subarray(headerEnd + 1, headerEnd + 1 + size));
+    entries.push({ path, text });
+    at = headerEnd + 1 + size + 1;
+  }
+  return entries;
 };
 
+const readAtCommit = (repo: string, rev: string, paths: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    if (paths.length === 0) return [];
+    const args = ["cat-file", "--batch"];
+    const input = `${paths.map((path) => `${rev}:${path}`).join("\n")}\n`;
+    const run = runCommandBytes("git", ["-C", repo, ...args], { input, stderr: "capture" });
+    const output = yield* run.pipe(checked(args));
+    return parseCatFileBatch(output, paths);
+  });
+
 // The tree of one commit, read in one `git cat-file --batch`.
-export const commitTree = (repo: string, rev: string): Tree => {
-  const paths = nul(git(repo, ["ls-tree", "-r", "-z", "--name-only", rev]));
+export const commitTree = Effect.fn("commitTree")(function* (repo: string, rev: string) {
+  const paths = nulSeparated(yield* git(repo, ["ls-tree", "-r", "-z", "--name-only", rev]));
   const wanted = [...swiftPaths(paths), ...paths.filter(isManifest)];
-  const swift = new Map<string, ReturnType<typeof scanSwift>>();
+  const entries = yield* readAtCommit(repo, rev, wanted);
+  const swift = new Map<string, SwiftFacts>();
   const manifests = new Map<string, string>();
-  if (wanted.length > 0) {
-    const out = execFileSync("git", ["-C", repo, "cat-file", "--batch"], {
-      input: wanted.map((p) => `${rev}:${p}`).join("\n") + "\n",
-      maxBuffer: 1024 * 1024 * 1024,
-    });
-    let at = 0;
-    for (const p of wanted) {
-      const nl = out.indexOf(10, at);
-      const header = out.toString("utf8", at, nl).split(" ");
-      if (header[1] === "missing") {
-        at = nl + 1;
-        continue;
-      }
-      const size = Number(header[2]);
-      const text = out.toString("utf8", nl + 1, nl + 1 + size);
-      if (isManifest(p)) manifests.set(p, text);
-      else swift.set(p, scanSwift(text));
-      at = nl + 1 + size + 1;
-    }
+  for (const entry of entries) {
+    if (entry.text === undefined) continue;
+    if (isManifest(entry.path)) manifests.set(entry.path, entry.text);
+    else swift.set(entry.path, scanSwift(entry.text));
   }
-  return { paths, swift, manifests };
-};
+  const tree: Tree = { paths, swift, manifests };
+  return tree;
+});
 
 export interface Base {
   readonly rev: string;
   readonly how: string;
 }
 
-const hasCommit = (repo: string, rev: string) => tryGit(repo, ["cat-file", "-e", `${rev}^{commit}`]) !== null;
+const hasCommit = (repo: string, rev: string) =>
+  gitIfSucceeds(repo, ["cat-file", "-e", `${rev}^{commit}`]).pipe(Effect.map((output) => output !== null));
 
-// What a change is compared with.
-// - `--base <ref>`: the merge base of that ref and HEAD (or the ref itself in a shallow clone).
-// - A pull request job checked out at GitHub's merge commit: its first parent, the base branch.
-// - Otherwise the merge base with the remote's default branch.
-export const resolveBase = (repo: string, explicit: string | null, env: NodeJS.ProcessEnv): Base | null => {
-  if (explicit) {
-    if (!hasCommit(repo, explicit)) tryGit(repo, ["fetch", "--no-tags", "--depth=1", "origin", explicit]);
-    const mb = tryGit(repo, ["merge-base", explicit, "HEAD"])?.trim();
-    if (mb) return { rev: mb, how: `merge base with ${explicit}` };
-    return hasCommit(repo, explicit) ? { rev: explicit, how: explicit } : null;
-  }
-  if (env.GITHUB_EVENT_NAME === "pull_request" || env.GITHUB_EVENT_NAME === "pull_request_target") {
-    const parents = () => lines(tryGit(repo, ["rev-list", "--parents", "-n", "1", "HEAD"]) ?? "")[0]?.split(" ").slice(1) ?? [];
-    let ps = parents();
-    if (ps.length < 2 || !hasCommit(repo, ps[0]!)) {
-      // actions/checkout fetches one commit; the merge commit's parents come with one more.
-      tryGit(repo, ["fetch", "--no-tags", "--deepen=1", "origin", env.GITHUB_SHA ?? "HEAD"]);
-      ps = parents();
+const mergeBase = (repo: string, ref: string) =>
+  gitIfSucceeds(repo, ["merge-base", ref, "HEAD"]).pipe(Effect.map((output) => output?.trim() || null));
+
+// `--base <ref>`: the merge base of that ref and HEAD, or the ref itself in a shallow clone.
+const explicitBase = (repo: string, explicit: string) =>
+  Effect.gen(function* () {
+    if (!(yield* hasCommit(repo, explicit))) {
+      yield* gitIfSucceeds(repo, ["fetch", "--no-tags", "--depth=1", "origin", explicit]);
     }
-    if (ps.length >= 2 && hasCommit(repo, ps[0]!)) return { rev: ps[0]!, how: "the pull request's base branch" };
-    const baseRef = env.GITHUB_BASE_REF;
-    if (baseRef) {
-      tryGit(repo, ["fetch", "--no-tags", "--deepen=50", "origin", baseRef]);
-      const mb = tryGit(repo, ["merge-base", `origin/${baseRef}`, "HEAD"])?.trim();
-      if (mb) return { rev: mb, how: `merge base with origin/${baseRef}` };
+    const base = yield* mergeBase(repo, explicit);
+    if (base) return { rev: base, how: `merge base with ${explicit}` };
+    if (yield* hasCommit(repo, explicit)) return { rev: explicit, how: explicit };
+    return null;
+  });
+
+const headParents = (repo: string) =>
+  Effect.gen(function* () {
+    const output = yield* gitIfSucceeds(repo, ["rev-list", "--parents", "-n", "1", "HEAD"]);
+    return lines(output ?? "")[0]?.split(" ").slice(1) ?? [];
+  });
+
+const firstParentIsHere = (repo: string, parents: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    if (parents.length < 2) return false;
+    return yield* hasCommit(repo, parents[0]!);
+  });
+
+// A pull request job checked out at GitHub's merge commit: its first parent is the base branch.
+const pullRequestBase = (repo: string) =>
+  Effect.gen(function* () {
+    let parents = yield* headParents(repo);
+    if (!(yield* firstParentIsHere(repo, parents))) {
+      // actions/checkout fetches one commit; the merge commit's parents come with one more.
+      const sha = (yield* githubSha) ?? "HEAD";
+      yield* gitIfSucceeds(repo, ["fetch", "--no-tags", "--deepen=1", "origin", sha]);
+      parents = yield* headParents(repo);
+    }
+    if (yield* firstParentIsHere(repo, parents)) {
+      return { rev: parents[0]!, how: "the pull request's base branch" };
+    }
+    const baseRef = yield* githubBaseRef;
+    if (!baseRef) return null;
+    yield* gitIfSucceeds(repo, ["fetch", "--no-tags", "--deepen=50", "origin", baseRef]);
+    const base = yield* mergeBase(repo, `origin/${baseRef}`);
+    return base ? { rev: base, how: `merge base with origin/${baseRef}` } : null;
+  });
+
+// Fallbacks after the remote's own default branch, for remotes without origin/HEAD.
+const DEFAULT_BRANCHES = ["origin/main", "origin/master"];
+
+// The merge base with the remote's default branch.
+const defaultBranchBase = (repo: string) =>
+  Effect.gen(function* () {
+    const symbolic = yield* gitIfSucceeds(repo, ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]);
+    const head = symbolic?.trim().replace(/^refs\/remotes\//, "");
+    for (const ref of [head, ...DEFAULT_BRANCHES]) {
+      if (!ref) continue;
+      const base = yield* mergeBase(repo, ref);
+      if (base) return { rev: base, how: `merge base with ${ref}` };
     }
     return null;
-  }
-  const head = tryGit(repo, ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"])?.trim().replace(/^refs\/remotes\//, "");
-  for (const ref of [head, "origin/main", "origin/master"]) {
-    if (!ref) continue;
-    const mb = tryGit(repo, ["merge-base", ref, "HEAD"])?.trim();
-    if (mb) return { rev: mb, how: `merge base with ${ref}` };
-  }
-  return null;
-};
+  });
+
+const PULL_REQUEST_EVENTS = new Set(["pull_request", "pull_request_target"]);
+
+// What a change is compared with: an explicit ref, a pull request's base branch, or the merge base
+// with the remote's default branch.
+export const resolveBase = Effect.fn("resolveBase")(function* (
+  repo: string,
+  explicit: string | null,
+) {
+  if (explicit) return yield* explicitBase(repo, explicit);
+  const event = (yield* githubEventName) ?? "";
+  if (PULL_REQUEST_EVENTS.has(event)) return yield* pullRequestBase(repo);
+  const base: Base | null = yield* defaultBranchBase(repo);
+  return base;
+});
 
 // Paths that differ between `base` and HEAD, plus uncommitted and untracked changes when asked.
-export const changedPaths = (repo: string, base: string, withWorktree: boolean): Array<string> => {
-  const committed = nul(git(repo, ["diff", "-z", "--name-only", "--no-renames", base, "HEAD"]));
+export const changedPaths = Effect.fn("changedPaths")(function* (
+  repo: string,
+  base: string,
+  withWorktree: boolean,
+) {
+  const diff = ["diff", "-z", "--name-only", "--no-renames"];
+  const committed = nulSeparated(yield* git(repo, [...diff, base, "HEAD"]));
   if (!withWorktree) return committed;
-  const uncommitted = nul(git(repo, ["diff", "-z", "--name-only", "--no-renames", "HEAD"]));
-  const untracked = nul(git(repo, ["ls-files", "-z", "--others", "--exclude-standard"]));
-  return [...new Set([...committed, ...uncommitted, ...untracked])].sort();
-};
+  const uncommitted = nulSeparated(yield* git(repo, [...diff, "HEAD"]));
+  const untracked = nulSeparated(yield* git(repo, ["ls-files", "-z", "--others", "--exclude-standard"]));
+  return Arr.dedupe([...committed, ...uncommitted, ...untracked]).sort();
+});
+
+const WORKFLOW_FILE = /^\.github\/workflows\/[^/]+\.ya?ml$/;
+const BUILDS_OR_TESTS = /\bxcodebuild\b|\bswift\s+test\b|warmbuild/;
 
 // Workflows that build or test with Xcode or SwiftPM: changing one may change how every test runs.
-export const testWorkflows = (repo: string, tree: Tree): Set<string> =>
-  new Set(
-    tree.paths
-      .filter((p) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(p))
-      .filter((p) => {
-        try {
-          return /\bxcodebuild\b|\bswift\s+test\b|warmbuild/.test(readFileSync(join(repo, p), "utf8"));
-        } catch {
-          return false;
-        }
-      }),
-  );
+export const testWorkflows = Effect.fn("testWorkflows")(function* (repo: string, tree: Tree) {
+  const workflows = yield* readTexts(repo, tree.paths.filter((path) => WORKFLOW_FILE.test(path)));
+  const testing = workflows.filter(([, text]) => BUILDS_OR_TESTS.test(text));
+  return new Set(testing.map(([path]) => path));
+});
 
-export const headSha = (repo: string): string => git(repo, ["rev-parse", "HEAD"]).trim();
+export const headSha = Effect.fn("headSha")(function* (repo: string) {
+  const output = yield* git(repo, ["rev-parse", "HEAD"]);
+  return output.trim();
+});
+
+const GITHUB_REMOTE = /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/;
 
 // owner/name of the `origin` remote on GitHub, for asking about the repository from a Mac.
-export const githubRepository = (repo: string): string | undefined => {
-  const remote = tryGit(repo, ["remote", "get-url", "origin"])?.trim() ?? "";
-  return /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(remote)?.[1];
-};
+export const githubRepository = Effect.fn("githubRepository")(function* (repo: string) {
+  const remote = (yield* gitIfSucceeds(repo, ["remote", "get-url", "origin"]))?.trim() ?? "";
+  return GITHUB_REMOTE.exec(remote)?.[1];
+});

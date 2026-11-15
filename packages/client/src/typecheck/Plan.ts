@@ -1,9 +1,11 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { changedPaths, resolveBase } from "../selection/Git.ts";
+import { dirname } from "node:path";
+import { Clock, Effect, Path, Schema } from "effect";
+import { withCheckoutFiles } from "../checkout-files.ts";
+import { githubEventName } from "../environment-variables.ts";
+import { exists, readTextIfPresent } from "../files.ts";
+import { changedPaths, gitIfSucceeds, resolveBase } from "../selection/Git.ts";
 import { stripSwift } from "../selection/SwiftSource.ts";
-import { targetIndex } from "./Targets.ts";
+import { type TargetIndex, targetIndex } from "./Targets.ts";
 
 // Type-check timing for a pull request, decided in the Action's main step.
 //
@@ -27,60 +29,83 @@ export const DEFAULT_THRESHOLD_MS = 100;
 export const DEFAULT_WARN_MS = 1000;
 // Unchanged Swift files a timed target may hold: each compiles without the cache in that job.
 export const DEFAULT_MAX_FILES = 60;
+// More timed targets than this and most of the pull request's build would miss the cache.
 const MAX_TARGETS = 30;
 
-export interface TypecheckPlan {
-  readonly version: number;
-  readonly createdAt: number;
-  readonly base: string | null;
-  readonly thresholdMs: number;
-  readonly warnMs: number;
-  // TARGET_NAMEs that get the flags.
-  readonly targets: ReadonlyArray<string>;
-  // Changed Swift files (relative to the repository) → the head's changed line ranges, and whether the
-  // file is new.
-  readonly files: Readonly<Record<string, { readonly ranges: ReadonlyArray<readonly [number, number]>; readonly added: boolean }>>;
-  // Why nothing is timed, or null.
-  readonly off: string | null;
-  // Changed Swift files no target was found for.
-  readonly unmapped: ReadonlyArray<string>;
-  // Targets left out because timing them would recompile too many unchanged files without the cache,
-  // with that number.
-  readonly skipped?: ReadonlyArray<{ readonly target: string; readonly files: number }>;
-}
+const LineRange = Schema.Tuple([Schema.Number, Schema.Number]);
 
-const git = (repo: string, args: ReadonlyArray<string>) => {
-  const r = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
-  return r.status === 0 ? r.stdout : null;
-};
+// What `warmbuild typecheck plan --out` writes for the post step (WARMBUILD_TYPECHECK).
+export const TypecheckPlan = Schema.Struct({
+  version: Schema.Number,
+  createdAt: Schema.Number,
+  base: Schema.NullOr(Schema.String),
+  thresholdMs: Schema.Number,
+  warnMs: Schema.Number,
+  // TARGET_NAMEs that get the flags.
+  targets: Schema.Array(Schema.String),
+  // Changed Swift files (relative to the repository) → the head's changed line ranges, and
+  // whether the file is new.
+  files: Schema.Record(
+    Schema.String,
+    Schema.Struct({ ranges: Schema.Array(LineRange), added: Schema.Boolean }),
+  ),
+  // Why nothing is timed, or null.
+  off: Schema.NullOr(Schema.String),
+  // Changed Swift files no target was found for.
+  unmapped: Schema.Array(Schema.String),
+  // Targets left out because timing them would recompile too many unchanged files without the
+  // cache, with that number.
+  skipped: Schema.optional(
+    Schema.Array(Schema.Struct({ target: Schema.String, files: Schema.Number })),
+  ),
+});
+export type TypecheckPlan = typeof TypecheckPlan.Type;
 
 // Lines of the head side that a unified diff with no context adds or changes, per file.
-export const changedRanges = (diff: string): Map<string, { ranges: Array<[number, number]>; added: boolean }> => {
-  const out = new Map<string, { ranges: Array<[number, number]>; added: boolean }>();
-  let current: { ranges: Array<[number, number]>; added: boolean } | null = null;
+interface ChangedFile {
+  ranges: Array<[number, number]>;
+  added: boolean;
+}
+
+const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
+
+// The head lines a hunk header covers, or undefined for a pure deletion.
+const hunkRange = (line: string): [number, number] | undefined => {
+  const match = HUNK.exec(line);
+  if (!match) return undefined;
+  const start = Number(match[1]);
+  const count = match[2] === undefined ? 1 : Number(match[2]);
+  return count > 0 ? [start, start + count - 1] : undefined;
+};
+
+export const changedRanges = (diff: string): Map<string, ChangedFile> => {
+  const files = new Map<string, ChangedFile>();
+  let current: ChangedFile | null = null;
   let fromNull = false;
   for (const line of diff.split("\n")) {
-    if (line.startsWith("--- ")) fromNull = line === "--- /dev/null";
-    else if (line.startsWith("+++ ")) {
-      const path = line.startsWith("+++ b/") ? line.slice(6) : null;
+    if (line.startsWith("--- ")) {
+      fromNull = line === "--- /dev/null";
+    } else if (line.startsWith("+++ ")) {
+      const path = line.startsWith("+++ b/") ? line.slice("+++ b/".length) : null;
       current = path ? { ranges: [], added: fromNull } : null;
-      if (path && current) out.set(path, current);
+      if (path && current) files.set(path, current);
     } else if (line.startsWith("@@ ") && current) {
-      const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
-      if (!m) continue;
-      const start = Number(m[1]);
-      const count = m[2] === undefined ? 1 : Number(m[2]);
-      if (count > 0) current.ranges.push([start, start + count - 1]);
+      const range = hunkRange(line);
+      if (range) current.ranges.push(range);
     }
   }
-  return out;
+  return files;
 };
 
 const WARNINGS_AS_ERRORS = /-warnings-as-errors\b|treatAllWarnings\s*\(\s*as\s*:\s*\.error/;
+// Files that can make a package's, project's or configuration's warnings errors.
+const BUILD_SETTINGS_FILE = /(^|\/)(Package\.swift|project\.yml|project\.pbxproj)$|\.xcconfig$/;
+const PACKAGE_MANIFEST = /(^|\/)Package(@swift-[\d.]+)?\.swift$/;
+const PULL_REQUEST_EVENT = /^pull_request/;
+const SETS_SWIFT_FLAGS = /^\s*OTHER_SWIFT_FLAGS\b/m;
 
 export interface PlanOptions {
   readonly repo: string;
-  readonly env: NodeJS.ProcessEnv;
   readonly thresholdMs?: number;
   readonly warnMs?: number;
   readonly maxFiles?: number;
@@ -89,12 +114,17 @@ export interface PlanOptions {
   readonly now?: number;
 }
 
-export const planTypecheck = (o: PlanOptions): TypecheckPlan => {
+const isSwiftSource = (path: string) => path.endsWith(".swift") && !PACKAGE_MANIFEST.test(path);
+
+const nulSeparated = (text: string | null) => (text ?? "").split("\0").filter(Boolean);
+
+// A plan with the thresholds, the time and what the step found so far.
+const planWith = (o: PlanOptions, createdAt: number) => {
   const thresholdMs = Math.max(1, Math.round(o.thresholdMs ?? DEFAULT_THRESHOLD_MS));
   const warnMs = Math.max(thresholdMs, Math.round(o.warnMs ?? DEFAULT_WARN_MS));
-  const plan = (rest: Partial<TypecheckPlan>): TypecheckPlan => ({
+  return (rest: Partial<TypecheckPlan>): TypecheckPlan => ({
     version: PLAN_VERSION,
-    createdAt: o.now ?? Date.now(),
+    createdAt,
     base: null,
     thresholdMs,
     warnMs,
@@ -104,55 +134,137 @@ export const planTypecheck = (o: PlanOptions): TypecheckPlan => {
     unmapped: [],
     ...rest,
   });
-  if (!/^pull_request/.test(o.env.GITHUB_EVENT_NAME ?? "")) return plan({ off: "not a pull request (the default branch fills the cache with its usual settings)" });
-  if (o.previousXcconfig && existsSync(o.previousXcconfig) && /^\s*OTHER_SWIFT_FLAGS\b/m.test(readFileSync(o.previousXcconfig, "utf8")))
-    return plan({ off: "the job's own XCODE_XCCONFIG_FILE sets OTHER_SWIFT_FLAGS" });
-  const base = resolveBase(o.repo, null, o.env);
-  if (!base) return plan({ off: "no base commit to compare with" });
-  const isSource = (p: string) => p.endsWith(".swift") && !/(^|\/)Package(@swift-[\d.]+)?\.swift$/.test(p);
-  const swift = changedPaths(o.repo, base.rev, false).filter((p) => isSource(p) && existsSync(join(o.repo, p)));
-  if (swift.length === 0) return plan({ base: base.rev, off: "the pull request changes no Swift file" });
-  const ranges = changedRanges(git(o.repo, ["diff", "-U0", "--no-renames", "--no-color", base.rev, "HEAD", "--", ...swift]) ?? "");
-  const files = Object.fromEntries(swift.map((p) => [p, ranges.get(p) ?? { ranges: [], added: false }]));
-  const paths = (git(o.repo, ["ls-files", "-z"]) ?? "").split("\0").filter(Boolean);
-  const read = (p: string) => {
-    try {
-      return readFileSync(join(o.repo, p), "utf8");
-    } catch {
-      return null;
-    }
-  };
-  // Packages and projects that make warnings errors themselves.
-  const strict = paths.filter((p) => /(^|\/)(Package\.swift|project\.yml|project\.pbxproj)$|\.xcconfig$/.test(p) && WARNINGS_AS_ERRORS.test(read(p) ?? ""));
-  const strictProject = strict.find((p) => !p.endsWith("Package.swift"));
-  if (strictProject) return plan({ base: base.rev, files, off: `${strictProject} treats warnings as errors, and the timings are warnings` });
-  const strictPackages = strict.map((p) => (dirname(p) === "." ? "" : dirname(p)));
-  const index = targetIndex(paths, read);
+};
+
+const xcconfigSetsSwiftFlags = (file: string | undefined) =>
+  Effect.gen(function* () {
+    if (!file) return false;
+    const text = yield* readTextIfPresent(file);
+    return text !== undefined && SETS_SWIFT_FLAGS.test(text);
+  });
+
+// The changed Swift sources that still exist, with their changed line ranges.
+const changedSwiftFiles = (repo: string, base: string) =>
+  Effect.gen(function* () {
+    const pathService = yield* Path.Path;
+    const changed = (yield* changedPaths(repo, base, false)).filter(isSwiftSource);
+    const present = yield* Effect.forEach(changed, (path) => exists(pathService.join(repo, path)));
+    const swift = changed.filter((_, index) => present[index]);
+    if (swift.length === 0) return { swift, files: {} };
+    const diffArgs = ["diff", "-U0", "--no-renames", "--no-color", base, "HEAD", "--", ...swift];
+    const ranges = changedRanges((yield* gitIfSucceeds(repo, diffArgs)) ?? "");
+    const noRanges: ChangedFile = { ranges: [], added: false };
+    const files = Object.fromEntries(swift.map((path) => [path, ranges.get(path) ?? noRanges]));
+    return { swift, files };
+  });
+
+interface Checkout {
+  readonly paths: ReadonlyArray<string>;
+  readonly index: TargetIndex;
+  // Files that make warnings errors themselves.
+  readonly strict: ReadonlyArray<string>;
+}
+
+const readCheckout = (repo: string) =>
+  Effect.gen(function* () {
+    const paths = nulSeparated(yield* gitIfSucceeds(repo, ["ls-files", "-z"]));
+    const settingsFiles = paths.filter((path) => BUILD_SETTINGS_FILE.test(path));
+    return yield* withCheckoutFiles(repo, settingsFiles, (read): Checkout => {
+      const strict = settingsFiles.filter((path) => WARNINGS_AS_ERRORS.test(read(path) ?? ""));
+      return { paths, index: targetIndex(paths, read), strict };
+    });
+  });
+
+const directoryOf = (path: string) => (dirname(path) === "." ? "" : dirname(path));
+
+const inDirectory = (directory: string, path: string) =>
+  directory === "" || path.startsWith(`${directory}/`);
+
+// The targets the changed files are in, leaving out packages that make warnings errors.
+const changedTargets = (
+  swift: ReadonlyArray<string>,
+  index: TargetIndex,
+  strictPackages: ReadonlyArray<string>,
+) => {
   const targets = new Set<string>();
   const unmapped: Array<string> = [];
-  for (const f of swift) {
-    if (strictPackages.some((d) => d === "" || f.startsWith(`${d}/`))) continue;
-    const ts = index.targetsOf(f);
-    if (ts.length === 0) unmapped.push(f);
-    for (const t of ts) targets.add(t);
+  for (const file of swift) {
+    if (strictPackages.some((directory) => inDirectory(directory, file))) continue;
+    const fileTargets = index.targetsOf(file);
+    if (fileTargets.length === 0) unmapped.push(file);
+    for (const target of fileTargets) targets.add(target);
   }
-  if (targets.size === 0)
-    return plan({ base: base.rev, files, unmapped, off: strictPackages.length ? "the changed files' packages treat warnings as errors" : "no build target found for the changed Swift files" });
-  // What timing a target costs: its unchanged files, which would have come from the cache.
-  const maxFiles = Math.max(0, Math.round(o.maxFiles ?? DEFAULT_MAX_FILES));
-  const unchanged = new Map<string, number>();
-  const changedSet = new Set(swift);
-  for (const p of paths) {
-    if (!isSource(p) || changedSet.has(p)) continue;
-    for (const t of index.targetsOf(p)) if (targets.has(t)) unchanged.set(t, (unchanged.get(t) ?? 0) + 1);
-  }
-  const skipped = [...targets].filter((t) => (unchanged.get(t) ?? 0) > maxFiles).sort().map((t) => ({ target: t, files: unchanged.get(t) ?? 0 }));
-  const timed = [...targets].filter((t) => (unchanged.get(t) ?? 0) <= maxFiles).sort();
-  if (timed.length === 0)
-    return plan({ base: base.rev, files, unmapped, skipped, off: `the changed targets hold more than ${maxFiles} unchanged Swift files, which would compile without the cache` });
-  if (timed.length > MAX_TARGETS) return plan({ base: base.rev, files, off: `the pull request changes ${timed.length} targets (timing more would cost most of the cache)` });
-  return plan({ base: base.rev, files, targets: timed, unmapped, skipped });
+  return { targets, unmapped };
 };
+
+// What timing a target costs: its unchanged files, which would have come from the cache.
+const unchangedFilesPerTarget = (
+  checkout: Checkout,
+  swift: ReadonlyArray<string>,
+  targets: ReadonlySet<string>,
+) => {
+  const changed = new Set(swift);
+  const counts = new Map<string, number>();
+  const unchanged = checkout.paths.filter((path) => isSwiftSource(path) && !changed.has(path));
+  for (const path of unchanged) {
+    const timed = checkout.index.targetsOf(path).filter((target) => targets.has(target));
+    for (const target of timed) counts.set(target, (counts.get(target) ?? 0) + 1);
+  }
+  return counts;
+};
+
+export const planTypecheck = Effect.fn("planTypecheck")(function* (o: PlanOptions) {
+  const plan = planWith(o, o.now ?? (yield* Clock.currentTimeMillis));
+  const event = (yield* githubEventName) ?? "";
+  if (!PULL_REQUEST_EVENT.test(event)) {
+    return plan({
+      off: "not a pull request (the default branch fills the cache with its usual settings)",
+    });
+  }
+  if (yield* xcconfigSetsSwiftFlags(o.previousXcconfig)) {
+    return plan({ off: "the job's own XCODE_XCCONFIG_FILE sets OTHER_SWIFT_FLAGS" });
+  }
+  const resolved = yield* resolveBase(o.repo, null);
+  if (!resolved) return plan({ off: "no base commit to compare with" });
+  const base = resolved.rev;
+  const { swift, files } = yield* changedSwiftFiles(o.repo, base);
+  if (swift.length === 0) return plan({ base, off: "the pull request changes no Swift file" });
+  const checkout = yield* readCheckout(o.repo);
+  const strictProject = checkout.strict.find((path) => !path.endsWith("Package.swift"));
+  if (strictProject) {
+    const off = `${strictProject} treats warnings as errors, and the timings are warnings`;
+    return plan({ base, files, off });
+  }
+  const strictPackages = checkout.strict.map(directoryOf);
+  const { targets, unmapped } = changedTargets(swift, checkout.index, strictPackages);
+  if (targets.size === 0) {
+    const off = strictPackages.length
+      ? "the changed files' packages treat warnings as errors"
+      : "no build target found for the changed Swift files";
+    return plan({ base, files, unmapped, off });
+  }
+  const maxFiles = Math.max(0, Math.round(o.maxFiles ?? DEFAULT_MAX_FILES));
+  const unchanged = unchangedFilesPerTarget(checkout, swift, targets);
+  const unchangedIn = (target: string) => unchanged.get(target) ?? 0;
+  const sorted = [...targets].sort();
+  const skipped = sorted
+    .filter((target) => unchangedIn(target) > maxFiles)
+    .map((target) => ({ target, files: unchangedIn(target) }));
+  const timed = sorted.filter((target) => unchangedIn(target) <= maxFiles);
+  if (timed.length === 0) {
+    const off =
+      `the changed targets hold more than ${maxFiles} unchanged Swift files, ` +
+      "which would compile without the cache";
+    return plan({ base, files, unmapped, skipped, off });
+  }
+  if (timed.length > MAX_TARGETS) {
+    const off =
+      `the pull request changes ${timed.length} targets ` +
+      "(timing more would cost most of the cache)";
+    return plan({ base, files, off });
+  }
+  return plan({ base, files, targets: timed, unmapped, skipped });
+});
 
 // TARGET_NAME as an xcconfig setting name: Xcode's :c99extidentifier turns everything else into _.
 export const c99 = (name: string) => name.replace(/[^A-Za-z0-9_]/g, "_").replace(/^([0-9])/, "_$1");

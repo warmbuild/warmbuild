@@ -604,7 +604,7 @@ export const diagnose = Effect.fn("diagnose")(function* (input: DoctorInput) {
   const around = yield* surroundingsOf(input, now);
   const linked = yield* linkedChecks(around);
   const derivedData = yield* derivedDataCheck(input, around);
-  const repository = around.checkout ? githubRepository(around.checkout) : undefined;
+  const repository = around.checkout ? yield* githubRepository(around.checkout) : undefined;
   const askCi = input.network && repository !== undefined && account !== undefined;
   const ci = askCi ? yield* ciChecks(input, around, repository) : [];
   const checks: Array<Check> = [
