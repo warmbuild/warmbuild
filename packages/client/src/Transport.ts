@@ -12,10 +12,10 @@ import {
 import type { CiReport } from "@warmbuild/api/CiReport";
 import type { TestKind, TestStat } from "@warmbuild/api/TestStats";
 import type { Insights } from "@warmbuild/api/WebApi";
-import { Context, Effect, Layer, Redacted, Schema, Semaphore } from "effect";
+import { Context, Effect, FileSystem, Layer, Path, Redacted, Schema, Semaphore } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { HttpApiClient, HttpApiMiddleware } from "effect/http-api";
-import { readCredentials } from "./Credentials.ts";
+import { readCredentials, SecretStore } from "./Credentials.ts";
 import { oidcRequestToken, oidcRequestUrl, warmbuildToken } from "./environment-variables.ts";
 
 export class TransportError extends Schema.TaggedError<TransportError>()("TransportError", {
@@ -95,7 +95,8 @@ const credentialFromEnvironment = (client: HttpClient.HttpClient) =>
       const token = yield* requestOidcToken(client, url, bearer);
       return { kind: "oidc", token } as const;
     }
-    const apiToken = (yield* warmbuildToken) ?? readCredentials()?.token;
+    const environmentToken = yield* warmbuildToken;
+    const apiToken = environmentToken ?? (yield* readCredentials())?.token;
     if (apiToken) return { kind: "apiToken", token: apiToken } as const;
     return yield* new TransportError({ message: NO_CREDENTIALS, unavailable: true });
   });
@@ -110,9 +111,10 @@ export class CredentialSource extends Context.Service<
     CredentialSource,
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient;
-      return { get: credentialFromEnvironment(client) };
+      const services = yield* Effect.context<SecretStore | FileSystem.FileSystem | Path.Path>();
+      return { get: credentialFromEnvironment(client).pipe(Effect.provide(services)) };
     }),
-  ).pipe(Layer.provide(FetchHttpClient.layer));
+  ).pipe(Layer.provide([FetchHttpClient.layer, SecretStore.layer]));
 
   static readonly fixed = (credential: Credential) =>
     Layer.succeed(CredentialSource, { get: Effect.succeed(credential) });

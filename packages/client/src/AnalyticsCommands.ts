@@ -20,15 +20,17 @@ const url = Flag.String("url").pipe(Flag.withDescription("Cache API URL"), Flag.
 const resolveRepo = (repo: Option.Option<string>) =>
   Effect.gen(function* () {
     if (Option.isSome(repo)) return repo.value;
-    const checkout = gitCheckout(process.cwd());
+    const checkout = yield* gitCheckout(process.cwd());
     const found = checkout ? githubRepository(checkout) : undefined;
     if (!found) return yield* new TransportError({ message: "pass --repo owner/name (this directory has no GitHub origin)", unavailable: false });
     return found;
   });
 
-const withTransport = <A>(urlOption: Option.Option<string>, work: Effect.Effect<A, TransportError, Transport>) => {
-  const base = Option.getOrUndefined(urlOption) || process.env.WARMBUILD_URL || readAccount()?.cacheUrl || DEFAULT_URL;
-  return work.pipe(
+const withTransport = <A, R>(urlOption: Option.Option<string>, work: Effect.Effect<A, TransportError, R | Transport>) =>
+  Effect.gen(function* () {
+  const account = yield* readAccount();
+  const base = Option.getOrUndefined(urlOption) || process.env.WARMBUILD_URL || account?.cacheUrl || DEFAULT_URL;
+  return yield* work.pipe(
     Effect.provide(httpTransport(base).pipe(Layer.provide(CredentialSource.fromEnv))),
     Effect.timeout("60 seconds"),
     Effect.catch((e) =>
@@ -38,7 +40,7 @@ const withTransport = <A>(urlOption: Option.Option<string>, work: Effect.Effect<
       }),
     ),
   );
-};
+  });
 
 const print = (asJson: boolean, data: unknown, lines: () => ReadonlyArray<string>) =>
   Console.log(asJson ? JSON.stringify(data, null, 2) : lines().join("\n"));
@@ -139,7 +141,7 @@ export const insightsCommand = Command.make(
   },
   (o) =>
     Effect.gen(function* () {
-      const checkout = gitCheckout(process.cwd());
+      const checkout = yield* gitCheckout(process.cwd());
       const remote = yield* withTransport(
         o.url,
         Effect.gen(function* () {

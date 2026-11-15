@@ -1,105 +1,200 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { Clock, Effect, Schema } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import type { DevPaths } from "./Dev.ts";
+import { releasesUrl } from "./environment-variables.ts";
+import { readJsonIfPresent, writeAtomic } from "./files.ts";
 import { VERSION } from "./Version.ts";
 
 // Self-update: the newest published release of the Action repository, checked the way install.sh
 // checks it (the bundle against the SHA-256 published beside it), installed over
-// ~/.warmbuild/bin/warmbuild.mjs. The daemon notices the new bundle and restarts on it between builds.
+// ~/.warmbuild/bin/warmbuild.mjs. The daemon notices the new bundle and restarts on it between
+// builds.
 
-export const RELEASES = process.env.WARMBUILD_RELEASES_URL ?? "https://github.com/warmbuild/action/releases";
+export const DEFAULT_RELEASES = "https://github.com/warmbuild/action/releases";
+// The daemon checks once a day: releases are rare, and GitHub rate-limits anonymous callers.
 export const CHECK_EVERY_MS = 24 * 3600_000;
+// A failed check (offline, GitHub down) is tried again sooner.
+const RETRY_FAILED_CHECK_MS = 3600_000;
+// GitHub answers the redirect quickly; a hung connection must not stall the daemon's loop.
+const LATEST_TIMEOUT = "30 seconds";
+// The bundle is about 1.5 MB; this leaves room for a slow link.
+const DOWNLOAD_TIMEOUT = "120 seconds";
+// The installed bundle is read by node, not executed directly.
+const BUNDLE_MODE = 0o644;
 
-export const parseVersion = (v: string) => {
-  const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(v.trim());
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : undefined;
+export class UpdateError extends Schema.TaggedError<UpdateError>()("UpdateError", {
+  message: Schema.String,
+}) {}
+
+export const releases: Effect.Effect<string> = Effect.map(
+  releasesUrl,
+  (url) => url ?? DEFAULT_RELEASES,
+);
+
+const VERSION_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)$/;
+
+export const parseVersion = (version: string) => {
+  const match = VERSION_PATTERN.exec(version.trim());
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : undefined;
 };
-// > 0 when a is newer than b.
+
+// > 0 when a is newer than b; 0 when either is not a version.
 export const compareVersions = (a: string, b: string) => {
-  const x = parseVersion(a);
-  const y = parseVersion(b);
-  if (!x || !y) return 0;
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i]! - y[i]!;
-  return 0;
+  const left = parseVersion(a);
+  const right = parseVersion(b);
+  if (!left || !right) return 0;
+  const differing = left.findIndex((part, index) => part !== right[index]);
+  return differing === -1 ? 0 : left[differing]! - right[differing]!;
 };
 
-type Fetch = typeof fetch;
+const withUserAgent = HttpClientRequest.setHeader("user-agent", "warmbuild-cli");
 
-// The newest release's version: GitHub redirects /releases/latest to /releases/tag/vX.Y.Z.
-export const latestVersion = async (fetchImpl: Fetch = fetch, releases = RELEASES): Promise<string> => {
-  const r = await fetchImpl(`${releases}/latest`, { redirect: "manual", signal: AbortSignal.timeout(30_000), headers: { "user-agent": "warmbuild-cli" } });
-  const location = r.headers.get("location") ?? "";
-  const tag = /\/tag\/(v?\d+\.\d+\.\d+)$/.exec(location)?.[1];
-  if (!tag) throw new Error(`could not read the latest release (${r.status})`);
-  return tag.replace(/^v/, "");
+const failure = (error: unknown) => {
+  if (error instanceof UpdateError) return error;
+  const message = error instanceof Error ? error.message : String(error);
+  return new UpdateError({ message });
 };
 
-const download = async (fetchImpl: Fetch, url: string) => {
-  const r = await fetchImpl(url, { signal: AbortSignal.timeout(120_000), headers: { "user-agent": "warmbuild-cli" } });
-  if (!r.ok) throw new Error(`could not download ${url} (${r.status})`);
-  return Buffer.from(await r.arrayBuffer());
-};
+const RELEASE_TAG = /\/tag\/(v?\d+\.\d+\.\d+)$/;
 
-export interface UpdateState {
-  readonly checkedAt: number;
-  readonly latest?: string;
-  readonly error?: string;
-}
+// The newest release's version: GitHub redirects /releases/latest to /releases/tag/vX.Y.Z, so the
+// redirect is read, not followed.
+export const latestVersion = Effect.fn("latestVersion")(
+  function* (releasesBase: string) {
+    const client = yield* HttpClient.HttpClient;
+    const request = HttpClientRequest.get(`${releasesBase}/latest`).pipe(withUserAgent);
+    const response = yield* client
+      .execute(request)
+      .pipe(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }));
+    const location = response.headers["location"] ?? "";
+    const tag = RELEASE_TAG.exec(location)?.[1];
+    if (!tag) {
+      return yield* new UpdateError({
+        message: `could not read the latest release (${response.status})`,
+      });
+    }
+    return tag.replace(/^v/, "");
+  },
+  Effect.timeoutOrElse({
+    duration: LATEST_TIMEOUT,
+    orElse: () => Effect.fail(new UpdateError({ message: "the latest release timed out" })),
+  }),
+  Effect.mapError(failure),
+);
+
+const download = (url: string) =>
+  Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient;
+    const response = yield* client.execute(HttpClientRequest.get(url).pipe(withUserAgent));
+    if (response.status < 200 || response.status >= 300) {
+      return yield* new UpdateError({ message: `could not download ${url} (${response.status})` });
+    }
+    return new Uint8Array(yield* response.arrayBuffer);
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: DOWNLOAD_TIMEOUT,
+      orElse: () => Effect.fail(new UpdateError({ message: `could not download ${url}` })),
+    }),
+  );
+
+const UpdateStateSchema = Schema.Struct({
+  checkedAt: Schema.Number,
+  latest: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
+});
+export type UpdateState = typeof UpdateStateSchema.Type;
+
 export const updateStatePath = (paths: DevPaths) => join(paths.home, "update.json");
-export const readUpdateState = (paths: DevPaths): UpdateState | undefined => {
-  try {
-    return JSON.parse(readFileSync(updateStatePath(paths), "utf8")) as UpdateState;
-  } catch {
-    return undefined;
-  }
-};
-const writeState = (paths: DevPaths, state: UpdateState) => {
-  mkdirSync(paths.home, { recursive: true });
-  writeFileSync(updateStatePath(paths), JSON.stringify(state));
-};
+
+export const readUpdateState = (paths: DevPaths) =>
+  readJsonIfPresent(updateStatePath(paths), UpdateStateSchema);
+
+const writeState = (paths: DevPaths, state: UpdateState) =>
+  writeAtomic(updateStatePath(paths), JSON.stringify(state)).pipe(Effect.orDie);
 
 export type UpdateResult =
   | { readonly kind: "current"; readonly version: string; readonly latest: string }
-  | { readonly kind: "installed"; readonly from: string; readonly to: string; readonly sha256: string };
+  | {
+      readonly kind: "installed";
+      readonly from: string;
+      readonly to: string;
+      readonly sha256: string;
+    };
 
-// Installs the latest release when it is newer than `current`. Throws on a download or checksum
-// failure and then changes nothing.
-export const update = async (paths: DevPaths, options: { readonly current?: string; readonly fetch?: Fetch; readonly releases?: string; readonly now?: number } = {}): Promise<UpdateResult> => {
-  const fetchImpl = options.fetch ?? fetch;
-  const releases = options.releases ?? RELEASES;
-  const current = options.current ?? VERSION;
-  const now = options.now ?? Date.now();
-  try {
-    const latest = await latestVersion(fetchImpl, releases);
-    if (compareVersions(latest, current) <= 0) {
-      writeState(paths, { checkedAt: now, latest });
-      return { kind: "current", version: current, latest };
-    }
-    const base = `${releases}/download/v${latest}`;
-    const sums = (await download(fetchImpl, `${base}/warmbuild.mjs.sha256`)).toString("utf8");
+const SHA256 = /^[0-9a-f]{64}$/;
+
+// The checksum published beside the bundle, in `sha256sum` form.
+const publishedChecksum = (base: string) =>
+  Effect.gen(function* () {
+    const sums = new TextDecoder().decode(yield* download(`${base}/warmbuild.mjs.sha256`));
     const expected = sums.trim().split(/\s+/)[0] ?? "";
-    if (!/^[0-9a-f]{64}$/.test(expected)) throw new Error("the published checksum is not a SHA-256");
-    const bundle = await download(fetchImpl, `${base}/warmbuild.mjs`);
-    const actual = createHash("sha256").update(bundle).digest("hex");
-    if (actual !== expected) throw new Error(`checksum mismatch for warmbuild.mjs ${latest} (expected ${expected}, got ${actual}); nothing was installed`);
-    // Atomic: the running daemon keeps the file it loaded until it restarts.
-    mkdirSync(dirname(paths.bundle), { recursive: true });
-    const temp = `${paths.bundle}.${process.pid}.update`;
-    writeFileSync(temp, bundle, { mode: 0o644 });
-    renameSync(temp, paths.bundle);
-    writeState(paths, { checkedAt: now, latest });
-    return { kind: "installed", from: current, to: latest, sha256: actual };
-  } catch (e) {
-    writeState(paths, { checkedAt: now, error: e instanceof Error ? e.message : String(e) });
-    throw e;
-  }
-};
+    if (!SHA256.test(expected)) {
+      return yield* new UpdateError({ message: "the published checksum is not a SHA-256" });
+    }
+    return expected;
+  });
+
+const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+// Downloads, checks and installs `version`. Atomic: the running daemon keeps the file it loaded
+// until it restarts, and a failed check installs nothing.
+const install = (paths: DevPaths, releasesBase: string, version: string) =>
+  Effect.gen(function* () {
+    const base = `${releasesBase}/download/v${version}`;
+    const expected = yield* publishedChecksum(base);
+    const bundle = yield* download(`${base}/warmbuild.mjs`);
+    const actual = sha256(bundle);
+    if (actual !== expected) {
+      return yield* new UpdateError({
+        message:
+          `checksum mismatch for warmbuild.mjs ${version} (expected ${expected}, got ` +
+          `${actual}); nothing was installed`,
+      });
+    }
+    yield* writeAtomic(paths.bundle, bundle, { mode: BUNDLE_MODE }).pipe(Effect.mapError(failure));
+    return actual;
+  });
+
+export interface UpdateOptions {
+  // The version running now (tests pretend to be older).
+  readonly current?: string;
+  readonly releases?: string;
+}
+
+// Installs the latest release when it is newer than the running one. The outcome, success or
+// failure, is recorded for `updateDue` and `status`.
+export const update = Effect.fn("update")(function* (paths: DevPaths, options: UpdateOptions = {}) {
+  const releasesBase = options.releases ?? (yield* releases);
+  const current = options.current ?? VERSION;
+  const now = yield* Clock.currentTimeMillis;
+  const attempt = Effect.gen(function* () {
+    const latest = yield* latestVersion(releasesBase);
+    if (compareVersions(latest, current) <= 0) {
+      yield* writeState(paths, { checkedAt: now, latest });
+      return { kind: "current", version: current, latest } satisfies UpdateResult;
+    }
+    const installed = yield* install(paths, releasesBase, latest);
+    yield* writeState(paths, { checkedAt: now, latest });
+    return {
+      kind: "installed",
+      from: current,
+      to: latest,
+      sha256: installed,
+    } satisfies UpdateResult;
+  });
+  return yield* attempt.pipe(
+    Effect.mapError(failure),
+    Effect.tapError((error) => writeState(paths, { checkedAt: now, error: error.message })),
+  );
+});
 
 // The daemon's once-a-day check.
-export const updateDue = (paths: DevPaths, now = Date.now()) => {
-  const state = readUpdateState(paths);
+export const updateDue = Effect.fn("updateDue")(function* (paths: DevPaths) {
+  const now = yield* Clock.currentTimeMillis;
+  const state = yield* readUpdateState(paths);
   if (!state || state.checkedAt > now) return true;
-  // A failed check (offline, GitHub down) is tried again after an hour.
-  return now - state.checkedAt >= (state.error ? 3600_000 : CHECK_EVERY_MS);
-};
+  const interval = state.error ? RETRY_FAILED_CHECK_MS : CHECK_EVERY_MS;
+  return now - state.checkedAt >= interval;
+});

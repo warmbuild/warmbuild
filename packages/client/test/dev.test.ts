@@ -2,15 +2,43 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { assignSlots, bundleHash, daemonReady, devPaths, ownsPidFile, readRepos, writeReady, gitCheckout, IDLE_MS, launchAgentPlist, linkRepo, readProjects, scanLinked, type SlotTracker, summarize, track, trackSlots, type Tracker, writeXcconfig, xcconfigEnabled, xcodeIdentifier } from "../src/Dev.ts";
+import { NodeServices } from "@effect/platform-node";
+import { describe, expect, it } from "@effect/vitest";
+import { Console, Effect } from "effect";
+import {
+  assignSlots,
+  bundleHash,
+  daemonReady,
+  devPaths,
+  ownsPidFile,
+  readRepos,
+  writeReady,
+  gitCheckout,
+  IDLE_MS,
+  launchAgentPlist,
+  linkRepo,
+  readProjects,
+  scanLinked,
+  type SlotTracker,
+  summarize,
+  track,
+  trackSlots,
+  type Tracker,
+  writeXcconfig,
+  xcconfigEnabled,
+  xcodeIdentifier,
+} from "../src/Dev.ts";
 import { writeFileSync } from "node:fs";
 import { statNames } from "../src/Stats.ts";
 import { waitForDaemon } from "../src/DevCommands.ts";
 
 const temp = () => realpathSync(mkdtempSync(join(tmpdir(), "wb-dev-")));
 const git = (cwd: string, ...args: Array<string>) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", ...args], { cwd, stdio: "ignore" });
+  execFileSync(
+    "git",
+    ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", ...args],
+    { cwd, stdio: "ignore" },
+  );
 
 const repoWithWorktrees = () => {
   const dir = temp();
@@ -25,92 +53,136 @@ const repoWithWorktrees = () => {
 };
 
 describe("checkouts", () => {
-  it("maps the repository root, not the directory the build starts in", () => {
-    const { main } = repoWithWorktrees();
-    expect(gitCheckout(join(main, "ios"))).toBe(main);
-    expect(gitCheckout(temp())).toBeUndefined();
-  });
+  it.live("maps the repository root, not the directory the build starts in", () =>
+    Effect.gen(function* () {
+      const { main } = repoWithWorktrees();
+      expect(yield* gitCheckout(join(main, "ios"))).toBe(main);
+      expect(yield* gitCheckout(temp())).toBeUndefined();
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
-  it("maps every worktree of a linked repository, each build its own checkout", () => {
-    const { dir, main } = repoWithWorktrees();
-    const paths = devPaths(temp());
-    expect(scanLinked(paths)).toMatchObject({ worktrees: [], projects: new Map() });
-    // XcodeGen's project.yml in ios/ and a local Swift package, as in a typical app repository.
-    writeFileSync(join(main, "ios", "project.yml"), "name: App\n");
-    mkdirSync(join(main, "Packages", "Kit"), { recursive: true });
-    writeFileSync(join(main, "Packages", "Kit", "Package.swift"), 'let package = Package(\n  name: "Kit",\n  targets: [])\n');
-    git(main, "add", "-A");
-    git(main, "commit", "-m", "projects");
-    // Linked from a worktree: the whole repository counts.
-    expect(linkRepo(paths, join(dir, "app-feature"))?.checkout).toBe(join(dir, "app-feature"));
-    const linked = scanLinked(paths);
-    expect(linked.worktrees).toEqual([main, join(dir, "app-feature"), join(main, ".worktrees", "nested")]);
-    expect(linked.projects).toEqual(new Map([["App", "ios"], ["Kit", "Packages/Kit"]]));
-    writeXcconfig(paths, true, linked.projects);
-    const text = readFileSync(paths.xcconfig, "utf8");
-    expect(text).toContain("WARMBUILD_ROOT_App = $(SRCROOT)/..\n");
-    expect(text).toContain("WARMBUILD_ROOT_Kit = $(SRCROOT)/../..\n");
-    expect(text).toContain("WARMBUILD_CHECKOUT_RAW = $(WARMBUILD_ROOT_$(PROJECT_NAME):default=/dev/null/warmbuild-unmapped)\n");
-    const swift = text.split("\n").find((l) => l.startsWith("SWIFT_OTHER_PREFIX_MAPPINGS = "))!;
-    expect(swift.endsWith(" $(WARMBUILD_CHECKOUT)=/tmp/warmbuild/src")).toBe(true);
-    // No checkout by its path: the xcconfig is the same for all of them.
-    expect(text).not.toContain(main);
-    expect(text).toContain(`COMPILATION_CACHE_REMOTE_SERVICE_PATH = ${paths.socket}`);
-    expect(text).toContain("COMPILATION_CACHE_CAS_PATH = $(WARMBUILD_DERIVED_DATA)/CompilationCache.noindex\n");
-    expect(xcconfigEnabled(paths)).toBe(true);
-    expect(readProjects(paths)).toEqual(linked.projects);
-  });
+  it.live("maps every worktree of a linked repository, each build its own checkout", () =>
+    Effect.gen(function* () {
+      const { dir, main } = repoWithWorktrees();
+      const paths = devPaths(temp());
+      expect(yield* scanLinked(paths)).toMatchObject({ worktrees: [], projects: new Map() });
+      // XcodeGen's project.yml in ios/ and a local Swift package, as in a typical app repository.
+      writeFileSync(join(main, "ios", "project.yml"), "name: App\n");
+      mkdirSync(join(main, "Packages", "Kit"), { recursive: true });
+      writeFileSync(
+        join(main, "Packages", "Kit", "Package.swift"),
+        'let package = Package(\n  name: "Kit",\n  targets: [])\n',
+      );
+      git(main, "add", "-A");
+      git(main, "commit", "-m", "projects");
+      // Linked from a worktree: the whole repository counts.
+      expect((yield* linkRepo(paths, join(dir, "app-feature")))?.checkout).toBe(
+        join(dir, "app-feature"),
+      );
+      const linked = yield* scanLinked(paths);
+      expect(linked.worktrees).toEqual([
+        main,
+        join(dir, "app-feature"),
+        join(main, ".worktrees", "nested"),
+      ]);
+      expect(linked.projects).toEqual(
+        new Map([
+          ["App", "ios"],
+          ["Kit", "Packages/Kit"],
+        ]),
+      );
+      yield* writeXcconfig(paths, true, linked.projects);
+      const text = readFileSync(paths.xcconfig, "utf8");
+      expect(text).toContain("WARMBUILD_ROOT_App = $(SRCROOT)/..\n");
+      expect(text).toContain("WARMBUILD_ROOT_Kit = $(SRCROOT)/../..\n");
+      expect(text).toContain(
+        "WARMBUILD_CHECKOUT_RAW = $(WARMBUILD_ROOT_$(PROJECT_NAME):default=/dev/null/warmbuild-unmapped)\n",
+      );
+      const swift = text.split("\n").find((l) => l.startsWith("SWIFT_OTHER_PREFIX_MAPPINGS = "))!;
+      expect(swift.endsWith(" $(WARMBUILD_CHECKOUT)=/tmp/warmbuild/src")).toBe(true);
+      // No checkout by its path: the xcconfig is the same for all of them.
+      expect(text).not.toContain(main);
+      expect(text).toContain(`COMPILATION_CACHE_REMOTE_SERVICE_PATH = ${paths.socket}`);
+      expect(text).toContain(
+        "COMPILATION_CACHE_CAS_PATH = $(WARMBUILD_DERIVED_DATA)/CompilationCache.noindex\n",
+      );
+      expect(yield* xcconfigEnabled(paths)).toBe(true);
+      expect(yield* readProjects(paths)).toEqual(linked.projects);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
-  it("maps a project where most worktrees have it, and leaves out a tie", () => {
-    const { dir, main } = repoWithWorktrees();
-    const paths = devPaths(temp());
-    writeFileSync(join(main, "ios", "project.yml"), "name: App\n");
-    git(main, "add", "-A");
-    git(main, "commit", "-m", "app");
-    // Another repository with an App project at its root.
-    const other = join(dir, "other");
-    mkdirSync(other);
-    git(other, "init");
-    writeFileSync(join(other, "project.yml"), "name: App\n");
-    git(other, "add", "-A");
-    git(other, "commit", "-m", "app");
-    // Only main has ios/App (its worktrees are at the first commit); `other` has it at the root.
-    linkRepo(paths, main);
-    linkRepo(paths, other);
-    const linked = scanLinked(paths);
-    expect(linked.projects.has("App")).toBe(false);
-    expect(linked.conflicts).toEqual(["App"]);
-    // A third checkout with ios/App: two against one, the majority wins.
-    const third = join(dir, "third");
-    mkdirSync(join(third, "ios"), { recursive: true });
-    git(third, "init");
-    writeFileSync(join(third, "ios", "project.yml"), "name: App\n");
-    git(third, "add", "-A");
-    git(third, "commit", "-m", "app");
-    linkRepo(paths, third);
-    expect(scanLinked(paths)).toMatchObject({ conflicts: [] });
-    expect(scanLinked(paths).projects.get("App")).toBe("ios");
-  });
+  it.live("maps a project where most worktrees have it, and leaves out a tie", () =>
+    Effect.gen(function* () {
+      const { dir, main } = repoWithWorktrees();
+      const paths = devPaths(temp());
+      writeFileSync(join(main, "ios", "project.yml"), "name: App\n");
+      git(main, "add", "-A");
+      git(main, "commit", "-m", "app");
+      // Another repository with an App project at its root.
+      const other = join(dir, "other");
+      mkdirSync(other);
+      git(other, "init");
+      writeFileSync(join(other, "project.yml"), "name: App\n");
+      git(other, "add", "-A");
+      git(other, "commit", "-m", "app");
+      // Only main has ios/App (its worktrees are at the first commit); `other` has it at the root.
+      yield* linkRepo(paths, main);
+      yield* linkRepo(paths, other);
+      const linked = yield* scanLinked(paths);
+      expect(linked.projects.has("App")).toBe(false);
+      expect(linked.conflicts).toEqual(["App"]);
+      // A third checkout with ios/App: two against one, the majority wins.
+      const third = join(dir, "third");
+      mkdirSync(join(third, "ios"), { recursive: true });
+      git(third, "init");
+      writeFileSync(join(third, "ios", "project.yml"), "name: App\n");
+      git(third, "add", "-A");
+      git(third, "commit", "-m", "app");
+      yield* linkRepo(paths, third);
+      expect(yield* scanLinked(paths)).toMatchObject({ conflicts: [] });
+      expect((yield* scanLinked(paths)).projects.get("App")).toBe("ios");
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
-  it("gives each worktree its own socket, looked up from its checkout's identifier", () => {
-    const paths = devPaths("/Users/dev/.warmbuild");
-    const home = temp();
-    const p = { ...paths, slotTable: join(home, "slots.json"), xcconfig: join(home, "x.xcconfig"), projects: join(home, "p.json") };
-    expect(xcodeIdentifier("/Users/dev/.herdr/worktrees/billet/props-set-2")).toBe("_Users_dev__herdr_worktrees_billet_props_set_2");
-    expect(xcodeIdentifier("2x")).toBe("_2x");
-    const first = assignSlots(p, ["/Users/dev/app", "/Users/dev/app-b", "/Users/dev/app_b", "/Users/dev/app c"]);
-    // app-b and app_b look the same to Xcode; a space cannot be in a prefix map.
-    expect(first).toEqual({ "/Users/dev/app": 0 });
-    // Slots stay with their worktrees; freed ones are reused.
-    expect(assignSlots(p, ["/Users/dev/new", "/Users/dev/app"])).toEqual({ "/Users/dev/app": 0, "/Users/dev/new": 1 });
-    expect(assignSlots(p, ["/Users/dev/new", "/Users/dev/other"])).toEqual({ "/Users/dev/new": 1, "/Users/dev/other": 0 });
-    writeXcconfig(p, true, new Map([["App", "ios"]]), { "/Users/dev/new": 1 });
-    const text = readFileSync(p.xcconfig, "utf8");
-    expect(text).toContain("WARMBUILD_SOCKET__Users_dev_new = /Users/dev/.warmbuild/s/1.sock\n");
-    expect(text).toContain(
-      "COMPILATION_CACHE_REMOTE_SERVICE_PATH = $(WARMBUILD_SOCKET_$(WARMBUILD_CHECKOUT:identifier):default=/Users/dev/.warmbuild/warmbuild.sock)\n",
-    );
-  });
+  it.live("gives each worktree its own socket, looked up from its checkout's identifier", () =>
+    Effect.gen(function* () {
+      const paths = devPaths("/Users/dev/.warmbuild");
+      const home = temp();
+      const p = {
+        ...paths,
+        slotTable: join(home, "slots.json"),
+        xcconfig: join(home, "x.xcconfig"),
+        projects: join(home, "p.json"),
+      };
+      expect(xcodeIdentifier("/Users/dev/.herdr/worktrees/billet/props-set-2")).toBe(
+        "_Users_dev__herdr_worktrees_billet_props_set_2",
+      );
+      expect(xcodeIdentifier("2x")).toBe("_2x");
+      const first = yield* assignSlots(p, [
+        "/Users/dev/app",
+        "/Users/dev/app-b",
+        "/Users/dev/app_b",
+        "/Users/dev/app c",
+      ]);
+      // app-b and app_b look the same to Xcode; a space cannot be in a prefix map.
+      expect(first).toEqual({ "/Users/dev/app": 0 });
+      // Slots stay with their worktrees; freed ones are reused.
+      expect(yield* assignSlots(p, ["/Users/dev/new", "/Users/dev/app"])).toEqual({
+        "/Users/dev/app": 0,
+        "/Users/dev/new": 1,
+      });
+      expect(yield* assignSlots(p, ["/Users/dev/new", "/Users/dev/other"])).toEqual({
+        "/Users/dev/new": 1,
+        "/Users/dev/other": 0,
+      });
+      yield* writeXcconfig(p, true, new Map([["App", "ios"]]), { "/Users/dev/new": 1 });
+      const text = readFileSync(p.xcconfig, "utf8");
+      expect(text).toContain("WARMBUILD_SOCKET__Users_dev_new = /Users/dev/.warmbuild/s/1.sock\n");
+      expect(text).toContain(
+        "COMPILATION_CACHE_REMOTE_SERVICE_PATH = $(WARMBUILD_SOCKET_$(WARMBUILD_CHECKOUT:identifier):default=/Users/dev/.warmbuild/warmbuild.sock)\n",
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
   it("splits each socket's lookups into builds", () => {
     const t: SlotTracker = { slots: new Map() };
@@ -118,20 +190,35 @@ describe("checkouts", () => {
     expect(t.slots.get("0")!.build).toMatchObject({ hits: 10, misses: 2 });
     expect(trackSlots(t, { "0": { hits: 10, misses: 2 } }, 3000)).toEqual([]);
     trackSlots(t, { "0": { hits: 15, misses: 2 }, "1": { hits: 1, misses: 0 } }, 5000);
-    expect(t.slots.get("0")!.build).toMatchObject({ startedAt: 1000, endedAt: 5000, hits: 15, misses: 2 });
-    trackSlots(t, { "0": { hits: 20, misses: 3 }, "1": { hits: 1, misses: 0 } }, 5000 + IDLE_MS + 1);
-    expect(t.slots.get("0")!.build).toMatchObject({ startedAt: 5000 + IDLE_MS + 1, hits: 5, misses: 1 });
+    expect(t.slots.get("0")!.build).toMatchObject({
+      startedAt: 1000,
+      endedAt: 5000,
+      hits: 15,
+      misses: 2,
+    });
+    trackSlots(
+      t,
+      { "0": { hits: 20, misses: 3 }, "1": { hits: 1, misses: 0 } },
+      5000 + IDLE_MS + 1,
+    );
+    expect(t.slots.get("0")!.build).toMatchObject({
+      startedAt: 5000 + IDLE_MS + 1,
+      hits: 5,
+      misses: 1,
+    });
     expect(t.slots.get("1")!.build).toMatchObject({ hits: 1, misses: 0 });
   });
 
-  it("empties the xcconfig when stopped, so builds run without the cache", () => {
-    const paths = devPaths(temp());
-    expect(writeXcconfig(paths, true)).toBe(true);
-    expect(writeXcconfig(paths, true)).toBe(false);
-    writeXcconfig(paths, false);
-    expect(xcconfigEnabled(paths)).toBe(false);
-    expect(readFileSync(paths.xcconfig, "utf8")).not.toContain("COMPILATION_CACHE");
-  });
+  it.live("empties the xcconfig when stopped, so builds run without the cache", () =>
+    Effect.gen(function* () {
+      const paths = devPaths(temp());
+      expect(yield* writeXcconfig(paths, true)).toBe(true);
+      expect(yield* writeXcconfig(paths, true)).toBe(false);
+      yield* writeXcconfig(paths, false);
+      expect(yield* xcconfigEnabled(paths)).toBe(false);
+      expect(readFileSync(paths.xcconfig, "utf8")).not.toContain("COMPILATION_CACHE");
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
   it("writes a LaunchAgent that runs the installed bundle read-only unless asked", () => {
     const paths = devPaths("/Users/dev/.warmbuild");
@@ -139,12 +226,17 @@ describe("checkouts", () => {
     expect(plist).toContain("<string>/Users/dev/.warmbuild/bin/warmbuild.mjs</string>");
     expect(plist).toContain("<string>daemon</string>");
     expect(plist).not.toContain("--write");
-    expect(launchAgentPlist(paths, "/opt/homebrew/bin/node", true)).toContain("<string>--write</string>");
+    expect(launchAgentPlist(paths, "/opt/homebrew/bin/node", true)).toContain(
+      "<string>--write</string>",
+    );
   });
 });
 
 const counters = (values: Partial<Record<(typeof statNames)[number], number>>) =>
-  Object.fromEntries(statNames.map((n) => [n, values[n] ?? 0])) as Record<(typeof statNames)[number], number>;
+  Object.fromEntries(statNames.map((n) => [n, values[n] ?? 0])) as Record<
+    (typeof statNames)[number],
+    number
+  >;
 
 describe("last build", () => {
   it("splits the server's running totals into builds at a quiet gap", () => {
@@ -157,10 +249,21 @@ describe("last build", () => {
     track(t, counters({ kvRemoteHits: 50, kvMisses: 6, bytesDown: 3e6 }), now);
     now += 2000;
     track(t, counters({ kvRemoteHits: 90, kvLocalHits: 10, kvMisses: 10, bytesDown: 5e6 }), now);
-    expect(summarize(t.last!.counters)).toMatchObject({ hits: 95, misses: 5, remoteHits: 85, localHits: 10, mbDown: 5 });
+    expect(summarize(t.last!.counters)).toMatchObject({
+      hits: 95,
+      misses: 5,
+      remoteHits: 85,
+      localHits: 10,
+      mbDown: 5,
+    });
     now += IDLE_MS + 5000;
     track(t, counters({ kvRemoteHits: 90, kvLocalHits: 30, kvMisses: 10, bytesDown: 5e6 }), now);
-    expect(summarize(t.last!.counters)).toMatchObject({ hits: 20, misses: 0, hitRate: 1, mbDown: 0 });
+    expect(summarize(t.last!.counters)).toMatchObject({
+      hits: 20,
+      misses: 0,
+      hitRate: 1,
+      mbDown: 0,
+    });
     expect(t.last!.startedAt).toBe(now);
   });
 
@@ -173,18 +276,28 @@ describe("last build", () => {
 });
 
 describe("start on a slow Mac", () => {
-  it("records each repository once, by its main checkout, and reads 1.9.0's .git entries as the same one", () => {
-    const { dir, main } = repoWithWorktrees();
-    const paths = devPaths(temp());
-    // 1.9.0 wrote the shared git directory; an entry for the checkout made it appear twice.
-    writeFileSync(paths.repos, JSON.stringify({ repos: [main, join(main, ".git")] }));
-    expect(readRepos(paths)).toEqual([main]);
-    expect(scanLinked(paths).worktrees).toEqual([main, join(dir, "app-feature"), join(main, ".worktrees", "nested")]);
-    expect(linkRepo(paths, join(dir, "app-feature"))?.root).toBe(main);
-    expect(JSON.parse(readFileSync(paths.repos, "utf8"))).toEqual({ repos: [main] });
-    // With each worktree once, every one gets a socket of its own.
-    expect(Object.keys(assignSlots(paths, scanLinked(paths).worktrees))).toHaveLength(3);
-  });
+  it.live(
+    "records each repository once, by its main checkout, and reads 1.9.0's .git entries as the same one",
+    () =>
+      Effect.gen(function* () {
+        const { dir, main } = repoWithWorktrees();
+        const paths = devPaths(temp());
+        // 1.9.0 wrote the shared git directory; an entry for the checkout made it appear twice.
+        writeFileSync(paths.repos, JSON.stringify({ repos: [main, join(main, ".git")] }));
+        expect(yield* readRepos(paths)).toEqual([main]);
+        expect((yield* scanLinked(paths)).worktrees).toEqual([
+          main,
+          join(dir, "app-feature"),
+          join(main, ".worktrees", "nested"),
+        ]);
+        expect((yield* linkRepo(paths, join(dir, "app-feature")))?.root).toBe(main);
+        expect(JSON.parse(readFileSync(paths.repos, "utf8"))).toEqual({ repos: [main] });
+        // With each worktree once, every one gets a socket of its own.
+        expect(
+          Object.keys(yield* assignSlots(paths, (yield* scanLinked(paths)).worktrees)),
+        ).toHaveLength(3);
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
   const daemonHome = () => {
     const paths = devPaths(temp());
@@ -193,38 +306,72 @@ describe("start on a slow Mac", () => {
     return paths;
   };
 
-  it("waits for the daemon's ready signal, however long it takes, not a fixed timeout", async () => {
-    const paths = daemonHome();
-    // The daemon is up (its pid file), but the busy Mac has not let it answer yet.
-    writeFileSync(paths.pid, String(process.pid));
-    writeXcconfig(paths, false);
-    setTimeout(() => {
-      writeXcconfig(paths, true);
-      writeReady(paths, { pid: process.pid, bundle: bundleHash(paths) });
-    }, 1500);
-    const lines: Array<string> = [];
-    const result = await waitForDaemon(paths, (l) => lines.push(l), { noticeMs: 200, pollMs: 50, deadMs: 500, answers: async () => true });
-    expect(result).toBe("ready");
-    expect(lines.join("\n")).toContain("still starting");
-  });
+  it.live("waits for the daemon's ready signal, however long it takes, not a fixed timeout", () =>
+    Effect.gen(function* () {
+      const paths = daemonHome();
+      // The daemon is up (its pid file), but the busy Mac has not let it answer yet.
+      writeFileSync(paths.pid, String(process.pid));
+      yield* writeXcconfig(paths, false);
+      const turnOn = Effect.gen(function* () {
+        yield* Effect.sleep("1500 millis");
+        yield* writeXcconfig(paths, true);
+        yield* writeReady(paths, { pid: process.pid, bundle: yield* bundleHash(paths) });
+      });
+      yield* Effect.forkChild(turnOn);
+      const lines: Array<string> = [];
+      const result = yield* waitForDaemon(paths, {
+        noticeMs: 200,
+        pollMs: 50,
+        deadMs: 500,
+        answers: () => Effect.succeed(true),
+      }).pipe(
+        Effect.provideService(Console.Console, {
+          ...globalThis.console,
+          log: (...args: Array<unknown>) => void lines.push(args.join(" ")),
+        }),
+      );
+      expect(result).toBe("ready");
+      expect(lines.join("\n")).toContain("still starting");
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
-  it("does not take an older version's ready signal or a stale xcconfig for the new daemon", async () => {
-    const paths = daemonHome();
-    writeFileSync(paths.pid, String(process.pid));
-    writeXcconfig(paths, true);
-    writeReady(paths, { pid: process.pid, bundle: "an older bundle" });
-    expect(daemonReady(paths)).toBe(false);
-    expect(await waitForDaemon(paths, () => {}, { maxMs: 300, pollMs: 50, answers: async () => true })).toBe("starting");
-    // No daemon at all: give up, but only once none has run for a while.
-    rmSync(paths.pid);
-    expect(await waitForDaemon(paths, () => {}, { deadMs: 200, pollMs: 50, answers: async () => true })).toBe("dead");
-  });
+  it.live(
+    "does not take an older version's ready signal or a stale xcconfig for the new daemon",
+    () =>
+      Effect.gen(function* () {
+        const paths = daemonHome();
+        writeFileSync(paths.pid, String(process.pid));
+        yield* writeXcconfig(paths, true);
+        yield* writeReady(paths, { pid: process.pid, bundle: "an older bundle" });
+        expect(yield* daemonReady(paths)).toBe(false);
+        expect(
+          yield* waitForDaemon(paths, {
+            maxMs: 300,
+            pollMs: 50,
+            answers: () => Effect.succeed(true),
+          }),
+        ).toBe("starting");
+        // No daemon at all: give up, but only once none has run for a while.
+        rmSync(paths.pid);
+        expect(
+          yield* waitForDaemon(paths, {
+            deadMs: 200,
+            pollMs: 50,
+            answers: () => Effect.succeed(true),
+          }),
+        ).toBe("dead");
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
-  it("lets only the daemon in the pid file stop the cache, so a replaced one cannot turn it off", () => {
-    const paths = daemonHome();
-    writeFileSync(paths.pid, "999999");
-    expect(ownsPidFile(paths)).toBe(false);
-    writeFileSync(paths.pid, String(process.pid));
-    expect(ownsPidFile(paths)).toBe(true);
-  });
+  it.live(
+    "lets only the daemon in the pid file stop the cache, so a replaced one cannot turn it off",
+    () =>
+      Effect.gen(function* () {
+        const paths = daemonHome();
+        writeFileSync(paths.pid, "999999");
+        expect(yield* ownsPidFile(paths)).toBe(false);
+        writeFileSync(paths.pid, String(process.pid));
+        expect(yield* ownsPidFile(paths)).toBe(true);
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
 });

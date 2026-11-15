@@ -1,5 +1,5 @@
-import { chmodSync, lstatSync, mkdirSync, readlinkSync, renameSync, symlinkSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { Effect, FileSystem, Option } from "effect";
 import { upFrom } from "./Worktrees.ts";
 
 // Every machine maps its checkout to this one path, so cache keys do not depend on where the
@@ -10,47 +10,70 @@ export const SOURCE_ROOT = "/tmp/warmbuild/src";
 // so they need no link.
 export const DERIVED_ROOT = "/tmp/warmbuild/derived";
 
-export type LinkResult = { readonly linked: true } | { readonly linked: false; readonly reason: string };
+export type LinkResult =
+  | { readonly linked: true }
+  | { readonly linked: false; readonly reason: string };
+
+// Only this user may enter or change the directory that holds the link.
+const PRIVATE_DIRECTORY_MODE = 0o700;
+// The permission bits that let the group or the others write into a directory.
+const WRITABLE_BY_OTHERS = 0o022;
+
+// The directory is in /tmp, where any account can create it first. Whoever owns it decides where
+// the link points, so it must be this user's and closed to the others. Returns why it cannot be
+// used, or undefined when it can.
+const claimLinkDirectory = (directory: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    yield* fileSystem.makeDirectory(directory, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
+    const info = yield* fileSystem.lstat(directory);
+    if (info.type !== "Directory") return `${directory} is not a directory`;
+    const userId = process.getuid?.();
+    const ownerId = Option.getOrUndefined(info.uid);
+    const ownedByAnother = userId !== undefined && ownerId !== undefined && ownerId !== userId;
+    if (ownedByAnother) return `${directory} belongs to another user`;
+    // Ours but open (made under a loose umask, or by an earlier version): close it.
+    const open = (info.mode & WRITABLE_BY_OTHERS) !== 0;
+    if (open) yield* fileSystem.chmod(directory, PRIVATE_DIRECTORY_MODE);
+    return undefined;
+  });
+
+const swapLink = (target: string, root: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const refused = yield* claimLinkDirectory(dirname(root));
+    if (refused !== undefined) return { linked: false, reason: refused } as const;
+    const existing = yield* Effect.option(fileSystem.readLink(root));
+    if (existing._tag === "Some" && existing.value === target) return { linked: true } as const;
+    const isLink = existing._tag === "Some";
+    const present = yield* fileSystem.exists(root);
+    if (present && !isLink) {
+      return { linked: false, reason: `${root} exists and is not a symlink` } as const;
+    }
+    // Swap atomically: a build that already resolved the old link is not left without one.
+    const temporary = `${root}.${process.pid}.tmp`;
+    yield* fileSystem.symlink(target, temporary);
+    yield* fileSystem.rename(temporary, root);
+    return { linked: true } as const;
+  });
 
 // Points SOURCE_ROOT at `workspace`: creates the link, or replaces a link left by an earlier
 // build. A real file or directory there is never touched.
-export const linkSourceRoot = (workspace: string, root = SOURCE_ROOT): LinkResult => {
-  const target = resolve(workspace);
-  try {
-    const parent = dirname(root);
-    mkdirSync(parent, { recursive: true, mode: 0o700 });
-    // The directory is in /tmp, where any account can create it first. Whoever owns it decides
-    // where the link points, so it must be this user's and closed to the others.
-    const dir = lstatSync(parent);
-    const uid = process.getuid?.();
-    if (!dir.isDirectory()) return { linked: false, reason: `${parent} is not a directory` };
-    if (uid !== undefined && dir.uid !== uid) return { linked: false, reason: `${parent} belongs to another user` };
-    // Ours but open (made under a loose umask, or by an earlier version): close it.
-    if ((dir.mode & 0o022) !== 0) chmodSync(parent, 0o700);
-    let existing: ReturnType<typeof lstatSync> | undefined;
-    try {
-      existing = lstatSync(root);
-    } catch {
-      existing = undefined;
-    }
-    if (existing && !existing.isSymbolicLink()) return { linked: false, reason: `${root} exists and is not a symlink` };
-    if (existing && readlinkSync(root) === target) return { linked: true };
-    // Swap atomically: a build that already resolved the old link is not left without one.
-    const temp = `${root}.${process.pid}.tmp`;
-    symlinkSync(target, temp);
-    renameSync(temp, root);
-    return { linked: true };
-  } catch (e) {
-    return { linked: false, reason: String(e instanceof Error ? e.message : e) };
-  }
-};
+export const linkSourceRoot = Effect.fn("linkSourceRoot")(function* (
+  workspace: string,
+  root: string = SOURCE_ROOT,
+) {
+  return yield* swapLink(resolve(workspace), root).pipe(
+    Effect.catch((error) => Effect.succeed<LinkResult>({ linked: false, reason: error.message })),
+  );
+});
 
 // The settings that turn a project's position in its checkout into the checkout root, for a Mac
 // with many worktrees: `projects` maps each linked project's PROJECT_NAME to its directory relative
 // to the checkout root (SRCROOT for its targets). Every build then maps its own checkout to
 // SOURCE_ROOT, whichever worktree it runs in, and only its own: Xcode maps paths back through the
-// same list, so one build must never see another checkout mapped to the same root. A project that is
-// not listed keeps its own paths.
+// same list, so one build must never see another checkout mapped to the same root. A project that
+// is not listed keeps its own paths.
 export const UNMAPPED = "/dev/null/warmbuild-unmapped";
 export const checkoutSettings = (projects: ReadonlyMap<string, string>) => [
   ...[...projects].map(([name, dir]) => `WARMBUILD_ROOT_${name}=$(SRCROOT)${upFrom(dir)}`),
