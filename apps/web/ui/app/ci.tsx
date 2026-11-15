@@ -44,7 +44,7 @@ const KINDS = [
 const kindsOf = (split: Readonly<Record<string, number>>) => KINDS.map((k) => ({ ...k, ms: k.parts.reduce((a, p) => a + (split[p] ?? 0), 0) }));
 const segments = (split: Readonly<Record<string, number>>) => kindsOf(split).map((k) => ({ key: k.key, value: k.ms, label: `${k.label}: ${duration(k.ms)}` }));
 
-const jobLabel = (j: { pr: number | null; ref: string }) => (j.pr !== null ? `PR #${j.pr}` : j.ref.replace(/^refs\/heads\//, ""));
+export const jobLabel = (j: { pr: number | null; ref: string }) => (j.pr !== null ? `PR #${j.pr}` : j.ref.replace(/^refs\/heads\//, ""));
 const hitRate = (hits: number, misses: number) => percent(hits, hits + misses);
 
 const median = (xs: ReadonlyArray<number>) => {
@@ -558,7 +558,7 @@ export function CiInsights({ insights, filters, tenantId }: { readonly insights:
       <Stats label="CI summary">
         <Stat label="Median job" value={duration(median(jobs.map((j) => j.wallMs)))} />
         <Stat label="Jobs reported" value={count(jobs.length)} />
-        <Stat label="Compilation cache hits" value={hitRate(hits, misses)} sub={`${count(hits)} of ${count(hits + misses)} lookups`} />
+        <Stat label="Compilation cache hits" tone="warm" value={hitRate(hits, misses)} sub={`${count(hits)} of ${count(hits + misses)} lookups`} />
         <Stat label="Findings could save" value={saving > 0 ? `~${duration(saving)}` : "–"} sub="per build, estimated" />
       </Stats>
       <Split split={split} total={total} jobs={jobs.length} />

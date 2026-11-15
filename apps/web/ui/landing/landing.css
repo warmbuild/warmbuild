@@ -478,3 +478,28 @@
   font-size: 14px;
   box-shadow: 0 8px 30px rgb(0 0 0 / 0.25);
 }
+
+/* Dashboard: the real dashboard in a window, filled with preview data, with a tab per page. */
+.sec-shots { background: var(--surface-2); }
+.sec-shots .sec-head { margin-bottom: var(--s-8); }
+.shots-tabs { display: inline-flex; gap: 2px; margin-bottom: var(--s-5); padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); }
+.shots-tabs button { height: 30px; padding: 0 var(--s-4); border: 0; border-radius: 999px; background: none; color: var(--text-2); font: 500 var(--t-sm) / 1 var(--sans); cursor: pointer; }
+.shots-tabs button:hover { color: var(--text); }
+.shots-tabs button[aria-selected="true"] { background: var(--text); color: var(--inverse); }
+.window { margin: 0; border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--bg); overflow: hidden; box-shadow: 0 1px 0 var(--border), 0 40px 80px -48px rgb(0 0 0 / 0.45); }
+.window-bar { display: flex; align-items: center; gap: var(--s-4); height: 36px; padding: 0 var(--s-4); border-bottom: 1px solid var(--border); background: var(--surface); }
+.window-dots { display: flex; gap: 6px; }
+.window-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }
+.window-url { flex: 1; text-align: center; margin-right: 48px; font: 400 var(--t-xs) / 1 var(--mono); color: var(--text-3); }
+.window-body { aspect-ratio: 1280 / 800; }
+.shot { height: 100%; }
+.shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.shot-dark { display: none !important; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .shot-dark { display: block !important; }
+  :root:not([data-theme="light"]) .shot-light { display: none !important; }
+}
+:root[data-theme="dark"] .shot-dark { display: block !important; }
+:root[data-theme="dark"] .shot-light { display: none !important; }
+.shots-cap { margin-top: var(--s-4); }
+@media (max-width: 640px) { .window-url { margin-right: 0; text-align: right; } }

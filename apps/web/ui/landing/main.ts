@@ -198,3 +198,25 @@ const showInviteToast = () => {
   history.replaceState(null, "", location.pathname + location.hash);
 };
 showInviteToast();
+
+// Dashboard shots: two tabs, arrow keys move between them.
+{
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>("[data-shot]")];
+  const select = (tab: HTMLButtonElement) => {
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute("aria-controls") ?? "")!.hidden = !on;
+    }
+  };
+  for (const [i, t] of tabs.entries()) {
+    t.addEventListener("click", () => select(t));
+    t.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]!;
+      select(next);
+      next.focus();
+    });
+  }
+}
