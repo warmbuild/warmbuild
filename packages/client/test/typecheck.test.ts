@@ -14,7 +14,17 @@ import { markdown } from "../src/report-summary.ts";
 import { inReport, parsedLog } from "./report-harness.ts";
 import { finishTypecheck } from "../src/typecheck/Collect.ts";
 import { typecheckNotes } from "../src/typecheck/Notes.ts";
-import { bodyRange, c99, changedRanges, nthDeclaration, planTypecheck, xcconfigLines } from "../src/typecheck/Plan.ts";
+import { NodeServices } from "@effect/platform-node";
+import { ConfigProvider, Effect, Layer } from "effect";
+import {
+  bodyRange,
+  c99,
+  changedRanges,
+  nthDeclaration,
+  type PlanOptions,
+  planTypecheck,
+  xcconfigLines,
+} from "../src/typecheck/Plan.ts";
 import { typecheckAnnotations, typecheckMarkdown } from "../src/typecheck/Summary.ts";
 import { targetIndex } from "../src/typecheck/Targets.ts";
 
@@ -179,8 +189,20 @@ let package = Package(name: "Features", targets: [
 ])
 `;
 
+// The plan as the Action's main step makes it, in a job for this GitHub event.
+const planIn = (event: string, options: PlanOptions) =>
+  planTypecheck(options).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        NodeServices.layer,
+        ConfigProvider.layer(ConfigProvider.fromEnvRecord({ GITHUB_EVENT_NAME: event })),
+      ),
+    ),
+  );
+
 describe("type-check plan", () => {
-  it("times only the targets a pull request's Swift changes are in, and only in pull requests", () => {
+  it.effect("times only the targets a pull request's Swift changes are in, and only in pull requests", () =>
+    Effect.gen(function* () {
     const repo = pullRequestRepo(
       {
         "packages/features/Package.swift": PACKAGE,
@@ -198,20 +220,20 @@ describe("type-check plan", () => {
         "README.md": "docs\n",
       },
     );
-    const plan = planTypecheck({ repo, env: { GITHUB_EVENT_NAME: "pull_request" }, now: 1 });
+    const plan = yield* planIn("pull_request", { repo, now: 1 });
     expect(plan.off).toBeNull();
     expect(plan.targets).toEqual(["App", "FeatureUs", "Legacy"]);
     expect(plan.files["packages/features/Sources/FeatureUs/ListRow.swift"]).toEqual({ ranges: [[1, 1]], added: true });
     expect(plan.files["packages/features/Sources/FeatureUs/ListScreen.swift"]!.added).toBe(false);
-    expect(planTypecheck({ repo, env: { GITHUB_EVENT_NAME: "push" } }).off).toMatch(/not a pull request/);
+    expect((yield* planIn("push", { repo })).off).toMatch(/not a pull request/);
     // FeatureUs holds no unchanged file; the app and Legacy none either, Other is not changed.
-    const capped = planTypecheck({ repo, env: { GITHUB_EVENT_NAME: "pull_request" }, maxFiles: 0 });
+    const capped = yield* planIn("pull_request", { repo, maxFiles: 0 });
     expect(capped.targets).toEqual(["App", "FeatureUs", "Legacy"]);
     const bigger = pullRequestRepo(
       { "packages/features/Package.swift": PACKAGE, "packages/features/Sources/FeatureUs/ListScreen.swift": SCREEN_BASE, "packages/features/Sources/FeatureUs/Unchanged.swift": "let u = 1\n", "packages/features/Old/LegacyCode/L.swift": "let l = 1\n" },
       { "packages/features/Sources/FeatureUs/ListScreen.swift": SCREEN_HEAD, "packages/features/Old/LegacyCode/L.swift": "let l = 2\n" },
     );
-    const skipped = planTypecheck({ repo: bigger, env: { GITHUB_EVENT_NAME: "pull_request" }, maxFiles: 0 });
+    const skipped = yield* planIn("pull_request", { repo: bigger, maxFiles: 0 });
     expect(skipped.targets).toEqual(["Legacy"]);
     expect(skipped.skipped).toEqual([{ target: "FeatureUs", files: 1 }]);
     const lines = xcconfigLines(plan);
@@ -220,21 +242,24 @@ describe("type-check plan", () => {
     expect(lines[0]).toBe("WARMBUILD_TYPECHECK_FLAGS_NO = -Xfrontend -warn-long-function-bodies=100 -Xfrontend -warn-long-expression-type-checking=100");
     expect(xcconfigLines({ ...plan, targets: [] })).toEqual([]);
     expect(c99("My-App Widget")).toBe("My_App_Widget");
-  });
+    }),
+  );
 
-  it("leaves out packages and projects that make warnings errors", () => {
+  it.effect("leaves out packages and projects that make warnings errors", () =>
+    Effect.gen(function* () {
     const strictPackage = PACKAGE.replace('.target(name: "FeatureUs")', '.target(name: "FeatureUs", swiftSettings: [.unsafeFlags(["-warnings-as-errors"])])');
     const repo = pullRequestRepo(
       { "packages/features/Package.swift": strictPackage, "packages/features/Sources/FeatureUs/ListScreen.swift": SCREEN_BASE },
       { "packages/features/Sources/FeatureUs/ListScreen.swift": SCREEN_HEAD },
     );
-    expect(planTypecheck({ repo, env: { GITHUB_EVENT_NAME: "pull_request" } }).off).toMatch(/treat warnings as errors/);
+    expect((yield* planIn("pull_request", { repo })).off).toMatch(/treat warnings as errors/);
     const project = pullRequestRepo(
       { "project.yml": "settings:\n  OTHER_SWIFT_FLAGS: -warnings-as-errors\ntargets:\n  App:\n    sources: [App]\n", "App/A.swift": "let a = 1\n" },
       { "App/A.swift": "let a = 2\n" },
     );
-    expect(planTypecheck({ repo: project, env: { GITHUB_EVENT_NAME: "pull_request" } }).off).toMatch(/project\.yml treats warnings as errors/);
-  });
+    expect((yield* planIn("pull_request", { repo: project })).off).toMatch(/project\.yml treats warnings as errors/);
+    }),
+  );
 
   it("knows the targets of synchronized folders and of Sources phases in an .xcodeproj", () => {
     const pbx = `// !$*UTF8*$!
