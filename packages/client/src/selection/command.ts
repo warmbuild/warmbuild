@@ -11,7 +11,7 @@ import { schemeTargets } from "./Schemes.ts";
 import { defaultOptions, packageTargets, runAll, select, swiftFilter, xcodebuildSelection, type Selection } from "./Select.ts";
 import { formatTestStats } from "./TestStats.ts";
 
-const DEFAULT_URL = "https://warmbuild-cache-dev.mikitahimpel.com";
+const DEFAULT_URL = "https://cache-dev.warmbuild.dev";
 
 export interface SelectionRecord {
   readonly all: boolean;

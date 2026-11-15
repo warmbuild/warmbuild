@@ -21,7 +21,7 @@
 ## Cloudflare
 
 - Every resource is named `warmbuild-…`. Never touch a resource without that prefix, and never
-  change a DNS record in `mikitahimpel.com` other than Warmbuild's own custom domains.
+  change a DNS record outside the `warmbuild.dev` zone.
 - Agents deploy the `dev` stage only. Run `alchemy plan` first, then
   `alchemy deploy --stage dev --no-input --yes`. `prod` is deployed by the owner.
 - Before a deploy, build the dashboard: `pnpm --filter @warmbuild/web build`.

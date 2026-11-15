@@ -5,7 +5,7 @@ import { applyReminders, reminderPlans, STEP_NAME } from "./Reminder.ts";
 // So a team never has to remember the CLI: `init` commits the project's side once, `invite` prints
 // what to tell everyone else.
 
-export const DEFAULT_WEB = "https://warmbuild-dev.mikitahimpel.com";
+export const DEFAULT_WEB = "https://dev.warmbuild.dev";
 export const webUrl = () => (process.env.WARMBUILD_WEB ?? DEFAULT_WEB).replace(/\/$/, "");
 export const installLine = (web = webUrl()) => `curl -fsSL ${web}/install.sh | sh`;
 

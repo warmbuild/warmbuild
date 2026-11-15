@@ -70,13 +70,13 @@ domain.
 ## Hostnames
 
 Set per stage in `alchemy.run.ts` (overridable with `DOMAIN_ZONE`, `CACHE_API_HOSTNAME`,
-`WEB_HOSTNAME`). Until warmbuild.dev is registered they are one-level subdomains of the owner's zone
-(the free Universal SSL certificate covers `*.mikitahimpel.com` only):
+`WEB_HOSTNAME`). Prod is on the apex, dev on one-level subdomains (the free Universal SSL
+certificate covers `warmbuild.dev` and `*.warmbuild.dev` only):
 
-| Stage | Cache API | Web |
-| --- | --- | --- |
-| dev | `warmbuild-cache-dev.mikitahimpel.com` | `warmbuild-dev.mikitahimpel.com` |
-| prod | `warmbuild-cache.mikitahimpel.com` | `warmbuild.mikitahimpel.com` |
+| Stage | Cache API | Web | MCP |
+| --- | --- | --- | --- |
+| dev | `cache-dev.warmbuild.dev` | `dev.warmbuild.dev` | `mcp-dev.warmbuild.dev` |
+| prod | `cache.warmbuild.dev` | `warmbuild.dev` | `mcp.warmbuild.dev` |
 
 Other stages have only their `*.workers.dev` URLs.
 

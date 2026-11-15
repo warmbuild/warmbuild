@@ -4,8 +4,8 @@
 // no names of the infrastructure behind the service.
 
 export const ACTION_VERSION = "v1.12.3";
-export const SITE = "https://warmbuild-dev.mikitahimpel.com";
-export const MCP_URL = "https://warmbuild-mcp-dev.mikitahimpel.com/mcp";
+export const SITE = "https://dev.warmbuild.dev";
+export const MCP_URL = "https://mcp-dev.warmbuild.dev/mcp";
 
 export interface SetupBlock {
   readonly id: string;

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs (or updates) the Warmbuild cache for local Xcode builds, in one command:
-#   curl -fsSL https://warmbuild-dev.mikitahimpel.com/install.sh | sh
+#   curl -fsSL https://dev.warmbuild.dev/install.sh | sh
 # 1. Downloads warmbuild.mjs from a pinned release of mikitahimpel/warmbuild-action (or, while that
 #    release is not published yet, the latest one), checks it against the SHA-256 published beside
 #    it, and installs it to ~/.warmbuild/bin. No sudo.

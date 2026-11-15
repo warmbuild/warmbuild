@@ -22,9 +22,9 @@ own GitHub App and vault items first (see *Prod* below).
 Smoke test after a deploy:
 
 ```sh
-curl -s https://warmbuild-cache-dev.mikitahimpel.com/            # {"service":"warmbuild-cache-api","status":"ok"}
-curl -s https://warmbuild-dev.mikitahimpel.com/api/cli/config    # githubClientId is set
-curl -sI https://warmbuild-dev.mikitahimpel.com/auth/github/login | grep -i location   # github.com/login/oauth/authorize…
+curl -s https://cache-dev.warmbuild.dev/            # {"service":"warmbuild-cache-api","status":"ok"}
+curl -s https://dev.warmbuild.dev/api/cli/config    # githubClientId is set
+curl -sI https://dev.warmbuild.dev/auth/github/login | grep -i location   # github.com/login/oauth/authorize…
 ```
 
 Then run the macOS e2e by hand: `gh workflow run e2e-macos.yml --ref main`.
@@ -114,9 +114,8 @@ Before the owner's first prod deploy:
    Organization members R, Email R, "Request user authorization during installation" off).
 2. Prod vault items, and a prod `.env.pass` (for example `.env.pass.prod`) pointing at them,
    including a separate `Session/SECRET`.
-3. Hostnames: `warmbuild-cache.mikitahimpel.com` and `warmbuild.mikitahimpel.com` are reserved in
-   `alchemy.run.ts`. For warmbuild.dev, set `DOMAIN_ZONE=warmbuild.dev`, `CACHE_API_HOSTNAME` and
-   `WEB_HOSTNAME`, and update the App's URLs.
+3. Hostnames: `warmbuild.dev`, `cache.warmbuild.dev` and `mcp.warmbuild.dev` are the prod
+   defaults in `alchemy.run.ts`; the prod App's URLs use `https://warmbuild.dev`.
 4. Approve the first tenants in the admin panel.
 5. Before customers on prod: publish the Action as `warmbuild/action` (run the publish script with
    `ACTION_REPO=warmbuild/action`), and point `DEFAULT_URL`/`DEFAULT_WEB` in

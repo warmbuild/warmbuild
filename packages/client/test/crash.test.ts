@@ -245,14 +245,14 @@ describe("crash groups", () => {
       { id: 20, createdAt: 2, report: { job: { ...job, runId: "200" }, crashes: [crashes[0]!] } },
     ]);
     const insights = { repository: "o/billet", jobs: [row(31, "300"), row(20, "200")], split: {}, findings: [], latest: null, selection: null, crashes: groups } as never;
-    const md = crashSummary(report as never, "o/billet", { insights, tenantId: "t1", cacheUrl: "https://warmbuild-cache-dev.example.com" });
+    const md = crashSummary(report as never, "o/billet", { insights, tenantId: "t1", cacheUrl: "https://cache-dev.example.com" });
     expect(md).toContain("Same crash as [run 200](https://github.com/o/billet/actions/runs/200) on main.");
-    expect(md).toContain("[Full symbolicated report](https://warmbuild-dev.example.com/app/#/t/t1/ci/o/billet/crash/31/0)");
+    expect(md).toContain("[Full symbolicated report](https://dev.example.com/app/#/t/t1/ci/o/billet/crash/31/0)");
     // Without the upload: the crash, no history, no link.
     const offline = crashSummary(report as never, "o/billet", undefined);
     expect(offline).toContain("crashed: EXC_CRASH (SIGABRT)");
     expect(offline).not.toMatch(/Same crash|Full symbolicated/);
-    expect(dashboardOf("https://warmbuild-cache.example.com")).toBe("https://warmbuild.example.com");
+    expect(dashboardOf("https://cache.example.com")).toBe("https://example.com");
     expect(dashboardOf("http://localhost:8787")).toBeUndefined();
     expect(crashLog(report as never, true)[0]).toBe("::group::Warmbuild: Billet crashed (EXC_CRASH (SIGABRT)) in OurioUITests/RearrangeRoomTests/testAFineTurnTurnsFortyFiveDegreesAndCanBeTakenBack");
   });

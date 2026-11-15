@@ -8,7 +8,7 @@ export interface Env {
   readonly STAGE: string;
   // Shared with the web Worker: it signs the sign-in it hands back (purpose-prefixed, see Grant.ts).
   readonly SESSION_SECRET: string;
-  // This Worker's public origin, e.g. https://warmbuild-mcp-dev.mikitahimpel.com.
+  // This Worker's public origin, e.g. https://mcp-dev.warmbuild.dev.
   readonly PUBLIC_URL: string;
   // The dashboard's origin, where users sign in with GitHub.
   readonly WEB_URL: string;

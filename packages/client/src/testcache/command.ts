@@ -6,7 +6,7 @@ import { xcodeFromPlist } from "../Report.ts";
 import { CredentialSource, httpTransport, Transport } from "../Transport.ts";
 import { findXctestrun, forcedOff, keyOf, markdown, plan, testRunnerEnv, testTargets, type Destination, type KeyedTarget } from "./Plan.ts";
 
-const DEFAULT_URL = "https://warmbuild-cache-dev.mikitahimpel.com";
+const DEFAULT_URL = "https://cache-dev.warmbuild.dev";
 
 const run = (cmd: string, args: ReadonlyArray<string>) => {
   const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
