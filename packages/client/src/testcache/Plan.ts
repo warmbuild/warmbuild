@@ -104,7 +104,8 @@ const testTargetOf = (
   products.add(bundle);
   if (host) products.add(host);
   if (target.UITargetAppPath) products.add(expand(target.UITargetAppPath, host));
-  const settings = Object.fromEntries(Object.entries(target).filter(([key]) => !PATH_KEYS.has(key)));
+  const entries = Object.entries(target).filter(([key]) => !PATH_KEYS.has(key));
+  const settings = Object.fromEntries(entries);
   return {
     name,
     configuration,
@@ -336,7 +337,9 @@ export const plan = (
   }
   const { names, reused } = reusedTargets(planned);
   // A target run only in some configurations keeps running in all of them; its passes still count.
-  const final = planned.map((entry) => (reused.has(entry.target) ? entry : { ...entry, reused: null }));
+  const final = planned.map((entry) =>
+    reused.has(entry.target) ? entry : { ...entry, reused: null },
+  );
   const notReused = (id: string) => !reused.has(targetOfId(id));
   const only = narrowing.only.filter(notReused);
   const skip = [...narrowing.skip.filter(notReused), ...[...reused].sort()];

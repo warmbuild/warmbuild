@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { basename, dirname } from "node:path";
+import { Array as Arr } from "effect";
 import type { SwiftFacts } from "./SwiftSource.ts";
 import { projectChange } from "./XcodeGen.ts";
 
@@ -31,7 +32,10 @@ export interface Options {
 }
 
 export const defaultOptions: Options = {
+  // Two references reach a type through one helper, which covers most real dependencies without
+  // pulling in half the app.
   depth: 2,
+  // Beyond this a change is a refactoring whose reach references do not tell.
   maxFiles: 40,
   ignore: [],
   targets: new Map(),
@@ -81,161 +85,363 @@ const RUN_ALL: ReadonlyArray<RegExp> = [
   /(^|\/)\.swift-version$/,
 ];
 
-const ROOT_MARKERS = [/(^|\/)Package\.swift$/, /(^|\/)project\.yml$/, /(^|\/)Project\.swift$/, /\.xcodeproj\/project\.pbxproj$/];
+const ROOT_MARKERS = [
+  /(^|\/)Package\.swift$/,
+  /(^|\/)project\.yml$/,
+  /(^|\/)Project\.swift$/,
+  /\.xcodeproj\/project\.pbxproj$/,
+];
 
 // Paths that are never build inputs, wherever they are.
-const NEVER: ReadonlyArray<RegExp> = [/\.md$/i, /(^|\/)(LICENSE|CODEOWNERS)$/, /(^|\/)\.gitignore$/, /(^|\/)\.swiftlint\.yml$/, /(^|\/)\.swiftformat$/];
+const NEVER: ReadonlyArray<RegExp> = [
+  /\.md$/i,
+  /(^|\/)(LICENSE|CODEOWNERS)$/,
+  /(^|\/)\.gitignore$/,
+  /(^|\/)\.swiftlint\.yml$/,
+  /(^|\/)\.swiftformat$/,
+];
+
+const XCODEGEN_SPEC = /(^|\/)project\.yml$/;
+const PACKAGE_MANIFEST = /(^|\/)Package\.swift$/;
+const TEST_DIRECTORY = /Tests$/;
+
+const matchesAny = (patterns: ReadonlyArray<RegExp>, path: string) =>
+  patterns.some((pattern) => pattern.test(path));
+
+// "." for the repository's root directory, as "" so prefixes compare.
+const directoryOf = (path: string) => (dirname(path) === "." ? "" : dirname(path));
+
+// The directory a root marker stands for: a .xcodeproj's parent for its project.pbxproj.
+const rootOf = (marker: string) =>
+  directoryOf(marker.endsWith("project.pbxproj") ? dirname(marker) : marker);
 
 // Directories that hold a project or package: Swift files and resources below them are inputs.
 export const projectRoots = (paths: ReadonlyArray<string>): Array<string> => {
-  const roots = new Set<string>();
-  for (const p of paths) {
-    if (!ROOT_MARKERS.some((r) => r.test(p))) continue;
-    const dir = p.endsWith("project.pbxproj") ? dirname(dirname(p)) : dirname(p);
-    roots.add(dir === "." ? "" : dir);
-  }
-  return [...roots].sort();
+  const markers = paths.filter((path) => matchesAny(ROOT_MARKERS, path));
+  return Arr.dedupe(markers.map(rootOf)).sort();
 };
 
-export const underRoot = (roots: ReadonlyArray<string>, path: string) => roots.some((r) => r === "" || path.startsWith(`${r}/`));
+const isUnder = (root: string, path: string) => root === "" || path.startsWith(`${root}/`);
+
+export const underRoot = (roots: ReadonlyArray<string>, path: string) =>
+  roots.some((root) => isUnder(root, path));
+
+// The directories above a path, nearest first, up to (not including) the repository's root.
+const ancestors = (path: string): Array<string> => {
+  const dirs: Array<string> = [];
+  let dir = dirname(path);
+  while (dir !== "." && dir !== "") {
+    dirs.push(dir);
+    dir = dirname(dir);
+  }
+  return dirs;
+};
 
 // A test file's target: the nearest directory named like one (`…Tests`), unless configured.
 export const targetOf = (path: string, targets: ReadonlyMap<string, string>): string => {
-  for (let dir = dirname(path); dir !== "." && dir !== ""; dir = dirname(dir)) {
+  for (const dir of ancestors(path)) {
     const named = targets.get(dir);
     if (named) return named;
-    if (/Tests$/.test(basename(dir))) return basename(dir);
+    if (TEST_DIRECTORY.test(basename(dir))) return basename(dir);
   }
   return basename(dirname(path));
 };
 
 const testDirOf = (path: string, targets: ReadonlyMap<string, string>): string | null => {
-  for (let dir = dirname(path); dir !== "." && dir !== ""; dir = dirname(dir)) {
-    if (targets.has(dir) || /Tests$/.test(basename(dir))) return dir;
+  const isTestDir = (dir: string) => targets.has(dir) || TEST_DIRECTORY.test(basename(dir));
+  return ancestors(path).find(isTestDir) ?? null;
+};
+
+type Graph = Map<string, Set<string>>;
+
+const addEdge = (graph: Graph, from: string, to: string) => {
+  const targets = graph.get(from) ?? new Set<string>();
+  targets.add(to);
+  graph.set(from, targets);
+};
+
+const swiftFilesOf = (trees: ReadonlyArray<Tree>) => trees.flatMap((tree) => [...tree.swift]);
+
+// Type name → the files that declare it, or extend a type the repository declares.
+const typeOwners = (files: ReadonlyArray<readonly [string, SwiftFacts]>): Graph => {
+  const owners: Graph = new Map();
+  for (const [path, facts] of files) {
+    for (const type of facts.declares) addEdge(owners, type, path);
   }
-  return null;
+  for (const [path, facts] of files) {
+    const declaredHere = facts.extends.filter((type) => owners.has(type));
+    for (const type of declaredHere) addEdge(owners, type, path);
+  }
+  return owners;
+};
+
+const mentionedFiles = (path: string, facts: SwiftFacts, owners: Graph) => {
+  const owning = facts.mentions.flatMap((type) => [...(owners.get(type) ?? [])]);
+  return new Set(owning.filter((owner) => owner !== path));
 };
 
 // Edges from each Swift file to the files declaring or extending a type it mentions. Types are
 // matched by name; extensions count only for types the repository declares, so `extension View`
 // does not tie every view to every other.
 export const referenceGraph = (trees: ReadonlyArray<Tree>): Map<string, Set<string>> => {
-  const owners = new Map<string, Set<string>>();
-  const own = (type: string, path: string) => {
-    let set = owners.get(type);
-    if (!set) owners.set(type, (set = new Set()));
-    set.add(path);
-  };
-  for (const tree of trees) for (const [path, f] of tree.swift) for (const t of f.declares) own(t, path);
-  for (const tree of trees) for (const [path, f] of tree.swift) for (const t of f.extends) if (owners.has(t)) own(t, path);
-  const edges = new Map<string, Set<string>>();
-  for (const tree of trees) {
-    for (const [path, f] of tree.swift) {
-      let out = edges.get(path);
-      if (!out) edges.set(path, (out = new Set()));
-      for (const m of f.mentions) for (const o of owners.get(m) ?? []) if (o !== path) out.add(o);
-    }
+  const files = swiftFilesOf(trees);
+  const owners = typeOwners(files);
+  const edges: Graph = new Map();
+  for (const [path, facts] of files) {
+    const known = edges.get(path) ?? new Set<string>();
+    for (const target of mentionedFiles(path, facts, owners)) known.add(target);
+    edges.set(path, known);
   }
   return edges;
 };
 
-const reachWithin = (edges: ReadonlyMap<string, ReadonlySet<string>>, from: string, depth: number): Set<string> => {
+// The files `from` reaches in at most `depth` edges, itself included.
+const reachWithin = (
+  edges: ReadonlyMap<string, ReadonlySet<string>>,
+  from: string,
+  depth: number,
+): Set<string> => {
   const seen = new Set([from]);
   let frontier = [from];
   for (let hop = 0; hop < depth && frontier.length > 0; hop++) {
-    const next: Array<string> = [];
-    for (const f of frontier) for (const n of edges.get(f) ?? []) if (!seen.has(n)) (seen.add(n), next.push(n));
-    frontier = next;
+    const next = frontier.flatMap((file) => [...(edges.get(file) ?? [])]);
+    const fresh = Arr.dedupe(next.filter((file) => !seen.has(file)));
+    for (const file of fresh) seen.add(file);
+    frontier = fresh;
   }
   return seen;
 };
 
-const sampled = (seed: string, path: string, share: number) =>
-  share > 0 && createHash("sha256").update(`${seed}\0${path}`).digest().readUInt32BE(0) / 0x1_0000_0000 < share;
+// A sha256 word divided by this is uniform in [0, 1).
+const UINT32_RANGE = 0x1_0000_0000;
+
+const sampled = (seed: string, path: string, share: number) => {
+  if (share <= 0) return false;
+  const word = createHash("sha256").update(`${seed}\0${path}`).digest().readUInt32BE(0);
+  return word / UINT32_RANGE < share;
+};
 
 const testFilesOf = (head: Tree, options: Options): Array<TestFile> =>
   [...head.swift]
-    .filter(([, f]) => f.tests > 0)
-    .map(([path, f]) => ({ path, target: targetOf(path, options.targets), suites: f.suites, tests: f.tests, ui: f.ui }))
+    .filter(([, facts]) => facts.tests > 0)
+    .map(([path, facts]) => ({
+      path,
+      target: targetOf(path, options.targets),
+      suites: facts.suites,
+      tests: facts.tests,
+      ui: facts.ui,
+    }))
     .sort((a, b) => a.path.localeCompare(b.path));
 
-const targetsOf = (files: ReadonlyArray<TestFile>) => [...new Set(files.map((t) => t.target))].sort();
+const targetsOf = (files: ReadonlyArray<TestFile>) =>
+  Arr.dedupe(files.map((file) => file.target)).sort();
+
+const testCount = (files: ReadonlyArray<TestFile>) =>
+  files.reduce((sum, file) => sum + file.tests, 0);
+
+const suiteIds = (files: ReadonlyArray<TestFile>) =>
+  Arr.dedupe(files.flatMap((file) => file.suites.map((suite) => `${file.target}/${suite}`))).sort();
+
+interface Context {
+  readonly changed: ReadonlyArray<string>;
+  readonly testFiles: ReadonlyArray<TestFile>;
+  readonly targets: ReadonlyArray<string>;
+}
+
+const everything = (context: Context, reason: string): Selection => ({
+  all: true,
+  reason,
+  changed: context.changed.length,
+  files: context.testFiles,
+  targets: context.targets,
+  ids: [],
+  selectedTests: testCount(context.testFiles),
+  totalTests: testCount(context.testFiles),
+  why: new Map(),
+});
+
+const some = (context: Context, reason: string, why: ReadonlyMap<string, string>): Selection => {
+  const files = context.testFiles.filter((file) => why.has(file.path));
+  return {
+    all: false,
+    reason,
+    changed: context.changed.length,
+    files,
+    targets: context.targets,
+    ids: suiteIds(files),
+    selectedTests: testCount(files),
+    totalTests: testCount(context.testFiles),
+    why,
+  };
+};
+
+// What the changed manifests and test workflows allow: a reason to run everything, or the test
+// targets a project.yml change confined to target blocks narrows to (and their dependents).
+type ManifestOutcome =
+  | { readonly runAll: string }
+  | {
+      readonly runAll?: undefined;
+      // Test target → why it runs.
+      readonly projectTests: ReadonlyMap<string, string>;
+      // The project.yml files whose change was narrowed.
+      readonly narrowed: ReadonlySet<string>;
+    };
+
+const manifestChanges = (
+  base: Tree,
+  head: Tree,
+  relevant: ReadonlyArray<string>,
+  options: Options,
+): ManifestOutcome => {
+  const projectTests = new Map<string, string>();
+  const narrowed = new Set<string>();
+  const runsAll = (path: string) => matchesAny(RUN_ALL, path) || options.testWorkflows.has(path);
+  for (const path of relevant.filter(runsAll)) {
+    const before = XCODEGEN_SPEC.test(path) ? base.manifests?.get(path) : undefined;
+    const after = before === undefined ? undefined : head.manifests?.get(path);
+    if (before === undefined || after === undefined) return { runAll: `${path} changed` };
+    const change = projectChange(before, after);
+    if (change.all) return { runAll: `${path} changed (${change.reason})` };
+    narrowed.add(path);
+    const why = `${path}: ${change.changed.join(", ")} changed`;
+    for (const test of change.tests.filter((target) => !projectTests.has(target))) {
+      projectTests.set(test, why);
+    }
+  }
+  return { projectTests, narrowed };
+};
+
+// A reason to run everything after the manifests: a narrowed target without test files, too many
+// changes, or a changed resource outside test directories.
+const runAllReason = (
+  context: Context,
+  projectTests: ReadonlyMap<string, string>,
+  relevant: ReadonlyArray<string>,
+  inputs: ReadonlyArray<string>,
+  options: Options,
+): string | undefined => {
+  const missing = [...projectTests.keys()].find((target) => !context.targets.includes(target));
+  if (missing) {
+    const manifest = [...projectTests.values()][0]!.split(":")[0];
+    return `${manifest} changed (test target ${missing} has no test files to select)`;
+  }
+  if (relevant.length > options.maxFiles) {
+    return `${relevant.length} files changed (more than ${options.maxFiles})`;
+  }
+  const isResource = (path: string) =>
+    !path.endsWith(".swift") && testDirOf(path, options.targets) === null;
+  const shared = inputs.find(isResource);
+  if (shared) return `${shared} changed (a resource, which references cannot follow)`;
+  return undefined;
+};
+
+// Why a test file runs because of the change itself, or undefined.
+const changeReason = (
+  file: TestFile,
+  changedSwift: ReadonlySet<string>,
+  fixtureDirs: ReadonlySet<string | null>,
+  reach: (path: string) => ReadonlySet<string>,
+  appChanged: boolean,
+  options: Options,
+): string | undefined => {
+  if (changedSwift.has(file.path)) return "changed";
+  if (fixtureDirs.has(testDirOf(file.path, options.targets))) return "fixtures changed";
+  // A UI test names accessibility identifiers, not types: any app change may reach it.
+  if (file.ui) return appChanged ? "ui" : undefined;
+  return [...reach(file.path)].find((path) => changedSwift.has(path));
+};
+
+// Why a test file runs although the change does not reach it: its target's project.yml changed,
+// it is to run always, or the sample picked it.
+const extraReason = (
+  file: TestFile,
+  projectTests: ReadonlyMap<string, string>,
+  always: ReadonlySet<string>,
+  options: Options,
+): string | undefined => {
+  const fromProject = projectTests.get(file.target);
+  if (fromProject) return fromProject;
+  const isAlways = (suite: string) =>
+    always.has(`${file.target}/${suite}`) || always.has(file.target);
+  if (file.suites.some(isAlways)) return "always";
+  if (sampled(options.seed, file.path, options.sample)) return "sample";
+  return undefined;
+};
+
+const reasonsWhy = (
+  base: Tree,
+  head: Tree,
+  context: Context,
+  inputs: ReadonlyArray<string>,
+  projectTests: ReadonlyMap<string, string>,
+  options: Options,
+) => {
+  const isSwift = (path: string) => path.endsWith(".swift");
+  const changedSwift = new Set(inputs.filter(isSwift));
+  const resources = inputs.filter((path) => !isSwift(path));
+  const fixtureDirs = new Set(resources.map((path) => testDirOf(path, options.targets)));
+  const edges = referenceGraph([base, head]);
+  const reach = (path: string) => reachWithin(edges, path, options.depth);
+  const appChanged = [...changedSwift].some((path) => testDirOf(path, options.targets) === null);
+  const why = new Map<string, string>();
+  for (const file of context.testFiles) {
+    const reason = changeReason(file, changedSwift, fixtureDirs, reach, appChanged, options);
+    if (reason) why.set(file.path, reason);
+  }
+  const always = new Set(options.always);
+  for (const file of context.testFiles.filter((test) => !why.has(test.path))) {
+    const reason = extraReason(file, projectTests, always, options);
+    if (reason) why.set(file.path, reason);
+  }
+  return { why, changedSwift };
+};
+
+const selectionReason = (
+  projectTests: ReadonlyMap<string, string>,
+  inputs: ReadonlyArray<string>,
+  changedSwift: number,
+) => {
+  if (projectTests.size > 0) {
+    return `project targets changed: ${[...projectTests.keys()].join(", ")}`;
+  }
+  if (inputs.length === 0) return "no project or test file changed";
+  return `${changedSwift} Swift file${changedSwift === 1 ? "" : "s"} changed`;
+};
+
+const isRelevant = (options: Options) => (path: string) =>
+  !matchesAny(NEVER, path) && !matchesAny(options.ignore, path);
 
 // Which tests a change can reach. `head` is the changed version, `base` the version it changes;
 // both feed the reference graph so that removed references count too.
-export const select = (base: Tree, head: Tree, changed: ReadonlyArray<string>, options: Options = defaultOptions): Selection => {
-  const roots = projectRoots([...base.paths, ...head.paths]);
+export const select = (
+  base: Tree,
+  head: Tree,
+  changed: ReadonlyArray<string>,
+  options: Options = defaultOptions,
+): Selection => {
   const testFiles = testFilesOf(head, options);
-  const totalTests = testFiles.reduce((a, t) => a + t.tests, 0);
-  const targets = targetsOf(testFiles);
-  const relevant = changed.filter((p) => !NEVER.some((r) => r.test(p)) && !options.ignore.some((r) => r.test(p)));
-  const result = (all: boolean, reason: string, why: Map<string, string>): Selection => {
-    const files = all ? testFiles : testFiles.filter((t) => why.has(t.path));
-    const ids = all ? [] : [...new Set(files.flatMap((t) => t.suites.map((s) => `${t.target}/${s}`)))].sort();
-    return {
-      all,
-      reason,
-      changed: changed.length,
-      files,
-      targets,
-      ids,
-      selectedTests: files.reduce((a, t) => a + t.tests, 0),
-      totalTests,
-      why: all ? new Map() : why,
-    };
-  };
-
-  // A project.yml whose change stays inside target blocks runs those targets' tests (and their
-  // dependents') instead of everything.
-  const projectTests = new Map<string, string>();
-  const narrowed = new Set<string>();
-  for (const p of relevant.filter((p) => RUN_ALL.some((r) => r.test(p)) || options.testWorkflows.has(p))) {
-    const before = /(^|\/)project\.yml$/.test(p) ? base.manifests?.get(p) : undefined;
-    const after = before === undefined ? undefined : head.manifests?.get(p);
-    if (before === undefined || after === undefined) return result(true, `${p} changed`, new Map());
-    const change = projectChange(before, after);
-    if (change.all) return result(true, `${p} changed (${change.reason})`, new Map());
-    narrowed.add(p);
-    for (const t of change.tests) if (!projectTests.has(t)) projectTests.set(t, `${p}: ${change.changed.join(", ")} changed`);
-  }
-  const missing = [...projectTests.keys()].find((t) => !targets.includes(t));
-  if (missing) return result(true, `${[...projectTests.values()][0]!.split(":")[0]} changed (test target ${missing} has no test files to select)`, new Map());
-  if (relevant.length > options.maxFiles) return result(true, `${relevant.length} files changed (more than ${options.maxFiles})`, new Map());
-  const inputs = relevant.filter((p) => underRoot(roots, p) && !narrowed.has(p));
-  const shared = inputs.find((p) => !p.endsWith(".swift") && testDirOf(p, options.targets) === null);
-  if (shared) return result(true, `${shared} changed (a resource, which references cannot follow)`, new Map());
-
-  const why = new Map<string, string>();
-  const changedSwift = new Set(inputs.filter((p) => p.endsWith(".swift")));
-  const fixtureDirs = new Set(inputs.filter((p) => !p.endsWith(".swift")).map((p) => testDirOf(p, options.targets)));
-  const edges = referenceGraph([base, head]);
-  const appChanged = [...changedSwift].some((p) => testDirOf(p, options.targets) === null);
-  for (const t of testFiles) {
-    if (changedSwift.has(t.path)) why.set(t.path, "changed");
-    else if (fixtureDirs.has(testDirOf(t.path, options.targets))) why.set(t.path, "fixtures changed");
-    else if (t.ui) {
-      // A UI test names accessibility identifiers, not types: any app change may reach it.
-      if (appChanged) why.set(t.path, "ui");
-    } else {
-      const reached = [...reachWithin(edges, t.path, options.depth)].find((p) => changedSwift.has(p));
-      if (reached) why.set(t.path, reached);
-    }
-  }
-  for (const t of testFiles) if (!why.has(t.path) && projectTests.has(t.target)) why.set(t.path, projectTests.get(t.target)!);
-  const always = new Set(options.always);
-  for (const t of testFiles) {
-    if (why.has(t.path)) continue;
-    if (t.suites.some((s) => always.has(`${t.target}/${s}`) || always.has(t.target))) why.set(t.path, "always");
-    else if (sampled(options.seed, t.path, options.sample)) why.set(t.path, "sample");
-  }
-  const reason = projectTests.size > 0 ? `project targets changed: ${[...projectTests.keys()].join(", ")}` : inputs.length === 0 ? "no project or test file changed" : `${changedSwift.size} Swift file${changedSwift.size === 1 ? "" : "s"} changed`;
-  return result(false, reason, why);
+  const context: Context = { changed, testFiles, targets: targetsOf(testFiles) };
+  const relevant = changed.filter(isRelevant(options));
+  const manifests = manifestChanges(base, head, relevant, options);
+  if (manifests.runAll !== undefined) return everything(context, manifests.runAll);
+  const roots = projectRoots([...base.paths, ...head.paths]);
+  const inputs = relevant.filter(
+    (path) => underRoot(roots, path) && !manifests.narrowed.has(path),
+  );
+  const { projectTests } = manifests;
+  const runAll = runAllReason(context, projectTests, relevant, inputs, options);
+  if (runAll) return everything(context, runAll);
+  const { why, changedSwift } = reasonsWhy(base, head, context, inputs, projectTests, options);
+  return some(context, selectionReason(projectTests, inputs, changedSwift.size), why);
 };
 
-export const runAll = (head: Tree, reason: string, options: Options = defaultOptions): Selection => {
-  const files = testFilesOf(head, options);
-  const tests = files.reduce((a, t) => a + t.tests, 0);
-  return { all: true, reason, changed: 0, files, targets: targetsOf(files), ids: [], selectedTests: tests, totalTests: tests, why: new Map() };
+export const runAll = (
+  head: Tree,
+  reason: string,
+  options: Options = defaultOptions,
+): Selection => {
+  const testFiles = testFilesOf(head, options);
+  return everything({ changed: [], testFiles, targets: targetsOf(testFiles) }, reason);
 };
 
 // Which test targets xcodebuild may name (the scheme's, schemeTargets in Schemes.ts), and which
@@ -254,55 +460,81 @@ export interface XcodebuildSelection {
   readonly reason: string | null;
 }
 
-// xcodebuild arguments for a selection: nothing when everything runs, one -only-testing per suite of
-// the scheme's targets otherwise, and -skip-testing for each of the scheme's targets when the
+const targetOfId = (id: string) => id.slice(0, id.indexOf("/"));
+const onlyTesting = (ids: ReadonlyArray<string>) => ids.map((id) => `-only-testing:${id}`);
+const skipTesting = (targets: ReadonlyArray<string>) =>
+  targets.map((target) => `-skip-testing:${target}`);
+
+const runsEverything = (reason: string | null): XcodebuildSelection => ({
+  tests: "all",
+  args: [],
+  reason,
+});
+
+// Without a scheme: -only-testing per suite, or -skip-testing per target when nothing runs.
+const unscopedSelection = (s: Selection): XcodebuildSelection => {
+  if (s.ids.length === 0) return { tests: "none", args: skipTesting(s.targets), reason: null };
+  return { tests: "some", args: onlyTesting(s.ids), reason: null };
+};
+
+// xcodebuild arguments for a selection: nothing when everything runs, one -only-testing per suite
+// of the scheme's targets otherwise, and -skip-testing for each of the scheme's targets when the
 // selection holds none of them. A selected target that is neither the scheme's nor a package's
 // (a test directory not named after its target) runs everything rather than guess.
 export const xcodebuildSelection = (s: Selection, scope?: XcodeScope): XcodebuildSelection => {
-  if (s.all) return { tests: "all", args: [], reason: null };
-  if (!scope) {
-    if (s.ids.length === 0) return { tests: "none", args: s.targets.map((t) => `-skip-testing:${t}`), reason: null };
-    return { tests: "some", args: s.ids.map((id) => `-only-testing:${id}`), reason: null };
-  }
-  if (!scope.targets) return { tests: "all", args: [], reason: "the scheme's test targets are unknown" };
+  if (s.all) return runsEverything(null);
+  if (!scope) return unscopedSelection(s);
   const scheme = scope.targets;
-  const targetOfId = (id: string) => id.slice(0, id.indexOf("/"));
-  const unknown = [...new Set(s.ids.map(targetOfId))].find((t) => !scheme.has(t) && !scope.packageTarget(t));
-  if (unknown) return { tests: "all", args: [], reason: `${unknown} is not a test target of the scheme` };
+  if (!scheme) return runsEverything("the scheme's test targets are unknown");
+  const selectedTargets = Arr.dedupe(s.ids.map(targetOfId));
+  const unknown = selectedTargets.find(
+    (target) => !scheme.has(target) && !scope.packageTarget(target),
+  );
+  if (unknown) return runsEverything(`${unknown} is not a test target of the scheme`);
   const ids = s.ids.filter((id) => scheme.has(targetOfId(id)));
-  if (ids.length === 0) return { tests: "none", args: [...scheme].sort().map((t) => `-skip-testing:${t}`), reason: null };
-  return { tests: "some", args: ids.map((id) => `-only-testing:${id}`), reason: null };
+  if (ids.length === 0) {
+    return { tests: "none", args: skipTesting([...scheme].sort()), reason: null };
+  }
+  return { tests: "some", args: onlyTesting(ids), reason: null };
 };
 
-export const xcodebuildArgs = (s: Selection, scope?: XcodeScope): Array<string> => xcodebuildSelection(s, scope).args;
+export const xcodebuildArgs = (s: Selection, scope?: XcodeScope): Array<string> =>
+  xcodebuildSelection(s, scope).args;
 
 // A test directory is a package's when the nearest project or package root above it holds a
 // Package.swift.
-export const packageTargets = (paths: ReadonlyArray<string>, files: ReadonlyArray<TestFile>): ((target: string) => boolean) => {
+export const packageTargets = (
+  paths: ReadonlyArray<string>,
+  files: ReadonlyArray<TestFile>,
+): ((target: string) => boolean) => {
   const roots = projectRoots(paths);
-  const packages = new Set(paths.filter((p) => /(^|\/)Package\.swift$/.test(p)).map((p) => (dirname(p) === "." ? "" : dirname(p))));
-  const nearest = (path: string) => roots.filter((r) => r === "" || path.startsWith(`${r}/`)).sort((a, b) => b.length - a.length)[0];
-  const byTarget = new Map<string, Array<string>>();
-  for (const f of files) byTarget.set(f.target, [...(byTarget.get(f.target) ?? []), f.path]);
+  const packages = new Set(paths.filter((path) => PACKAGE_MANIFEST.test(path)).map(directoryOf));
+  const longestFirst = [...roots].sort((a, b) => b.length - a.length);
+  const inPackage = (path: string) => {
+    const nearest = longestFirst.find((root) => isUnder(root, path));
+    return nearest !== undefined && packages.has(nearest);
+  };
+  const pathsByTarget = Arr.groupBy(files, (file) => file.target);
   return (target) => {
-    const own = byTarget.get(target) ?? [];
-    return own.length > 0 && own.every((p) => {
-      const root = nearest(p);
-      return root !== undefined && packages.has(root);
-    });
+    const own = pathsByTarget[target] ?? [];
+    return own.length > 0 && own.every((file) => inPackage(file.path));
   };
 };
 
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// `Target.Suite/` for a suite, `Target.function(` for a free test function (`function()`).
+const filterOf = (id: string) => {
+  const separator = id.indexOf("/");
+  const target = escapeRegex(id.slice(0, separator));
+  const suite = id.slice(separator + 1);
+  if (suite.endsWith("()")) return `^${target}\\.${escapeRegex(suite.slice(0, -2))}\\(`;
+  return `^${target}\\.${escapeRegex(suite)}/`;
+};
 
 // A `swift test --filter` pattern (matched against `Target.Suite/test`). Null when everything runs.
 export const swiftFilter = (s: Selection): string | null => {
   if (s.all) return null;
   if (s.ids.length === 0) return "^$";
-  return s.ids
-    .map((id) => {
-      const [target, suite] = [id.slice(0, id.indexOf("/")), id.slice(id.indexOf("/") + 1)];
-      return suite.endsWith("()") ? `^${escapeRegex(target)}\\.${escapeRegex(suite.slice(0, -2))}\\(` : `^${escapeRegex(target)}\\.${escapeRegex(suite)}/`;
-    })
-    .join("|");
+  return s.ids.map(filterOf).join("|");
 };

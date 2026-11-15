@@ -127,7 +127,7 @@ const isMac = (fields: Record<string, string>) =>
   /macos/i.test(fields.platform ?? "") && !/catalyst/i.test(fields.variant ?? "");
 
 // The device a destination names: by id, else the newest runtime's device of that name (and OS).
-const matchDevice = (
+export const matchDevice = (
   fields: Record<string, string>,
   devices: ReadonlyArray<PlacedDevice>,
   runtimeOf: (id: string) => SimRuntime | undefined,
@@ -207,7 +207,9 @@ const xctestrunFile = (options: TargetFlags) =>
   Effect.gen(function* () {
     if (Option.isSome(options.xctestrun)) return options.xctestrun.value;
     const derivedData = Option.getOrUndefined(options.derivedData);
-    if (!derivedData) return yield* new TestCacheError({ message: "pass --derived-data or --xctestrun" });
+    if (!derivedData) {
+      return yield* new TestCacheError({ message: "pass --derived-data or --xctestrun" });
+    }
     const file = yield* newestXctestrun(derivedData);
     if (file) return file;
     const message =
@@ -246,7 +248,8 @@ const keyedTargets = (options: TargetFlags) =>
       extra: options.extra,
       workspace: yield* workspaceOf(options.workspace),
     };
-    const root = derivedData ? `${derivedData}/Build/Products` : file.slice(0, file.lastIndexOf("/"));
+    const xctestrunDirectory = file.slice(0, file.lastIndexOf("/"));
+    const root = derivedData ? `${derivedData}/Build/Products` : xctestrunDirectory;
     // Targets hosted by one app hash it once.
     const memo = new Map<string, string>();
     const keyed = yield* Effect.forEach(targets, (target) => keyOf(target, inputs, root, memo));
@@ -298,7 +301,8 @@ const printKeys = (options: TargetFlags & { readonly json: boolean }) =>
     };
     if (options.json) return yield* Console.log(JSON.stringify(view, null, 2));
     for (const target of view.targets) {
-      yield* Console.log(`${target.key}  ${target.target}${configurationText(target.configuration)}`);
+      const configuration = configurationText(target.configuration);
+      yield* Console.log(`${target.key}  ${target.target}${configuration}`);
     }
   }).pipe(Effect.catchTags(failures));
 

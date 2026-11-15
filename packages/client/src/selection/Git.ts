@@ -21,11 +21,19 @@ interface GitResult<Output> {
 
 // stdout when git exits 0; otherwise "git <args>: <git's first line of stderr>", the message the
 // CLI prints.
+type GitRun<Output> = Effect.Effect<
+  GitResult<Output>,
+  CommandError,
+  ChildProcessSpawner.ChildProcessSpawner
+>;
+
 const checked =
   (args: ReadonlyArray<string>) =>
-  <Output>(run: Effect.Effect<GitResult<Output>, CommandError, ChildProcessSpawner.ChildProcessSpawner>) =>
+  <Output>(run: GitRun<Output>) =>
     run.pipe(
-      Effect.mapError((error) => new GitError({ message: `git ${args.join(" ")}: ${error.message}` })),
+      Effect.mapError(
+        (error) => new GitError({ message: `git ${args.join(" ")}: ${error.message}` }),
+      ),
       Effect.flatMap((result) => {
         if (result.exitCode === 0) return Effect.succeed(result.stdout);
         const firstLine = result.stderr.trim().split("\n")[0];
@@ -55,7 +63,9 @@ const isManifest = (path: string) => /(^|\/)project\.yml$/.test(path) && !SKIP.t
 
 const swiftPaths = (paths: ReadonlyArray<string>) => {
   const roots = projectRoots(paths);
-  return paths.filter((path) => path.endsWith(".swift") && !SKIP.test(path) && underRoot(roots, path));
+  return paths.filter(
+    (path) => path.endsWith(".swift") && !SKIP.test(path) && underRoot(roots, path),
+  );
 };
 
 // Files read at once from the working tree.
@@ -157,10 +167,14 @@ export interface Base {
 }
 
 const hasCommit = (repo: string, rev: string) =>
-  gitIfSucceeds(repo, ["cat-file", "-e", `${rev}^{commit}`]).pipe(Effect.map((output) => output !== null));
+  gitIfSucceeds(repo, ["cat-file", "-e", `${rev}^{commit}`]).pipe(
+    Effect.map((output) => output !== null),
+  );
 
 const mergeBase = (repo: string, ref: string) =>
-  gitIfSucceeds(repo, ["merge-base", ref, "HEAD"]).pipe(Effect.map((output) => output?.trim() || null));
+  gitIfSucceeds(repo, ["merge-base", ref, "HEAD"]).pipe(
+    Effect.map((output) => output?.trim() || null),
+  );
 
 // `--base <ref>`: the merge base of that ref and HEAD, or the ref itself in a shallow clone.
 const explicitBase = (repo: string, explicit: string) =>
@@ -212,7 +226,8 @@ const DEFAULT_BRANCHES = ["origin/main", "origin/master"];
 // The merge base with the remote's default branch.
 const defaultBranchBase = (repo: string) =>
   Effect.gen(function* () {
-    const symbolic = yield* gitIfSucceeds(repo, ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]);
+    const originHead = ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"];
+    const symbolic = yield* gitIfSucceeds(repo, originHead);
     const head = symbolic?.trim().replace(/^refs\/remotes\//, "");
     for (const ref of [head, ...DEFAULT_BRANCHES]) {
       if (!ref) continue;
@@ -247,7 +262,8 @@ export const changedPaths = Effect.fn("changedPaths")(function* (
   const committed = nulSeparated(yield* git(repo, [...diff, base, "HEAD"]));
   if (!withWorktree) return committed;
   const uncommitted = nulSeparated(yield* git(repo, [...diff, "HEAD"]));
-  const untracked = nulSeparated(yield* git(repo, ["ls-files", "-z", "--others", "--exclude-standard"]));
+  const untrackedArgs = ["ls-files", "-z", "--others", "--exclude-standard"];
+  const untracked = nulSeparated(yield* git(repo, untrackedArgs));
   return Arr.dedupe([...committed, ...uncommitted, ...untracked]).sort();
 });
 

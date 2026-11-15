@@ -110,7 +110,8 @@ export const normalized = (data: Buffer): Buffer => {
   return copy;
 };
 
-// A cryptex (the Metal toolchain, a Simulator runtime) is mounted under a random six-character suffix.
+// A cryptex (the Metal toolchain, a Simulator runtime) is mounted under a random six-character
+// suffix.
 const CRYPTEX = /(cryptexd\/mnt\/[^/\0]+?\.)[A-Za-z0-9]{6}(?=\/)/g;
 
 const compareJson = (a: unknown, b: unknown) => {
@@ -272,7 +273,10 @@ const walkTree = (
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const info = yield* fileSystem.lstat(path);
-    if (info.type === "SymbolicLink") return [[relative, `link:${yield* fileSystem.readLink(path)}`]];
+    if (info.type === "SymbolicLink") {
+      const destination = yield* fileSystem.readLink(path);
+      return [[relative, `link:${destination}`]];
+    }
     if (info.type === "File") {
       const executable = info.mode & EXECUTABLE_BITS ? "x" : "-";
       return [[relative, `${executable}${yield* fileHash(path, options)}`]];
