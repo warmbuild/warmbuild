@@ -63,16 +63,16 @@ export default Alchemy.Stack(
     const accountId = yield* Config.String("CLOUDFLARE_ACCOUNT_ID").pipe(Config.withDefault(""));
     const adminGithubId = yield* Config.String("ADMIN_GITHUB_ID").pipe(Config.withDefault("35845120"));
     const optional = <K extends string, V>(key: K, value: Option.Option<V>) => (Option.isSome(value) ? { [key]: value.value } : {}) as Partial<Record<K, V>>;
-    // Custom domains per stage. Until warmbuild.dev exists they are one-level subdomains of the
-    // owner's zone (Universal SSL covers only *.<zone>); moving is a change of these values.
-    const zone = yield* Config.String("DOMAIN_ZONE").pipe(Config.withDefault("mikitahimpel.com"));
+    // Custom domains per stage: prod on the apex, dev on one-level subdomains (Universal SSL covers
+    // the apex and *.<zone> only, so no deeper names).
+    const zone = yield* Config.String("DOMAIN_ZONE").pipe(Config.withDefault("warmbuild.dev"));
     const hostnames: Record<string, { cacheApi: string; web: string; mcp: string }> = {
-      dev: { cacheApi: `warmbuild-cache-dev.${zone}`, web: `warmbuild-dev.${zone}`, mcp: `warmbuild-mcp-dev.${zone}` },
-      prod: { cacheApi: `warmbuild-cache.${zone}`, web: `warmbuild.${zone}`, mcp: `warmbuild-mcp.${zone}` },
+      dev: { cacheApi: `cache-dev.${zone}`, web: `dev.${zone}`, mcp: `mcp-dev.${zone}` },
+      prod: { cacheApi: `cache.${zone}`, web: zone, mcp: `mcp.${zone}` },
     };
     // The Action reference in setup snippets: the public release repository (scripts/publish-action.sh).
-    const actionRefs: Record<string, string> = { dev: "mikitahimpel/warmbuild-action@v1", prod: "warmbuild/action@v1" };
-    const actionRef = yield* Config.String("ACTION_REF").pipe(Config.withDefault(actionRefs[stage] ?? "mikitahimpel/warmbuild-action@v1"));
+    const actionRefs: Record<string, string> = { dev: "warmbuild/action@v1", prod: "warmbuild/action@v1" };
+    const actionRef = yield* Config.String("ACTION_REF").pipe(Config.withDefault(actionRefs[stage] ?? "warmbuild/action@v1"));
     const cacheApiHost = yield* Config.String("CACHE_API_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.cacheApi ?? ""));
     const webHost = yield* Config.String("WEB_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.web ?? ""));
     const mcpHost = yield* Config.String("MCP_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.mcp ?? ""));

@@ -3,9 +3,9 @@
 // Content owner: the dev-cache work (t22). Wording rules: say what each piece does; no speed claims;
 // no names of the infrastructure behind the service.
 
-export const ACTION_VERSION = "v1.12.3";
-export const SITE = "https://warmbuild-dev.mikitahimpel.com";
-export const MCP_URL = "https://warmbuild-mcp-dev.mikitahimpel.com/mcp";
+export const ACTION_VERSION = "v1.12.4";
+export const SITE = "https://warmbuild.dev";
+export const MCP_URL = "https://mcp.warmbuild.dev/mcp";
 
 export interface SetupBlock {
   readonly id: string;
@@ -21,7 +21,7 @@ export interface SetupBlock {
   readonly notes: ReadonlyArray<string>;
 }
 
-export const MAC_DOCS = "https://github.com/mikitahimpel/warmbuild-action#on-a-developers-mac";
+export const MAC_DOCS = "https://github.com/warmbuild/action#on-a-developers-mac";
 
 export const SETUP: ReadonlyArray<SetupBlock> = [
   {
@@ -38,7 +38,7 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
-      - uses: mikitahimpel/warmbuild-action@${ACTION_VERSION}
+      - uses: warmbuild/action@${ACTION_VERSION}
         with:
           select-tests: true   # optional
       - run: xcodebuild build -scheme App -destination 'generic/platform=iOS Simulator'`,
@@ -48,7 +48,7 @@ jobs:
       "Optional: `select-tests: true` selects the tests a pull request can reach; pushes and other events run everything. Pass `$WARMBUILD_ONLY_TESTING` to `xcodebuild test`.",
       "After the job, the summary shows hits, misses and where the job's time went; the dashboard keeps the history per repository.",
       "Reading the test results takes at most `report-budget` seconds (90); run `xcrun simctl shutdown all` after the tests so a busy Simulator does not slow it down.",
-      "Optional: the `mikitahimpel/warmbuild-action/test-cache` step between `build-for-testing` and `test-without-building` skips test targets whose built products passed before (see the Action's README).",
+      "Optional: the `warmbuild/action/test-cache` step between `build-for-testing` and `test-without-building` skips test targets whose built products passed before (see the Action's README).",
     ],
   },
   {
@@ -72,11 +72,11 @@ curl -fsSL ${SITE}/install.sh | sh`,
     intro: "Tells coding agents what the warmbuild commands do: status, start/stop, hits and misses, test selection, and the CI report commands (builds, report, findings, why-miss, tests --slow/--flaky).",
     file: "Claude Code",
     code: `mkdir -p ~/.claude/skills/warmbuild && curl -fsSL \\
-  https://raw.githubusercontent.com/mikitahimpel/warmbuild-action/${ACTION_VERSION}/skills/warmbuild/SKILL.md \\
+  https://raw.githubusercontent.com/warmbuild/action/${ACTION_VERSION}/skills/warmbuild/SKILL.md \\
   -o ~/.claude/skills/warmbuild/SKILL.md`,
     notes: [
       "For one repository, use `.claude/skills/warmbuild/` instead.",
-      `For other agents (Codex, Cursor), paste [the AGENTS.md snippet](https://github.com/mikitahimpel/warmbuild-action/blob/${ACTION_VERSION}/skills/warmbuild/AGENTS-snippet.md) into AGENTS.md.`,
+      `For other agents (Codex, Cursor), paste [the AGENTS.md snippet](https://github.com/warmbuild/action/blob/${ACTION_VERSION}/skills/warmbuild/AGENTS-snippet.md) into AGENTS.md.`,
       `No shell (Claude on the web, cloud agents)? Add the MCP server \`${MCP_URL}\` ([how](/docs/#mcp)).`,
     ],
   },

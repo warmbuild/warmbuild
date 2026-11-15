@@ -6,12 +6,12 @@ import { crashMarkdown } from "./Markdown.ts";
 // After the upload: the job's crashes in the job summary, with the earlier run that had the same
 // crash and a link to the full report on the dashboard; the full text in the step's log.
 
-// The dashboard of the stage the cache URL belongs to: warmbuild-cache-dev.… → warmbuild-dev.….
+// The dashboard of the stage the cache URL belongs to: cache-dev.<zone> → dev.<zone>, cache.<zone> → <zone>.
 export const dashboardOf = (cacheUrl: string): string | undefined => {
   try {
     const u = new URL(cacheUrl);
-    if (!/^warmbuild-cache[.-]/.test(u.hostname)) return undefined;
-    u.hostname = u.hostname.replace(/^warmbuild-cache([.-])/, "warmbuild$1");
+    if (!/^cache[.-]/.test(u.hostname)) return undefined;
+    u.hostname = u.hostname.replace(/^cache[.-]/, "");
     return u.origin;
   } catch {
     return undefined;

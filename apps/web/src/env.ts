@@ -6,7 +6,7 @@ export interface Env {
   readonly ASSETS?: Fetcher;
   readonly STAGE: string;
   readonly SESSION_SECRET: string;
-  // This Worker's public origin, e.g. https://warmbuild-dev.mikitahimpel.com.
+  // This Worker's public origin, e.g. https://warmbuild.dev.
   readonly PUBLIC_URL: string;
   readonly CACHE_URL: string;
   // The MCP Worker's origin, where /auth/mcp sends signed-in users back.

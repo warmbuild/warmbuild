@@ -7,7 +7,7 @@ import { githubRepository, repoRoot } from "./selection/Git.ts";
 import { formatModules, localAdvice } from "./modules/Local.ts";
 import { CredentialSource, httpTransport, Transport, TransportError } from "./Transport.ts";
 
-const DEFAULT_URL = "https://warmbuild-cache-dev.mikitahimpel.com";
+const DEFAULT_URL = "https://cache.warmbuild.dev";
 
 // Read-only: the login token (or a CI job's session) reads its own account's CI reports. The output
 // is short text by default; --json prints the API's data, whose shape is documented in

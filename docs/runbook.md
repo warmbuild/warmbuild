@@ -17,21 +17,22 @@ pp run --env-file .env.pass -- pnpm exec alchemy deploy --stage dev --no-input -
 ```
 
 `prod` is deployed by the owner only, the same way with `--stage prod`, from `main`. It needs its
-own GitHub App and vault items first (see *Prod* below).
+own GitHub App and vault items (`.env.pass.prod`, see *Prod* below):
+`pp run --env-file .env.pass.prod -- pnpm exec alchemy deploy --stage prod --no-input --yes`.
 
 Smoke test after a deploy:
 
 ```sh
-curl -s https://warmbuild-cache-dev.mikitahimpel.com/            # {"service":"warmbuild-cache-api","status":"ok"}
-curl -s https://warmbuild-dev.mikitahimpel.com/api/cli/config    # githubClientId is set
-curl -sI https://warmbuild-dev.mikitahimpel.com/auth/github/login | grep -i location   # github.com/login/oauth/authorize…
+curl -s https://cache-dev.warmbuild.dev/            # {"service":"warmbuild-cache-api","status":"ok"}
+curl -s https://dev.warmbuild.dev/api/cli/config    # githubClientId is set
+curl -s -o /dev/null -w "%{redirect_url}\n" https://dev.warmbuild.dev/auth/github/login   # github.com/login/oauth/authorize…
 ```
 
 Then run the macOS e2e by hand: `gh workflow run e2e-macos.yml --ref main`.
 
 ## Publish the Action
 
-Workflows use the Action from the public repository `mikitahimpel/warmbuild-action`, which holds
+Workflows use the Action from the public repository `warmbuild/action`, which holds
 only released builds: `action.yml`, `action/main.mjs`, `action/post.mjs`, the bundled client in
 `action/client/`, a README and the MIT license. Release from a clean `main` with your own `gh`
 login (no deploy keys or tokens):
@@ -112,12 +113,10 @@ Before the owner's first prod deploy:
 1. A prod GitHub App (callback `https://<web host>/auth/github/callback`, Setup URL `/setup` with
    *Redirect on update*, webhook `/github/webhook`, Device Flow on, permissions Metadata R,
    Organization members R, Email R, "Request user authorization during installation" off).
-2. Prod vault items, and a prod `.env.pass` (for example `.env.pass.prod`) pointing at them,
-   including a separate `Session/SECRET`.
-3. Hostnames: `warmbuild-cache.mikitahimpel.com` and `warmbuild.mikitahimpel.com` are reserved in
-   `alchemy.run.ts`. For warmbuild.dev, set `DOMAIN_ZONE=warmbuild.dev`, `CACHE_API_HOSTNAME` and
-   `WEB_HOSTNAME`, and update the App's URLs.
+2. The vault **Warmbuild Prod** (no agent access) with the items `.env.pass.prod` names:
+   `Cloudflare`, `Session`, `GitHub App`, the same fields as in **Warmbuild**.
+3. Hostnames: `warmbuild.dev`, `cache.warmbuild.dev` and `mcp.warmbuild.dev` are the prod
+   defaults in `alchemy.run.ts`; the prod App's URLs use `https://warmbuild.dev`.
 4. Approve the first tenants in the admin panel.
-5. Before customers on prod: publish the Action as `warmbuild/action` (run the publish script with
-   `ACTION_REPO=warmbuild/action`), and point `DEFAULT_URL`/`DEFAULT_WEB` in
-   `packages/client/src/cli.ts` and the `url` default in `action.yml` at prod.
+5. The client, the Action's `url` default and the setup snippets point at prod; `WARMBUILD_URL` (or
+   the Action's `url` input) points them at dev.
