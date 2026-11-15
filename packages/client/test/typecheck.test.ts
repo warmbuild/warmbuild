@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
 import type { CiReport } from "@warmbuild/api/CiReport";
 import { findings } from "@warmbuild/api/Findings";
 import { typecheckDiff, typecheckView } from "@warmbuild/api/Typecheck";
