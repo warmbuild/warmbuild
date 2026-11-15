@@ -2,9 +2,26 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { Console, Effect, Layer, Option } from "effect";
 import { Command, Flag } from "effect/cli";
-import { xcodeFromPlist } from "../Report.ts";
 import { CredentialSource, httpTransport, Transport } from "../Transport.ts";
 import { findXctestrun, forcedOff, keyOf, markdown, plan, testRunnerEnv, testTargets, type Destination, type KeyedTarget } from "./Plan.ts";
+
+// The selected Xcode's version.plist, read synchronously until this command moves to Effect
+// (xcode-version.ts has the Effect version).
+const xcodeFromPlistSync = (env: NodeJS.ProcessEnv): string | undefined => {
+  const developer =
+    env.DEVELOPER_DIR ||
+    spawnSync("xcode-select", ["-p"], { encoding: "utf8", timeout: 10_000 }).stdout?.trim();
+  if (!developer) return undefined;
+  const plist = `${developer}/../version.plist`;
+  const read = (key: string) =>
+    spawnSync("plutil", ["-extract", key, "raw", "-o", "-", plist], {
+      encoding: "utf8",
+      timeout: 10_000,
+    }).stdout?.trim();
+  const version = read("CFBundleShortVersionString");
+  const build = read("ProductBuildVersion");
+  return version && build ? `Xcode ${version} Build version ${build}` : undefined;
+};
 
 const DEFAULT_URL = "https://cache.warmbuild.dev";
 
@@ -88,7 +105,7 @@ const keyedTargets = (o: {
   if (!file) throw new Error(derivedData ? `no .xctestrun in ${derivedData}/Build/Products: run xcodebuild build-for-testing first` : "pass --derived-data or --xctestrun");
   const targets = testTargets(plist(file), file, derivedData);
   const inputs = {
-    xcode: xcodeFromPlist(process.env) ?? run("xcodebuild", ["-version"])?.trim().split("\n").join(" ") ?? "",
+    xcode: xcodeFromPlistSync(process.env) ?? run("xcodebuild", ["-version"])?.trim().split("\n").join(" ") ?? "",
     destination: resolveDestination(o.destination),
     env: testRunnerEnv(process.env),
     extra: o.extra,
