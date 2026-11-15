@@ -52,14 +52,17 @@ const repeated = (name: string, description: string) => Flag.String(name).pipe(F
 
 // The slowest, flaky or failing tests from the repository's CI reports, read with the login token.
 const testStatsOf = (repo: string, kind: TestKind, limit: number, asJson: boolean, flagUrl: string | undefined) => {
-  const url = flagUrl || process.env.WARMBUILD_URL || readCredentials()?.cacheUrl || DEFAULT_URL;
   const repository = process.env.GITHUB_ACTIONS ? undefined : githubRepository(repo);
-  return Effect.gen(function* () {
+  const work = Effect.gen(function* () {
     if (!process.env.GITHUB_ACTIONS && !repository) return yield* Effect.fail(new TransportError({ message: "this checkout has no GitHub origin", unavailable: false }));
     const tests = yield* (yield* Transport).tests(repository, kind, limit);
     yield* Console.log(asJson ? JSON.stringify(tests, null, 2) : formatTestStats(repository ?? process.env.GITHUB_REPOSITORY ?? "", kind, tests).join("\n"));
+  });
+  return Effect.gen(function* () {
+    const stored = yield* readCredentials();
+    const url = flagUrl || process.env.WARMBUILD_URL || stored?.cacheUrl || DEFAULT_URL;
+    return yield* work.pipe(Effect.provide(httpTransport(url).pipe(Layer.provide(CredentialSource.fromEnv))));
   }).pipe(
-    Effect.provide(httpTransport(url).pipe(Layer.provide(CredentialSource.fromEnv))),
     Effect.timeout("60 seconds"),
     Effect.catch((e) => Effect.sync(() => (process.stderr.write(`warmbuild: ${"message" in e ? e.message : String(e)}\n`), (process.exitCode = 1)))),
   );
@@ -107,7 +110,8 @@ export const testsCommand = Command.make(
       if (kinds.length === 1) return yield* testStatsOf(repo, kinds[0]!, o.limit, format === "json", Option.getOrUndefined(o.url));
       const base = resolveBase(repo, Option.getOrNull(o.base), process.env);
       const always = o.always.flatMap((a) => (a.startsWith("@") ? readFileSync(a.slice(1), "utf8").split("\n") : [a])).map((a) => a.trim()).filter(Boolean);
-      const url = Option.getOrUndefined(o.url) || process.env.WARMBUILD_URL || readCredentials()?.cacheUrl;
+      const stored = yield* readCredentials();
+      const url = Option.getOrUndefined(o.url) || process.env.WARMBUILD_URL || stored?.cacheUrl;
       if (o.hints && url) {
         const hints = yield* Effect.gen(function* () {
           return yield* (yield* Transport).testHints(process.env.GITHUB_ACTIONS ? undefined : githubRepository(repo));

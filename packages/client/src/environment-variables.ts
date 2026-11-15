@@ -40,4 +40,6 @@ export const githubWorkspace = optionalVariable("GITHUB_WORKSPACE");
 // launchd sets it to the job's label, so the daemon knows launchd restarts it.
 export const launchdServiceName = optionalVariable("XPC_SERVICE_NAME");
 export const searchPath = optionalVariable("PATH");
+// The xcconfig xcodebuild reads in this shell, beside the project's own.
+export const xcodeXcconfigFile = optionalVariable("XCODE_XCCONFIG_FILE");
 export const home = optionalVariable("HOME");

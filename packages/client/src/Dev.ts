@@ -1,112 +1,134 @@
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { Array as Arr, Clock, Effect, FileSystem, Order, Schema } from "effect";
+import { home as homeVariable, warmbuildHome } from "./environment-variables.ts";
+import {
+  exists,
+  readBytesIfPresent,
+  readJsonIfPresent,
+  readTextIfPresent,
+  realPathIfPresent,
+  writeAtomic,
+  writeIfChanged,
+} from "./files.ts";
 import { SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
+import { isAlive } from "./process-signals.ts";
+import { outputIfSucceeds, runCommand } from "./run-command.ts";
+import { type StatName, statNames, type TagCounters, zeroCounters } from "./Stats.ts";
 import { projectsOf, repoOf, repoRoot, worktreesOf } from "./Worktrees.ts";
-import { statNames, type StatName, type TagCounters } from "./Stats.ts";
 
 // The cache on a developer's Mac: one long-running server (a LaunchAgent), one xcconfig that every
 // Xcode and xcodebuild build reads, and the same prefix maps as CI so keys match what CI filled.
 
-export const devHome = () => process.env.WARMBUILD_HOME ?? join(homedir(), ".warmbuild");
+export const devHome: Effect.Effect<string> = Effect.map(
+  warmbuildHome,
+  (home) => home ?? join(homedir(), ".warmbuild"),
+);
 
-export const devPaths = (home = devHome()) => ({
-  home,
-  bin: join(home, "bin"),
-  bundle: join(home, "bin", "warmbuild.mjs"),
-  wrapper: join(home, "bin", "warmbuild"),
-  // Unix socket paths are limited to about 100 bytes.
-  socket: join(home, "warmbuild.sock").length < 100 ? join(home, "warmbuild.sock") : `/tmp/warmbuild-${process.getuid?.() ?? "user"}.sock`,
-  // One socket per worktree (slot), so the server can count each worktree's hits.
-  slots: join(home, "s").length < 90 ? join(home, "s") : `/tmp/warmbuild-${process.getuid?.() ?? "user"}-s`,
-  // Worktree → slot.
-  slotTable: join(home, "slots.json"),
-  // Each worktree's last build, from its slot's counters.
-  worktreeBuilds: join(home, "worktree-builds.json"),
-  store: join(home, "store"),
-  cas: join(home, "cas"),
-  xcconfig: join(home, "warmbuild.xcconfig"),
-  stats: join(home, "stats.json"),
-  lastBuild: join(home, "last-build.json"),
-  pid: join(home, "warmbuild.pid"),
-  log: join(home, "warmbuild.log"),
-  mode: join(home, "mode.json"),
-  running: join(home, "running.json"),
-  // Written by the daemon once its server answers and the xcconfig points at it: what `start` waits on.
-  ready: join(home, "ready.json"),
-  // The repositories `start` and `link` ran in; every worktree of each is mapped.
-  repos: join(home, "repos.json"),
-  // The projects of those repositories, as the daemon last wrote them into the xcconfig.
-  projects: join(home, "projects.json"),
-  // Settings the user edits: { "autoUpdate": false } turns the daily self-update off.
-  config: join(home, "config.json"),
-});
+// Unix socket paths are limited to about 104 bytes; the slot sockets add "/63.sock".
+const MAX_SOCKET_PATH = 100;
+const MAX_SLOTS_DIR = 90;
+
+const userTag = () => process.getuid?.() ?? "user";
+
+export const devPaths = (home: string) => {
+  const socket = join(home, "warmbuild.sock");
+  const slots = join(home, "s");
+  return {
+    home,
+    bin: join(home, "bin"),
+    bundle: join(home, "bin", "warmbuild.mjs"),
+    wrapper: join(home, "bin", "warmbuild"),
+    socket: socket.length < MAX_SOCKET_PATH ? socket : `/tmp/warmbuild-${userTag()}.sock`,
+    // One socket per worktree (slot), so the server can count each worktree's hits.
+    slots: slots.length < MAX_SLOTS_DIR ? slots : `/tmp/warmbuild-${userTag()}-s`,
+    // Worktree → slot.
+    slotTable: join(home, "slots.json"),
+    // Each worktree's last build, from its slot's counters.
+    worktreeBuilds: join(home, "worktree-builds.json"),
+    store: join(home, "store"),
+    cas: join(home, "cas"),
+    xcconfig: join(home, "warmbuild.xcconfig"),
+    stats: join(home, "stats.json"),
+    lastBuild: join(home, "last-build.json"),
+    pid: join(home, "warmbuild.pid"),
+    log: join(home, "warmbuild.log"),
+    mode: join(home, "mode.json"),
+    running: join(home, "running.json"),
+    // Written by the daemon once its server answers and the xcconfig points at it: what `start`
+    // waits on.
+    ready: join(home, "ready.json"),
+    // The repositories `start` and `link` ran in; every worktree of each is mapped.
+    repos: join(home, "repos.json"),
+    // The projects of those repositories, as the daemon last wrote them into the xcconfig.
+    projects: join(home, "projects.json"),
+    // Settings the user edits: { "autoUpdate": false } turns the daily self-update off.
+    config: join(home, "config.json"),
+  };
+};
 export type DevPaths = ReturnType<typeof devPaths>;
 
+// The paths under WARMBUILD_HOME (default ~/.warmbuild).
+export const currentDevPaths: Effect.Effect<DevPaths> = Effect.map(devHome, devPaths);
+
 export const AGENT_LABEL = "com.warmbuild.cache";
-export const agentPlistPath = () => join(homedir(), "Library", "LaunchAgents", `${AGENT_LABEL}.plist`);
 
-const writeAtomic = (path: string, text: string) => {
-  mkdirSync(dirname(path), { recursive: true });
-  const temp = `${path}.${process.pid}.tmp`;
-  writeFileSync(temp, text);
-  renameSync(temp, path);
-};
+export const userHome: Effect.Effect<string> = Effect.map(
+  homeVariable,
+  (home) => home ?? homedir(),
+);
 
-const readJson = <A>(path: string): A | undefined => {
-  try {
-    return JSON.parse(readFileSync(path, "utf8")) as A;
-  } catch {
-    return undefined;
-  }
-};
+export const launchAgentsDir: Effect.Effect<string> = Effect.map(userHome, (home) =>
+  join(home, "Library", "LaunchAgents"),
+);
 
-const git = (dir: string, args: ReadonlyArray<string>) => {
-  const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 10_000 });
-  return r.status === 0 ? r.stdout : undefined;
-};
+export const agentPlistPath: Effect.Effect<string> = Effect.map(launchAgentsDir, (dir) =>
+  join(dir, `${AGENT_LABEL}.plist`),
+);
+
+const writeState = (path: string, text: string) => writeAtomic(path, text).pipe(Effect.orDie);
+
+// git answers from local files; a stuck one must not stall `start` or the daemon.
+const GIT_TIMEOUT = "10 seconds";
 
 // The checkout a directory belongs to: CI maps the repository root (GITHUB_WORKSPACE), so the Mac
 // must map the same directory, not wherever the build was started.
-export const gitCheckout = (dir: string): string | undefined => {
-  const top = git(dir, ["rev-parse", "--show-toplevel"])?.trim();
-  try {
-    return top ? realpathSync(top) : undefined;
-  } catch {
-    return undefined;
-  }
-};
+export const gitCheckout = Effect.fn("gitCheckout")(function* (dir: string) {
+  const output = yield* outputIfSucceeds("git", ["-C", dir, "rev-parse", "--show-toplevel"], {
+    timeout: GIT_TIMEOUT,
+  });
+  const top = output?.trim();
+  return top ? yield* realPathIfPresent(top) : undefined;
+});
+
+const ReposFile = Schema.Struct({ repos: Schema.optional(Schema.Array(Schema.Unknown)) });
+
+const rootOfEntry = (entry: unknown) =>
+  Effect.gen(function* () {
+    if (typeof entry !== "string") return undefined;
+    if (!(yield* exists(entry))) return undefined;
+    return yield* repoRoot(entry);
+  });
 
 // The repositories whose worktrees are mapped, each once by its main checkout. Entries naming a
 // shared git directory (as 1.9.0 wrote them) or a worktree count as their repository.
-export const readRepos = (paths: DevPaths): Array<string> => {
-  const repos: Array<string> = [];
-  for (const entry of readJson<{ repos?: Array<string> }>(paths.repos)?.repos ?? []) {
-    const root = typeof entry === "string" && existsSync(entry) ? repoRoot(entry) : undefined;
-    if (root && !repos.includes(root)) repos.push(root);
-  }
-  return repos;
-};
+export const readRepos = Effect.fn("readRepos")(function* (paths: DevPaths) {
+  const file = yield* readJsonIfPresent(paths.repos, ReposFile);
+  const roots = yield* Effect.forEach(file?.repos ?? [], rootOfEntry);
+  return Arr.dedupe(roots.filter((root): root is string => root !== undefined));
+});
 
 // Adds the repository `dir` belongs to; returns it, or undefined outside a git checkout. Also
 // rewrites older entries in the same form.
-export const linkRepo = (paths: DevPaths, dir: string) => {
-  const repo = repoOf(dir);
+export const linkRepo = Effect.fn("linkRepo")(function* (paths: DevPaths, dir: string) {
+  const repo = yield* repoOf(dir);
   if (!repo) return undefined;
-  const repos = readRepos(paths);
-  if (!repos.includes(repo.root)) repos.push(repo.root);
-  const text = JSON.stringify({ repos }, null, 2);
-  let current: string | undefined;
-  try {
-    current = readFileSync(paths.repos, "utf8");
-  } catch {
-    current = undefined;
-  }
-  if (current !== text) writeAtomic(paths.repos, text);
+  const known = yield* readRepos(paths);
+  const repos = known.includes(repo.root) ? known : [...known, repo.root];
+  yield* writeIfChanged(paths.repos, JSON.stringify({ repos }, null, 2)).pipe(Effect.orDie);
   return repo;
-};
+});
 
 export interface Linked {
   // Every worktree of every linked repository.
@@ -121,189 +143,304 @@ export interface Linked {
 
 // Scanning a checkout's projects reads git and the file tree, so results are kept per worktree and
 // read again only after `maxAgeMs`.
-export type ProjectScans = Map<string, { readonly at: number; readonly projects: Map<string, string> }>;
+export type ProjectScans = Map<
+  string,
+  { readonly at: number; readonly projects: ReadonlyMap<string, string> }
+>;
 
-export const scanLinked = (paths: DevPaths, scans: ProjectScans = new Map(), now = Date.now(), maxAgeMs = 5 * 60_000): Linked => {
-  const worktrees = readRepos(paths).flatMap((r) => worktreesOf(r));
-  // How many worktrees have each project at each place. Worktrees on older branches may have a
-  // project somewhere else; the place most of them agree on wins (CI builds one of them), and a tie
-  // maps neither.
-  const places = new Map<string, Map<string, number>>();
-  for (const w of worktrees) {
-    let scan = scans.get(w);
-    if (!scan || now - scan.at > maxAgeMs) {
-      scan = { at: now, projects: projectsOf(w) };
-      scans.set(w, scan);
-    }
-    for (const [name, dir] of scan.projects) {
-      const counts = places.get(name) ?? new Map<string, number>();
-      counts.set(dir, (counts.get(dir) ?? 0) + 1);
-      places.set(name, counts);
-    }
-  }
-  for (const w of scans.keys()) if (!worktrees.includes(w)) scans.delete(w);
-  const projects = new Map<string, string>();
-  const conflicts: Array<string> = [];
-  for (const [name, counts] of [...places].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const ranked = [...counts].sort((a, b) => b[1] - a[1]);
-    if (ranked.length > 1 && ranked[0]![1] === ranked[1]![1]) conflicts.push(name);
-    else projects.set(name, ranked[0]![0]);
-  }
-  return { worktrees, projects, conflicts, unmappable: worktrees.filter((w) => /\s/.test(w)) };
+// Worktrees' projects rarely move; a moved one is picked up within this long.
+const PROJECT_SCAN_MAX_AGE_MS = 5 * 60_000;
+
+const scannedProjects = (scans: ProjectScans, worktree: string, now: number, maxAgeMs: number) =>
+  Effect.gen(function* () {
+    const cached = scans.get(worktree);
+    if (cached && now - cached.at <= maxAgeMs) return cached.projects;
+    const projects = yield* projectsOf(worktree);
+    scans.set(worktree, { at: now, projects });
+    return projects;
+  });
+
+interface ProjectPlace {
+  readonly name: string;
+  readonly dir: string;
+}
+
+type Placement =
+  | { readonly kind: "mapped"; readonly name: string; readonly dir: string }
+  | { readonly kind: "conflict"; readonly name: string };
+
+const byCountDescending = Order.flip(
+  Order.mapInput(Order.Number, (entry: readonly [string, number]) => entry[1]),
+);
+
+// Worktrees on older branches may have a project somewhere else; the place most of them agree on
+// wins (CI builds one of them), and a tie maps neither.
+const placementOf = (name: string, places: ReadonlyArray<ProjectPlace>): Placement => {
+  const counts = Arr.groupBy(places, (place) => place.dir);
+  const ranked = Arr.sort(
+    Object.entries(counts).map(([dir, same]) => [dir, same.length] as const),
+    byCountDescending,
+  );
+  const [first, second] = ranked;
+  if (second && first![1] === second[1]) return { kind: "conflict", name };
+  return { kind: "mapped", name, dir: first![0] };
 };
 
-export const readProjects = (paths: DevPaths) => new Map(Object.entries(readJson<Record<string, string>>(paths.projects) ?? {}));
+// How the linked worktrees' projects map, by majority per name, sorted by name.
+export const placeProjects = (places: ReadonlyArray<ProjectPlace>) => {
+  const byName = Arr.groupBy(places, (place) => place.name);
+  const names = Arr.sort(Object.keys(byName), Order.String);
+  const placements = names.map((name) => placementOf(name, byName[name]!));
+  const projects = new Map<string, string>();
+  for (const placement of placements) {
+    if (placement.kind === "mapped") projects.set(placement.name, placement.dir);
+  }
+  const conflicts = placements.filter((placement) => placement.kind === "conflict");
+  return { projects, conflicts: conflicts.map((placement) => placement.name) };
+};
+
+const forgetGoneWorktrees = (scans: ProjectScans, worktrees: ReadonlyArray<string>) => {
+  for (const worktree of [...scans.keys()]) {
+    if (!worktrees.includes(worktree)) scans.delete(worktree);
+  }
+};
+
+export const scanLinked = Effect.fn("scanLinked")(function* (
+  paths: DevPaths,
+  scans: ProjectScans = new Map(),
+  maxAgeMs: number = PROJECT_SCAN_MAX_AGE_MS,
+) {
+  const now = yield* Clock.currentTimeMillis;
+  const repos = yield* readRepos(paths);
+  const worktrees = (yield* Effect.forEach(repos, worktreesOf)).flat();
+  const places = yield* Effect.forEach(worktrees, (worktree) =>
+    Effect.map(scannedProjects(scans, worktree, now, maxAgeMs), (projects) =>
+      [...projects].map(([name, dir]) => ({ name, dir })),
+    ),
+  );
+  forgetGoneWorktrees(scans, worktrees);
+  const { projects, conflicts } = placeProjects(places.flat());
+  const linked: Linked = {
+    worktrees,
+    projects,
+    conflicts,
+    unmappable: worktrees.filter((worktree) => /\s/.test(worktree)),
+  };
+  return linked;
+});
+
+const ProjectsFile = Schema.Record(Schema.String, Schema.String);
+
+export const readProjects = Effect.fn("readProjects")(function* (paths: DevPaths) {
+  const projects = yield* readJsonIfPresent(paths.projects, ProjectsFile);
+  return new Map(Object.entries(projects ?? {}));
+});
 
 // Read by the projects' Warmbuild build step (Reminder.ts): set on every Mac that has Warmbuild,
 // running or stopped, so the step stays silent there.
 export const INSTALLED_SETTING = "WARMBUILD_INSTALLED = YES";
-const DISABLED = `// Warmbuild is stopped: builds run without the cache. \`warmbuild start\` turns it back on.\n${INSTALLED_SETTING}\n`;
+const DISABLED =
+  "// Warmbuild is stopped: builds run without the cache. `warmbuild start` turns it back on.\n" +
+  `${INSTALLED_SETTING}\n`;
 
 // Worktrees get sockets <slots>/0.sock … <slots>/63.sock; the rest share the main socket and are
 // only counted in the total.
 export const SLOTS = 64;
-export const slotSockets = (dir: string) => new Map(Array.from({ length: SLOTS }, (_, i) => [join(dir, `${i}.sock`), String(i)] as const));
+export const slotSockets = (dir: string) =>
+  new Map(Array.from({ length: SLOTS }, (_, slot) => [join(dir, `${slot}.sock`), String(slot)]));
 
-// Xcode's `:identifier` operator: every character other than a letter, digit or underscore becomes
-// an underscore, and a leading digit gets one in front.
-export const xcodeIdentifier = (s: string) => {
-  const id = s.replace(/[^A-Za-z0-9_]/g, "_");
-  return /^[0-9]/.test(id) ? `_${id}` : id;
+// Xcode's `:identifier` operator: every character other than a letter, digit or underscore
+// becomes an underscore, and a leading digit gets one in front.
+export const xcodeIdentifier = (text: string) => {
+  const identifier = text.replace(/[^A-Za-z0-9_]/g, "_");
+  return /^[0-9]/.test(identifier) ? `_${identifier}` : identifier;
 };
 
-export const readSlots = (paths: DevPaths): Record<string, number> => readJson<Record<string, number>>(paths.slotTable) ?? {};
+const SlotTableFile = Schema.Record(Schema.String, Schema.Number);
+export type SlotTable = Record<string, number>;
 
-// Keeps each worktree's slot while it exists, gives new worktrees free ones, and leaves out
-// worktrees whose identifiers collide (or have non-ASCII characters, which Xcode may treat
-// differently).
-export const assignSlots = (paths: DevPaths, worktrees: ReadonlyArray<string>) => {
-  const old = readSlots(paths);
-  const ids = new Map<string, Array<string>>();
-  for (const w of worktrees) {
-    const id = xcodeIdentifier(w);
-    ids.set(id, [...(ids.get(id) ?? []), w]);
-  }
-  const usable = worktrees.filter((w) => /^[\x20-\x7e]+$/.test(w) && !/\s/.test(w) && ids.get(xcodeIdentifier(w))!.length === 1);
-  const table: Record<string, number> = {};
+export const readSlots = Effect.fn("readSlots")(function* (paths: DevPaths) {
+  const table: SlotTable = { ...(yield* readJsonIfPresent(paths.slotTable, SlotTableFile)) };
+  return table;
+});
+
+const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
+
+// Worktrees Xcode can tell apart by identifier: printable ASCII (Xcode may treat other characters
+// differently), no spaces, and no other worktree with the same identifier.
+const slottable = (worktrees: ReadonlyArray<string>) => {
+  const byIdentifier = Arr.groupBy(worktrees, xcodeIdentifier);
+  return worktrees.filter(
+    (worktree) =>
+      PRINTABLE_ASCII.test(worktree) &&
+      !/\s/.test(worktree) &&
+      byIdentifier[xcodeIdentifier(worktree)]!.length === 1,
+  );
+};
+
+const validSlot = (slot: number | undefined): slot is number =>
+  slot !== undefined && slot >= 0 && slot < SLOTS;
+
+// Keeps each worktree's slot while it exists and gives new worktrees free ones, while there are.
+export const slotTable = (previous: Readonly<SlotTable>, worktrees: ReadonlyArray<string>) => {
+  const usable = slottable(worktrees);
+  const table: SlotTable = {};
   const taken = new Set<number>();
-  for (const w of usable) {
-    const n = old[w];
-    if (n !== undefined && n >= 0 && n < SLOTS && !taken.has(n)) {
-      table[w] = n;
-      taken.add(n);
+  for (const worktree of usable) {
+    const slot = previous[worktree];
+    if (validSlot(slot) && !taken.has(slot)) {
+      table[worktree] = slot;
+      taken.add(slot);
     }
   }
-  let next = 0;
-  for (const w of usable) {
-    if (table[w] !== undefined) continue;
-    while (taken.has(next)) next++;
-    if (next >= SLOTS) break;
-    table[w] = next;
-    taken.add(next);
+  const free = Arr.range(0, SLOTS - 1).filter((slot) => !taken.has(slot));
+  const newcomers = usable.filter((worktree) => table[worktree] === undefined);
+  for (const [worktree, slot] of Arr.zip(newcomers, free)) {
+    table[worktree] = slot;
   }
-  if (JSON.stringify(table) !== JSON.stringify(old)) writeAtomic(paths.slotTable, JSON.stringify(table, null, 2));
   return table;
 };
 
+export const assignSlots = Effect.fn("assignSlots")(function* (
+  paths: DevPaths,
+  worktrees: ReadonlyArray<string>,
+) {
+  const previous = yield* readSlots(paths);
+  const table = slotTable(previous, worktrees);
+  if (JSON.stringify(table) !== JSON.stringify(previous)) {
+    yield* writeState(paths.slotTable, JSON.stringify(table, null, 2));
+  }
+  return table;
+});
+
 export const CAS_PATH = "$(WARMBUILD_DERIVED_DATA)/CompilationCache.noindex";
 
-export const xcconfigText = (paths: DevPaths, projects: ReadonlyMap<string, string>, slots: Readonly<Record<string, number>> = {}) => {
-  const sockets = Object.entries(slots).map(([w, n]) => `WARMBUILD_SOCKET_${xcodeIdentifier(w)}=${join(paths.slots, `${n}.sock`)}`);
+const SERVICE_PATH_SETTING = "COMPILATION_CACHE_REMOTE_SERVICE_PATH=";
+
+const slotSettings = (paths: DevPaths, slots: Readonly<SlotTable>) =>
+  Object.entries(slots).map(
+    ([worktree, slot]) =>
+      `WARMBUILD_SOCKET_${xcodeIdentifier(worktree)}=${join(paths.slots, `${slot}.sock`)}`,
+  );
+
+const xcconfigLine = (setting: string) => {
+  const at = setting.indexOf("=");
+  return `${setting.slice(0, at)} = ${setting.slice(at + 1)}`;
+};
+
+export const xcconfigText = (
+  paths: DevPaths,
+  projects: ReadonlyMap<string, string>,
+  slots: Readonly<SlotTable> = {},
+) => {
+  const sockets = slotSettings(paths, slots);
+  const socket = sockets.length
+    ? `$(WARMBUILD_SOCKET_$(WARMBUILD_CHECKOUT:identifier):default=${paths.socket})`
+    : paths.socket;
   const settings = xcodebuildSettings({
-    socket: sockets.length ? `$(WARMBUILD_SOCKET_$(WARMBUILD_CHECKOUT:identifier):default=${paths.socket})` : paths.socket,
+    socket,
     // Each DerivedData folder keeps its own on-disk cache, where Xcode keeps it without Warmbuild.
-    // One shared folder would answer a worktree's lookups with what another worktree fetched, out of
-    // the server's sight, and `status` could not count them; the server's store is shared instead.
+    // One shared folder would answer a worktree's lookups with what another worktree fetched, out
+    // of the server's sight, and `status` could not count them; the server's store is shared
+    // instead.
     casPath: CAS_PATH,
     workspace: SOURCE_ROOT,
     projects,
-  }).flatMap((s) => (s.startsWith("COMPILATION_CACHE_REMOTE_SERVICE_PATH=") ? [...sockets, s] : [s]));
+  });
+  const withSockets = settings.flatMap((setting) =>
+    setting.startsWith(SERVICE_PATH_SETTING) ? [...sockets, setting] : [setting],
+  );
   return [
-    "// Written by warmbuild; `warmbuild stop` empties it. Same settings as the GitHub Action, except",
-    "// that each build maps its own checkout (found from SRCROOT) to /tmp/warmbuild/src.",
-    ...settings.map((s) => {
-      const at = s.indexOf("=");
-      return `${s.slice(0, at)} = ${s.slice(at + 1)}`;
-    }),
+    "// Written by warmbuild; `warmbuild stop` empties it. Same settings as the GitHub Action,",
+    "// except that each build maps its own checkout (found from SRCROOT) to /tmp/warmbuild/src.",
+    ...withSockets.map(xcconfigLine),
     INSTALLED_SETTING,
     "",
   ].join("\n");
 };
 
 // Returns true when the file changed.
-export const writeXcconfig = (
+export const writeXcconfig = Effect.fn("writeXcconfig")(function* (
   paths: DevPaths,
   enabled: boolean,
   projects: ReadonlyMap<string, string> = new Map(),
-  slots: Readonly<Record<string, number>> = {},
-) => {
-  if (enabled) writeAtomic(paths.projects, JSON.stringify(Object.fromEntries(projects), null, 2));
+  slots: Readonly<SlotTable> = {},
+) {
+  if (enabled) {
+    yield* writeState(paths.projects, JSON.stringify(Object.fromEntries(projects), null, 2));
+  }
   const text = enabled ? xcconfigText(paths, projects, slots) : DISABLED;
-  let current: string | undefined;
-  try {
-    current = readFileSync(paths.xcconfig, "utf8");
-  } catch {
-    current = undefined;
-  }
-  if (current === text) return false;
-  writeAtomic(paths.xcconfig, text);
-  return true;
-};
+  return yield* writeIfChanged(paths.xcconfig, text).pipe(Effect.orDie);
+});
 
-export const xcconfigEnabled = (paths: DevPaths) => {
-  try {
-    return readFileSync(paths.xcconfig, "utf8").includes("COMPILATION_CACHE_REMOTE_SERVICE_PATH");
-  } catch {
-    return false;
-  }
-};
+export const xcconfigEnabled = Effect.fn("xcconfigEnabled")(function* (paths: DevPaths) {
+  const text = yield* readTextIfPresent(paths.xcconfig);
+  return text?.includes("COMPILATION_CACHE_REMOTE_SERVICE_PATH") ?? false;
+});
+
+const CELLAR_NODE = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/;
 
 // An absolute node path that survives upgrades: Homebrew's versioned Cellar path disappears with
 // the next `brew upgrade node`, its opt link does not.
-export const stableNode = (node: string) => {
-  const real = realpathSync(node);
-  const m = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(real);
-  if (m) {
-    const opt = `${m[1]}/opt/${m[2]}/bin/node`;
-    try {
-      if (realpathSync(opt) === real) return opt;
-    } catch {
-      // No opt link: keep the real path.
-    }
-  }
-  return real;
-};
+export const stableNode = Effect.fn("stableNode")(function* (node: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const real = yield* fileSystem.realPath(node).pipe(Effect.orDie);
+  const match = CELLAR_NODE.exec(real);
+  if (!match) return real;
+  const opt = `${match[1]}/opt/${match[2]}/bin/node`;
+  const optTarget = yield* realPathIfPresent(opt);
+  return optTarget === real ? opt : real;
+});
+
+const copyBundle = (source: string, paths: DevPaths) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const installed = yield* realPathIfPresent(paths.bundle);
+    if (source === resolve(paths.bundle) || source === installed) return;
+    const temporary = `${paths.bundle}.${process.pid}.tmp`;
+    yield* fileSystem.copyFile(source, temporary);
+    yield* fileSystem.rename(temporary, paths.bundle);
+  });
 
 // Copies the running bundle to ~/.warmbuild/bin (install.sh puts it there already) and writes a
-// `warmbuild` wrapper with an absolute node path, so the LaunchAgent and Xcode scheme actions do not
-// depend on a shell's PATH.
-export const install = (paths: DevPaths, bundle = process.argv[1]!, node = process.execPath) => {
-  const source = realpathSync(bundle);
-  mkdirSync(paths.bin, { recursive: true });
-  if (source !== resolve(paths.bundle) && (!existsSync(paths.bundle) || source !== realpathSync(paths.bundle))) {
-    const temp = `${paths.bundle}.${process.pid}.tmp`;
-    cpSync(source, temp);
-    renameSync(temp, paths.bundle);
-  }
-  const nodePath = stableNode(node);
-  writeFileSync(paths.wrapper, `#!/bin/sh\nexec "${nodePath}" "${paths.bundle}" "$@"\n`);
-  chmodSync(paths.wrapper, 0o755);
+// `warmbuild` wrapper with an absolute node path, so the LaunchAgent and Xcode scheme actions do
+// not depend on a shell's PATH.
+export const install = Effect.fn("install")(function* (
+  paths: DevPaths,
+  bundle: string = process.argv[1]!,
+  node: string = process.execPath,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const source = yield* fileSystem.realPath(bundle);
+  yield* fileSystem.makeDirectory(paths.bin, { recursive: true });
+  yield* copyBundle(source, paths);
+  const nodePath = yield* stableNode(node);
+  yield* fileSystem.writeFileString(
+    paths.wrapper,
+    `#!/bin/sh\nexec "${nodePath}" "${paths.bundle}" "$@"\n`,
+  );
+  yield* fileSystem.chmod(paths.wrapper, 0o755);
   return { node: nodePath };
-};
+}, Effect.orDie);
 
 // The installed bundle's hash. The daemon records the one it runs, so `start` after an update
 // (install.sh or a new copy) restarts it on the new version.
-export const bundleHash = (paths: DevPaths) => {
-  try {
-    return createHash("sha256").update(readFileSync(paths.bundle)).digest("hex");
-  } catch {
-    return "";
-  }
-};
-export const readRunningHash = (paths: DevPaths) => readJson<{ bundle?: string }>(paths.running)?.bundle ?? "";
-export const writeRunningHash = (paths: DevPaths, hash: string) => writeAtomic(paths.running, JSON.stringify({ bundle: hash }));
+export const bundleHash = Effect.fn("bundleHash")(function* (paths: DevPaths) {
+  const bytes = yield* readBytesIfPresent(paths.bundle);
+  return bytes ? createHash("sha256").update(bytes).digest("hex") : "";
+});
 
-const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const RunningFile = Schema.Struct({ bundle: Schema.optional(Schema.String) });
+
+export const readRunningHash = Effect.fn("readRunningHash")(function* (paths: DevPaths) {
+  return (yield* readJsonIfPresent(paths.running, RunningFile))?.bundle ?? "";
+});
+
+export const writeRunningHash = (paths: DevPaths, hash: string) =>
+  writeState(paths.running, JSON.stringify({ bundle: hash }));
+
+const xml = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export const launchAgentPlist = (paths: DevPaths, node: string, write: boolean) => {
   const args = [node, paths.bundle, "daemon", ...(write ? ["--write"] : [])];
@@ -314,7 +451,7 @@ export const launchAgentPlist = (paths: DevPaths, node: string, write: boolean) 
   <key>Label</key><string>${AGENT_LABEL}</string>
   <key>ProgramArguments</key>
   <array>
-${args.map((a) => `    <string>${xml(a)}</string>`).join("\n")}
+${args.map((arg) => `    <string>${xml(arg)}</string>`).join("\n")}
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
@@ -327,9 +464,17 @@ ${args.map((a) => `    <string>${xml(a)}</string>`).join("\n")}
 `;
 };
 
-export const launchctl = (args: ReadonlyArray<string>) =>
-  spawnSync("/bin/launchctl", args, { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", timeout: 30_000 });
+// launchd can be slow to answer on a busy Mac, but never this slow when it works.
+const LAUNCHCTL_TIMEOUT = "30 seconds";
 
+// The exit code of /bin/launchctl; -1 when it could not run or timed out.
+export const launchctl = (args: ReadonlyArray<string>) =>
+  runCommand("/bin/launchctl", args, { timeout: LAUNCHCTL_TIMEOUT }).pipe(
+    Effect.map((result) => result.exitCode),
+    Effect.orElseSucceed(() => -1),
+  );
+
+// The user's GUI login session, where LaunchAgents run (uid 501 is the first macOS user).
 export const guiDomain = () => `gui/${process.getuid?.() ?? 501}`;
 
 // Counters of the last build. The server runs for days, so a build is a burst of cache traffic:
@@ -337,11 +482,24 @@ export const guiDomain = () => `gui/${process.getuid?.() ?? 501}`;
 export const IDLE_MS = 20_000;
 
 type Counters = Record<StatName, number>;
+
+const counterFields = Object.fromEntries(statNames.map((name) => [name, Schema.Number])) as {
+  readonly [K in StatName]: typeof Schema.Number;
+};
+const CountersSchema = Schema.Struct(counterFields);
+const TagCountersSchema = Schema.Struct({ hits: Schema.Number, misses: Schema.Number });
+
 export interface LastBuild {
   readonly startedAt: number;
   readonly endedAt: number;
   readonly counters: Counters;
 }
+const LastBuildSchema = Schema.Struct({
+  startedAt: Schema.Number,
+  endedAt: Schema.Number,
+  counters: CountersSchema,
+});
+
 export interface Tracker {
   previous?: Counters;
   base?: Counters;
@@ -349,165 +507,250 @@ export interface Tracker {
   last?: LastBuild;
 }
 
-const zero = (): Counters => Object.fromEntries(statNames.map((n) => [n, 0])) as Counters;
-const same = (a: Counters, b: Counters) => statNames.every((n) => a[n] === b[n]);
+const same = (a: Counters, b: Counters) => statNames.every((name) => a[name] === b[name]);
 
-// Feeds one snapshot of the server's cumulative counters; returns true when the last build changed.
-export const track = (t: Tracker, snapshot: Counters, now: number): boolean => {
-  const previous = t.previous;
-  t.previous = snapshot;
+const difference = (snapshot: Counters, base: Counters) =>
+  Object.fromEntries(statNames.map((name) => [name, snapshot[name] - base[name]])) as Counters;
+
+// Feeds one snapshot of the server's cumulative counters; returns true when the last build
+// changed.
+export const track = (tracker: Tracker, snapshot: Counters, now: number): boolean => {
+  const previous = tracker.previous;
+  tracker.previous = snapshot;
   if (!previous) {
     // The first snapshot after the daemon started: nothing to compare with yet.
-    t.changedAt = now;
+    tracker.changedAt = now;
     return false;
   }
   if (same(previous, snapshot)) return false;
   // The server restarted and its counters began again.
-  const restarted = statNames.some((n) => snapshot[n] < previous[n]);
-  if (restarted || !t.base || !t.last || now - t.changedAt > IDLE_MS) {
-    t.base = restarted ? zero() : previous;
-    t.last = { startedAt: now, endedAt: now, counters: zero() };
+  const restarted = statNames.some((name) => snapshot[name] < previous[name]);
+  const quietSince = now - tracker.changedAt > IDLE_MS;
+  if (restarted || !tracker.base || !tracker.last || quietSince) {
+    tracker.base = restarted ? zeroCounters() : previous;
+    tracker.last = { startedAt: now, endedAt: now, counters: zeroCounters() };
   }
-  t.changedAt = now;
-  const base = t.base;
-  t.last = { ...t.last, endedAt: now, counters: Object.fromEntries(statNames.map((n) => [n, snapshot[n] - base[n]])) as Counters };
+  tracker.changedAt = now;
+  tracker.last = { ...tracker.last, endedAt: now, counters: difference(snapshot, tracker.base) };
   return true;
 };
 
-export const summarize = (c: Counters) => {
-  const hits = c.kvLocalHits + c.kvRemoteHits + c.kvBundleHits;
-  const lookups = hits + c.kvMisses;
+export const summarize = (counters: Counters) => {
+  const hits = counters.kvLocalHits + counters.kvRemoteHits + counters.kvBundleHits;
+  const lookups = hits + counters.kvMisses;
   return {
     hits,
-    misses: c.kvMisses,
+    misses: counters.kvMisses,
     hitRate: lookups === 0 ? 0 : hits / lookups,
-    remoteHits: c.kvRemoteHits + c.kvBundleHits,
-    localHits: c.kvLocalHits,
-    mbDown: c.bytesDown / 1e6,
-    mbUp: c.bytesUp / 1e6,
-    httpFailures: c.httpFailures,
+    remoteHits: counters.kvRemoteHits + counters.kvBundleHits,
+    localHits: counters.kvLocalHits,
+    mbDown: counters.bytesDown / 1e6,
+    mbUp: counters.bytesUp / 1e6,
+    httpFailures: counters.httpFailures,
   };
 };
 
-export const readLastBuild = (paths: DevPaths) => readJson<LastBuild>(paths.lastBuild);
-export const writeLastBuild = (paths: DevPaths, last: LastBuild) => writeAtomic(paths.lastBuild, JSON.stringify(last));
-export const readStats = (paths: DevPaths) => readJson<Counters & { tags?: Record<string, TagCounters> }>(paths.stats);
+export const readLastBuild = (paths: DevPaths) =>
+  readJsonIfPresent(paths.lastBuild, LastBuildSchema);
 
-// Each worktree's last build, from its slot's running totals: a slot whose counts have not moved for
-// IDLE_MS starts a new build when they move again.
+export const writeLastBuild = (paths: DevPaths, last: LastBuild) =>
+  writeState(paths.lastBuild, JSON.stringify(last));
+
+const StatsFile = Schema.Struct({
+  ...counterFields,
+  tags: Schema.optional(Schema.Record(Schema.String, TagCountersSchema)),
+});
+
+export const readStats = (paths: DevPaths) => readJsonIfPresent(paths.stats, StatsFile);
+
+// Each worktree's last build, from its slot's running totals: a slot whose counts have not moved
+// for IDLE_MS starts a new build when they move again.
 export interface WorktreeBuild {
   readonly startedAt: number;
   readonly endedAt: number;
   readonly hits: number;
   readonly misses: number;
 }
-export interface SlotTracker {
-  // Per slot: the totals when its current build began, the last totals, and when they last moved.
-  slots: Map<string, { base: TagCounters; last: TagCounters; changedAt: number; build?: WorktreeBuild }>;
+const WorktreeBuildsFile = Schema.Record(
+  Schema.String,
+  Schema.Struct({
+    startedAt: Schema.Number,
+    endedAt: Schema.Number,
+    hits: Schema.Number,
+    misses: Schema.Number,
+  }),
+);
+
+interface SlotState {
+  // The totals when its current build began, the last totals, and when they last moved.
+  base: TagCounters;
+  last: TagCounters;
+  changedAt: number;
+  build?: WorktreeBuild;
 }
 
+export interface SlotTracker {
+  slots: Map<string, SlotState>;
+}
+
+const NO_COUNTS: TagCounters = { hits: 0, misses: 0 };
+
+const sameCounts = (a: TagCounters, b: TagCounters) => a.hits === b.hits && a.misses === b.misses;
+
+// Counts from before the daemon saw this slot (a restart of the server resets them to zero, so a
+// first sight right after a start is a build that just began).
+const firstSight = (totals: TagCounters, now: number): SlotState => ({
+  base: NO_COUNTS,
+  last: totals,
+  changedAt: now,
+  build: { startedAt: now, endedAt: now, hits: totals.hits, misses: totals.misses },
+});
+
+const advanceSlot = (slot: SlotState, totals: TagCounters, now: number) => {
+  const restarted = totals.hits < slot.last.hits || totals.misses < slot.last.misses;
+  if (restarted || now - slot.changedAt > IDLE_MS || !slot.build) {
+    slot.base = restarted ? NO_COUNTS : slot.last;
+    slot.build = { startedAt: now, endedAt: now, hits: 0, misses: 0 };
+  }
+  slot.last = totals;
+  slot.changedAt = now;
+  slot.build = {
+    ...slot.build,
+    endedAt: now,
+    hits: totals.hits - slot.base.hits,
+    misses: totals.misses - slot.base.misses,
+  };
+};
+
 // Returns the slots whose current build changed.
-export const trackSlots = (t: SlotTracker, tags: Record<string, TagCounters>, now: number): Array<string> => {
+export const trackSlots = (
+  tracker: SlotTracker,
+  tags: Readonly<Record<string, TagCounters>>,
+  now: number,
+): Array<string> => {
   const changed: Array<string> = [];
   for (const [tag, totals] of Object.entries(tags)) {
-    const s = t.slots.get(tag);
-    if (!s) {
-      // Counts from before the daemon saw this slot (a restart of the server resets them to zero,
-      // so a first sight right after a start is a build that just began).
-      t.slots.set(tag, { base: { hits: 0, misses: 0 }, last: totals, changedAt: now, build: { startedAt: now, endedAt: now, hits: totals.hits, misses: totals.misses } });
+    const slot = tracker.slots.get(tag);
+    if (!slot) {
+      tracker.slots.set(tag, firstSight(totals, now));
       changed.push(tag);
-      continue;
+    } else if (!sameCounts(slot.last, totals)) {
+      advanceSlot(slot, totals, now);
+      changed.push(tag);
     }
-    if (s.last.hits === totals.hits && s.last.misses === totals.misses) continue;
-    const restarted = totals.hits < s.last.hits || totals.misses < s.last.misses;
-    if (restarted || now - s.changedAt > IDLE_MS || !s.build) {
-      s.base = restarted ? { hits: 0, misses: 0 } : s.last;
-      s.build = { startedAt: now, endedAt: now, hits: 0, misses: 0 };
-    }
-    s.last = totals;
-    s.changedAt = now;
-    s.build = { ...s.build, endedAt: now, hits: totals.hits - s.base.hits, misses: totals.misses - s.base.misses };
-    changed.push(tag);
   }
   return changed;
 };
 
-export const readWorktreeBuilds = (paths: DevPaths) => readJson<Record<string, WorktreeBuild>>(paths.worktreeBuilds) ?? {};
-export const writeWorktreeBuilds = (paths: DevPaths, builds: Record<string, WorktreeBuild>) => writeAtomic(paths.worktreeBuilds, JSON.stringify(builds));
+export const readWorktreeBuilds = Effect.fn("readWorktreeBuilds")(function* (paths: DevPaths) {
+  const builds: Record<string, WorktreeBuild> = {
+    ...(yield* readJsonIfPresent(paths.worktreeBuilds, WorktreeBuildsFile)),
+  };
+  return builds;
+});
 
-export const readMode = (paths: DevPaths) => readJson<{ write: boolean }>(paths.mode) ?? { write: false };
-export const writeMode = (paths: DevPaths, write: boolean) => writeAtomic(paths.mode, JSON.stringify({ write }));
+export const writeWorktreeBuilds = (
+  paths: DevPaths,
+  builds: Readonly<Record<string, WorktreeBuild>>,
+) => writeState(paths.worktreeBuilds, JSON.stringify(builds));
+
+const ModeFile = Schema.Struct({ write: Schema.Boolean });
+
+export const readMode = Effect.fn("readMode")(function* (paths: DevPaths) {
+  return (yield* readJsonIfPresent(paths.mode, ModeFile)) ?? { write: false };
+});
+
+export const writeMode = (paths: DevPaths, write: boolean) =>
+  writeState(paths.mode, JSON.stringify({ write }));
 
 // The daemon's ready signal: its pid and bundle, so `start` does not take an older daemon's (or a
 // stale file) for the one it just started.
-export interface Ready {
-  readonly pid: number;
-  readonly bundle: string;
-}
-export const writeReady = (paths: DevPaths, ready: Ready) => writeAtomic(paths.ready, JSON.stringify(ready));
-export const readReady = (paths: DevPaths) => readJson<Ready>(paths.ready);
+const ReadySchema = Schema.Struct({ pid: Schema.Number, bundle: Schema.String });
+export type Ready = typeof ReadySchema.Type;
 
-export const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    // EPERM: it exists, under another user.
-    return (e as NodeJS.ErrnoException).code === "EPERM";
-  }
-};
+export const writeReady = (paths: DevPaths, ready: Ready) =>
+  writeState(paths.ready, JSON.stringify(ready));
+
+export const readReady = (paths: DevPaths) => readJsonIfPresent(paths.ready, ReadySchema);
+
+const readPidFile = (paths: DevPaths) =>
+  Effect.map(readTextIfPresent(paths.pid), (text) =>
+    text === undefined ? undefined : Number(text),
+  );
 
 // True while `pid` is the daemon the pid file names: a daemon that a newer one replaced must not
 // empty the xcconfig or remove the pid file on its way out.
-export const ownsPidFile = (paths: DevPaths, pid = process.pid) => {
-  try {
-    return Number(readFileSync(paths.pid, "utf8")) === pid;
-  } catch {
-    return false;
-  }
-};
+export const ownsPidFile = Effect.fn("ownsPidFile")(function* (
+  paths: DevPaths,
+  pid: number = process.pid,
+) {
+  return (yield* readPidFile(paths)) === pid;
+});
 
 // Whether the installed bundle's daemon is up: the ready signal names a live process running this
 // bundle, which is the one in the pid file.
-export const daemonReady = (paths: DevPaths, bundle = bundleHash(paths)) => {
-  const ready = readReady(paths);
-  return ready !== undefined && ready.bundle === bundle && alive(ready.pid) && ownsPidFile(paths, ready.pid) && xcconfigEnabled(paths);
-};
+export const daemonReady = Effect.fn("daemonReady")(function* (paths: DevPaths, bundle?: string) {
+  const expected = bundle ?? (yield* bundleHash(paths));
+  const ready = yield* readReady(paths);
+  if (ready === undefined || ready.bundle !== expected) return false;
+  if (!(yield* isAlive(ready.pid))) return false;
+  if (!(yield* ownsPidFile(paths, ready.pid))) return false;
+  return yield* xcconfigEnabled(paths);
+});
 
-export const runningPid = (paths: DevPaths) => {
-  try {
-    const pid = Number(readFileSync(paths.pid, "utf8"));
-    if (!Number.isInteger(pid) || pid <= 0) return undefined;
-    process.kill(pid, 0);
-    return pid;
-  } catch {
-    return undefined;
-  }
-};
+// The pid in the pid file while that process exists.
+export const runningPid = Effect.fn("runningPid")(function* (paths: DevPaths) {
+  const pid = yield* readPidFile(paths);
+  if (pid === undefined || !Number.isInteger(pid) || pid <= 0) return undefined;
+  return (yield* isAlive(pid)) ? pid : undefined;
+});
 
 // ~/.warmbuild/config.json, edited by hand or by `start` (repositories that declined the include).
-export interface DevConfig {
-  readonly autoUpdate?: boolean;
-  readonly noInclude?: ReadonlyArray<string>;
-}
-export const readConfig = (paths: DevPaths): DevConfig => readJson<DevConfig>(paths.config) ?? {};
-export const updateConfig = (paths: DevPaths, change: (c: DevConfig) => DevConfig) =>
-  writeAtomic(paths.config, `${JSON.stringify(change(readConfig(paths)), null, 2)}\n`);
+// Keys this version does not know are kept when `start` rewrites it.
+const DevConfigFile = Schema.StructWithRest(
+  Schema.Struct({
+    autoUpdate: Schema.optional(Schema.Boolean),
+    noInclude: Schema.optional(Schema.Array(Schema.String)),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+);
+export type DevConfig = typeof DevConfigFile.Type;
+
+export const readConfig = Effect.fn("readConfig")(function* (paths: DevPaths) {
+  const config: DevConfig = (yield* readJsonIfPresent(paths.config, DevConfigFile)) ?? {};
+  return config;
+});
+
+export const updateConfig = Effect.fn("updateConfig")(function* (
+  paths: DevPaths,
+  change: (config: DevConfig) => DevConfig,
+) {
+  const config = yield* readConfig(paths);
+  yield* writeState(paths.config, `${JSON.stringify(change(config), null, 2)}\n`);
+});
 
 // The xcodebuilds the daemon saw, newest last: where each built, with which DerivedData, whether
 // XCODE_XCCONFIG_FILE was set, and whether its worktree asked the cache anything while it ran.
 // `warmbuild doctor` and `status` read it to explain a low hit rate.
-export interface SeenBuild {
-  readonly pid: number;
-  readonly worktree?: string | undefined;
-  readonly project?: string | undefined;
-  readonly derivedData?: string | undefined;
-  readonly xcconfigEnv?: boolean | undefined;
-  readonly startedAt: number;
-  readonly endedAt?: number;
+const SeenBuildSchema = Schema.Struct({
+  pid: Schema.Number,
+  worktree: Schema.optional(Schema.UndefinedOr(Schema.String)),
+  project: Schema.optional(Schema.UndefinedOr(Schema.String)),
+  derivedData: Schema.optional(Schema.UndefinedOr(Schema.String)),
+  xcconfigEnv: Schema.optional(Schema.UndefinedOr(Schema.Boolean)),
+  startedAt: Schema.Number,
+  endedAt: Schema.optional(Schema.Number),
   // undefined: the worktree has no socket of its own, so it cannot be told.
-  readonly asked?: boolean | undefined;
-}
-export const seenBuildsPath = (paths: DevPaths) => join(paths.home, "builds-seen.json");
-export const readSeenBuilds = (paths: DevPaths): Array<SeenBuild> => readJson<Array<SeenBuild>>(seenBuildsPath(paths)) ?? [];
+  asked: Schema.optional(Schema.UndefinedOr(Schema.Boolean)),
+});
+export type SeenBuild = typeof SeenBuildSchema.Type;
 
+export const seenBuildsPath = (paths: DevPaths) => join(paths.home, "builds-seen.json");
+
+export const readSeenBuilds = Effect.fn("readSeenBuilds")(function* (paths: DevPaths) {
+  const builds = yield* readJsonIfPresent(seenBuildsPath(paths), Schema.Array(SeenBuildSchema));
+  return [...(builds ?? [])];
+});
+
+export const writeSeenBuilds = (paths: DevPaths, builds: ReadonlyArray<SeenBuild>) =>
+  writeState(seenBuildsPath(paths), JSON.stringify(builds));
