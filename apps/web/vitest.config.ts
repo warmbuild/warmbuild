@@ -28,6 +28,16 @@ export default defineConfig(async () => {
         },
       }),
     ],
-    test: { include: ["test/**/*.test.ts"], setupFiles: ["./test/setup.ts"] },
+    test: {
+      include: ["test/**/*.test.ts"],
+      setupFiles: ["./test/setup.ts"],
+      // With the module cache on disk, a test file's worker gets every module earlier files
+      // transformed in one WebSocket message (the Workers pool inlines the cached code). On a
+      // busy runner that is 28–35 MB, and workerd drops messages over 32 MiB, killing the worker.
+      fsModuleCache: false,
+      // Each test file starts its own workerd isolate and runs the D1 migrations; with every
+      // package's tests sharing four CPUs in CI, a test can pass the default 5 s.
+      testTimeout: 30_000,
+    },
   };
 });
