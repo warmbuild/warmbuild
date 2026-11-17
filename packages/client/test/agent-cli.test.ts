@@ -83,8 +83,9 @@ const report: StatusReport = {
         misses: 1,
         hitRate: 0.9,
       },
+      disk: { bytes: 4.2e9, derivedData: ["/Users/you/Library/Developer/Xcode/DerivedData/A"] },
     },
-    { path: "/Users/you/src/app-feature", counted: false, lastBuild: null },
+    { path: "/Users/you/src/app-feature", counted: false, lastBuild: null, disk: null },
   ],
   lastBuild: {
     startedAt: NOW - 60_000,
@@ -97,6 +98,13 @@ const report: StatusReport = {
     mbDown: 12.34,
     mbUp: 0,
     httpFailures: 3,
+    failedRequests: { network: 2, token: 1, key: 0, account: 0, server: 0 },
+  },
+  localTier: {
+    path: "/Users/you/.warmbuild/store",
+    bytes: 6.25e9,
+    measuredAt: NOW - 180_000,
+    lastGcAt: null,
   },
   diagnosis: null,
 };
@@ -114,10 +122,37 @@ describe("status --json", () => {
     expect(lines).toContain("Projects: App (ios), Kit (.)");
     expect(lines).toContain(
       "Last build (12 s ago), all worktrees: hits 9 (7 from Warmbuild, 2 local), misses 1, hit " +
-        "rate 90%, down 12.3 MB, up 0.0 MB, failed requests 3",
+        "rate 90%, down 12.3 MB, up 0.0 MB, failed requests 3 (network 2, token 1)",
     );
     expect(lines).toContain("  ~/src/app: 12 s ago, hits 9, misses 1, hit rate 90%");
-    expect(lines.at(-1)).toContain("1 worktree without a socket of their own");
+    expect(lines).toContain(
+      "  1 worktree without a socket of their own: their builds count only in the total",
+    );
+  });
+
+  it("shows the local tier, the disk per worktree and where to ask why a target missed", () => {
+    const lines = formatStatus(report, "/Users/you");
+    expect(lines).toContain(
+      "  why a target missed: warmbuild why-miss <target> compares it with the CI jobs that " +
+        "built it",
+    );
+    expect(lines).toContain(
+      "Local tier: 6.3 GB in ~/.warmbuild/store (measured 3 min ago); last GC: none (nothing " +
+        "sweeps the local tier yet)",
+    );
+    expect(lines).toContain("Disk per worktree (DerivedData): 4.2 GB in 1 worktree");
+    expect(lines).toContain("  ~/src/app: 4.2 GB");
+  });
+
+  it("says when the disk has not been measured yet", () => {
+    const unmeasured: StatusReport = {
+      ...report,
+      worktrees: report.worktrees.map((worktree) => ({ ...worktree, disk: null })),
+      localTier: { ...report.localTier, bytes: null, measuredAt: null },
+    };
+    const lines = formatStatus(unmeasured, "/Users/you");
+    expect(lines.join("\n")).toContain("Local tier: ~/.warmbuild/store, not measured yet");
+    expect(lines.join("\n")).not.toContain("Disk per worktree");
   });
 
   it.live("reports a cache that is off with exit 1, in the schema", () =>

@@ -49,6 +49,12 @@ import {
   writeXcconfig,
   xcconfigEnabled,
 } from "./Dev.ts";
+import {
+  DISK_MEASURE_EVERY_MS,
+  type DiskUsage,
+  measureDiskUsage,
+  readDiskUsage,
+} from "./disk-usage.ts";
 import { type Check, diagnose, firstProblem, formatChecks, lowHitRate } from "./Doctor.ts";
 import { home, launchdServiceName, searchPath } from "./environment-variables.ts";
 import { EXIT_ERROR, EXIT_OK, EXIT_TIMEOUT } from "./exit-codes.ts";
@@ -219,6 +225,8 @@ interface DaemonState {
   slots: SlotTable;
   readonly slotTracker: SlotTracker;
   readonly tracker: Tracker;
+  // When the disk usage was last measured (disk-usage.ts).
+  diskMeasuredAt: number;
 }
 
 const modeName = (write: boolean) => (write ? "read-write" : "read-only");
@@ -354,6 +362,22 @@ const tick = (state: DaemonState) =>
     Effect.catchCause((cause) => Console.error(`warmbuild: ${messageOf(Cause.squash(cause))}`)),
   );
 
+// How often the daemon's disk fiber looks whether a measurement is due.
+const DISK_CHECK = "1 minute";
+
+// Measures the local tier and each worktree's DerivedData every DISK_MEASURE_EVERY_MS, once the
+// worktrees have been scanned. In a fiber of its own: du can take minutes, the tick must not wait.
+const measureDiskWhenDue = (state: DaemonState) =>
+  Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const scanned = state.scannedAt > 0;
+    if (!scanned || now - state.diskMeasuredAt < DISK_MEASURE_EVERY_MS) return;
+    state.diskMeasuredAt = now;
+    yield* measureDiskUsage(state.paths, state.worktrees, now);
+  }).pipe(
+    Effect.catch((error) => Console.error(`warmbuild: disk usage not measured: ${error.message}`)),
+  );
+
 const serveArgs = (paths: DevPaths, url: string, write: boolean) => [
   "--socket",
   paths.socket,
@@ -428,6 +452,7 @@ const initialState = (
   slots: {},
   slotTracker: { slots: new Map() },
   tracker: { changedAt: 0 },
+  diskMeasuredAt: 0,
 });
 
 // A newer daemon that replaced this one owns the xcconfig and the pid file now.
@@ -462,6 +487,8 @@ export const runDaemon = Effect.fn("runDaemon")(function* (options: DaemonOption
       // scope.
       const loop = Effect.repeat(tick(state), Schedule.fixed(TICK));
       yield* Effect.forkScoped(Effect.interruptible(loop));
+      const diskLoop = Effect.repeat(measureDiskWhenDue(state), Schedule.spaced(DISK_CHECK));
+      yield* Effect.forkScoped(Effect.interruptible(diskLoop));
       return yield* supervise(serveArgs(paths, url, options.write));
     }),
   );
@@ -1049,10 +1076,16 @@ const hitRateOf = (build: { readonly hits: number; readonly misses: number }) =>
   return lookups === 0 ? 0 : build.hits / lookups;
 };
 
+const diskOf = (usage: DiskUsage | undefined, worktree: string) => {
+  const measured = usage?.worktrees.find((entry) => entry.path === worktree);
+  return measured ? { bytes: measured.bytes, derivedData: measured.derivedData } : null;
+};
+
 const worktreeStatuses = (
   worktrees: ReadonlyArray<string>,
   builds: Readonly<Record<string, WorktreeBuild>>,
   slots: Readonly<SlotTable>,
+  usage: DiskUsage | undefined,
 ) =>
   worktrees.map((worktree) => {
     const build = builds[worktree];
@@ -1062,6 +1095,22 @@ const worktreeStatuses = (
       // a worktree's builds count only in the total.
       counted: slots[worktree] !== undefined,
       lastBuild: build ? { ...build, hitRate: hitRateOf(build) } : null,
+      disk: diskOf(usage, worktree),
+    };
+  });
+
+// The hook for the local tier's garbage collection: `warmbuild gc` (branch feat/local-tier-gc)
+// records its sweeps; read the last one's time here once it lands. Until then nothing sweeps the
+// local tier, so there is no last GC to report.
+const lastLocalTierGc = (_paths: DevPaths): Effect.Effect<number | null> => Effect.succeed(null);
+
+const localTierStatus = (paths: DevPaths, usage: DiskUsage | undefined) =>
+  Effect.gen(function* () {
+    return {
+      path: paths.store,
+      bytes: usage?.localTierBytes ?? null,
+      measuredAt: usage?.measuredAt ?? null,
+      lastGcAt: yield* lastLocalTierGc(paths),
     };
   });
 
@@ -1090,6 +1139,7 @@ const statusReport = Effect.fn("statusReport")(function* (
   const judged: Judged | undefined = (here ? builds[here] : undefined) ?? summary;
   const httpFailures = summary?.httpFailures ?? 0;
   const diagnosis = yield* diagnosisFor(paths, options, serving, judged, httpFailures);
+  const usage = yield* readDiskUsage(paths);
   const report: StatusReport = {
     schemaVersion: STATUS_SCHEMA_VERSION,
     generatedAt: now,
@@ -1106,9 +1156,10 @@ const statusReport = Effect.fn("statusReport")(function* (
     projects: Object.fromEntries(linked.projects),
     conflicts: linked.conflicts,
     unmappable: linked.unmappable,
-    worktrees: worktreeStatuses(linked.worktrees, builds, yield* readSlots(paths)),
+    worktrees: worktreeStatuses(linked.worktrees, builds, yield* readSlots(paths), usage),
     lastBuild:
       last && summary ? { startedAt: last.startedAt, endedAt: last.endedAt, ...summary } : null,
+    localTier: yield* localTierStatus(paths, usage),
     diagnosis: diagnosis
       ? { id: diagnosis.id, detail: diagnosis.detail, fix: diagnosis.fix ?? null }
       : null,

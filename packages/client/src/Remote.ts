@@ -10,7 +10,7 @@ import {
   Schedule,
   Semaphore,
 } from "effect";
-import { Stats } from "./Stats.ts";
+import { failureStat, Stats } from "./Stats.ts";
 import { Transport, TransportError } from "./Transport.ts";
 
 const { Op, Status } = Protocol;
@@ -154,13 +154,16 @@ const makeRemote = (options: RemoteOptions) =>
         Effect.timeoutOrElse({
           duration: timeoutFor(bytes),
           orElse: () =>
-            Effect.fail(new TransportError({ message: "timed out", unavailable: false })),
+            Effect.fail(
+              new TransportError({ message: "timed out", unavailable: false, reason: "network" }),
+            ),
         }),
       );
 
     const giveUp = (ops: ReadonlyArray<Protocol.BatchOp>, error: TransportError) =>
       Effect.gen(function* () {
         stats.add("httpFailures");
+        stats.add(failureStat(error.reason));
         if (error.unavailable) offUntil = Date.now() + cooldownMs;
         if (lastWarning !== error.message) {
           lastWarning = error.message;

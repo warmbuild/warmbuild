@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { DISK_MEASURE_EVERY_MS } from "./disk-usage.ts";
 import { SOURCE_ROOT } from "./Flags.ts";
 
 // What `warmbuild status` reports. The text and `--json` are both made from one StatusReport, so
@@ -24,6 +25,20 @@ const WorktreeStatus = Schema.Struct({
   // count only in the total.
   counted: Schema.Boolean,
   lastBuild: Schema.NullOr(Schema.Struct(HitCounts)),
+  // What the worktree costs on disk: its DerivedData folders, at the last measurement (the
+  // daemon measures every 10 minutes); null before the first.
+  disk: Schema.NullOr(
+    Schema.Struct({ bytes: Schema.Number, derivedData: Schema.Array(Schema.String) }),
+  ),
+});
+
+// httpFailures by reason (Stats.ts's FailureReason).
+const FailedRequests = Schema.Struct({
+  network: Schema.Number,
+  token: Schema.Number,
+  key: Schema.Number,
+  account: Schema.Number,
+  server: Schema.Number,
 });
 
 const LastBuildStatus = Schema.Struct({
@@ -33,6 +48,17 @@ const LastBuildStatus = Schema.Struct({
   mbDown: Schema.Number,
   mbUp: Schema.Number,
   httpFailures: Schema.Number,
+  failedRequests: FailedRequests,
+});
+
+const LocalTier = Schema.Struct({
+  // The server's store, shared by every worktree.
+  path: Schema.String,
+  // Its size at the last measurement, and when that was; null before the first.
+  bytes: Schema.NullOr(Schema.Number),
+  measuredAt: Schema.NullOr(Schema.Number),
+  // When garbage collection last swept it; null while nothing sweeps it.
+  lastGcAt: Schema.NullOr(Schema.Number),
 });
 
 const Diagnosis = Schema.Struct({
@@ -63,6 +89,7 @@ export const StatusReport = Schema.Struct({
   unmappable: Schema.Array(Schema.String),
   worktrees: Schema.Array(WorktreeStatus),
   lastBuild: Schema.NullOr(LastBuildStatus),
+  localTier: LocalTier,
   // The likely cause when the cache is off or the last build hit little, with its fix.
   diagnosis: Schema.NullOr(Diagnosis),
 });
@@ -120,16 +147,35 @@ const mappingLines = (report: StatusReport) => [
   ...report.unmappable.map((path) => `  not mapped (space in the path): ${path}`),
 ];
 
-const lastBuildLine = (report: StatusReport) => {
+const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
+
+type LastBuild = NonNullable<StatusReport["lastBuild"]>;
+
+// "network 10, token 3": the reasons that occurred.
+const failureReasons = (failed: LastBuild["failedRequests"]) =>
+  Object.entries(failed)
+    .filter(([, count]) => count > 0)
+    .map(([reason, count]) => `${reason} ${count}`)
+    .join(", ");
+
+const failedPart = (last: LastBuild) => {
+  if (!last.httpFailures) return "";
+  const reasons = failureReasons(last.failedRequests);
+  return `, failed requests ${last.httpFailures}${reasons ? ` (${reasons})` : ""}`;
+};
+
+const WHY_MISS_HINT =
+  "  why a target missed: warmbuild why-miss <target> compares it with the CI jobs that built it";
+
+const lastBuildLines = (report: StatusReport) => {
   const last = report.lastBuild;
-  if (!last) return "Last build: none seen yet";
-  const failed = last.httpFailures ? `, failed requests ${last.httpFailures}` : "";
-  return (
+  if (!last) return ["Last build: none seen yet"];
+  const line =
     `Last build (${ago(report.generatedAt - last.endedAt)}), all worktrees: hits ${last.hits} ` +
     `(${last.remoteHits} from Warmbuild, ${last.localHits} local), misses ${last.misses}, hit ` +
     `rate ${percentOf(last.hitRate)}, down ${last.mbDown.toFixed(1)} MB, up ` +
-    `${last.mbUp.toFixed(1)} MB${failed}`
-  );
+    `${last.mbUp.toFixed(1)} MB${failedPart(last)}`;
+  return last.misses > 0 ? [line, WHY_MISS_HINT] : [line];
 };
 
 type BuiltWorktree = StatusReport["worktrees"][number] & {
@@ -164,6 +210,55 @@ const worktreeLines = (report: StatusReport, home: string) => {
   ];
 };
 
+const lastGcPart = (report: StatusReport) =>
+  report.localTier.lastGcAt === null
+    ? "last GC: none (nothing sweeps the local tier yet)"
+    : `last GC ${ago(report.generatedAt - report.localTier.lastGcAt)}`;
+
+const localTierLine = (report: StatusReport, home: string) => {
+  const tier = report.localTier;
+  const where = tilde(tier.path, home);
+  if (tier.bytes === null || tier.measuredAt === null) {
+    const every = `every ${DISK_MEASURE_EVERY_MS / 60_000} min`;
+    return `Local tier: ${where}, not measured yet (${every}); ${lastGcPart(report)}`;
+  }
+  const measured = ago(report.generatedAt - tier.measuredAt);
+  return (
+    `Local tier: ${gigabytes(tier.bytes)} in ${where} (measured ${measured}); ` +
+    lastGcPart(report)
+  );
+};
+
+// The worktrees that cost the most disk are listed by name; the rest in the total.
+const LARGEST_WORKTREES = 5;
+
+type MeasuredWorktree = StatusReport["worktrees"][number] & {
+  readonly disk: NonNullable<StatusReport["worktrees"][number]["disk"]>;
+};
+
+const isMeasured = (worktree: StatusReport["worktrees"][number]): worktree is MeasuredWorktree =>
+  worktree.disk !== null;
+
+const worktreeDiskLine = (home: string) => (worktree: MeasuredWorktree) =>
+  `  ${tilde(worktree.path, home)}: ${gigabytes(worktree.disk.bytes)}`;
+
+const worktreeCount = (count: number) => `${count} worktree${count === 1 ? "" : "s"}`;
+
+const diskLines = (report: StatusReport, home: string) => {
+  const measured = report.worktrees
+    .filter(isMeasured)
+    .sort((a, b) => b.disk.bytes - a.disk.bytes);
+  if (measured.length === 0) return [];
+  const total = measured.reduce((sum, worktree) => sum + worktree.disk.bytes, 0);
+  const largest = measured.slice(0, LARGEST_WORKTREES);
+  const rest = measured.length - largest.length;
+  return [
+    `Disk per worktree (DerivedData): ${gigabytes(total)} in ${worktreeCount(measured.length)}`,
+    ...largest.map(worktreeDiskLine(home)),
+    ...(rest > 0 ? [`  and ${rest} more`] : []),
+  ];
+};
+
 const diagnosisLines = (report: StatusReport) => {
   const diagnosis = report.diagnosis;
   if (!diagnosis) return [];
@@ -180,7 +275,9 @@ export const formatStatus = (report: StatusReport, home: string): ReadonlyArray<
   accountLine(report),
   sourceRootLine(report),
   ...mappingLines(report),
-  lastBuildLine(report),
+  ...lastBuildLines(report),
   ...worktreeLines(report, home),
+  localTierLine(report, home),
+  ...diskLines(report, home),
   ...diagnosisLines(report),
 ];

@@ -248,11 +248,29 @@ Warmbuild 1.11.0: on (read-only), pid 4242
 Account: acme (token until 2/10/2027)
 Source root: /tmp/warmbuild/src → /Users/you/src/your-app (for #filePath and the debugger; keys do not depend on it)
 Projects: App (ios), AppKit (Packages/AppKit)
-Last build (12 s ago), all worktrees: hits 1840 (1795 from Warmbuild, 45 local), misses 31, hit rate 98%, down 412.6 MB, up 0.0 MB
+Last build (12 s ago), all worktrees: hits 1840 (1795 from Warmbuild, 45 local), misses 31, hit rate 98%, down 412.6 MB, up 0.0 MB, failed requests 2 (network 2)
+  why a target missed: warmbuild why-miss <target> compares it with the CI jobs that built it
 Worktrees: 13, 2 built since the cache started
   ~/src/your-app: 12 s ago, hits 1840, misses 31, hit rate 98%
   ~/src/your-app-feature: 6 min ago, hits 1702, misses 169, hit rate 91%
+Local tier: 6.2 GB in ~/.warmbuild/store (measured 4 min ago); last GC: none (nothing sweeps the local tier yet)
+Disk per worktree (DerivedData): 48.1 GB in 13 worktrees
+  ~/src/your-app: 6.3 GB
+  ~/src/your-app-feature: 5.9 GB
+  …
+  and 8 more
 ```
+
+- **Failed requests** are counted by reason: `network` (offline, timed out), `token` (not signed
+  in, token expired or revoked: `warmbuild login`), `key` (the server rejected a key or body),
+  `account` (not approved yet, quota used up, Warmbuild switched off) and `server` (an error
+  answer). A failed request is a miss from Warmbuild; the build goes on with this Mac's cache.
+- **Local tier** is the server's store, shared by every worktree. **Disk per worktree** is each
+  worktree's DerivedData: Xcode's default folders whose project is in the worktree, and any
+  `-derivedDataPath` the daemon saw its builds use (a folder two worktrees share counts for both).
+  The daemon measures both with `du` every 10 minutes, in the background, so `status` stays quick;
+  they show once it has measured.
+- **Last GC** stays `none` until garbage collection of the local tier ships (`warmbuild gc`).
 
 `warmbuild status --json` prints the same for scripts and coding agents; the exit code is 0 when
 the cache is on, 1 when it is off. The JSON is a stable interface: `schemaVersion` (now `1`) is
@@ -269,8 +287,9 @@ release. Fields (times in Unix ms):
 | `sourceRoot` | where `/tmp/warmbuild/src` points, or `null` |
 | `checkouts`, `unmappable` | every mapped worktree; worktrees with a space in their path (not mapped) |
 | `repositories`, `projects`, `conflicts` | linked repositories; project name → folder below the checkout root (`""` for the root); names at two places in as many worktrees each (not mapped) |
-| `worktrees[]` | `path`, `counted` (has its own socket), `lastBuild` (`startedAt`, `endedAt`, `hits`, `misses`, `hitRate`) or `null` |
-| `lastBuild` | all worktrees together: `startedAt`, `endedAt`, `hits`, `misses`, `hitRate` (0–1), `remoteHits`, `localHits`, `mbDown`, `mbUp`, `httpFailures`; or `null` |
+| `worktrees[]` | `path`, `counted` (has its own socket), `lastBuild` (`startedAt`, `endedAt`, `hits`, `misses`, `hitRate`) or `null`, `disk` (`bytes`, `derivedData[]`: its DerivedData at the last measurement) or `null` |
+| `lastBuild` | all worktrees together: `startedAt`, `endedAt`, `hits`, `misses`, `hitRate` (0–1), `remoteHits`, `localHits`, `mbDown`, `mbUp`, `httpFailures`, `failedRequests` (`network`, `token`, `key`, `account`, `server`); or `null` |
+| `localTier` | `path`, `bytes` and `measuredAt` (`null` before the first measurement), `lastGcAt` (`null` while nothing sweeps it) |
 | `diagnosis` | `{id, detail, fix}` (see below) or `null` |
 
 ### Scripts and coding agents
@@ -315,7 +334,7 @@ Runs every check and prints `ok` or `!!` with the fix for each (exit 1 when some
 | The server is not running, does not answer, or runs an older version than the one installed | `warmbuild start` |
 | A newer release is out | `warmbuild update` |
 | Not signed in, or the token expired | `warmbuild login` |
-| Requests to Warmbuild failed in the last build (account not approved, offline) | read `~/.warmbuild/warmbuild.log` |
+| Requests to Warmbuild failed in the last build (account not approved, offline; `status` counts them by reason) | read `~/.warmbuild/warmbuild.log` |
 | A recent `xcodebuild` did not use the xcconfig (no `XCODE_XCCONFIG_FILE`, no include, no cache traffic), or this shell and project have neither | `warmbuild start --add-include`, or export `XCODE_XCCONFIG_FILE` |
 | The project includes the xcconfig but builds Swift packages, and this shell (or the last build here) has no `XCODE_XCCONFIG_FILE` | export `XCODE_XCCONFIG_FILE` |
 | A project in this checkout is not mapped to `/tmp/warmbuild/src` (the linked worktrees disagree on where it is) | `warmbuild status`; check out the default branch in the other worktrees |

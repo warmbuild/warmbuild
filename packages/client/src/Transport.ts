@@ -18,11 +18,14 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { HttpApiClient, HttpApiMiddleware } from "effect/http-api";
 import { readCredentials, SecretStore } from "./Credentials.ts";
 import { oidcRequestToken, oidcRequestUrl, warmbuildToken } from "./environment-variables.ts";
+import { FailureReason } from "./Stats.ts";
 
 export class TransportError extends Schema.TaggedError<TransportError>()("TransportError", {
   message: Schema.String,
   // The service said no for a while (not approved, over quota, switched off): stop asking.
   unavailable: Schema.Boolean,
+  // Set for every failed request; absent for errors that are no request (a missing --repo).
+  reason: Schema.optional(FailureReason),
 }) {}
 
 export interface RepositorySummary {
@@ -85,7 +88,10 @@ const requestOidcToken = (client: HttpClient.HttpClient, url: string, bearer: st
     const body = yield* Schema.decodeUnknownEffect(OidcToken)(yield* response.json);
     return body.value;
   }).pipe(
-    Effect.mapError((error) => new TransportError({ message: String(error), unavailable: false })),
+    Effect.mapError(
+      (error) =>
+        new TransportError({ message: String(error), unavailable: false, reason: "token" }),
+    ),
   );
 
 const credentialFromEnvironment = (client: HttpClient.HttpClient) =>
@@ -99,7 +105,11 @@ const credentialFromEnvironment = (client: HttpClient.HttpClient) =>
     const environmentToken = yield* warmbuildToken;
     const apiToken = environmentToken ?? (yield* readCredentials())?.token;
     if (apiToken) return { kind: "apiToken", token: apiToken } as const;
-    return yield* new TransportError({ message: NO_CREDENTIALS, unavailable: true });
+    return yield* new TransportError({
+      message: NO_CREDENTIALS,
+      unavailable: true,
+      reason: "token",
+    });
   });
 
 export class CredentialSource extends Context.Service<
@@ -135,7 +145,17 @@ const messageOf = (error: unknown) =>
     ? error.message
     : String((error as { message?: string })?.message ?? error);
 
-const toTransportError = (error: unknown): TransportError => {
+// The HTTP client's failures: no answer (offline, DNS, refused) is the network's, a request it
+// could not encode is the key's, an answer it could not take is the server's.
+const httpClientReason = (error: unknown): FailureReason => {
+  const reason = tagOf((error as { reason?: unknown }).reason);
+  if (reason === "TransportError" || reason === "InvalidUrlError") return "network";
+  if (reason === "EncodeError") return "key";
+  return "server";
+};
+
+// Every failure of a call to the API, with its reason.
+export const toTransportError = (error: unknown): TransportError => {
   switch (tagOf(error)) {
     case "TransportError":
       return error as TransportError;
@@ -143,21 +163,44 @@ const toTransportError = (error: unknown): TransportError => {
       return new TransportError({
         message: "this account is not approved for Warmbuild yet",
         unavailable: true,
+        reason: "account",
       });
     case "QuotaExceeded":
       return new TransportError({
         message: `quota used up: ${(error as { quota: string }).quota}`,
         unavailable: true,
+        reason: "account",
       });
     case "CacheDisabled":
-      return new TransportError({ message: "Warmbuild is switched off", unavailable: true });
+      return new TransportError({
+        message: "Warmbuild is switched off",
+        unavailable: true,
+        reason: "account",
+      });
     case "Unauthorized":
       return new TransportError({
         message: `unauthorized: ${messageOf(error)}`,
         unavailable: false,
+        reason: "token",
+      });
+    case "BadBatch":
+      return new TransportError({
+        message: `rejected: ${messageOf(error)}`,
+        unavailable: false,
+        reason: "key",
+      });
+    case "HttpClientError":
+      return new TransportError({
+        message: messageOf(error),
+        unavailable: false,
+        reason: httpClientReason(error),
       });
     default:
-      return new TransportError({ message: messageOf(error), unavailable: false });
+      return new TransportError({
+        message: messageOf(error),
+        unavailable: false,
+        reason: "server",
+      });
   }
 };
 
@@ -165,7 +208,11 @@ const decodeBatchResults = (bytes: Uint8Array) =>
   Effect.try({
     try: () => Protocol.decodeResults(bytes),
     catch: (error) =>
-      new TransportError({ message: `bad response: ${String(error)}`, unavailable: false }),
+      new TransportError({
+        message: `bad response: ${String(error)}`,
+        unavailable: false,
+        reason: "server",
+      }),
   });
 
 const makeHttpTransport = (baseUrl: string) =>
@@ -225,6 +272,7 @@ const makeHttpTransport = (baseUrl: string) =>
             new TransportError({
               message: "response does not match the batch",
               unavailable: false,
+              reason: "server",
             }),
         ),
       );

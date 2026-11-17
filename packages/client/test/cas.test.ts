@@ -275,6 +275,8 @@ describe("client store", () => {
         store.unavailable = true;
         expect(yield* cas.getKv(text("anything"))).toBeUndefined();
         expect(stats.snapshot().httpFailures).toBe(1);
+        // Counted by its reason: the account, not the network the retried failure was.
+        expect(stats.snapshot()).toMatchObject({ failedAccount: 1, failedNetwork: 0 });
         // The remote tier is now off: no more requests, local writes still work.
         const id = yield* cas.put([], text("local"));
         expect((yield* cas.get(id))?.blob).toEqual(text("local"));
