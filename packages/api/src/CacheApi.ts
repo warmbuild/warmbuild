@@ -1,5 +1,6 @@
 import { Context, Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api";
+import { BranchFailures } from "./branch-failures.ts";
 import { CiReport, TestCacheKey, TestResultSource } from "./CiReport.ts";
 import { TestKinds, TestStat } from "./TestStats.ts";
 import { Insights, NotFound, Repository } from "./WebApi.ts";
@@ -139,6 +140,13 @@ export class CacheGroup extends HttpApiGroup.make("cache")
     HttpApiEndpoint.get("testHints", "/v1/test-hints", {
       query: { repository: Schema.optional(Schema.String) },
       success: TestHints,
+      error: BadBatch,
+    }),
+    // Tests that failed on the default branch lately, for a red job's summary. The server asks
+    // GitHub for the default branch; `branch` names it when GitHub cannot be asked.
+    HttpApiEndpoint.get("branchFailures", "/v1/branch-failures", {
+      query: { repository: Schema.optional(Schema.String), branch: Schema.optional(Schema.String) },
+      success: BranchFailures,
       error: BadBatch,
     }),
     // The test-result cache: a CI job asks which of its test targets passed before with the same

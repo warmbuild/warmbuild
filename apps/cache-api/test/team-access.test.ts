@@ -84,6 +84,8 @@ describe("repository tokens", () => {
     expect((await get("/v1/repositories")).body.map((r: { repository: string }) => r.repository)).toEqual(["teamco/app"]);
     expect((await get("/v1/insights?repository=teamco/secret")).status).toBe(400);
     expect((await get("/v1/tests?repository=teamco/secret&kind=slow")).status).toBe(400);
+    expect((await get("/v1/branch-failures?repository=teamco/secret&branch=main")).status).toBe(400);
+    expect((await get("/v1/branch-failures?repository=teamco/app&branch=main")).status).toBe(200);
     expect((await get("/v1/test-hints?repository=teamco/secret")).body).toEqual({ failing: [], flaky: [] });
     const id = (repository: string) => testEnv.DB.prepare("SELECT id FROM ci_reports WHERE repository = ?").bind(repository).first<{ id: number }>();
     expect((await get(`/v1/ci-reports/${(await id("teamco/app"))!.id}`)).status).toBe(200);

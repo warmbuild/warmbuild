@@ -41,6 +41,13 @@ export class CiReports extends Context.Service<
     readonly repositories: (tenantId: string) => Effect.Effect<ReadonlyArray<RepositorySummary>, CiReportStoreError>;
     // Newest first.
     readonly recent: (tenantId: string, repository: string, limit: number) => Effect.Effect<ReadonlyArray<StoredReport>, CiReportStoreError>;
+    // Newest first, only the jobs that ran on `ref` (refs/heads/main).
+    readonly recentOnRef: (
+      tenantId: string,
+      repository: string,
+      ref: string,
+      limit: number,
+    ) => Effect.Effect<ReadonlyArray<StoredReport>, CiReportStoreError>;
     readonly get: (tenantId: string, id: number) => Effect.Effect<StoredReport | null, CiReportStoreError>;
     readonly prune: (now: number) => Effect.Effect<void, CiReportStoreError>;
   }
@@ -56,6 +63,25 @@ export class CiReports extends Context.Service<
         Result: ReportRow,
         execute: (r) =>
           sql`SELECT id, repository, created_at, data FROM ci_reports WHERE tenant_id = ${r.tenantId} AND repository = ${r.repository} ORDER BY created_at DESC LIMIT ${r.limit}`,
+      });
+      const findRecentOnRef = SqlSchema.findAll({
+        Request: Schema.Struct({
+          tenantId: Schema.String,
+          repository: Schema.String,
+          ref: Schema.String,
+          limit: Schema.Number,
+        }),
+        Result: ReportRow,
+        execute: (r) =>
+          sql`SELECT id, repository, created_at, data FROM ci_reports
+              WHERE tenant_id = ${r.tenantId} AND repository = ${r.repository} AND ref = ${r.ref}
+              ORDER BY created_at DESC LIMIT ${r.limit}`,
+      });
+      const toStored = (r: typeof ReportRow.Type): StoredReport => ({
+        id: r.id,
+        repository: r.repository,
+        createdAt: r.created_at,
+        report: r.data,
       });
       const findOne = SqlSchema.findAll({
         Request: Schema.Struct({ tenantId: Schema.String, id: Schema.Number }),
@@ -82,6 +108,10 @@ export class CiReports extends Context.Service<
         recent: (tenantId, repository, limit) =>
           wrap(findRecent({ tenantId, repository, limit })).pipe(
             Effect.map((rows) => rows.map((r) => ({ id: r.id, repository: r.repository, createdAt: r.created_at, report: r.data }))),
+          ),
+        recentOnRef: (tenantId, repository, ref, limit) =>
+          wrap(findRecentOnRef({ tenantId, repository, ref, limit })).pipe(
+            Effect.map((rows) => rows.map(toStored)),
           ),
         get: (tenantId, id) =>
           wrap(findOne({ tenantId, id })).pipe(

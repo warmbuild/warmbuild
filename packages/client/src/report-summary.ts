@@ -1,4 +1,5 @@
 import { jobCacheability } from "@warmbuild/api/Cacheability";
+import type { BranchFailures } from "@warmbuild/api/branch-failures";
 import type { CiReport } from "@warmbuild/api/CiReport";
 import {
   changeText,
@@ -9,6 +10,7 @@ import {
 } from "@warmbuild/api/Environment";
 import { findings, seconds, timeSplit, type Finding } from "@warmbuild/api/Findings";
 import type { TypecheckBaseline } from "@warmbuild/api/Typecheck";
+import { failedTestsMarkdown } from "./failed-tests-summary.ts";
 import { typecheckMarkdown } from "./typecheck/Summary.ts";
 
 // The job summary: where the time went and what to fix, from this job alone, and how it compares
@@ -20,6 +22,10 @@ export interface History {
   readonly typecheckBaselines: ReadonlyArray<TypecheckBaseline> | null;
   // What the jobs before this one ran on (Environment.ts).
   readonly environment?: EnvironmentView | null | undefined;
+  // Tests that failed on the default branch lately, for the failed tests' lines.
+  readonly branchFailures?: BranchFailures | null | undefined;
+  // https://github.com/owner/repo, for links to those runs.
+  readonly repositoryUrl?: string | null | undefined;
 }
 
 const SPLIT_LABELS: Readonly<Record<string, string>> = {
@@ -160,6 +166,12 @@ const testRunLine = (run: CiReport["tests"][number]) => {
 const testsSection = (report: CiReport) =>
   report.tests.length > 0 ? [...report.tests.map(testRunLine), ""] : [];
 
+const failedTestsSection = (report: CiReport, history: History | null) =>
+  failedTestsMarkdown(report, {
+    failures: history?.branchFailures ?? null,
+    repositoryUrl: history?.repositoryUrl ?? null,
+  });
+
 const findingLines = (finding: Finding) => {
   const saving = finding.saveMs
     ? ` — fix it and save about ${seconds(finding.saveMs)} per build`
@@ -197,6 +209,7 @@ export const markdown = (
     ...cacheSection(report),
     ...packagesSection(report),
     ...testsSection(report),
+    ...failedTestsSection(report, history),
     ...findingsSection(found),
     ...typecheckSection(report, history),
     ...problemsSection(report),
