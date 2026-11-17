@@ -16,6 +16,9 @@ export const OidcClaims = Schema.Struct({
   event_name: Schema.String,
   run_id: Schema.String,
   run_attempt: Schema.String,
+  // `public`, `internal` or `private`. Optional so a token without it still verifies; it then
+  // counts as private.
+  repository_visibility: Schema.optional(Schema.String),
 });
 export type OidcClaims = typeof OidcClaims.Type;
 

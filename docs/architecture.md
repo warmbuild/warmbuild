@@ -148,7 +148,9 @@ is one R2 bucket, `warmbuild-store-<region>-<stage>`, bound as `STORE_<REGION>`.
 ## Usage (Analytics Engine)
 
 Dataset `warmbuild_<stage>_usage`, one row per batch, session exchange or build report.
-Index: tenant id. Blobs: kind, tenant id, repository, ref, build (`repo/run_id/attempt`), subject.
+Index: tenant id. Blobs: kind, tenant id, repository, ref, build (`repo/run_id/attempt`), subject,
+pool (`open-source` when the OIDC token's `repository_visibility` is `public`, else `standard`;
+empty on rows written before the column existed).
 Doubles, in order: ops, objectGets, objectHits, objectPuts, kvGets, kvHits, kvPuts, bundleGets,
 bundleHits, bundlePuts, r2Reads, r2Writes, edgeHits, bytesIn, bytesOut, hits, misses, durationMs,
 denied, invalid. R2 reads per build = sum of `r2Reads` over rows with that build.

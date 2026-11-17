@@ -66,6 +66,8 @@ export const BuildReport = Schema.Struct({
 });
 export type BuildReport = typeof BuildReport.Type;
 
+export type UsagePool = "open-source" | "standard";
+
 export interface SessionClaims {
   readonly tenantId: string;
   readonly tenant: string;
@@ -75,6 +77,10 @@ export interface SessionClaims {
   readonly build: string;
   readonly canWrite: boolean;
   readonly expiresAt: number;
+  // The session's usage pool: "open-source" when GitHub's OIDC token says the repository is
+  // public, so its traffic can be counted apart from the account's private repositories.
+  // Absent: "standard" (developers' tokens, and sessions signed before this field existed).
+  readonly pool?: UsagePool;
   // A developer's token limited to some of the account's repositories (owner/name, lower case):
   // the reports routes answer only for those. Absent: the whole account.
   readonly repositories?: ReadonlyArray<string>;

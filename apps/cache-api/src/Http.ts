@@ -108,7 +108,7 @@ const SessionLive = HttpApiBuilder.group(
       Effect.gen(function* () {
         const expiresAt = Math.min(Date.now() + Limits.sessionSeconds * 1000, tokenExpiresAt ?? Number.POSITIVE_INFINITY);
         const full: SessionClaims = { ...claims, expiresAt };
-        yield* usage.record({ kind: "session", ...claims, counters: {} });
+        yield* usage.record({ kind: "session", ...claims, pool: claims.pool ?? "standard", counters: {} });
         return {
           token: yield* sessions.sign(full),
           expiresAt,
@@ -139,6 +139,7 @@ const SessionLive = HttpApiBuilder.group(
             ref: claims.ref,
             build: `${claims.repository}/${claims.run_id}/${claims.run_attempt}`,
             canWrite,
+            pool: claims.repository_visibility === "public" ? "open-source" : "standard",
           });
         }
         const hash = yield* Effect.promise(() => sha256Hex(payload.token));
@@ -200,6 +201,7 @@ const CacheLive = HttpApiBuilder.group(
         ref: session.ref,
         build: session.build,
         subject: session.subject,
+        pool: session.pool ?? "standard",
         counters,
       });
     return handlers
