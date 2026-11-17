@@ -127,6 +127,91 @@ for reused targets the run, commit and duration they came from). The dashboard's
 counts jobs, reused targets and the test time saved (what the reused targets took when they
 passed), separately from test selection's estimate.
 
+## Package tests and package builds
+
+The keys above hash what build-for-testing produced, so they only save the test run. A Swift
+package's `swift test`, and a package's `xcodebuild build` or build-for-testing, are mostly
+compilation; to skip them the key has to be known before anything is built. The `step-cache` step
+keys such a step by its inputs:
+
+```yaml
+      - uses: warmbuild/action@v1
+      - uses: warmbuild/action/step-cache@v1
+        with:
+          name: Core package tests
+          package-path: Packages/Core
+          run: swift test --package-path Packages/Core
+      - uses: warmbuild/action/step-cache@v1
+        with:
+          name: Core on iOS
+          package-path: Packages/Core
+          destination: platform=iOS Simulator,name=iPhone 17
+          # The build and the tests in one step: skipping the build alone would leave the tests
+          # without products.
+          run: |
+            cd Packages/Core
+            xcodebuild build-for-testing -scheme Core -destination "platform=iOS Simulator,name=iPhone 17"
+            xcodebuild test-without-building -scheme Core -destination "platform=iOS Simulator,name=iPhone 17"
+```
+
+### Where it belongs
+
+In Warmbuild, not in each project's CI scripts. A project script can hash its own files, but only
+Warmbuild knows which passes count: rows from the default branch for every job, a pull request's
+only for its own ref, the 30-day retention, the `[warmbuild full tests]` token and the CI report
+that records a pass. The step reuses all of that. What stays in the project's workflow is the
+choice of which steps to cache and with which command: Warmbuild cannot know that a package's
+tests read a fixture outside it, so `paths` and `extra-key` name such inputs.
+
+### The key
+
+SHA-256 over JSON of:
+
+- **The files**: every file git lists (tracked, changed or new, never ignored; `.build` and
+  `DerivedData` left out) below the package, below every local package it reaches through
+  `.package(path:)` (read with `swift package dump-package`, transitively), and below `paths`. Each
+  file by its path, its executable bit and its contents; a symlink by its target.
+- **Remote packages** through the root package's `Package.resolved`, which is one of those files.
+- **The command** (`run`) and the step's **name**.
+- **The toolchain**: Xcode's version and build, and `swift --version`.
+- **The destination**: for `destination`, the Simulator runtime's build and device type as for test
+  targets; without it, the runner's macOS build (or kernel) and architecture.
+- **`extra-key`**.
+
+### Never silently, and never without a key
+
+A skipped step prints `<name>: skipped: its inputs (key …) passed in run N (commit X, S s)` in the
+log, as a notice annotation and in the job summary. The command runs, and the summary says why,
+when:
+
+- `swift package dump-package` cannot read a manifest (no Swift, a manifest that does not compile);
+- a package depends on remote packages and has no `Package.resolved` (what it resolves can change);
+- a path is outside the checkout, git cannot list the files, or lists none;
+- neither Xcode nor Swift reports a version;
+- Warmbuild does not answer, `cache-steps` is `false`, or `[warmbuild full tests]` asks for it.
+
+A command that runs is timed; when it exits 0, the post step's CI report carries it as a
+test-cache entry with configuration `step` and status `passed`, and the server stores it like a
+test target's pass. A failure is reported as `failed` and never stored; a job stopped before the
+command finished leaves it `unread`.
+
+### From a script
+
+The step is `warmbuild test-cache step plan` and `step record`, which a project's own script can
+call too:
+
+```sh
+plan="$RUNNER_TEMP/warmbuild/steps/core.json"
+decision="$(warmbuild test-cache step plan --name "Core package tests" \
+  --package-path Packages/Core --command "swift test" --out "$plan")"
+if echo "$decision" | grep -q '"run":false'; then exit 0; fi
+start=$(date +%s000)
+swift test --package-path Packages/Core && status=0 || status=$?
+warmbuild test-cache step record --plan "$plan" --exit-code $status --duration-ms $(( $(date +%s000) - start ))
+echo "WARMBUILD_STEP_CACHE=$RUNNER_TEMP/warmbuild/steps" >> "$GITHUB_ENV"
+exit $status
+```
+
 ## Limits
 
 - Tests that read anything outside their products (the network, the date, a server) are only as
@@ -134,3 +219,7 @@ passed), separately from test selection's estimate.
 - The step must run after build-for-testing and before the Simulator boots, so a single
   `xcodebuild test` (build and test in one invocation) cannot use it.
 - The step needs the Action's CI report (`report: true`, the default) to record passes.
+- A step keyed by its inputs is only as right as those inputs: a test that reads a file outside the
+  package and `paths`, or a git submodule (hashed as missing, not by its commit), is not covered.
+- Skipping a build is only safe when nothing later in the job needs its products: cache the build
+  and its tests as one step (`run` with both commands), not the build alone.

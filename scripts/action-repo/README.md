@@ -138,6 +138,36 @@ title or body) runs everything; passes are still recorded.
 | `extra-key` | none | Anything else that changes results, made part of every key |
 | `workspace` | the workspace | The checkout, when elsewhere |
 
+### Package tests and package builds
+
+`swift test` of a Swift package, or a package's `xcodebuild build` / build-for-testing, has no
+products to hash before it runs, so the `step-cache` step keys it by what it reads instead: every
+file of the package and of the local packages it depends on (as git lists them, so `.build` is left
+out), its `Package.resolved`, the command, Xcode and Swift, and the destination. When those passed
+before, the command does not run and the log, an annotation and the job summary name the run it
+passed in. When the key cannot be computed (no Swift, an unpinned remote dependency, a path outside
+the checkout) or Warmbuild cannot answer, the command runs.
+
+```yaml
+      - uses: warmbuild/action/step-cache@v1
+        with:
+          name: Core package tests
+          package-path: Packages/Core
+          run: swift test --package-path Packages/Core
+```
+
+| Step cache input | Default | |
+| --- | --- | --- |
+| `name` | required | The step's name in the summary and the dashboard; part of the key |
+| `run` | required | The command (bash); part of the key |
+| `package-path` | none | The Swift package it builds; its local dependencies are added |
+| `paths` | none | Other files and directories it reads, one per line |
+| `destination` | the runner | The `-destination` of an xcodebuild step |
+| `cache-steps` | `true` | `false` runs the command (a pass is still recorded) |
+| `extra-key` | none | Anything else that changes the result |
+
+Outputs: `ran` (`true` or `false`) and `key`.
+
 ## On a developer's Mac
 
 The same cache for local Xcode builds, read-only: what CI compiled on the default branch.

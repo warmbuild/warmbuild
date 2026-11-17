@@ -18,13 +18,22 @@ import {
   imageVersion,
   runnerTemp,
   selectionFile,
+  stepCacheDirectory,
   testCachePlanFile,
   typecheckPlanFile,
 } from "./environment-variables.ts";
 import { readBytesIfPresent } from "./files.ts";
 import { readModuleStructure } from "./modules/Structure.ts";
 import { fit } from "./report-fit.ts";
-import { cacheOf, jobOf, mergedOf, selectionOf, testCacheOf } from "./report-inputs.ts";
+import {
+  cacheOf,
+  jobOf,
+  mergedOf,
+  selectionOf,
+  stepCacheOf,
+  testCacheOf,
+  withSteps,
+} from "./report-inputs.ts";
 import { commandOutput } from "./run-command.ts";
 import { packagesOf } from "./swift-packages.ts";
 import { summarizeTests } from "./TestSummary.ts";
@@ -215,7 +224,8 @@ export const collect = Effect.fn("collect")(function* (options: CollectOptions) 
   const cars = yield* findCars(productsDirs(derived));
   const selection = yield* selectionOf(yield* selectionFile);
   const merged = yield* mergedOf();
-  const testCache = yield* testCacheOf(yield* testCachePlanFile, tests);
+  const testTargets = yield* testCacheOf(yield* testCachePlanFile, tests);
+  const testCache = withSteps(testTargets, yield* stepCacheOf(yield* stepCacheDirectory));
   const modules = yield* modulesOf(options.workspace);
   const packages = yield* packagesOf(derived, options.since, options.workspace);
   problems.push(...packages.problems);

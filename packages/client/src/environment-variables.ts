@@ -63,10 +63,12 @@ export const runnerTemp = optionalVariable("RUNNER_TEMP");
 export const imageVersion = optionalVariable("ImageVersion");
 export const imageOs = optionalVariable("ImageOS");
 
-// Files the Action's main step wrote for its post step: the test selection, the test-cache plan
-// and the type-check plan.
+// Files the Action's steps wrote for its post step: the test selection, the test-cache plan, the
+// cached steps' plans and the type-check plan.
 export const selectionFile = optionalVariable("WARMBUILD_SELECTION");
 export const testCachePlanFile = optionalVariable("WARMBUILD_TEST_CACHE");
+// The directory the step-cache step writes one plan per cached step into.
+export const stepCacheDirectory = optionalVariable("WARMBUILD_STEP_CACHE");
 export const typecheckPlanFile = optionalVariable("WARMBUILD_TYPECHECK");
 
 // launchd sets it to the job's label, so the daemon knows launchd restarts it.

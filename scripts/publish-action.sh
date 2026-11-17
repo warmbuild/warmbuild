@@ -56,10 +56,11 @@ git config user.email "$(git -C "$root" config user.email)"
 # Only the Action (the manifests, the entry scripts and the bundled client), a package.json so
 # `npx github:<repo>#vX <command>` runs the same bundle as the developer CLI, and the agent skill.
 find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-mkdir -p action skills test-cache
+mkdir -p action skills test-cache step-cache
 cp "$root/action.yml" .
 cp "$root/test-cache/action.yml" test-cache/
-cp "$root/action/main.mjs" "$root/action/post.mjs" "$root/action/test-cache.mjs" action/
+cp "$root/step-cache/action.yml" step-cache/
+cp "$root/action/main.mjs" "$root/action/post.mjs" "$root/action/test-cache.mjs" "$root/action/step-cache.mjs" action/
 cp -R "$root/action/client" action/client
 cp -R "$root/skills/warmbuild" skills/warmbuild
 cp "$root/scripts/action-repo/README.md" "$root/scripts/action-repo/LICENSE" .
@@ -72,7 +73,7 @@ cat > package.json <<JSON
   "license": "MIT",
   "type": "module",
   "bin": { "warmbuild": "action/client/warmbuild.mjs" },
-  "files": ["action", "skills", "test-cache"],
+  "files": ["action", "skills", "test-cache", "step-cache"],
   "engines": { "node": ">=20" }
 }
 JSON
