@@ -50,7 +50,7 @@
                   <code class="install-cmd" tabindex="0">curl -fsSL {{SITE}}/install.sh | sh</code>
                   <button type="button" class="btn install-copy" data-variant="ghost" data-size="sm" data-icon="" data-copy="curl -fsSL {{SITE}}/install.sh | sh" aria-label="Copy the install command" title="Copy the install command"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button>
                 </div>
-                <p class="install-note">In your repository: installs the client, signs you in with GitHub and starts the cache.</p>
+                <p class="install-note">Run it in your repository. It signs you in with GitHub.</p>
               </div>
               <div class="install-panel" id="install-brew" role="tabpanel" aria-labelledby="install-tab-brew" hidden>
                 <div class="install-line">
@@ -66,7 +66,7 @@
                   <code class="install-cmd" tabindex="0">uses: warmbuild/action@v1</code>
                   <button type="button" class="btn install-copy" data-variant="ghost" data-size="sm" data-icon="" data-copy="uses: warmbuild/action@v1" aria-label="Copy the workflow step command" title="Copy the workflow step command"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button>
                 </div>
-                <p class="install-note">A step before <code>xcodebuild</code>, with <code>permissions: id-token: write</code>.</p>
+                <p class="install-note">A step before <code>xcodebuild</code>, with <code>id-token: write</code>.</p>
               </div>
             </div>
             <div class="cta">
@@ -93,7 +93,6 @@
               <span class="legend"><i data-k="built"></i>Compiled</span>
               <span class="legend"><i data-k="hit"></i>From the cache</span>
               <span class="legend"><i data-k="changed"></i>Changed in the pull request</span>
-              <span class="graph-note">A push to <code>main</code> already compiled every job and wrote each result under its key. The pull request asks for the same keys: the jobs its change reaches miss and compile, everything else is fetched.</span>
             </figcaption>
           </figure>
         </div>

@@ -225,7 +225,7 @@ h2.display {
 /* Side by side, the whole hero fits a laptop's first screen down to about 620px of height (a
    13" MacBook with the browser's bars and the Dock): its padding, gaps, headline and graph
    shrink with the viewport's height as well as its width, so the buttons and the graph's
-   caption are never cut off. */
+   legend are never cut off. */
 @media (min-width: 1101px) {
   .hero-in {
     --hero-pad: clamp(24px, 8svh - 20px, 64px);
@@ -244,7 +244,7 @@ h2.display {
   /* The graph keeps its proportions and narrows instead: what's left of the first screen after
      the top bar, the hero's padding and the panel's bar, meters and caption. */
   .hero .graph-svg {
-    max-height: calc(100svh - var(--top-h) - 2 * var(--hero-pad) - 270px);
+    max-height: calc(100svh - var(--top-h) - 2 * var(--hero-pad) - 190px);
     margin-inline: auto;
   }
 }
@@ -572,13 +572,6 @@ h2.display {
 .legend i[data-k="reach"],
 .legend i[data-k="changed"]:not([data-shape]) {
   border-radius: 50%;
-}
-
-.graph-note {
-  flex-basis: 100%;
-  font-family: var(--sans);
-  font-size: 12.5px;
-  line-height: 1.55;
 }
 
 /* Measured proof ----------------------------------------------------------------------------- */
