@@ -51,7 +51,8 @@ jobs:
           ONLY: ${{ inputs.only }}
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          [ -n "$ONLY" ] || ONLY=$(printf '%s\n' "$MESSAGE" | sed -n 's/^bench-only: *//p' | head -n 1)
+          from_message=$(printf '%s\n' "$MESSAGE" | sed -n 's/^bench-only: *//p' | head -n 1)
+          [ -n "$ONLY" ] || ONLY="$from_message"
           chosen='map(select($only == "" or (.name as $name | $only | split(",") | index($name))))'
           repos=$(jq -c --arg only "$ONLY" "$chosen" .github/bench/repos.json)
           [ "$repos" != "[]" ] || { echo "::error::no entry named $ONLY in repos.json"; exit 1; }
@@ -148,7 +149,7 @@ jobs:
   remote:
     if: inputs.remote == 'true'
     needs: [plan, local]
-    name: ${{ matrix.repo.name }} (fresh runner)
+    name: fresh runner, ${{ matrix.repo.name || 'off' }}
     runs-on: ${{ matrix.repo.runner || inputs.runner || 'macos-26' }}
     timeout-minutes: 120
     strategy:
