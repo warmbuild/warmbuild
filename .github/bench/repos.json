@@ -37,5 +37,19 @@
     "ref": "7fda4f243532999f4919a6c79b6571ce5d4f7fa5",
     "setup": "git submodule update --init --recursive && scripts/setup_bundle_id ci",
     "build": "env -u XCODE_XCCONFIG_FILE xcodebuild build -project Wikipedia.xcodeproj -scheme Wikipedia -destination 'generic/platform=iOS Simulator' -derivedDataPath \"$DERIVED_DATA\" -resultBundlePath \"$RESULT_BUNDLE\" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO"
+  },
+  {
+    "name": "wikipedia-xcode26-applecache",
+    "repository": "wikimedia/wikipedia-ios",
+    "ref": "7fda4f243532999f4919a6c79b6571ce5d4f7fa5",
+    "setup": "git submodule update --init --recursive && scripts/setup_bundle_id ci",
+    "build": "env -u XCODE_XCCONFIG_FILE xcodebuild build -project Wikipedia.xcodeproj -scheme Wikipedia -destination 'generic/platform=iOS Simulator' -derivedDataPath \"$DERIVED_DATA\" -resultBundlePath \"$RESULT_BUNDLE\" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES"
+  },
+  {
+    "name": "wikipedia-xcode26-applecache-prefixmap",
+    "repository": "wikimedia/wikipedia-ios",
+    "ref": "7fda4f243532999f4919a6c79b6571ce5d4f7fa5",
+    "setup": "git submodule update --init --recursive && scripts/setup_bundle_id ci",
+    "build": "env -u XCODE_XCCONFIG_FILE xcodebuild build -project Wikipedia.xcodeproj -scheme Wikipedia -destination 'generic/platform=iOS Simulator' -derivedDataPath \"$DERIVED_DATA\" -resultBundlePath \"$RESULT_BUNDLE\" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES SWIFT_ENABLE_PREFIX_MAPPING=YES CLANG_ENABLE_PREFIX_MAPPING=YES"
   }
 ]
