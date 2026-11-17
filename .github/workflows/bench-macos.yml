@@ -76,6 +76,15 @@ jobs:
           ref: ${{ matrix.repo.ref }}
           path: src
           persist-credentials: false
+      # An entry's `xcode` is a version prefix (27, 27.1): the newest installed Xcode that has it.
+      - name: Select Xcode
+        if: matrix.repo.xcode != ''
+        env:
+          XCODE: ${{ matrix.repo.xcode }}
+        run: |
+          ls -d /Applications/Xcode*.app
+          newest=$(ls -d /Applications/Xcode_"$XCODE"*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$newest"
       - run: xcodebuild -version
       - name: Set up
         if: matrix.repo.setup != ''
@@ -90,7 +99,8 @@ jobs:
           workspace: ${{ github.workspace }}/src
           report: "false"
       - name: Cold build
-        run: warmbuild/.github/scripts/bench-build.sh cold "$GITHUB_WORKSPACE/src" "$RUNNER_TEMP/bench"
+        run: |
+          warmbuild/.github/scripts/bench-build.sh cold "$GITHUB_WORKSPACE/src" "$RUNNER_TEMP/bench"
       - name: The CI report of the cold build
         if: always()
         run: |
@@ -101,7 +111,8 @@ jobs:
       - name: Wipe DerivedData and Xcode's CAS
         run: rm -rf "$DERIVED_DATA" "$RUNNER_TEMP/warmbuild/cas"
       - name: Warm build
-        run: warmbuild/.github/scripts/bench-build.sh warm "$GITHUB_WORKSPACE/src" "$RUNNER_TEMP/bench"
+        run: |
+          warmbuild/.github/scripts/bench-build.sh warm "$GITHUB_WORKSPACE/src" "$RUNNER_TEMP/bench"
       - name: The CI report of the warm build
         if: always()
         run: |
@@ -144,6 +155,16 @@ jobs:
           ref: ${{ matrix.repo.ref }}
           path: elsewhere/src
           persist-credentials: false
+      # An entry's `xcode` is a version prefix (27, 27.1): the newest installed Xcode that has it.
+      - name: Select Xcode
+        if: matrix.repo.xcode != ''
+        env:
+          XCODE: ${{ matrix.repo.xcode }}
+        run: |
+          ls -d /Applications/Xcode*.app
+          newest=$(ls -d /Applications/Xcode_"$XCODE"*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$newest"
+      - run: xcodebuild -version
       - name: Set up
         if: matrix.repo.setup != ''
         working-directory: elsewhere/src
