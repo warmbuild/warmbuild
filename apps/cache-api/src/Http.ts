@@ -32,9 +32,12 @@ import { Sessions } from "./Sessions.ts";
 import { Usage } from "./Usage.ts";
 import { Activation } from "./Activation.ts";
 
-// Pull requests run untrusted code, and `pull_request_target` runs it on the base branch's ref,
-// so neither may write whatever the rules say.
-const READ_ONLY_EVENTS = new Set(["pull_request", "pull_request_target"]);
+// Only events that build code someone with write access put there may write. Others run
+// untrusted code under a trusted ref: `pull_request_target`, `workflow_run` and `issue_comment`
+// run on the default branch but are started by pull requests or by anyone who can comment, and a
+// workflow that checks out the pull request's head would write its results under main's keys.
+// An allowlist, so an event GitHub adds later starts read-only.
+const WRITE_EVENTS = new Set(["push", "schedule", "workflow_dispatch", "merge_group"]);
 
 const approved = (record: Option.Option<TenantRecord>, tenantId: string) =>
   Option.isNone(record)
@@ -105,7 +108,7 @@ const SessionLive = HttpApiBuilder.group(
       Effect.gen(function* () {
         const expiresAt = Math.min(Date.now() + Limits.sessionSeconds * 1000, tokenExpiresAt ?? Number.POSITIVE_INFINITY);
         const full: SessionClaims = { ...claims, expiresAt };
-        yield* usage.record({ kind: "session", ...claims, counters: {} });
+        yield* usage.record({ kind: "session", ...claims, pool: claims.pool ?? "standard", counters: {} });
         return {
           token: yield* sessions.sign(full),
           expiresAt,
@@ -126,7 +129,7 @@ const SessionLive = HttpApiBuilder.group(
           const { tenant, rules } = yield* approved(record, claims.repository_owner);
           const branch = yield* defaultBranch.get(claims.repository, tenant.installation_id);
           const canWrite =
-            !READ_ONLY_EVENTS.has(claims.event_name) && ruleAllows(rules, claims.repository, claims.ref, branch);
+            WRITE_EVENTS.has(claims.event_name) && ruleAllows(rules, claims.repository, claims.ref, branch);
           yield* activation.mark(tenant.id, "first_ci_session");
           return yield* issue({
             tenantId: tenant.id,
@@ -136,6 +139,7 @@ const SessionLive = HttpApiBuilder.group(
             ref: claims.ref,
             build: `${claims.repository}/${claims.run_id}/${claims.run_attempt}`,
             canWrite,
+            pool: claims.repository_visibility === "public" ? "open-source" : "standard",
           });
         }
         const hash = yield* Effect.promise(() => sha256Hex(payload.token));
@@ -197,6 +201,7 @@ const CacheLive = HttpApiBuilder.group(
         ref: session.ref,
         build: session.build,
         subject: session.subject,
+        pool: session.pool ?? "standard",
         counters,
       });
     return handlers

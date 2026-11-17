@@ -104,8 +104,10 @@ is one R2 bucket, `warmbuild-store-<region>-<stage>`, bound as `STORE_<REGION>`.
   `repository_owner_id`. The session token lasts up to 2 hours.
 - **Write permission:** a session writes when one of the tenant's write rules matches its
   repository and ref. With no rules: every repository's default branch (looked up through the
-  GitHub App installation; `main`/`master` when unknown). `pull_request` and `pull_request_target`
-  never write. Everything else is read-only.
+  GitHub App installation; `main`/`master` when unknown). Only `push`, `schedule`,
+  `workflow_dispatch` and `merge_group` sessions may write: `pull_request_target`, `workflow_run`
+  and `issue_comment` run on the default branch's ref but can build a pull request's code, and
+  events GitHub adds later start read-only. Everything else is read-only.
 - **Humans:** GitHub App login on the web Worker; `warmbuild` CLI with an API token from the
   dashboard (`WARMBUILD_TOKEN`), stored as a sha256 hash, read-only unless created for writing.
   A token's `scope` is `account` (members) or `repositories` (team access, below): the exchange
@@ -146,7 +148,9 @@ is one R2 bucket, `warmbuild-store-<region>-<stage>`, bound as `STORE_<REGION>`.
 ## Usage (Analytics Engine)
 
 Dataset `warmbuild_<stage>_usage`, one row per batch, session exchange or build report.
-Index: tenant id. Blobs: kind, tenant id, repository, ref, build (`repo/run_id/attempt`), subject.
+Index: tenant id. Blobs: kind, tenant id, repository, ref, build (`repo/run_id/attempt`), subject,
+pool (`open-source` when the OIDC token's `repository_visibility` is `public`, else `standard`;
+empty on rows written before the column existed).
 Doubles, in order: ops, objectGets, objectHits, objectPuts, kvGets, kvHits, kvPuts, bundleGets,
 bundleHits, bundlePuts, r2Reads, r2Writes, edgeHits, bytesIn, bytesOut, hits, misses, durationMs,
 denied, invalid. R2 reads per build = sum of `r2Reads` over rows with that build.

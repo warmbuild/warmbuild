@@ -29,3 +29,13 @@ export const percent = (part: number, whole: number) => (whole > 0 ? `${Math.rou
 export const date = (ms: number | null) => (ms === null ? "never" : new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }));
 export const dateTime = (ms: number) => new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 export const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
+
+/** "just now", "12 min ago", "3 h ago", "2 days ago", then the date. */
+export const ago = (ms: number, now = Date.now()) => {
+  const s = Math.max(0, (now - ms) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)}${NBSP}min ago`;
+  if (s < 86_400) return `${Math.round(s / 3600)}${NBSP}h ago`;
+  if (s < 14 * 86_400) return `${Math.round(s / 86_400)}${NBSP}${Math.round(s / 86_400) === 1 ? "day" : "days"} ago`;
+  return date(ms);
+};

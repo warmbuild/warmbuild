@@ -5,7 +5,7 @@ export function Stats({ label, children }: { readonly label: string; readonly ch
   return <dl className="stats" data-top="" aria-label={label}>{children}</dl>;
 }
 
-export function Stat({ label, value, sub, tone }: { readonly label: string; readonly value: ReactNode; readonly sub?: ReactNode | undefined; readonly tone?: "warning" | "error" | undefined }) {
+export function Stat({ label, value, sub, tone }: { readonly label: string; readonly value: ReactNode; readonly sub?: ReactNode | undefined; readonly tone?: "warning" | "error" | "warm" | undefined }) {
   return (
     <div className="stat">
       <dt className="stat-label">{label}</dt>

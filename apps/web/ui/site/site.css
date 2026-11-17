@@ -30,6 +30,9 @@
 }
 
 /* Top bar */
+/* Moving between the site's pages cross-fades instead of flashing white, and the header stays put. */
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+.top { view-transition-name: site-top; }
 .top { position: sticky; top: 0; z-index: 30; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
 .top-in { display: flex; align-items: center; gap: var(--s-6); height: var(--top-h); }
 .top .logo { font-size: var(--t-md); gap: var(--s-2); }

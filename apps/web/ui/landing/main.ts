@@ -6,6 +6,7 @@ import { playBuildGraph } from "./build-graph.ts";
 import { playMeasuredRace } from "./measured-race.ts";
 import { prefersReducedMotion } from "./motion.ts";
 import { playRequestFlow } from "./request-flow.ts";
+import { bindAllTabs } from "./tabs.ts";
 import { playTestGraph } from "./test-graph.ts";
 import { playWorktrees } from "./worktrees.ts";
 
@@ -50,5 +51,6 @@ const showInviteToast = () => {
 };
 
 if (!prefersReducedMotion()) playDiagrams();
+bindAllTabs();
 trackSignUps();
 showInviteToast();

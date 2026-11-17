@@ -46,6 +46,16 @@ describe("session exchange", () => {
     expect((await session(app, { event_name: "pull_request_target" })).canWrite).toBe(false);
   });
 
+  it("writes only from events that build trusted code, even on the default branch", async () => {
+    const { app } = makeTestApp();
+    for (const event_name of ["push", "schedule", "workflow_dispatch"]) {
+      expect((await session(app, { event_name })).canWrite).toBe(true);
+    }
+    for (const event_name of ["workflow_run", "issue_comment", "pull_request_review", "release"]) {
+      expect((await session(app, { event_name })).canWrite).toBe(false);
+    }
+  });
+
   it("uses the repository's default branch when GitHub knows it", async () => {
     const { app } = makeTestApp({ overrides: { defaultBranch: DefaultBranch.fixed("trunk") } });
     expect((await session(app, { ref: "refs/heads/trunk" })).canWrite).toBe(true);
@@ -92,6 +102,18 @@ describe("session exchange", () => {
     expect((await exchange(app, { kind: "apiToken", token: "wbt_revoked" })).status).toBe(401);
     expect((await exchange(app, { kind: "apiToken", token: "wbt_expired" })).status).toBe(401);
     expect((await exchange(app, { kind: "apiToken", token: "wbt_unknown" })).status).toBe(401);
+  });
+});
+
+describe("usage pool", () => {
+  it("counts a public repository's sessions as open source and everything else as standard", async () => {
+    const { app, events } = makeTestApp();
+    await session(app, { repository_visibility: "public" });
+    await session(app, { repository_visibility: "private" });
+    await session(app, { repository_visibility: "internal" });
+    await session(app);
+    const pools = events.filter((e) => e.kind === "session").map((e) => e.pool);
+    expect(pools).toEqual(["open-source", "standard", "standard", "standard"]);
   });
 });
 

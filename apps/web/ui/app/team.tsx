@@ -1,8 +1,8 @@
 import type { Developer, Invite } from "@warmbuild/api";
 import { useState } from "react";
-import { Avatar, Badge, Button, Callout, Card, CodeBlock, EmptyState, Input, LinkButton, PageHeader, Select, Skeleton, SkeletonCard, Stack, Table, Text, Truncate, TwoLine, useConfirm, useToast } from "../primitives/index.ts";
+import { Avatar, Badge, Button, HitRate, Callout, Card, CodeBlock, EmptyState, Input, LinkButton, PageHeader, Select, Skeleton, SkeletonCard, Stack, Table, Text, Truncate, TwoLine, useConfirm, useToast } from "../primitives/index.ts";
 import { call } from "./api.ts";
-import { count, date, dateTime, percent, plural } from "./format.ts";
+import { count, date, dateTime, plural } from "./format.ts";
 import { Problem, useLoad } from "./hooks.tsx";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -100,7 +100,7 @@ export function Team({ tenantId, tenantLogin, role }: { readonly tenantId: strin
               },
               { key: "last", header: "Last build", numeric: true, cell: (d) => (d.lastBuildAt === null ? <Text as="span" tone="subtle">–</Text> : dateTime(d.lastBuildAt)) },
               { key: "builds", header: "Builds", numeric: true, hideOnMobile: true, cell: (d) => count(d.builds) },
-              { key: "rate", header: "Hit rate", numeric: true, cell: (d) => percent(d.hits, d.hits + d.misses) },
+              { key: "rate", header: "Hit rate", numeric: true, cell: (d) => <HitRate hits={d.hits} misses={d.misses} /> },
               { key: "used", header: "Token last used", numeric: true, hideOnMobile: true, cell: (d) => (d.lastUsedAt === null ? <Text as="span" tone="subtle">Never</Text> : date(d.lastUsedAt)) },
               {
                 key: "actions",
