@@ -508,7 +508,7 @@ h2.display {
 .graph-meter div {
   display: grid;
   gap: 6px;
-  padding: var(--s-3) var(--s-4);
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
   border-left: 1px solid var(--border);
 }
 
@@ -516,7 +516,9 @@ h2.display {
   border-left: 0;
 }
 
+/* One line each, so the four numbers stand on one baseline. */
 .graph-meter dt {
+  white-space: nowrap;
   font: 400 10px / 1.2 var(--mono);
   letter-spacing: 0.04em;
   text-transform: uppercase;
