@@ -1,35 +1,40 @@
-// ⌘K search over the docs. The index is the docs page itself: every section with an id, its heading
-// and its text. On /docs/ it is read from the page; elsewhere /docs/ is fetched once and parsed. No
-// server, no prebuilt index, and nothing loads until the first search.
+// ⌘K search over the docs. The index is the docs pages themselves: every section with an id, its
+// heading (or the page's title when the section has none) and its text. The pages are fetched once,
+// in parallel, and parsed. No server, no prebuilt index, and nothing loads until the first search.
+import { DOCS_PAGES, docsPath, type DocsPage } from "../content/docs-pages.ts";
 
 interface Entry {
-  readonly id: string;
+  readonly url: string;
   readonly title: string;
   readonly text: string;
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const onDocs = () => location.pathname.startsWith("/docs");
+// A page's main section links to the page itself; the others to their anchor on it.
+const urlOf = (page: DocsPage, id: string) =>
+  page.sections[0] === id ? docsPath(page) : `${docsPath(page)}#${id}`;
 
-const indexOf = (doc: Document): Array<Entry> =>
+const indexOf = (page: DocsPage, doc: Document): Array<Entry> =>
   [...doc.querySelectorAll<HTMLElement>(".prose section[id], .prose .setup-item[id]")].map((el) => {
-    const heading = el.querySelector("h1, h2, h3");
+    const heading = el.querySelector("h2, h3") ?? doc.querySelector(".prose h1");
     const title = heading?.textContent?.trim() ?? el.id;
     const text = (el.textContent ?? "").replace(title, "").replace(/\s+/g, " ").trim();
-    return { id: el.id, title, text };
+    return { url: urlOf(page, el.id), title, text };
   });
+
+const fetchPage = (page: DocsPage) =>
+  fetch(docsPath(page))
+    .then((r) => r.text())
+    .then((html) => indexOf(page, new DOMParser().parseFromString(html, "text/html")));
 
 let index: Promise<Array<Entry>> | undefined;
 const load = () =>
-  (index ??= onDocs()
-    ? Promise.resolve(indexOf(document))
-    : fetch("/docs/")
-        .then((r) => r.text())
-        .then((html) => indexOf(new DOMParser().parseFromString(html, "text/html")))
-        .catch(() => {
-          index = undefined;
-          return [];
-        }));
+  (index ??= Promise.all(DOCS_PAGES.map(fetchPage))
+    .then((pages) => pages.flat())
+    .catch(() => {
+      index = undefined;
+      return [];
+    }));
 
 // Every word must appear; the title counts more than the text, and earlier matches more than later.
 const search = (entries: ReadonlyArray<Entry>, query: string) => {
@@ -96,7 +101,7 @@ const build = () => {
       ? hits
           .map(
             ({ e, at }, i) =>
-              `<li role="presentation"><a id="sr-${i}" role="option" href="/docs/#${esc(e.id)}"><b>${esc(e.title)}</b><span>${esc(snippet(e.text, at))}</span></a></li>`,
+              `<li role="presentation"><a id="sr-${i}" role="option" href="${esc(e.url)}"><b>${esc(e.title)}</b><span>${esc(snippet(e.text, at))}</span></a></li>`,
           )
           .join("")
       : `<li class="search-empty">${entries.length ? "No section mentions that." : "The docs could not be loaded."}</li>`;
@@ -116,7 +121,7 @@ const build = () => {
       }
     }
   });
-  // Following a result on /docs/ only moves the page, so close the dialog too.
+  // A result on the page being read only moves it, so close the dialog too.
   list.addEventListener("click", (e) => {
     if ((e.target as Element).closest("a")) d.close();
   });

@@ -36,7 +36,7 @@ Use the same wording everywhere, so listings agree with each other and with the 
 
 - **Categories / tags:** developer tools, CI/CD, iOS, Xcode, build performance, GitHub Actions
 - **Homepage:** `https://warmbuild.dev/`
-- **Docs:** `https://warmbuild.dev/docs/#mcp`
+- **Docs:** `https://warmbuild.dev/docs/agents/#mcp`
 - **Guide for agents:** `https://warmbuild.dev/guides/xcode-builds-for-coding-agents/`
 - **Auth:** OAuth 2.1 (dynamic client registration, PKCE). No API key.
 - **Pricing:** say nothing unless the owner decides; Warmbuild is in beta with hand-approved accounts.
@@ -45,7 +45,7 @@ Use the same wording everywhere, so listings agree with each other and with the 
   `#ea580c`) would need to be exported as a PNG/SVG at a stable HTTPS URL first (the registry
   requires HTTPS `src`; that file would go in `apps/web/ui/public`).
 
-Client snippets (as on `/docs/#mcp`):
+Client snippets (as on `/docs/agents/#mcp`):
 
 ```sh
 claude mcp add --transport http warmbuild https://mcp.warmbuild.dev/mcp   # then /mcp to sign in
@@ -91,7 +91,7 @@ Pick a namespace:
   "name": "io.github.warmbuild/warmbuild",
   "title": "Warmbuild",
   "description": "Xcode CI reports from Warmbuild: where build minutes went, cache misses, flaky tests. Read-only.",
-  "websiteUrl": "https://warmbuild.dev/docs/#mcp",
+  "websiteUrl": "https://warmbuild.dev/docs/agents/#mcp",
   "version": "1.0.0",
   "remotes": [
     {
@@ -171,5 +171,5 @@ entries).
 
 ## After listing
 
-- Check each listing's install snippet against `/docs/#mcp`; directories sometimes generate their own.
+- Check each listing's install snippet against `/docs/agents/#mcp`; directories sometimes generate their own.
 - Keep the one-line description identical everywhere when it changes.

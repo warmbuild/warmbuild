@@ -199,9 +199,9 @@ jobs:
             <p>
               Warmbuild is a hosted remote compilation cache for this lever: one step before <code>xcodebuild</code>; the
               default branch fills it and pull requests read it. In one measured case, a pull request’s build step went from
-              521 s to 212 s at 97% hits (<a href="/docs/#case-billet">how it was measured</a>). In the example above, 5 minutes
+              521 s to 212 s at 97% hits (<a href="/docs/case-billet/">how it was measured</a>). In the example above, 5 minutes
               off the job would be about $200 a month. After each job it also reports where the minutes went, so you can see
-              which lever applies to you. <a href="/docs/#ci">Set up the Action</a>.
+              which lever applies to you. <a href="/docs/ci/">Set up the Action</a>.
             </p>
           </div>
 
@@ -221,7 +221,7 @@ jobs:
           <p class="note">
             The device name is an example; pick one the runner image lists. Warmbuild’s <code>select-tests: true</code> computes the
             <code>-only-testing</code> arguments per pull request from what the diff reaches; in a replay of 100 default-branch
-            commits of one app, the median commit ran 34 of 505 unit tests (<a href="/docs/#selection">test selection</a>).
+            commits of one app, the median commit ran 34 of 505 unit tests (<a href="/docs/test-selection/">test selection</a>).
           </p>
 
           <h3>7. Pick the runner by cost per job, not per minute</h3>
@@ -252,7 +252,7 @@ jobs:
             <li>GitHub Docs, <a href="https://docs.github.com/en/actions/reference/runners/github-hosted-runners" rel="noopener">GitHub-hosted runners</a> and <a href="https://docs.github.com/en/actions/reference/runners/larger-runners" rel="noopener">Larger runners</a>: labels and hardware. Checked 15 November 2026.</li>
             <li>GitHub Docs, <a href="https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency" rel="noopener">Control the concurrency of workflows and jobs</a>.</li>
             <li>GitHub Docs, <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax" rel="noopener">Workflow syntax</a>: <code>paths-ignore</code>, skipped workflows and required checks, <code>timeout-minutes</code> (default 360).</li>
-            <li>Warmbuild docs, <a href="/docs/#case-billet">case note: billet</a> and <a href="/docs/#selection">test selection</a>.</li>
+            <li>Warmbuild docs, <a href="/docs/case-billet/">case note: billet</a> and <a href="/docs/test-selection/">test selection</a>.</li>
           </ol>
         </section>
 

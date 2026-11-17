@@ -114,7 +114,7 @@
             <div class="stat"><dt>Cache lookups that hit</dt><dd class="stat-fig">{{CASE_HIT_RATE}}<small>%</small></dd><dd class="stat-note">A pull request reading what <code>main</code> compiled.</dd></div>
             <div class="stat"><dt>Unit tests run per commit</dt><dd class="stat-fig">{{CASE_TESTS_RUN}}<small> of {{CASE_TESTS_TOTAL}}</small></dd><dd class="stat-note">Median with test selection, over 100 commits.</dd></div>
           </dl>
-          <p class="proof-note"><span class="pill">Measured</span>billet, an iOS app with about 100k lines of Swift, on GitHub-hosted runners, November 2026. One data point; other apps and runners differ. <a href="/docs/#case-billet">How it was measured</a></p>
+          <p class="proof-note"><span class="pill">Measured</span>billet, an iOS app with about 100k lines of Swift, on GitHub-hosted runners, November 2026. One data point; other apps and runners differ. <a href="/docs/case-billet/">How it was measured</a></p>
           <ul class="works" aria-label="Works with">
             <li>Xcode 26 and later</li><li>xcodebuild</li><li>The Xcode app</li><li>GitHub-hosted <code>macos-26</code> runners</li><li>Swift and C targets</li><li>Swift packages</li><li>XcodeGen</li><li>git worktrees</li><li>Claude Code</li><li>Codex</li><li>Cursor</li><li>Any MCP client</li>
           </ul>
@@ -171,7 +171,7 @@
               <span class="step-n" aria-hidden="true">1</span>
               <h3>Install the GitHub App</h3>
               <p>Sign in with GitHub and install the App on the account that owns the repositories. It asks for metadata, never for code.</p>
-              <a class="more" href="/docs/#start">Before you start</a>
+              <a class="more" href="/docs/">Before you start</a>
             </li>
             <li class="step">
               <span class="step-n" aria-hidden="true">2</span>
@@ -179,14 +179,14 @@
               <pre class="snip" tabindex="0" role="region" aria-label="Workflow step"><code><span class="c">permissions: { id-token: write }</span>
 - uses: <b>warmbuild/action@v1</b>
 - run: xcodebuild build …</code></pre>
-              <a class="more" href="/docs/#ci">The full workflow</a>
+              <a class="more" href="/docs/ci/">The full workflow</a>
             </li>
             <li class="step">
               <span class="step-n" aria-hidden="true">3</span>
               <h3>Run one command on each Mac</h3>
               <pre class="snip" tabindex="0" role="region" aria-label="Mac install command"><code>cd your-app
 curl -fsSL {{SITE}}/install.sh | sh</code></pre>
-              <a class="more" href="/docs/#mac">Mac setup</a>
+              <a class="more" href="/docs/mac/">Mac setup</a>
             </li>
           </ol>
 
@@ -241,7 +241,7 @@ curl -fsSL {{SITE}}/install.sh | sh</code></pre>
               <li>Changes to the project, a package manifest or resources run everything. Suites that failed or flaked recently always run.</li>
               <li>The default branch still runs every test, and the dashboard counts any failure that selection skipped.</li>
             </ul>
-            <a class="more" href="/docs/#selection">Test selection docs</a>
+            <a class="more" href="/docs/test-selection/">Test selection docs</a>
           </div>
         </div>
       </section>
@@ -272,7 +272,7 @@ curl -fsSL {{SITE}}/install.sh | sh</code></pre>
                   <li>When every target passed before, the Simulator boot and the test step are skipped too.</li>
                   <li>Opt-in, with the <code>warmbuild/action/test-cache</code> step between <code>build-for-testing</code> and <code>test-without-building</code>.</li>
                 </ul>
-                <a class="more" href="/docs/#test-cache">Test results docs</a>
+                <a class="more" href="/docs/test-results/">Test results docs</a>
               </div>
             </article>
 
@@ -297,7 +297,7 @@ curl -fsSL {{SITE}}/install.sh | sh</code></pre>
                   <li>Slow, flaky and failing tests over the last 60 jobs, also from the command line: <code>warmbuild tests --slow</code>.</li>
                   <li>Reports hold names, durations, counts and sizes, never source or logs.</li>
                 </ul>
-                <a class="more" href="/docs/#report">CI report docs</a>
+                <a class="more" href="/docs/ci-report/">CI report docs</a>
               </div>
             </article>
 
@@ -317,7 +317,7 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
                   <li>The job summary shows the exception, the top frames and the failing test, and links to the full report.</li>
                   <li>The dashboard groups crashes by signature, so a repeat reads as one crash, not five failures.</li>
                 </ul>
-                <a class="more" href="/docs/#crashes">Crash docs</a>
+                <a class="more" href="/docs/ci-report/#crashes">Crash docs</a>
               </div>
             </article>
           </div>
@@ -364,7 +364,7 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
               <div class="way">
                 <h3>With a shell</h3>
                 <p>A skill teaches Claude Code, Codex and Cursor the <code>warmbuild</code> commands: status, hits and misses, test selection and CI reports.</p>
-                <a class="more" href="/docs/#agents">Install the skill</a>
+                <a class="more" href="/docs/agents/">Install the skill</a>
               </div>
               <div class="way">
                 <h3>Without one</h3>
@@ -394,7 +394,7 @@ Last build (12 s ago), all worktrees: <span class="hot">hits 1840</span> (1795 f
               <li>The skill tells an agent to install Warmbuild when it is missing, hand you the GitHub sign-in code, build with the cache and fall back to a plain build.</li>
               <li>Agents can read the whole product in one file: <a href="/llms-full.txt">llms-full.txt</a>.</li>
             </ul>
-            <a class="more" href="/docs/#mcp">MCP server docs</a>
+            <a class="more" href="/docs/agents/#mcp">MCP server docs</a>
           </div>
         </div>
       </section>
@@ -414,7 +414,7 @@ Last build (12 s ago), all worktrees: <span class="hot">hits 1840</span> (1795 f
             <div class="fact"><dt>Integrity</dt><dd>Every object is checked against its hash when it is read. A mismatch is a miss.</dd></div>
             <div class="fact"><dt>Reports</dt><dd>Target and task names, durations, counts and sizes. Never source code or logs.</dd></div>
           </dl>
-          <a class="more" href="/docs/#security">Security and privacy docs</a>
+          <a class="more" href="/docs/security/">Security and privacy docs</a>
         </div>
       </section>
 

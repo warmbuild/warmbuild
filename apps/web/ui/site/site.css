@@ -112,7 +112,22 @@ kbd { display: inline-grid; place-items: center; height: 18px; padding: 0 4px; b
 .toc-group .label { margin-bottom: var(--s-2); }
 .toc a { padding: 4px 0 4px var(--s-3); margin-left: -1px; border-left: 1px solid var(--border); color: var(--text-2); text-decoration: none; }
 .toc a:hover { color: var(--text); border-left-color: var(--border-strong); }
-.toc a[aria-current="true"] { color: var(--text); border-left-color: var(--text); }
+.toc a[aria-current="page"] { color: var(--text); border-left-color: var(--text); }
+/* On narrow screens the sidebar folds into a menu above the page (docs-pages.ts). */
+.toc-menu { display: none; border: 1px solid var(--border); border-radius: var(--r); }
+.toc-menu summary { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); font-weight: 500; cursor: pointer; }
+.toc-menu nav { display: grid; gap: var(--s-5); padding: 0 var(--s-4) var(--s-4); }
+.toc-menu .toc-group a { padding: 4px 0 4px var(--s-3); border-left: 1px solid var(--border); color: var(--text-2); text-decoration: none; }
+.toc-menu .toc-group a[aria-current="page"] { color: var(--text); border-left-color: var(--text); }
+/* A page's title, then straight into its first section. */
+.prose .docs-head { display: grid; gap: var(--s-3); margin-bottom: calc(var(--s-6) * -1); }
+.prose .docs-head + section > :first-child, .prose .docs-head + .setup .setup-text > :first-child { margin-top: 0; }
+/* Previous and next page, at the foot of every page. */
+.pager { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); padding-top: var(--s-8); border-top: 1px solid var(--border); }
+.pager a { display: grid; gap: var(--s-1); padding: var(--s-4) var(--s-5); border: 1px solid var(--border); border-radius: var(--r); color: var(--text); text-decoration: none; }
+.pager a:hover { background: var(--hover); }
+.pager .pager-next { grid-column: 2; text-align: right; }
+.pager b { font-weight: 500; }
 .prose { display: grid; gap: var(--s-12); min-width: 0; max-width: 760px; }
 .prose > section, .prose .setup-item { display: grid; gap: var(--s-4); scroll-margin-top: 80px; }
 .prose .docs-intro { gap: var(--s-4); }
@@ -133,6 +148,7 @@ kbd { display: inline-grid; place-items: center; height: 18px; padding: 0 4px; b
 @media (max-width: 900px) {
   .docs { grid-template-columns: 1fr; gap: var(--s-8); padding-top: var(--s-8); }
   .toc { position: static; display: none; }
+  .toc-menu { display: block; }
 }
 @media (max-width: 640px) { .docs-cards { grid-template-columns: 1fr; } .prose .lead { font-size: var(--t-lg); } }
 

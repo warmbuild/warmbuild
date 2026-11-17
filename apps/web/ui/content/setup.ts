@@ -77,7 +77,7 @@ curl -fsSL ${SITE}/install.sh | sh`,
     notes: [
       "For one repository, use `.claude/skills/warmbuild/` instead.",
       `For other agents (Codex, Cursor), paste [the AGENTS.md snippet](https://github.com/warmbuild/action/blob/${ACTION_VERSION}/skills/warmbuild/AGENTS-snippet.md) into AGENTS.md.`,
-      `No shell (Claude on the web, cloud agents)? Add the MCP server \`${MCP_URL}\` ([how](/docs/#mcp)).`,
+      `No shell (Claude on the web, cloud agents)? Add the MCP server \`${MCP_URL}\` ([how](/docs/agents/#mcp)).`,
     ],
   },
 ];

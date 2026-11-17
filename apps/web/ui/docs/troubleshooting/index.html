@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>When something is off · Warmbuild docs</title>
+    <meta name="description" content="Few or no hits, an unreachable cache, and how to turn Warmbuild off." />
+    <link rel="canonical" href="{{SITE}}/docs/troubleshooting/" />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ea580c' d='M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z'/%3E%3C/svg%3E" />
+    <script>try{var t=localStorage.getItem("warmbuild-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+    <script type="module" src="../main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <!--topbar:/docs/-->
+
+    <div class="frame docs">
+      <!--docs-toc:troubleshooting-->
+
+      <main id="main" class="prose">
+        <header class="docs-head">
+          <p class="label">Reference</p>
+          <h1 id="page-title">When something is off</h1>
+        </header>
+        <section id="trouble" aria-labelledby="page-title">
+          <ul>
+            <li><b>No hits on CI:</b> the default branch has to run once with the Action before pull requests can read anything. Check the job summary for hits and misses.</li>
+            <li><b>Few hits on a Mac:</b> use the same Xcode, configuration and destination as CI; a branch far from the default branch shares less.</li>
+            <li><b>The cache is unreachable or the account is not approved:</b> builds run without it, as before. <code>warmbuild status</code> on a Mac says which.</li>
+            <li><b>Turn it off:</b> remove the step on CI; <code>warmbuild stop</code> on a Mac.</li>
+          </ul>
+        </section>
+
+        <!--docs-pager:troubleshooting-->
+      </main>
+    </div>
+
+    <!--footer-->
+    <!--icons-->
+  </body>
+</html>

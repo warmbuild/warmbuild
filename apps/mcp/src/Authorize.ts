@@ -105,7 +105,7 @@ export const authorize = async (request: Request, env: Env): Promise<Response> =
       200,
       "Warmbuild MCP server",
       `<p>Add <code>${esc(env.PUBLIC_URL + MCP_PATH)}</code> to your MCP client as a remote (Streamable HTTP) server; it signs you in with GitHub.</p>` +
-        `<p><a href="${esc(env.WEB_URL)}/docs/#mcp">How to add it to Claude, Cursor and Codex</a></p>`,
+        `<p><a href="${esc(env.WEB_URL)}/docs/agents/#mcp">How to add it to Claude, Cursor and Codex</a></p>`,
     );
   }
   return new Response("not found", { status: 404 });

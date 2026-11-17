@@ -211,7 +211,7 @@ function CiTab({ tenantId, repository }: { readonly tenantId: string; readonly r
         level={2}
         title="No CI reports yet"
         description="After each job, the Action reads Xcode’s build logs and result bundles and uploads a summary: task names, target names, durations, counts and sizes, never source code or logs. Reports appear here after the first job finishes."
-        action={<LinkButton href="/docs/#ci" size="sm">Set up the Action</LinkButton>}
+        action={<LinkButton href="/docs/ci/" size="sm">Set up the Action</LinkButton>}
       />
     );
   }

@@ -1,6 +1,7 @@
 // Renders the setup content into static HTML with the primitives' classes (CodeBlock, Text), for the
 // landing page and /docs/. Runs at build time from vite.config.ts; the pages need no script for it.
 import { footer, icons, topbar } from "./chrome.ts";
+import { docsPager, docsToc } from "./docs-pages.ts";
 import { ACTION_VERSION, MCP_URL, SETUP, SITE, type SetupBlock } from "./setup.ts";
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -36,22 +37,39 @@ export const codeBlock = (code: string, name: string, added: ReadonlyArray<numbe
     .map((l, i) => `<span class="ln"${added.includes(i + 1) ? " data-add" : ""}>${highlight(l) || " "}</span>`)
     .join("")}</code></pre></figure>`;
 
-const block = (b: SetupBlock, heading: "h2" | "h3") =>
+// "none" leaves the title out, on a docs page whose h1 already says it.
+const title = (b: SetupBlock, heading: "h2" | "h3" | "none") =>
+  heading === "none" ? "" : `<${heading} class="setup-title">${esc(b.title)}</${heading}>`;
+
+const block = (b: SetupBlock, heading: "h2" | "h3" | "none") =>
   `<div class="setup-item" id="${b.id}">` +
-  `<div class="setup-text"><${heading} class="setup-title">${esc(b.title)}</${heading}>` +
+  `<div class="setup-text">${title(b, heading)}` +
   `<p class="text" data-size="md" data-tone="muted">${inline(b.intro)}</p>` +
   `<ul class="setup-notes">${b.notes.map((n) => `<li class="text" data-size="sm">${inline(n)}</li>`).join("")}</ul></div>` +
   codeBlock(b.code, b.file, b.added, `Copy: ${b.title}`) +
   `</div>`;
 
-/** Replaces `<!--setup-->` (h3 titles), `<!--setup:docs-->` (h2 titles) and the shared chrome. */
+const setupBlock = (id: string, untitled: boolean) => {
+  const found = SETUP.find((b) => b.id === id);
+  if (!found) throw new Error(`no setup block "${id}"`);
+  return block(found, untitled ? "none" : "h2");
+};
+
+/**
+ * Replaces `<!--setup-->` (every block, h3 titles), `<!--setup:docs:ID-->` (one block, h2 title;
+ * `:untitled` without one), the docs sidebar and pager, and the shared chrome.
+ */
 export const renderSetup = (html: string) =>
   html
     .replace(/<!--topbar:([^>]*?)-->/, (_, path: string) => topbar(path))
+    .replace(/<!--docs-toc:([\w-]*)-->/, (_, slug: string) => docsToc(slug))
+    .replace(/<!--docs-pager:([\w-]*)-->/, (_, slug: string) => docsPager(slug))
+    .replace(/<!--setup:docs:([\w-]+)(:untitled)?-->/g, (_, id: string, untitled?: string) =>
+      setupBlock(id, untitled !== undefined),
+    )
     .replace("<!--footer-->", footer())
     .replace("<!--icons-->", icons())
     .replace("<!--setup-->", SETUP.map((b) => block(b, "h3")).join(""))
-    .replace("<!--setup:docs-->", SETUP.map((b) => block(b, "h2")).join(""))
     .replaceAll("{{ACTION_VERSION}}", ACTION_VERSION)
     .replaceAll("{{MCP_URL}}", MCP_URL)
     .replaceAll("{{SITE}}", SITE);

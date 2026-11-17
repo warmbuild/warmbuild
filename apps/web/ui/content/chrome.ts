@@ -51,11 +51,11 @@ export const footer = () =>
     ["Pricing", "/#pricing"],
   ]) +
   col("Docs", [
-    ["Before you start", "/docs/#start"],
-    ["GitHub Action", "/docs/#ci"],
-    ["Mac CLI", "/docs/#mac"],
-    ["Coding agents", "/docs/#agents"],
-    ["Security", "/docs/#security"],
+    ["Before you start", "/docs/"],
+    ["GitHub Action", "/docs/ci/"],
+    ["Mac CLI", "/docs/mac/"],
+    ["Coding agents", "/docs/agents/"],
+    ["Security", "/docs/security/"],
   ]) +
   col("Resources", [
     ["Guides", "/guides/"],
