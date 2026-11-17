@@ -31,17 +31,36 @@ const landing = (): Plugin => ({
   },
 });
 
-// The static pages preload Geist's and Geist Mono's latin faces, so the headline is drawn in it from the first frame
-// instead of swapping from the fallback and shifting.
+// The static pages preload the faces their first screen is drawn in, so text is set in them from the
+// first frame instead of swapping from the fallback. The landing page has its own three (see
+// ui/landing/fonts.css); /docs/ and /guides/ use Geist and Geist Mono.
+const LANDING_FONTS = /\/(bricolage-display|instrument-text|martian-mono)-[\w-]+\.woff2$/;
+const GEIST_FONTS = /\/geist-(mono-)?latin-wght-normal-[\w-]+\.woff2$/;
+
+const fontsFor = (page: string) => {
+  if (page.endsWith("/ui/index.html")) return LANDING_FONTS;
+  return GEIST_FONTS;
+};
+
 const preloadFont = (): Plugin => ({
   name: "warmbuild-preload-font",
   transformIndexHtml: {
     order: "post",
     handler: (_html, ctx) => {
       if (!ctx.bundle || ctx.filename.includes("/app/")) return;
-      // Geist for text and Geist Mono for labels and the examples: both are on the first screen.
-      const fonts = Object.keys(ctx.bundle).filter((f) => /\/geist-(mono-)?latin-wght-normal-[\w-]+\.woff2$/.test(f));
-      return fonts.map((font) => ({ tag: "link", attrs: { rel: "preload", href: `/${font}`, as: "font", type: "font/woff2", crossorigin: "" }, injectTo: "head" as const }));
+      const pattern = fontsFor(ctx.filename);
+      const fonts = Object.keys(ctx.bundle).filter((file) => pattern.test(`/${file}`));
+      return fonts.map((font) => ({
+        tag: "link",
+        attrs: {
+          rel: "preload",
+          href: `/${font}`,
+          as: "font",
+          type: "font/woff2",
+          crossorigin: "",
+        },
+        injectTo: "head" as const,
+      }));
     },
   },
 });

@@ -1,0 +1,52 @@
+/* The landing page's three faces, cut to the axes and characters the page uses by
+   scripts/landing-fonts.py, and preloaded (vite.config.ts). Each has a local fallback scaled to its
+   metrics (the script prints the numbers), so the swap to the real face does not move the layout.
+   All three are under the SIL Open Font License 1.1; the license texts are in ./fonts. */
+
+@font-face {
+  font-family: "Bricolage Display";
+  src: url("./fonts/bricolage-display.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bricolage Fallback";
+  src: local("Arial"), local("ArialMT"), local("Helvetica");
+  size-adjust: 95.71%;
+  ascent-override: 97.17%;
+  descent-override: 28.21%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Instrument Text";
+  src: url("./fonts/instrument-text.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Fallback";
+  src: local("Arial"), local("ArialMT"), local("Helvetica");
+  size-adjust: 101.48%;
+  ascent-override: 95.59%;
+  descent-override: 24.64%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Martian Mono";
+  src: url("./fonts/martian-mono.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Martian Fallback";
+  src: local("Courier New"), local("CourierNewPSMT");
+  size-adjust: 108.33%;
+  ascent-override: 92.31%;
+  descent-override: 18.46%;
+  line-gap-override: 0%;
+}

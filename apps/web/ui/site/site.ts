@@ -19,13 +19,20 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
       b.dataset.mode = current();
     }
   };
+  const toggle = () => {
+    root.dataset.theme = current() === "dark" ? "light" : "dark";
+    try {
+      localStorage.setItem(KEY, root.dataset.theme);
+    } catch {}
+    sync();
+  };
+  // A cross-fade between the themes where the browser has view transitions and motion is welcome.
+  const animate = () =>
+    "startViewTransition" in document && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   for (const b of $$<HTMLButtonElement>("[data-theme-toggle]")) {
     b.addEventListener("click", () => {
-      root.dataset.theme = current() === "dark" ? "light" : "dark";
-      try {
-        localStorage.setItem(KEY, root.dataset.theme);
-      } catch {}
-      sync();
+      if (animate()) document.startViewTransition(toggle);
+      else toggle();
     });
   }
   sync();
