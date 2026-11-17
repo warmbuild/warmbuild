@@ -6,11 +6,7 @@
 // their results to the cache under new keys.
 // The first screen stays as it was painted: no job changes colour except while the 4 compile, and
 // the counts never move, since they already show this build's result.
-import {
-  MISSES,
-  MODULES,
-  type GraphModule,
-} from "../content/diagrams/build-graph.ts";
+import { MISSES, MODULES, type GraphModule } from "../content/diagrams/build-graph.ts";
 import { seededRandom } from "../content/diagrams/seeded-random.ts";
 import { bindToViewport, flyDot, SceneClock, type Point } from "./motion.ts";
 
