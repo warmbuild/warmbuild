@@ -25,6 +25,9 @@ export const statNames = [
   "errors",
 ] as const;
 export type StatName = (typeof statNames)[number];
+
+export const zeroCounters = (): Record<StatName, number> =>
+  Object.fromEntries(statNames.map((name) => [name, 0])) as Record<StatName, number>;
 export interface TagCounters {
   hits: number;
   misses: number;
@@ -33,7 +36,7 @@ export interface TagCounters {
 export class Stats extends Context.Service<
   Stats,
   {
-    readonly add: (name: StatName, n?: number) => void;
+    readonly add: (name: StatName, amount?: number) => void;
     readonly snapshot: () => Record<StatName, number>;
     // Key lookups per extra socket (a developer's Mac gives each worktree its own), by its tag.
     readonly lookup: (tag: string, hit: boolean) => void;
@@ -41,19 +44,23 @@ export class Stats extends Context.Service<
   }
 >()("warmbuild/Stats") {
   static readonly layer = Layer.sync(Stats, () => {
-    const counters = Object.fromEntries(statNames.map((n) => [n, 0])) as Record<StatName, number>;
+    const counters = zeroCounters();
     const tags: Record<string, TagCounters> = {};
     return {
-      add: (name, n = 1) => {
-        counters[name] += n;
+      add: (name, amount = 1) => {
+        counters[name] += amount;
       },
       snapshot: () => ({ ...counters }),
       lookup: (tag, hit) => {
-        const t = (tags[tag] ??= { hits: 0, misses: 0 });
-        if (hit) t.hits++;
-        else t.misses++;
+        tags[tag] ??= { hits: 0, misses: 0 };
+        const counted = tags[tag];
+        if (hit) counted.hits += 1;
+        else counted.misses += 1;
       },
-      tags: () => Object.fromEntries(Object.entries(tags).map(([k, v]) => [k, { ...v }])),
+      tags: () => {
+        const copies = Object.entries(tags).map(([tag, counted]) => [tag, { ...counted }]);
+        return Object.fromEntries(copies);
+      },
     };
   });
 }

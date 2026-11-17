@@ -4,7 +4,10 @@ import { Effect, Layer } from "effect";
 import { readAccount } from "./Credentials.ts";
 import { bundleHash, type DevPaths, readLastBuild, readRunningHash, readSeenBuilds, runningPid, scanLinked, type SeenBuild, summarize, xcconfigEnabled } from "./Dev.ts";
 import { cacheOverrides, harmfulOverrides, includePlans, packageDependencies, packagesNote, planDone } from "./ProjectInclude.ts";
-import { selftest } from "./Selftest.ts";
+import { runOnNode } from "./run-on-node.ts";
+import { selftest as selftestEffect } from "./Selftest.ts";
+
+const selftest = (socket: string, timeoutMs?: number) => runOnNode(selftestEffect(socket, timeoutMs));
 import { githubRepository } from "./selection/Git.ts";
 import { CredentialSource, httpTransport, Transport } from "./Transport.ts";
 import { compareVersions, latestVersion } from "./Update.ts";

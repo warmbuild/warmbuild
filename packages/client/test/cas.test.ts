@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import { Protocol } from "@warmbuild/api";
+import { NodeServices } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
 import { Cas, sha256 } from "../src/Cas.ts";
 import { FakeStore } from "../src/FakeTransport.ts";
@@ -12,15 +13,26 @@ import { Stats } from "../src/Stats.ts";
 
 const text = (s: string) => new TextEncoder().encode(s);
 
-const client = (store: FakeStore, options: { canWrite: boolean; dir?: string; readOnly?: boolean }) => {
+const client = (
+  store: FakeStore,
+  options: { canWrite: boolean; dir?: string; readOnly?: boolean },
+) => {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), "warmbuild-"));
   const transport = store.layer({ canWrite: options.canWrite });
-  const base = Layer.mergeAll(LocalStore.layer(dir), Stats.layer, transport);
-  const remote = Remote.layer({ ...defaultRemoteOptions, cooldown: "1 minute" }).pipe(Layer.provide(base));
-  return Cas.layer(undefined, { readOnly: options.readOnly === true }).pipe(Layer.provideMerge(Layer.mergeAll(base, remote)));
+  const local = LocalStore.layer(dir).pipe(Layer.provide(NodeServices.layer));
+  const base = Layer.mergeAll(local, Stats.layer, transport);
+  const remote = Remote.layer({ ...defaultRemoteOptions, cooldown: "1 minute" }).pipe(
+    Layer.provide(base),
+  );
+  return Cas.layer(undefined, { readOnly: options.readOnly === true }).pipe(
+    Layer.provideMerge(Layer.mergeAll(base, remote)),
+  );
 };
 
-const run = <A>(layer: ReturnType<typeof client>, f: (cas: Cas["Service"], stats: Stats["Service"]) => Effect.Effect<A>) =>
+const run = <A>(
+  layer: ReturnType<typeof client>,
+  f: (cas: Cas["Service"], stats: Stats["Service"]) => Effect.Effect<A>,
+) =>
   Effect.runPromise(
     Effect.gen(function* () {
       return yield* f(yield* Cas, yield* Stats);
@@ -136,7 +148,10 @@ describe("client store", () => {
     const leaf = Protocol.encodeObject({ refs: [], blob: text("real") });
     const id = sha256(leaf);
     const kv = Protocol.encodeKv(new Map([["output", id]]));
-    store.bundles.set(Protocol.toHex(sha256(text("e key"))), Protocol.encodeBundle({ kv, objects: [{ id, bytes: text("forged") }] }));
+    store.bundles.set(
+      Protocol.toHex(sha256(text("e key"))),
+      Protocol.encodeBundle({ kv, objects: [{ id, bytes: text("forged") }] }),
+    );
     await run(client(store, { canWrite: false }), (cas, stats) =>
       Effect.gen(function* () {
         expect((yield* cas.getKv(text("e key")))?.get("output")).toEqual(id);
@@ -181,7 +196,9 @@ describe("client store", () => {
   it("keeps the local tier across a restart", async () => {
     const store = new FakeStore();
     const dir = mkdtempSync(join(tmpdir(), "warmbuild-"));
-    const id = await run(client(store, { canWrite: false, dir }), (cas) => cas.put([], text("survives")));
+    const id = await run(client(store, { canWrite: false, dir }), (cas) =>
+      cas.put([], text("survives")),
+    );
     store.unavailable = true;
     await run(client(store, { canWrite: false, dir }), (cas) =>
       Effect.gen(function* () {
@@ -193,14 +210,18 @@ describe("client store", () => {
   it("asks again for reads the service deferred", async () => {
     const store = new FakeStore();
     const ids = await run(client(store, { canWrite: true }), (cas) =>
-      Effect.forEach(Array.from({ length: 20 }, (_, i) => i), (i) => cas.put([], new Uint8Array(1000).fill(i)), { concurrency: "unbounded" }).pipe(
-        Effect.tap(() => cas.flush("5 seconds")),
-      ),
+      Effect.forEach(
+        Array.from({ length: 20 }, (_, i) => i),
+        (i) => cas.put([], new Uint8Array(1000).fill(i)),
+        { concurrency: "unbounded" },
+      ).pipe(Effect.tap(() => cas.flush("5 seconds"))),
     );
     store.maxResponseBytes = 3000;
     const batches = store.batches.length;
     const [found, stats] = await run(client(store, { canWrite: false }), (cas, stats) =>
-      Effect.forEach(ids, (id) => cas.get(id), { concurrency: "unbounded" }).pipe(Effect.map((r) => [r, stats.snapshot()] as const)),
+      Effect.forEach(ids, (id) => cas.get(id), { concurrency: "unbounded" }).pipe(
+        Effect.map((r) => [r, stats.snapshot()] as const),
+      ),
     );
     expect(found.every((o) => o !== undefined)).toBe(true);
     expect(stats.casMisses).toBe(0);

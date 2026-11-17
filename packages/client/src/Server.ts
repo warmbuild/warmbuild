@@ -1,9 +1,9 @@
-import { Effect, Layer } from "effect";
+import { Deferred, Effect, FileSystem, Layer } from "effect";
 import { Cas } from "./Cas.ts";
 import { GrpcServer } from "./GrpcServer.ts";
 import { LocalStore } from "./LocalStore.ts";
+import { stopRequested } from "./process-signals.ts";
 import { defaultRemoteOptions, Remote } from "./Remote.ts";
-import { writeFile } from "node:fs/promises";
 import { Stats } from "./Stats.ts";
 import { CredentialSource, httpTransport, Transport } from "./Transport.ts";
 
@@ -20,22 +20,52 @@ export interface ServeOptions {
 }
 
 export const serverLayer = (options: ServeOptions, transport?: Layer.Layer<Transport>) => {
-  const base = Layer.mergeAll(
-    LocalStore.layer(options.dir),
-    Stats.layer,
-    transport ?? httpTransport(options.url).pipe(Layer.provide(CredentialSource.fromEnv)),
+  const remoteTransport =
+    transport ?? httpTransport(options.url).pipe(Layer.provide(CredentialSource.fromEnv));
+  const base = Layer.mergeAll(LocalStore.layer(options.dir), Stats.layer, remoteTransport);
+  const remote = Remote.layer(defaultRemoteOptions).pipe(Layer.provide(base));
+  const cas = Cas.layer(undefined, { readOnly: options.readOnly === true }).pipe(
+    Layer.provideMerge(Layer.mergeAll(base, remote)),
   );
-  const cas = Cas.layer(undefined, { readOnly: options.readOnly === true }).pipe(Layer.provideMerge(Layer.mergeAll(base, Remote.layer(defaultRemoteOptions).pipe(Layer.provide(base)))));
   return GrpcServer.layer(options.socket, options.tagged).pipe(Layer.provideMerge(cas));
 };
 
+// Uploads still queued after this are given up: a CI job must not wait on a slow network forever.
 const FLUSH_TIMEOUT = "120 seconds";
+const REPORT_TIMEOUT = "10 seconds";
+// How often the counters file is rewritten: `status` and the daemon read it about this often.
+const STATS_INTERVAL = "2 seconds";
 
-const signalled = Effect.callback<void>((resume) => {
-  const done = () => resume(Effect.void);
-  process.once("SIGTERM", done);
-  process.once("SIGINT", done);
-});
+const untilStopSignal = Effect.scoped(Effect.flatMap(stopRequested, Deferred.await));
+
+// The counters file `status` and the daemon read; with tagged sockets it also holds their counts.
+const statsWriter = (statsFile: string | undefined, withTags: boolean) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const stats = yield* Stats;
+    if (statsFile === undefined) return Effect.void;
+    return Effect.suspend(() => {
+      const counters = withTags ? { ...stats.snapshot(), tags: stats.tags() } : stats.snapshot();
+      return fileSystem.writeFileString(statsFile, JSON.stringify(counters));
+    }).pipe(Effect.ignore);
+  });
+
+const reportBuild = (startedAt: number) =>
+  Effect.gen(function* () {
+    const transport = yield* Transport;
+    const counters = (yield* Stats).snapshot();
+    const report = transport.report({
+      hits: counters.kvLocalHits + counters.kvRemoteHits + counters.kvBundleHits,
+      misses: counters.kvMisses,
+      durationMs: Date.now() - startedAt,
+      remoteReads: counters.remoteReads,
+      remoteWrites: counters.remoteWrites,
+      bytesDown: counters.bytesDown,
+      bytesUp: counters.bytesUp,
+    });
+    yield* report.pipe(Effect.timeout(REPORT_TIMEOUT), Effect.ignore);
+    return counters;
+  });
 
 // Serves until `until` completes (by default SIGTERM or SIGINT), then waits for uploads, reports
 // the build, writes the counters and runs `then`. The CLI passes a process exit as `then`: it
@@ -44,39 +74,21 @@ const signalled = Effect.callback<void>((resume) => {
 export const serve = (
   options: ServeOptions,
   then: Effect.Effect<void> = Effect.void,
-  until: Effect.Effect<void> = signalled,
+  until: Effect.Effect<void> = untilStopSignal,
   transport?: Layer.Layer<Transport>,
 ) =>
   Effect.gen(function* () {
-    const started = Date.now();
+    const startedAt = Date.now();
     const { address } = yield* GrpcServer;
     const cas = yield* Cas;
-    const stats = yield* Stats;
-    const remote = yield* Transport;
-    const statsFile = options.statsFile;
-    const writeStats = statsFile
-      ? Effect.promise(() =>
-          writeFile(statsFile, JSON.stringify(options.tagged?.size ? { ...stats.snapshot(), tags: stats.tags() } : stats.snapshot())).catch(() => undefined),
-        )
-      : Effect.void;
-    yield* writeStats.pipe(Effect.delay("2 seconds"), Effect.forever, Effect.forkDetach);
+    const writeStats = yield* statsWriter(options.statsFile, (options.tagged?.size ?? 0) > 0);
+    yield* writeStats.pipe(Effect.delay(STATS_INTERVAL), Effect.forever, Effect.forkDetach);
     yield* Effect.logInfo(`warmbuild: listening on ${address}, writer=${yield* cas.writer}`);
     yield* until;
     yield* Effect.logInfo("warmbuild: stopping, flushing uploads");
     yield* cas.flush(FLUSH_TIMEOUT);
-    const s = stats.snapshot();
-    yield* remote
-      .report({
-        hits: s.kvLocalHits + s.kvRemoteHits + s.kvBundleHits,
-        misses: s.kvMisses,
-        durationMs: Date.now() - started,
-        remoteReads: s.remoteReads,
-        remoteWrites: s.remoteWrites,
-        bytesDown: s.bytesDown,
-        bytesUp: s.bytesUp,
-      })
-      .pipe(Effect.timeout("10 seconds"), Effect.ignore);
+    const counters = yield* reportBuild(startedAt);
     yield* writeStats;
-    yield* Effect.logInfo(`warmbuild: stopped ${JSON.stringify(s)}`);
+    yield* Effect.logInfo(`warmbuild: stopped ${JSON.stringify(counters)}`);
     yield* then;
   }).pipe(Effect.uninterruptible, Effect.provide(serverLayer(options, transport)));

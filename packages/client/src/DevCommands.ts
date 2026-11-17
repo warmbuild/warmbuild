@@ -58,8 +58,12 @@ import { STEP_NAME } from "./Reminder.ts";
 import { addProjectSetup } from "./TeamCommands.ts";
 
 const repoCommonDir = (dir: string) => repoOf(dir)?.commonDir;
-import { selftest } from "./Selftest.ts";
-import { supervise } from "./Supervisor.ts";
+import { runOnNode } from "./run-on-node.ts";
+import { selftest as selftestEffect } from "./Selftest.ts";
+import { supervise as superviseEffect } from "./Supervisor.ts";
+
+const selftest = (socket: string, timeoutMs?: number) => runOnNode(selftestEffect(socket, timeoutMs));
+const supervise = (serveArgs: ReadonlyArray<string>) => runOnNode(superviseEffect(serveArgs));
 import { VERSION } from "./Version.ts";
 
 type Print = (line: string) => void;
