@@ -3,6 +3,7 @@
 import { buildGraphSvg, HIT_COUNT, JOB_COUNT, MISS_COUNT } from "./diagrams/build-graph.ts";
 import { testGraphCounts, testGraphSvg } from "./diagrams/test-graph.ts";
 import { worktreesHtml } from "./diagrams/worktrees.ts";
+import { DOCS_PAGES, docsPath } from "./docs-pages.ts";
 import { FAQ, plain } from "./faq.ts";
 import { ENTERPRISE, PLANS, PRICING, PRICING_STATUS } from "./pricing.ts";
 import { esc, inline } from "./render.ts";
@@ -12,7 +13,7 @@ export const TITLE = "Warmbuild · Shared compilation cache for Xcode";
 export const DESCRIPTION =
   "Warmbuild shares Xcode 26's compilation cache between GitHub Actions and every Mac on your team, so builds reuse what earlier builds compiled. Plus test selection, cached test results and CI reports.";
 
-/** The billet case note on /docs/#case-billet: one measured pull request, build step only. */
+/** The billet case note on /docs/case-billet/: one measured pull request, build step only. */
 export const CASE = { app: "billet", coldS: 521, warmS: 212, hitRate: 97, testsRun: 34, testsTotal: 505 } as const;
 
 /** Guides under /guides/ (written separately); keep in step with the slugs that ship. */
@@ -85,18 +86,13 @@ const priceText = () =>
     ...(PRICING.inviteCredit ? [`- An invite link adds ${PRICING.inviteCredit} in credit.`] : []),
   ].join("\n");
 
+// One line per docs page, from the same list as the sidebar.
+const DOCS_LINKS = DOCS_PAGES.map((page) => `- [${page.title}](${SITE}${docsPath(page)}): ${page.description}`);
+
 const LINKS = `## Docs
 
-- [Set up Warmbuild](${SITE}/docs/): the full setup on one page
-- [Before you start](${SITE}/docs/#start): GitHub App, approval, Xcode version
-- [CI: the GitHub Action](${SITE}/docs/#ci)
-- [Mac: the CLI](${SITE}/docs/#mac)
-- [Coding agents: the skill](${SITE}/docs/#agents)
-- [MCP server](${SITE}/docs/#mcp): agents without a shell
-- [CI report](${SITE}/docs/#report), [Test selection](${SITE}/docs/#selection), [Test results cache](${SITE}/docs/#test-cache), [Crashes](${SITE}/docs/#crashes)
-- [Write rules](${SITE}/docs/#rules), [Security and privacy](${SITE}/docs/#security), [Troubleshooting](${SITE}/docs/#trouble)
+${DOCS_LINKS.join("\n")}
 - [Guides](${SITE}/guides/): ${GUIDES.map(([t, slug]) => `[${t}](${SITE}/guides/${slug}/)`).join(", ")}
-- [Case note: billet](${SITE}/docs/#case-billet): one measured app
 - [GitHub Action repository](https://github.com/warmbuild/action)
 - [Full text for agents](${SITE}/llms-full.txt)
 `;
@@ -133,7 +129,7 @@ ${SUMMARY}
 
 ## Measured example (one app)
 
-billet, an iOS app with about 100k lines of Swift on GitHub-hosted runners (November 2026): the \`xcodebuild build\` step of one pull request took ${CASE.coldS} s without the cache and ${CASE.warmS} s with it, with ${CASE.hitRate}% cache hits. Test selection ran a median of ${CASE.testsRun} of ${CASE.testsTotal} unit tests per commit. One data point; other apps and runners differ. Details: ${SITE}/docs/#case-billet
+billet, an iOS app with about 100k lines of Swift on GitHub-hosted runners (November 2026): the \`xcodebuild build\` step of one pull request took ${CASE.coldS} s without the cache and ${CASE.warmS} s with it, with ${CASE.hitRate}% cache hits. Test selection ran a median of ${CASE.testsRun} of ${CASE.testsTotal} unit tests per commit. One data point; other apps and runners differ. Details: ${SITE}/docs/case-billet/
 
 ## Features
 
@@ -170,7 +166,7 @@ ${LINKS}`;
 export const sitemapXml = () => `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${SITE}/</loc></url>
-  <url><loc>${SITE}/docs/</loc></url>
+${DOCS_PAGES.map((page) => `  <url><loc>${SITE}${docsPath(page)}</loc></url>`).join("\n")}
   <url><loc>${SITE}/guides/</loc></url>
 ${GUIDES.map(([, slug]) => `  <url><loc>${SITE}/guides/${slug}/</loc></url>`).join("\n")}
 </urlset>

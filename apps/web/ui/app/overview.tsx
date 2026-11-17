@@ -73,7 +73,7 @@ export function Overview({ tenant, actionRef, installUrl }: { readonly tenant: T
             icon="chart"
             title="Builds use the cache; no CI report yet"
             description="The Action uploads a report after each job: where its minutes went, the slowest targets and tests, and what to fix. Reports need the Action’s post step, which runs by itself once the step is in the job."
-            action={<LinkButton size="sm" href="/docs/#report">How the CI report works</LinkButton>}
+            action={<LinkButton size="sm" href="/docs/ci-report/">How the CI report works</LinkButton>}
           />
         </Card>
       )}

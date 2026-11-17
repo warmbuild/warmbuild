@@ -246,13 +246,13 @@ jobs:
             <li>On a Mac, <code>curl -fsSL https://warmbuild.dev/install.sh | sh</code> in the repository sets up the same cache, read-only, for Xcode and <code>xcodebuild</code>.</li>
           </ul>
           <p>
-            One measured case, from the <a href="/docs/#case-billet">docs</a>: on one pull request of billet, an iOS app with about 100k lines of Swift built with Xcode 27.2, the
+            One measured case, from the <a href="/docs/case-billet/">docs</a>: on one pull request of billet, an iOS app with about 100k lines of Swift built with Xcode 27.2, the
             <code>xcodebuild build</code> step went from 521 s without the cache to 212 s with it, at 97% hits. That is one
             app on hosted runners, which vary from run to run; your result depends on how much of each build is compilation.
           </p>
           <div class="aside">
             <p class="label">Set it up</p>
-            <p>Sign in, install the GitHub App, add the step. <a href="/docs/#ci">The GitHub Action</a> · <a href="/docs/#mac">The Mac CLI</a> · <a href="/">What Warmbuild does</a></p>
+            <p>Sign in, install the GitHub App, add the step. <a href="/docs/ci/">The GitHub Action</a> · <a href="/docs/mac/">The Mac CLI</a> · <a href="/">What Warmbuild does</a></p>
           </div>
         </section>
 

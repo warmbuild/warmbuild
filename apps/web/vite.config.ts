@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { llmsFullTxt, llmsTxt, renderLanding, sitemapXml } from "./ui/content/landing.ts";
+import { docsInputs } from "./ui/content/docs-pages.ts";
 import { renderSetup } from "./ui/content/render.ts";
 import { guideInputs, renderGuide } from "./ui/guides/render.ts";
 
@@ -71,7 +72,7 @@ export default defineConfig({
   build: {
     outDir: fileURLToPath(new URL("./dist", import.meta.url)),
     emptyOutDir: true,
-    rollupOptions: { input: { landing: ui("index.html"), docs: ui("docs/index.html"), app: ui("app/index.html"), ...guideInputs(ui) } },
+    rollupOptions: { input: { landing: ui("index.html"), ...docsInputs(ui), app: ui("app/index.html"), ...guideInputs(ui) } },
   },
   server: {
     host: "0.0.0.0",

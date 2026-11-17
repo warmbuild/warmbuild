@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Coding agents and MCP · Warmbuild docs</title>
+    <meta name="description" content="The skill for agents with a shell, and the read-only MCP server for agents without one." />
+    <link rel="canonical" href="{{SITE}}/docs/agents/" />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ea580c' d='M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z'/%3E%3C/svg%3E" />
+    <script>try{var t=localStorage.getItem("warmbuild-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+    <script type="module" src="../main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <!--topbar:/docs/-->
+
+    <div class="frame docs">
+      <!--docs-toc:agents-->
+
+      <main id="main" class="prose">
+        <header class="docs-head">
+          <p class="label">Get started</p>
+          <h1 id="page-title">Coding agents and MCP</h1>
+        </header>
+        <div class="setup"><!--setup:docs:agents--></div>
+        <section id="mcp" aria-labelledby="mcp-title">
+          <h2 id="mcp-title">MCP server: agents without a shell</h2>
+          <p>
+            Agents that cannot run the CLI (Claude on the web and desktop, cloud agents) read the same CI reports through
+            Warmbuild’s remote MCP server. Add its URL as a remote server; the first call opens a sign-in with the same
+            GitHub account as the dashboard, and the agent then reads what you can: your accounts, and repositories shared with you through team access. Every tool only reads.
+          </p>
+          <p><code>{{MCP_URL}}</code></p>
+          <ul>
+            <li><b>Claude (web and desktop):</b> Settings → Connectors → <em>Add custom connector</em>, paste the URL.</li>
+            <li><b>Claude Code:</b> <code>claude mcp add --transport http warmbuild {{MCP_URL}}</code>, then <code>/mcp</code> to sign in. With a shell, the CLI and skill above do more.</li>
+            <li><b>Cursor:</b> in <code>~/.cursor/mcp.json</code>, <code>{"mcpServers": {"warmbuild": {"url": "{{MCP_URL}}"}}}</code>.</li>
+            <li><b>Codex:</b> in <code>~/.codex/config.toml</code>, <code>[mcp_servers.warmbuild]</code> with <code>url = "{{MCP_URL}}"</code>, then <code>codex mcp login warmbuild</code>.</li>
+          </ul>
+          <p>
+            Tools: <code>list_repositories</code>; <code>latest_ci_report</code> for a repository, branch or pull request (where the minutes went, cache hits and misses, failed and flaky tests, findings);
+            <code>why_cache_miss</code> for a target; <code>tests</code> (slow, flaky or failing); <code>pr_test_selection</code> (what a pull request ran and why); and <code>build_insights</code>.
+            Results are short: names, durations and counts, never source or logs. Access lasts an hour and renews for 30 days.
+          </p>
+        </section>
+
+        <!--docs-pager:agents-->
+      </main>
+    </div>
+
+    <!--footer-->
+    <!--icons-->
+  </body>
+</html>
