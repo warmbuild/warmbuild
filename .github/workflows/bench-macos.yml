@@ -84,7 +84,10 @@ jobs:
         run: |
           ls -d /Applications/Xcode*.app
           newest=$(ls -d /Applications/Xcode_"$XCODE"*.app 2> /dev/null | sort -V | tail -n 1)
-          [ -n "$newest" ] || { echo "::warning::no Xcode $XCODE here; keeping the default"; exit 0; }
+          if [ -z "$newest" ]; then
+            echo "::warning::no Xcode $XCODE here; keeping the default"
+            exit 0
+          fi
           sudo xcode-select -s "$newest"
       - run: xcodebuild -version
       - name: Set up
@@ -164,7 +167,10 @@ jobs:
         run: |
           ls -d /Applications/Xcode*.app
           newest=$(ls -d /Applications/Xcode_"$XCODE"*.app 2> /dev/null | sort -V | tail -n 1)
-          [ -n "$newest" ] || { echo "::warning::no Xcode $XCODE here; keeping the default"; exit 0; }
+          if [ -z "$newest" ]; then
+            echo "::warning::no Xcode $XCODE here; keeping the default"
+            exit 0
+          fi
           sudo xcode-select -s "$newest"
       - run: xcodebuild -version
       - name: Set up
