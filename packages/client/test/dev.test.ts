@@ -98,7 +98,7 @@ describe("checkouts", () => {
       expect(text).toContain(
         "WARMBUILD_CHECKOUT_RAW = $(WARMBUILD_ROOT_$(PROJECT_NAME):default=/dev/null/warmbuild-unmapped)\n",
       );
-      const swift = text.split("\n").find((l) => l.startsWith("SWIFT_OTHER_PREFIX_MAPPINGS = "))!;
+      const swift = text.split("\n").find((l) => l.startsWith("WARMBUILD_SWIFT_MAPS_all = "))!;
       expect(swift.endsWith(" $(WARMBUILD_CHECKOUT)=/tmp/warmbuild/src")).toBe(true);
       // No checkout by its path: the xcconfig is the same for all of them.
       expect(text).not.toContain(main);

@@ -220,6 +220,9 @@ Limits:
   other one miss for that project. With as many worktrees on each side, the name is not mapped;
   `status` lists it. Its builds work, without CI's keys.
 - A checkout path with a space cannot be mapped (Xcode's prefix maps are space-separated).
+- With Xcode 26, Swift compiles hit only from the same checkout path and DerivedData folder: its
+  compiler crashes on mapped source paths, so they are not mapped
+  ([architecture.md](architecture.md), *Xcode 26 and Swift*). Xcode 27 shares across worktrees.
 - Keep worktrees and DerivedData out of `/tmp` (also `/private/tmp`): there, compilations that use a
   C module of the project (and the Swift code importing it) miss, 10–20 of 218 in the fixture
   app on Xcode 27.1. A folder in your home directory, or Xcode's default DerivedData, hits.

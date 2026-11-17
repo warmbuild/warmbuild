@@ -81,6 +81,25 @@ export const checkoutSettings = (projects: ReadonlyMap<string, string>) => [
   "WARMBUILD_CHECKOUT=$(WARMBUILD_CHECKOUT_RAW:standardizepath)",
 ];
 
+// The maps that cover no Swift source file: build products and Xcode's module cache.
+const MAPS_WITHOUT_SOURCES = [
+  `$(BUILT_PRODUCTS_DIR)=${DERIVED_ROOT}/products`,
+  `$(MODULE_CACHE_DIR)=${DERIVED_ROOT}/root/ModuleCache.noindex`,
+];
+
+// XCODE_VERSION_MAJOR of the Xcodes whose Swift compiler (6.2 and 6.3) crashes when a map renames
+// a source file: while it records a diagnostic for the cache it looks the batch's files up by their
+// mapped names, finds only those that already had a diagnostic, and dies with bad_optional_access
+// as soon as the batch's first file has one and another has none. The build then fails without
+// the message. Fixed in the compiler of Xcode 27 (swiftlang/swift, lib/Frontend/
+// CachedDiagnostics.cpp, addInputsToSourceMgr). With these Xcodes Swift gets only the maps that
+// cover no source file, so its cache keys depend on where the checkout and DerivedData are: a
+// build still hits from the same paths (a CI runner's), not from another worktree.
+export const XCODES_THAT_CRASH_ON_MAPPED_SOURCES = ["2600"];
+
+// Which of the two lists of maps this Xcode's Swift compiler gets.
+const SWIFT_MAPS_KIND = "$(WARMBUILD_SWIFT_MAPS_FOR_XCODE_$(XCODE_VERSION_MAJOR):default=all)";
+
 // The xcodebuild build settings that route Xcode's compilation cache through the server.
 // `sourceRoot` is where the workspace is mapped: SOURCE_ROOT when linkSourceRoot succeeded.
 // Without it the workspace keeps its real path: builds still hit across runs in the same
@@ -108,8 +127,7 @@ export const xcodebuildSettings = (options: {
   // them to the wrong place.
   const maps = [
     `$(PROJECT_TEMP_DIR)=${DERIVED_ROOT}/temp`,
-    `$(BUILT_PRODUCTS_DIR)=${DERIVED_ROOT}/products`,
-    `$(MODULE_CACHE_DIR)=${DERIVED_ROOT}/root/ModuleCache.noindex`,
+    ...MAPS_WITHOUT_SOURCES,
     `$(WARMBUILD_DERIVED_DATA)=${DERIVED_ROOT}/root`,
     ...(checkout && target ? [`${checkout}=${target}`] : []),
   ].join(" ");
@@ -129,7 +147,13 @@ export const xcodebuildSettings = (options: {
     "WARMBUILD_DERIVED_DATA_RAW=$(OBJROOT)/../..",
     "WARMBUILD_DERIVED_DATA=$(WARMBUILD_DERIVED_DATA_RAW:standardizepath)",
     ...(options.projects ? checkoutSettings(options.projects) : []),
-    `SWIFT_OTHER_PREFIX_MAPPINGS=${maps}`,
+    `WARMBUILD_SWIFT_MAPS_all=${maps}`,
+    `WARMBUILD_SWIFT_MAPS_withoutSources=${MAPS_WITHOUT_SOURCES.join(" ")}`,
+    ...XCODES_THAT_CRASH_ON_MAPPED_SOURCES.map(
+      (major) => `WARMBUILD_SWIFT_MAPS_FOR_XCODE_${major}=withoutSources`,
+    ),
+    `WARMBUILD_SWIFT_MAPS_KIND=${SWIFT_MAPS_KIND}`,
+    "SWIFT_OTHER_PREFIX_MAPPINGS=$(WARMBUILD_SWIFT_MAPS_$(WARMBUILD_SWIFT_MAPS_KIND))",
     `CLANG_OTHER_PREFIX_MAPPINGS=${maps}`,
     "CLANG_MODULES_BUILD_SESSION_FILE=",
   ];
