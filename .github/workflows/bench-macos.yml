@@ -1,0 +1,176 @@
+name: Bench on other repositories (macOS)
+
+# Builds public repositories (.github/bench/repos.json) with the Action on, to see how the cache
+# does on code that is not ours: a cold build, then the same build with DerivedData and Xcode's own
+# CAS wiped, which can only be served by what the Warmbuild server kept from the cold build. With
+# `remote`, a second job on a fresh runner builds from what the first one uploaded (the account
+# must be approved on that stage and the run must be on a ref that may write).
+# By hand, and on pushes to bench/** branches, to try a new entry before it merges. macOS minutes
+# are expensive.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Name of one entry of repos.json; empty runs them all
+        required: false
+        default: ""
+      remote:
+        description: "'true' adds the job on a fresh runner that reads what the first job uploaded"
+        required: false
+        default: "false"
+      url:
+        description: Cache API URL
+        required: false
+        default: https://cache-dev.warmbuild.dev
+      runner:
+        description: Runner image label
+        required: false
+        default: macos-26
+  push:
+    branches:
+      - "bench/**"
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  CACHE_URL: ${{ inputs.url || 'https://cache-dev.warmbuild.dev' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      repos: ${{ steps.repos.outputs.repos }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: repos
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          chosen='map(select($only == "" or .name == $only))'
+          repos=$(jq -c --arg only "$ONLY" "$chosen" .github/bench/repos.json)
+          [ "$repos" != "[]" ] || { echo "::error::no entry named $ONLY in repos.json"; exit 1; }
+          echo "repos=$repos" >> "$GITHUB_OUTPUT"
+
+  local:
+    needs: plan
+    name: ${{ matrix.repo.name }}
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: ${{ fromJSON(needs.plan.outputs.repos) }}
+    env:
+      BENCH_NAME: ${{ matrix.repo.name }}
+      BUILD: ${{ matrix.repo.build }}
+    steps:
+      - run: echo "DERIVED_DATA=$RUNNER_TEMP/dd" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v5
+        with:
+          path: warmbuild
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ matrix.repo.repository }}
+          ref: ${{ matrix.repo.ref }}
+          path: src
+          persist-credentials: false
+      - run: xcodebuild -version
+      - name: Set up
+        if: matrix.repo.setup != ''
+        working-directory: src
+        env:
+          SETUP: ${{ matrix.repo.setup }}
+        run: bash -euo pipefail -c "$SETUP"
+      - uses: ./warmbuild
+        id: warmbuild
+        with:
+          url: ${{ env.CACHE_URL }}
+          workspace: ${{ github.workspace }}/src
+          report: "false"
+      - name: Cold build
+        run: warmbuild/.github/scripts/bench-build.sh cold "$GITHUB_WORKSPACE/src" "$RUNNER_TEMP/bench"
+      - name: The CI report of the cold build
+        if: always()
+        run: |
+          node warmbuild/action/client/warmbuild.mjs ci-report \
+            --workspace "$GITHUB_WORKSPACE/src" --out "$RUNNER_TEMP/bench/cold-report.json" || true
+          cp "${{ steps.warmbuild.outputs.stats }}" "$RUNNER_TEMP/bench/cold-stats.json" || true
+      # What a fresh runner lacks: DerivedData and Xcode's own CAS. The server's store stays.
+      - name: Wipe DerivedData and Xcode's CAS
+        run: rm -rf "$DERIVED_DATA" "$RUNNER_TEMP/warmbuild/cas"
+      - name: Warm build
+        run: warmbuild/.github/scripts/bench-build.sh warm "$GITHUB_WORKSPACE/src" "$RUNNER_TEMP/bench"
+      - name: The CI report of the warm build
+        if: always()
+        run: |
+          node warmbuild/action/client/warmbuild.mjs ci-report \
+            --workspace "$GITHUB_WORKSPACE/src" --out "$RUNNER_TEMP/bench/warm-report.json" || true
+          cp "${{ steps.warmbuild.outputs.stats }}" "$RUNNER_TEMP/bench/warm-stats.json" || true
+          cp "$RUNNER_TEMP/warmbuild/warmbuild.log" "$RUNNER_TEMP/bench/" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-${{ matrix.repo.name }}
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/bench/*.json
+            ${{ runner.temp }}/bench/*.txt
+            ${{ runner.temp }}/bench/*.log
+
+  remote:
+    if: inputs.remote == 'true'
+    needs: [plan, local]
+    name: ${{ matrix.repo.name }} (fresh runner)
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: ${{ fromJSON(needs.plan.outputs.repos) }}
+    env:
+      BENCH_NAME: ${{ matrix.repo.name }}
+      BUILD: ${{ matrix.repo.build }}
+    steps:
+      - run: echo "DERIVED_DATA=$RUNNER_TEMP/dd" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v5
+        with:
+          path: warmbuild
+      # Another path than the first job's: hits must not depend on where the checkout is.
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ matrix.repo.repository }}
+          ref: ${{ matrix.repo.ref }}
+          path: elsewhere/src
+          persist-credentials: false
+      - name: Set up
+        if: matrix.repo.setup != ''
+        working-directory: elsewhere/src
+        env:
+          SETUP: ${{ matrix.repo.setup }}
+        run: bash -euo pipefail -c "$SETUP"
+      - uses: ./warmbuild
+        id: warmbuild
+        with:
+          url: ${{ env.CACHE_URL }}
+          workspace: ${{ github.workspace }}/elsewhere/src
+          report: "false"
+      - name: Build from the remote cache
+        run: |
+          warmbuild/.github/scripts/bench-build.sh remote \
+            "$GITHUB_WORKSPACE/elsewhere/src" "$RUNNER_TEMP/bench"
+      - name: Keep the server's counters
+        if: always()
+        env:
+          STATS: ${{ steps.warmbuild.outputs.stats }}
+        run: cp "$STATS" "$RUNNER_TEMP/bench/remote-stats.json" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-remote-${{ matrix.repo.name }}
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/bench/*.json
+            ${{ runner.temp }}/bench/*.txt
+            ${{ runner.temp }}/bench/*.log
