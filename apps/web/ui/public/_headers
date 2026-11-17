@@ -1,0 +1,7 @@
+# Sent with every static page and asset (Workers static assets). No page may be framed, no asset is
+# sniffed into another type, and other sites see only the origin in the Referer.
+/*
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

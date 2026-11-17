@@ -44,7 +44,8 @@ export class Access extends Context.Service<
 
       const tenants = (user: McpUser) =>
         Effect.gen(function* () {
-          const members = yield* sql<{ id: string; login: string }>`SELECT t.id, t.login FROM tenants t JOIN memberships m ON m.tenant_id = t.id WHERE m.user_id = ${user.userId} ORDER BY t.login`;
+          const members = yield* sql<{ id: string; login: string }>`SELECT t.id, t.login FROM tenants t JOIN memberships m ON m.tenant_id = t.id WHERE m.user_id = ${user.userId}
+            AND (m.role = 'admin' OR NOT EXISTS (SELECT 1 FROM access_blocks b WHERE b.tenant_id = t.id AND b.user_id = m.user_id)) ORDER BY t.login`;
           const out = new Map<string, { id: string; login: string; repositories: Array<string> | null }>(members.map((m) => [m.id, { ...m, repositories: null }]));
           for (const a of yield* teamAccess(user.userId)) {
             const entry = out.get(a.tenant_id) ?? { id: a.tenant_id, login: a.login, repositories: [] };

@@ -111,6 +111,8 @@ export class TenantDirectory extends Context.Service<
     readonly touchToken: (id: string) => Effect.Effect<void, TenantStoreError>;
     // The repositories a developer without membership may read on the account right now: live
     // repo_access rows, none when an admin revoked them. `*` is the whole account (an invite).
+    // An admin of the account revoked the user on the team page (and the user is not one of its admins).
+    readonly isBlocked: (tenantId: string, userId: string) => Effect.Effect<boolean, TenantStoreError>;
     readonly repositoriesOf: (tenantId: string, userId: string) => Effect.Effect<ReadonlyArray<string>, TenantStoreError>;
   }
 >()("warmbuild/TenantDirectory") {
@@ -162,6 +164,13 @@ export class TenantDirectory extends Context.Service<
             }),
           tokenByHash: (hash) => wrap(findToken(hash)),
           touchToken: (id) => wrap(sql`UPDATE api_tokens SET last_used_at = ${Date.now()} WHERE id = ${id}`.pipe(Effect.asVoid)),
+          isBlocked: (tenantId, userId) =>
+            wrap(
+              sql<{ n: number }>`SELECT COUNT(*) AS n FROM access_blocks b WHERE b.tenant_id = ${tenantId} AND b.user_id = ${userId}
+                AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.tenant_id = b.tenant_id AND m.user_id = b.user_id AND m.role = 'admin')`.pipe(
+                Effect.map((rows) => (rows[0]?.n ?? 0) > 0),
+              ),
+            ),
           repositoriesOf: (tenantId, userId) =>
             wrap(
               sql<{ repository: string }>`SELECT DISTINCT a.repository FROM repo_access a

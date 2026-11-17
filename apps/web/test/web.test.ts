@@ -2,6 +2,7 @@ import { sha256Hex } from "@warmbuild/backend/crypto";
 import { exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { api, BASE, makeTestApp, signIn, signWebhook, testEnv, type App } from "./helpers.ts";
+import { safeNext } from "../src/Routes.ts";
 
 let app: App;
 let as: Record<"admin" | "alice" | "bob" | "eve", ReturnType<typeof api>>;
@@ -59,6 +60,14 @@ describe("sign-in", () => {
     expect(location.origin).toBe("https://github.com");
     expect(location.searchParams.get("redirect_uri")).toBe("https://web.test/auth/github/callback");
     expect(location.searchParams.get("client_id")).toBe("Iv1.test");
+  });
+
+  it("keeps `next` on this site, however a browser would read it", () => {
+    expect(safeNext("/app/?installed=7#/team")).toBe("/app/?installed=7#/team");
+    expect(safeNext("/auth/mcp?state=abc")).toBe("/auth/mcp?state=abc");
+    for (const bad of ["//evil.test/x", "/\\evil.test", "/\t/evil.test", "/\n/evil.test", "https://evil.test", "evil", "", null]) {
+      expect(safeNext(bad)).toBe("/app/");
+    }
   });
 
   it("sends /setup through sign-in and back to the dashboard", async () => {
@@ -262,8 +271,26 @@ describe("CLI login", () => {
     expect(several.body.tenants.sort()).toEqual(["acme500", "alice"]);
     expect((await api(app, undefined)("POST", "/api/cli/login", { githubToken: "gho_alice", tenant: "ALICE" }, false)).body.tenant).toBe("alice");
     expect((await api(app, undefined)("POST", "/api/cli/login", { githubToken: "gho_nobody" }, false)).status).toBe(401);
+    // A token GitHub issued to another app signs nobody in, whoever it belongs to.
+    expect((await api(app, undefined)("POST", "/api/cli/login", { githubToken: "ghu_other_alice", tenant: "acme500", write: true }, false)).status).toBe(401);
     const other = await api(app, undefined)("POST", "/api/cli/login", { githubToken: "gho_eve", tenant: "acme500" }, false);
     expect(other.status).toBe(403);
     expect(other.body.message).toBe("no access to acme500; you can use: acme600");
+  });
+});
+
+describe("a member an admin revoked", () => {
+  it("loses the dashboard's routes for the account, tokens included", async () => {
+    expect((await as.bob("GET", "/api/tenants/500")).status).toBe(200);
+    await testEnv.DB.prepare("INSERT INTO access_blocks (tenant_id, user_id, blocked_by, blocked_at) VALUES ('500', '11', '10', ?)").bind(Date.now()).run();
+    try {
+      expect((await as.bob("GET", "/api/tenants/500")).status).toBe(404);
+      expect((await as.bob("POST", "/api/tenants/500/tokens", { name: "after the revoke", canWrite: false, expiresInDays: 30 })).status).toBe(404);
+      expect((await as.bob("GET", "/api/me")).body.tenants.map((t: { id: string }) => t.id)).not.toContain("500");
+      // Admins are not revoked on the team page: a block left from before does not lock one out.
+      expect((await as.alice("GET", "/api/tenants/500")).status).toBe(200);
+    } finally {
+      await testEnv.DB.prepare("DELETE FROM access_blocks WHERE tenant_id = '500' AND user_id = '11'").run();
+    }
   });
 });

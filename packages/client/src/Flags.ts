@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, readlinkSync, renameSync, symlinkSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readlinkSync, renameSync, symlinkSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { upFrom } from "./Worktrees.ts";
 
@@ -17,7 +17,16 @@ export type LinkResult = { readonly linked: true } | { readonly linked: false; r
 export const linkSourceRoot = (workspace: string, root = SOURCE_ROOT): LinkResult => {
   const target = resolve(workspace);
   try {
-    mkdirSync(dirname(root), { recursive: true });
+    const parent = dirname(root);
+    mkdirSync(parent, { recursive: true, mode: 0o700 });
+    // The directory is in /tmp, where any account can create it first. Whoever owns it decides
+    // where the link points, so it must be this user's and closed to the others.
+    const dir = lstatSync(parent);
+    const uid = process.getuid?.();
+    if (!dir.isDirectory()) return { linked: false, reason: `${parent} is not a directory` };
+    if (uid !== undefined && dir.uid !== uid) return { linked: false, reason: `${parent} belongs to another user` };
+    // Ours but open (made under a loose umask, or by an earlier version): close it.
+    if ((dir.mode & 0o022) !== 0) chmodSync(parent, 0o700);
     let existing: ReturnType<typeof lstatSync> | undefined;
     try {
       existing = lstatSync(root);

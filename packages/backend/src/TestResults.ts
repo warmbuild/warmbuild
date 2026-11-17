@@ -32,9 +32,11 @@ export class TestResults extends Context.Service<
   TestResults,
   {
     readonly record: (by: Recorder, report: CiReport) => Effect.Effect<number, TestResultStoreError>;
-    // The newest usable pass per key: trusted ones, or ones recorded on `ref`.
+    // The newest usable pass per key: trusted ones, and for a job that is not trusted itself also
+    // the ones recorded on its `ref`. A trusted job never takes an untrusted pass: jobs such as
+    // pull_request_target run a pull request's code under the default branch's ref.
     readonly lookup: (
-      by: { readonly tenantId: string; readonly repository: string; readonly ref: string },
+      by: { readonly tenantId: string; readonly repository: string; readonly ref: string; readonly trusted: boolean },
       keys: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyArray<TestResult>, TestResultStoreError>;
     readonly prune: (now: number) => Effect.Effect<void, TestResultStoreError>;
@@ -46,12 +48,12 @@ export class TestResults extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const wrap = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.mapError((cause) => new TestResultStoreError({ cause })));
       const find = SqlSchema.findAll({
-        Request: Schema.Struct({ tenantId: Schema.String, repository: Schema.String, ref: Schema.String, keys: Schema.Array(Schema.String) }),
+        Request: Schema.Struct({ tenantId: Schema.String, repository: Schema.String, ref: Schema.String, trusted: Schema.Boolean, keys: Schema.Array(Schema.String) }),
         Result: Row,
         execute: (r) =>
           sql`SELECT key, target, run_id, run_attempt, sha, ref, tests, duration_ms, created_at FROM test_results
               WHERE tenant_id = ${r.tenantId} AND repository = ${r.repository} AND ${sql.in("key", r.keys)}
-                AND (trusted = 1 OR ref = ${r.ref})
+                AND (trusted = 1 OR (${r.trusted ? 1 : 0} = 0 AND ref = ${r.ref}))
               ORDER BY created_at DESC`,
       });
       return {

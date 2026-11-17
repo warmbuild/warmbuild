@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { readAccount } from "./Credentials.ts";
 import {
   alive,
@@ -105,9 +105,19 @@ const watchBuilds = (paths: DevPaths, worktrees: ReadonlyArray<string>, running:
   }
 };
 
+// The home holds the socket, the log and the compiled results of private source: this user's only.
+const privateDir = (dir: string) => {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    chmodSync(dir, 0o700);
+  } catch {
+    // Not ours to change (a WARMBUILD_HOME someone else set up): leave it.
+  }
+};
+
 export const runDaemon = async (options: { readonly url: string; readonly write: boolean }) => {
   const paths = devPaths();
-  mkdirSync(paths.home, { recursive: true });
+  privateDir(paths.home);
   writeFileSync(paths.pid, String(process.pid));
   rmSync(paths.ready, { force: true });
   rmSync(paths.stats, { force: true });
@@ -379,7 +389,7 @@ export const devStart = async (options: {
 }) => {
   const { print } = options;
   const paths = devPaths();
-  mkdirSync(paths.home, { recursive: true });
+  privateDir(paths.home);
   const { node } = install(paths);
   const repo = linkHere(paths, process.cwd(), print);
   const checkout = repo?.checkout;

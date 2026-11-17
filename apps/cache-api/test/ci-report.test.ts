@@ -105,7 +105,7 @@ describe("CI reports", () => {
 
     const id = insights.body.jobs[0].id;
     const one = await get(`/v1/ci-reports/${id}`);
-    expect([one.status, one.body.repository, one.body.report.job.runId]).toEqual([200, "reporters/read", "77"]);
+    expect([one.status, one.body.repository, one.body.report.job.runId]).toEqual([200, "reporters/read", "42"]);
     const other = await session(app, { repository_owner_id: "2001", repository_owner: "reporters", repository: "reporters/else", event_name: "push", ref: "refs/heads/main" });
     expect((await get(`/v1/ci-reports/${id}`, other.token)).status).toBe(404);
     expect((await get("/v1/ci-reports/999999")).status).toBe(404);
@@ -172,9 +172,17 @@ describe("test results", () => {
     const fromPr = await lookup(app, pr.token, all);
     expect(fromPr.status).toBe(200);
     expect(fromPr.body.results.map((r) => r.key).sort()).toEqual([key("a"), key("d")]);
-    expect(fromPr.body.results.find((r) => r.key === key("a"))).toMatchObject({ target: "AppTests", runId: "100", sha: "m1", ref: "refs/heads/main", tests: 12, durationMs: 61_000 });
+    expect(fromPr.body.results.find((r) => r.key === key("a"))).toMatchObject({ target: "AppTests", runId: "42", sha: "m1", ref: "refs/heads/main", tests: 12, durationMs: 61_000 });
     expect((await lookup(app, other.token, all)).body.results.map((r) => r.key)).toEqual([key("a")]);
     expect((await lookup(app, main.token, all)).body.results.map((r) => r.key)).toEqual([key("a")]);
+
+    // A job that runs a pull request's code under the default branch's ref is not trusted, and
+    // what it records never reaches a trusted job on that ref.
+    const target_ = await session(app, { ...claims, event_name: "pull_request_target", ref: "refs/heads/main" });
+    expect(target_.canWrite).toBe(false);
+    expect((await post(app, target_.token, report({ testCache: { off: null, targets: [target(key("e"), "passed")] } }))).status).toBe(204);
+    expect((await lookup(app, main.token, [...all, key("e")])).body.results.map((r) => r.key)).toEqual([key("a")]);
+    expect((await lookup(app, target_.token, [key("e")])).body.results.map((r) => r.key)).toEqual([key("e")]);
 
     const elsewhere = await session(app, { ...claims, repository: "cachers/other", event_name: "push", ref: "refs/heads/main" });
     expect((await lookup(app, elsewhere.token, all)).body.results).toEqual([]);
