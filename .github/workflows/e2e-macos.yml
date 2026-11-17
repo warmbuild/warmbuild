@@ -105,6 +105,7 @@ jobs:
       - uses: ./test-cache
         id: tc
         with:
+          url: ${{ env.WARMBUILD_URL }}
           derived-data: ${{ runner.temp }}/dd-tc
           destination: platform=macOS
       - name: Tests the test cache left
@@ -172,6 +173,7 @@ jobs:
       - uses: ./elsewhere/warmbuild/test-cache
         id: tc
         with:
+          url: ${{ env.WARMBUILD_URL }}
           derived-data: ${{ runner.temp }}/dd-tc
           destination: platform=macOS
       - name: Tests the test cache left
