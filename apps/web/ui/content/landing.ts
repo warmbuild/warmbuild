@@ -1,5 +1,8 @@
-// Build-time pieces of the landing page that come from data: the cache visual's squares, pricing,
-// the FAQ, JSON-LD, and the agent-facing text files (/llms.txt, /llms-full.txt) and sitemap.
+// Build-time pieces of the landing page that come from data: the diagrams, pricing, the FAQ,
+// JSON-LD, and the agent-facing text files (/llms.txt, /llms-full.txt) and sitemap.
+import { buildGraphSvg, HIT_COUNT, JOB_COUNT, MISS_COUNT } from "./diagrams/build-graph.ts";
+import { testGraphCounts, testGraphSvg } from "./diagrams/test-graph.ts";
+import { worktreesHtml } from "./diagrams/worktrees.ts";
 import { FAQ, plain } from "./faq.ts";
 import { ENTERPRISE, PLANS, PRICING, PRICING_STATUS } from "./pricing.ts";
 import { esc, inline } from "./render.ts";
@@ -19,22 +22,6 @@ export const GUIDES: ReadonlyArray<readonly [title: string, slug: string]> = [
   ["What macOS runner minutes cost on GitHub Actions", "macos-runner-cost"],
   ["Warm Xcode builds for coding agents", "xcode-builds-for-coding-agents"],
 ];
-
-/** Squares per row in the hero's cache visual. Misses on the warm row keep the measured hit rate. */
-export const HEAT_CELLS = 120;
-const warmMisses = new Set([17, 46, 83, 108]);
-
-/** 0 (ember) to 1 (amber): a smooth field over the grid, so the warm row reads as heat, not noise. */
-const heat = (i: number) => {
-  const x = i % 24;
-  const y = Math.floor(i / 24);
-  return Math.max(0, Math.min(1, 0.5 + 0.32 * Math.sin(x * 0.42 + y * 0.9) + 0.18 * Math.cos(x * 0.17 - y * 1.3))).toFixed(2);
-};
-
-export const heatCells = (row: "cold" | "warm") =>
-  Array.from({ length: HEAT_CELLS }, (_, i) =>
-    row === "cold" ? "<i></i>" : warmMisses.has(i) ? "<i data-miss></i>" : `<i style="--h:${heat(i)}"></i>`,
-  ).join("");
 
 const planCard = (p: (typeof PLANS)[number]) =>
   `<li class="plan"${p.featured ? " data-featured" : ""} id="plan-${p.id}">` +
@@ -189,11 +176,35 @@ ${GUIDES.map(([, slug]) => `  <url><loc>${SITE}/guides/${slug}/</loc></url>`).jo
 </urlset>
 `;
 
+/** The diagrams and the counts printed next to them, so the text always matches the drawing. */
+const renderDiagrams = (html: string) => {
+  const tests = testGraphCounts();
+  return html
+    .replace("<!--diagram:build-graph-->", buildGraphSvg())
+    .replace("<!--diagram:test-graph-->", testGraphSvg())
+    .replace("<!--diagram:worktrees-->", worktreesHtml())
+    .replaceAll("{{GRAPH_JOBS}}", String(JOB_COUNT))
+    .replaceAll("{{GRAPH_HITS}}", String(HIT_COUNT))
+    .replaceAll("{{GRAPH_MISSES}}", String(MISS_COUNT))
+    .replaceAll("{{TG_TESTS}}", String(tests.tests))
+    .replaceAll("{{TG_SELECTED}}", String(tests.selected[0]));
+};
+
+/** The measured case's figures, so the proof strip, the FAQ and llms.txt quote the same numbers. */
+const renderCase = (html: string) => {
+  const warmShare = (CASE.warmS / CASE.coldS).toFixed(3);
+  return html
+    .replaceAll("{{CASE_COLD_S}}", String(CASE.coldS))
+    .replaceAll("{{CASE_WARM_S}}", String(CASE.warmS))
+    .replaceAll("{{CASE_WARM_SHARE}}", warmShare)
+    .replaceAll("{{CASE_HIT_RATE}}", String(CASE.hitRate))
+    .replaceAll("{{CASE_TESTS_RUN}}", String(CASE.testsRun))
+    .replaceAll("{{CASE_TESTS_TOTAL}}", String(CASE.testsTotal));
+};
+
 /** Replaces the landing page's data placeholders. */
 export const renderLanding = (html: string) =>
-  html
-    .replace("<!--heat:cold-->", heatCells("cold"))
-    .replace("<!--heat:warm-->", heatCells("warm"))
+  renderCase(renderDiagrams(html))
     .replace("<!--pricing-->", pricingHtml())
     .replace("<!--faq-->", faqHtml())
     .replace("<!--jsonld-->", jsonLd())

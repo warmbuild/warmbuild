@@ -7,7 +7,7 @@
     <meta name="description" content="{{DESCRIPTION}}" />
     <link rel="canonical" href="{{SITE}}/" />
     <link rel="alternate" type="text/plain" href="/llms.txt" title="Warmbuild for agents" />
-    <meta name="theme-color" content="#faf8f5" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#f6f1ea" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0e0c0b" media="(prefers-color-scheme: dark)" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Warmbuild" />
@@ -35,47 +35,45 @@
       <section class="hero" aria-labelledby="hero-title">
         <div class="frame hero-in">
           <div class="hero-copy">
-            <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span>Shared compilation cache · Xcode 26 and later</p>
-            <h1 id="hero-title" class="hero-title">Xcode builds that start <em>warm</em>.</h1>
-            <p class="hero-sub">GitHub Actions and every Mac on your team reuse what earlier builds already compiled. Your <code>xcodebuild</code> stays exactly as it is.</p>
+            <p class="tag"><span class="tag-dot" aria-hidden="true"></span>Shared compilation cache for Xcode 26+</p>
+            <h1 id="hero-title" class="display"><span class="line">Xcode builds</span> <span class="line">that start</span> <em>warm</em>.</h1>
+            <p class="lead">GitHub Actions and every Mac on your team reuse what earlier builds already compiled. Your <code>xcodebuild</code> stays exactly as it is.</p>
             <div class="install">
-              <span class="install-p" aria-hidden="true">$</span>
-              <code class="install-cmd">curl -fsSL {{SITE}}/install.sh | sh</code>
+              <span class="install-prompt" aria-hidden="true">$</span>
+              <code class="install-cmd" tabindex="0">curl -fsSL {{SITE}}/install.sh | sh</code>
               <button type="button" class="btn install-copy" data-variant="ghost" data-size="sm" data-icon="" data-copy="curl -fsSL {{SITE}}/install.sh | sh" aria-label="Copy the install command" title="Copy the install command"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button>
             </div>
             <p class="install-alt">On a Mac, in your repository. Or <code>brew install warmbuild/tap/warmbuild</code>. On CI: <code>uses: warmbuild/action@v1</code>.</p>
-            <div class="hero-cta">
+            <div class="cta">
               <a class="btn" data-variant="primary" data-size="lg" href="/app/">Get started</a>
               <a class="btn" data-variant="secondary" data-size="lg" href="/docs/">Read the docs</a>
             </div>
           </div>
 
-          <figure class="heat" aria-labelledby="heat-cap">
-            <div class="heat-panel" data-heat role="img" aria-label="The same pull request built twice. Without the cache, every compile task runs and the build step takes 521 seconds. With Warmbuild, 97% of cache lookups hit and the build step takes 212 seconds.">
-              <div class="heat-bar"><span>xcodebuild build · one pull request</span><span class="heat-tag">Measured</span></div>
-              <div class="heat-row" data-row="cold">
-                <div class="heat-head">
-                  <span class="heat-name"><i class="sw" data-k="cold" aria-hidden="true"></i>Without the cache</span>
-                  <span class="heat-time"><b data-to="521">521</b> s</span>
-                </div>
-                <div class="heat-grid"><!--heat:cold--></div>
-                <div class="heat-track"><span class="heat-fill" style="--to: 1"></span></div>
-              </div>
-              <div class="heat-row" data-row="warm">
-                <div class="heat-head">
-                  <span class="heat-name"><i class="sw" data-k="warm" aria-hidden="true"></i>With Warmbuild</span>
-                  <span class="heat-hits"><b data-to="97">97</b>% hits</span>
-                  <span class="heat-time"><b data-to="212">212</b> s</span>
-                </div>
-                <div class="heat-grid"><!--heat:warm--></div>
-                <div class="heat-track"><span class="heat-fill" style="--to: 0.407"></span></div>
-              </div>
-              <div class="heat-foot">
-                <span class="heat-legend"><span><i class="sw" data-k="cold"></i>Compiled</span><span><i class="sw" data-k="warm"></i>From the cache</span></span>
-                <span class="heat-delta" data-delta>2.5× faster</span>
-              </div>
+          <figure class="graph" data-graph aria-labelledby="graph-cap">
+            <div class="graph-bar">
+              <ol class="graph-phases">
+                <li data-phase="main"><b>1</b><span>Push to <code>main</code> fills the cache</span></li>
+                <li data-phase="pr" aria-current="step"><b>2</b><span>A pull request reads it</span></li>
+              </ol>
+              <span class="graph-tag">Illustration</span>
             </div>
-            <figcaption id="heat-cap" class="heat-cap">Measured on billet, an iOS app with about 100k lines of Swift: the build step of one pull request on a GitHub-hosted runner. Squares are illustrative. <a href="/docs/#case-billet">How it was measured</a></figcaption>
+            <div class="graph-body">
+              <!--diagram:build-graph-->
+            </div>
+            <dl class="graph-meter">
+              <div><dt>Compile jobs</dt><dd data-meter="jobs">{{GRAPH_JOBS}}</dd></div>
+              <div><dt>From the cache</dt><dd data-meter="hits">{{GRAPH_HITS}}</dd></div>
+              <div><dt>Compiled</dt><dd data-meter="built">{{GRAPH_MISSES}}</dd></div>
+              <div><dt>Cache keys</dt><dd data-meter="keys">{{GRAPH_JOBS}}</dd></div>
+            </dl>
+            <figcaption id="graph-cap" class="graph-cap">
+              <span class="legend"><i data-k="cold"></i>Not built yet</span>
+              <span class="legend"><i data-k="built"></i>Compiled</span>
+              <span class="legend"><i data-k="hit"></i>From the cache</span>
+              <span class="legend"><i data-k="changed"></i>Changed in the pull request</span>
+              <span class="graph-note">A push to <code>main</code> compiles every job and writes each result under its key. A pull request asks for the same keys: the jobs its change reaches miss and compile, everything else is fetched.</span>
+            </figcaption>
           </figure>
         </div>
       </section>
@@ -84,17 +82,18 @@
         <div class="frame">
           <h2 id="proof-title" class="sr-only">Measured on one app</h2>
           <dl class="stats">
-            <div class="stat"><dt>Faster <code>xcodebuild build</code> step</dt><dd><span data-count="2.5" data-dec="1">2.5</span>×</dd><dd class="stat-note">521 s without the cache, 212 s with it.</dd></div>
-            <div class="stat"><dt>Cache lookups that hit</dt><dd><span data-count="97">97</span>%</dd><dd class="stat-note">On a pull request, reading what <code>main</code> compiled.</dd></div>
-            <div class="stat"><dt>Unit tests run per commit</dt><dd><span data-count="34">34</span><small> of 505</small></dd><dd class="stat-note">Median with test selection, over 100 commits.</dd></div>
+            <div class="stat stat-build">
+              <dt>The <code>xcodebuild build</code> step of one pull request</dt>
+              <dd class="race" data-race>
+                <span class="race-row" data-k="cold"><span class="race-name">Without the cache</span><span class="race-bar"><i style="--to: 1"></i></span><span class="race-time"><b>{{CASE_COLD_S}}</b> s</span></span>
+                <span class="race-row" data-k="warm"><span class="race-name">With Warmbuild</span><span class="race-bar"><i style="--to: {{CASE_WARM_SHARE}}"></i></span><span class="race-time"><b>{{CASE_WARM_S}}</b> s</span></span>
+              </dd>
+            </div>
+            <div class="stat"><dt>Cache lookups that hit</dt><dd class="stat-fig">{{CASE_HIT_RATE}}<small>%</small></dd><dd class="stat-note">A pull request reading what <code>main</code> compiled.</dd></div>
+            <div class="stat"><dt>Unit tests run per commit</dt><dd class="stat-fig">{{CASE_TESTS_RUN}}<small> of {{CASE_TESTS_TOTAL}}</small></dd><dd class="stat-note">Median with test selection, over 100 commits.</dd></div>
           </dl>
-          <p class="proof-note"><span class="ex">One data point</span>billet, November 2026. Other apps and runners differ; after your first jobs the CI report shows yours.</p>
-        </div>
-        <div class="marquee" role="region" aria-label="Works with">
-          <ul class="marquee-track">
-            <li>Xcode 26 and later</li><li>xcodebuild</li><li>The Xcode app</li><li>GitHub-hosted <code>macos-26</code> runners</li><li>Swift and C targets</li><li>Swift packages</li><li>XcodeGen</li><li>git worktrees</li><li>Claude Code</li><li>Codex</li><li>Cursor</li><li>Any MCP client</li>
-          </ul>
-          <ul class="marquee-track" aria-hidden="true">
+          <p class="proof-note"><span class="pill">Measured</span>billet, an iOS app with about 100k lines of Swift, on GitHub-hosted runners, November 2026. One data point; other apps and runners differ. <a href="/docs/#case-billet">How it was measured</a></p>
+          <ul class="works" aria-label="Works with">
             <li>Xcode 26 and later</li><li>xcodebuild</li><li>The Xcode app</li><li>GitHub-hosted <code>macos-26</code> runners</li><li>Swift and C targets</li><li>Swift packages</li><li>XcodeGen</li><li>git worktrees</li><li>Claude Code</li><li>Codex</li><li>Cursor</li><li>Any MCP client</li>
           </ul>
         </div>
@@ -103,31 +102,56 @@
       <section id="cache" class="sec" aria-labelledby="cache-title">
         <div class="frame">
           <header class="sec-head">
-            <p class="eyebrow"><span>01</span>How it works</p>
-            <h2 id="cache-title">CI fills the cache. Every Mac reads it.</h2>
-            <p class="sum">Pushes to the default branch write what they compile. Pull requests, laptops, worktrees and agents read it, so they compile only what they changed.</p>
+            <p class="tag"><span class="tag-n">01</span>How a hit travels</p>
+            <h2 id="cache-title" class="display">CI fills the cache. Every Mac reads it.</h2>
+            <p class="lead">Pushes to the default branch write what they compile. Pull requests, laptops, worktrees and agents read it, so they compile only what they changed.</p>
           </header>
 
-          <div class="flow" data-reveal>
-            <div class="flow-node" data-role="write"><b>Push to <code>main</code></b><span>writes</span></div>
-            <div class="flow-wire" aria-hidden="true"><i></i></div>
-            <div class="flow-core"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#flame" /></svg><b>Warmbuild cache</b><span>per account, checked by hash</span></div>
-            <div class="flow-wire" aria-hidden="true"><i></i></div>
-            <ul class="flow-readers" aria-label="Reads from the cache">
-              <li><b>Pull requests</b><span>CI runners</span></li>
-              <li><b>Team Macs</b><span>Xcode app and xcodebuild</span></li>
-              <li><b>Worktrees and agents</b><span>every checkout of the repo</span></li>
-            </ul>
-          </div>
+          <figure class="flow" data-flow aria-labelledby="flow-cap">
+            <div class="flow-track">
+              <div class="station" data-station="xcode">
+                <p class="station-k">Your build</p>
+                <p class="station-name"><code>xcodebuild</code></p>
+                <p class="station-sub">Xcode 26 compilation caching asks for a key, then for the objects it names.</p>
+              </div>
+              <div class="wire" data-wire="local"><span class="wire-label">gRPC · unix socket</span></div>
+              <div class="station" data-station="client">
+                <p class="station-k">On the Mac or runner</p>
+                <p class="station-name">warmbuild</p>
+                <p class="station-sub">Answers from its local tier, gathers the rest for 5 ms, sends them as one batch.</p>
+                <div class="batch" aria-hidden="true"><span class="batch-fill" data-batch-fill style="transform: scaleX(0.56)"></span><span class="batch-label">batch <b data-batch-count>9</b> ops</span></div>
+              </div>
+              <div class="wire" data-wire="edge"><span class="wire-label">HTTPS · ≤ 128 ops a batch</span></div>
+              <div class="station" data-station="edge">
+                <p class="station-k">Cloudflare</p>
+                <p class="station-name">cache.warmbuild.dev</p>
+                <p class="station-sub">Edge cache in the nearest data center, then R2 in the nearest region.</p>
+              </div>
+            </div>
+            <dl class="flow-meter">
+              <div><dt>Requests from Xcode</dt><dd data-flow-meter="requests">12</dd></div>
+              <div><dt>Answered locally</dt><dd data-flow-meter="local">3</dd></div>
+              <div><dt>Batches sent</dt><dd data-flow-meter="batches">1</dd></div>
+              <div><dt>Answered by the cache</dt><dd data-flow-meter="remote">9</dd></div>
+            </dl>
+            <ol class="flow-log" data-flow-log aria-hidden="true">
+              <li><span>xcodebuild</span>12 key lookups over the socket</li>
+              <li><span>warmbuild</span>3 answered from the local tier</li>
+              <li><span>warmbuild</span>batch of 9 operations → cache.warmbuild.dev</li>
+              <li><span>edge</span>9 bundles: each entry with the objects it names</li>
+              <li><span>warmbuild</span>every object matches its SHA-256 → xcodebuild</li>
+            </ol>
+            <figcaption id="flow-cap" class="fig-cap"><span class="pill">Illustration</span>Slowed down: one batch window is 5 ms. A hit is usually one read, because Warmbuild stores every entry with the objects it names.</figcaption>
+          </figure>
 
           <ol class="steps">
-            <li class="step" data-reveal>
+            <li class="step">
               <span class="step-n" aria-hidden="true">1</span>
               <h3>Install the GitHub App</h3>
               <p>Sign in with GitHub and install the App on the account that owns the repositories. It asks for metadata, never for code.</p>
               <a class="more" href="/docs/#start">Before you start</a>
             </li>
-            <li class="step" data-reveal>
+            <li class="step">
               <span class="step-n" aria-hidden="true">2</span>
               <h3>Add one step to the workflow</h3>
               <pre class="snip" tabindex="0" role="region" aria-label="Workflow step"><code><span class="c">permissions: { id-token: write }</span>
@@ -135,7 +159,7 @@
 - run: xcodebuild build …</code></pre>
               <a class="more" href="/docs/#ci">The full workflow</a>
             </li>
-            <li class="step" data-reveal>
+            <li class="step">
               <span class="step-n" aria-hidden="true">3</span>
               <h3>Run one command on each Mac</h3>
               <pre class="snip" tabindex="0" role="region" aria-label="Mac install command"><code>cd your-app
@@ -144,9 +168,9 @@ curl -fsSL {{SITE}}/install.sh | sh</code></pre>
             </li>
           </ol>
 
-          <div class="assure" data-reveal>
-            <div><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-shield" /></svg><p><b>A build never fails because of Warmbuild.</b> If the cache is slow, unreachable or switched off, Xcode compiles as usual.</p></div>
-            <div><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check" /></svg><p><b>Remove it with one line.</b> Delete the step from the workflow. On a Mac, <code>warmbuild stop</code> and builds run plain.</p></div>
+          <div class="assure">
+            <p><b>A build never fails because of Warmbuild.</b> If the cache is slow, unreachable or switched off, Xcode compiles as usual.</p>
+            <p><b>Remove it with one line.</b> Delete the step from the workflow. On a Mac, <code>warmbuild stop</code> and builds run plain.</p>
           </div>
 
           <details class="deep">
@@ -164,37 +188,52 @@ curl -fsSL {{SITE}}/install.sh | sh</code></pre>
         </div>
       </section>
 
+      <section id="selection" class="sec" aria-labelledby="selection-title">
+        <div class="frame split">
+          <header class="sec-head">
+            <p class="tag"><span class="tag-n">02</span>Test selection</p>
+            <h2 id="selection-title" class="display">Run only the tests a change can reach.</h2>
+            <p class="lead">On a pull request, the Action follows the changed files through the types they name to the test files within two links, and <code>xcodebuild test</code> runs those.</p>
+            <p class="figure-line"><span class="big">{{CASE_TESTS_RUN}}</span><span>of {{CASE_TESTS_TOTAL}} unit tests ran per commit, the median over 100 commits of billet.</span></p>
+            <details class="deep">
+              <summary>How selection decides</summary>
+              <ul>
+                <li>With <code>select-tests: true</code>, the Action exports <code>$WARMBUILD_ONLY_TESTING</code> for <code>xcodebuild test</code>. On a Mac, <code>warmbuild tests --changed</code> does the same for a local diff.</li>
+                <li>Each Swift file is linked to the files declaring the types it names; test files within two links of a changed file run.</li>
+                <li>Changes to the project, a package manifest or resources run everything. Suites that failed or flaked recently always run.</li>
+                <li>The default branch still runs every test, and the dashboard counts any failure that selection skipped.</li>
+              </ul>
+              <a class="more" href="/docs/#selection">Test selection docs</a>
+            </details>
+          </header>
+
+          <figure class="tg" data-tg aria-labelledby="tg-cap">
+            <div class="tg-bar">
+              <span class="tg-count"><b data-tg-selected>{{TG_SELECTED}}</b> of {{TG_TESTS}} test files run</span>
+              <span class="graph-tag">Illustration</span>
+            </div>
+            <!--diagram:test-graph-->
+            <figcaption id="tg-cap" class="graph-cap">
+              <span class="legend"><i data-k="changed"></i>Changed file</span>
+              <span class="legend"><i data-k="reach"></i>Within two links</span>
+              <span class="legend"><i data-k="test" data-shape="square"></i>Test file that runs</span>
+              <span class="legend"><i data-k="skip" data-shape="square"></i>Skipped</span>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
       <section id="features" class="sec" aria-labelledby="features-title">
         <div class="frame">
           <header class="sec-head">
-            <p class="eyebrow"><span>02</span>Beyond the compiler</p>
-            <h2 id="features-title">The same step trims the rest of the job.</h2>
-            <p class="sum">It runs only the tests a change can reach, reuses test results that passed, and tells you where the remaining minutes go.</p>
+            <p class="tag"><span class="tag-n">03</span>Beyond the compiler</p>
+            <h2 id="features-title" class="display">The same step trims the rest of the job.</h2>
+            <p class="lead">It reuses test results that passed, and tells you where the remaining minutes go.</p>
           </header>
 
           <div class="tiles">
-            <article id="selection" class="tile" data-reveal>
-              <p class="tile-meta"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-target" /></svg>Test selection</p>
-              <h3>Run only the tests a change reaches</h3>
-              <p>On a pull request, the Action follows the changed files to the test suites that can reach them.</p>
-              <div class="viz suites" aria-hidden="true">
-                <span>AccountTests</span><span>AddressTests</span><span data-on>CartStoreTests</span><span>CatalogTests</span><span data-on>CheckoutTotalsTests</span><span>DeepLinkTests</span><span>FeedTests</span><span>LoginTests</span><span>OrdersTests</span><span data-on>PriceFormatterTests</span><span>ProfileTests</span><span>SearchTests</span>
-              </div>
-              <p class="viz-cap"><span class="ex">Example</span>2 files changed in Cart: 3 of 12 suites run.</p>
-              <details class="deep">
-                <summary>How selection decides</summary>
-                <ul>
-                  <li>With <code>select-tests: true</code>, the Action exports <code>$WARMBUILD_ONLY_TESTING</code> for <code>xcodebuild test</code>. On a Mac, <code>warmbuild tests --changed</code> does the same for a local diff.</li>
-                  <li>Each Swift file is linked to the files declaring the types it names; test files within two links of a changed file run.</li>
-                  <li>Changes to the project, a package manifest or resources run everything. Suites that failed or flaked recently always run.</li>
-                  <li>The default branch still runs every test, and the dashboard counts any failure that selection skipped.</li>
-                </ul>
-                <a class="more" href="/docs/#selection">Test selection docs</a>
-              </details>
-            </article>
-
-            <article id="test-cache" class="tile" data-reveal>
-              <p class="tile-meta"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-check" /></svg>Test results</p>
+            <article id="test-cache" class="tile">
+              <p class="tile-k">Test results</p>
               <h3>Reuse test results that already passed</h3>
               <p>A test target whose built products passed before is skipped, and the job reports that run’s result.</p>
               <ul class="viz tc" aria-hidden="true">
@@ -202,7 +241,7 @@ curl -fsSL {{SITE}}/install.sh | sh</code></pre>
                 <li><span>ShopUITests</span><em data-k="reused">reused</em><small>26 tests · 214 s</small></li>
                 <li><span>SearchTests</span><em data-k="runs">runs</em><small>changed</small></li>
               </ul>
-              <p class="viz-cap"><span class="ex">Example</span>A push that changed only the search module.</p>
+              <p class="viz-cap"><span class="pill">Example</span>A push that changed only the search module.</p>
               <details class="deep">
                 <summary>What the key covers</summary>
                 <ul>
@@ -214,8 +253,8 @@ curl -fsSL {{SITE}}/install.sh | sh</code></pre>
               </details>
             </article>
 
-            <article id="report" class="tile" data-reveal>
-              <p class="tile-meta"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-clock" /></svg>CI report</p>
+            <article id="report" class="tile">
+              <p class="tile-k">CI report</p>
               <h3>See where every CI minute goes</h3>
               <p>After each job, the time is split by kind of work, and each finding names a fix and what it would save.</p>
               <ul class="viz bars" aria-hidden="true">
@@ -225,7 +264,7 @@ curl -fsSL {{SITE}}/install.sh | sh</code></pre>
                 <li style="--w: 8%"><span>Asset catalogs</span><i></i><b>31 s</b></li>
                 <li style="--w: 6%"><span>Cache</span><i></i><b>22 s</b></li>
               </ul>
-              <p class="viz-cap"><span class="ex">Example</span>Illustrative numbers from one 6.1-minute job.</p>
+              <p class="viz-cap"><span class="pill">Example</span>Illustrative numbers from one 6.1-minute job.</p>
               <details class="deep">
                 <summary>What the report finds</summary>
                 <ul>
@@ -239,15 +278,15 @@ curl -fsSL {{SITE}}/install.sh | sh</code></pre>
               </details>
             </article>
 
-            <article id="crashes" class="tile" data-reveal>
-              <p class="tile-meta"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-alert" /></svg>Crashes</p>
+            <article id="crashes" class="tile">
+              <p class="tile-k">Crashes</p>
               <h3>Read crashes, not logs</h3>
               <p>A crash during the tests is symbolicated on the runner and shown with the test that was running.</p>
               <pre class="viz frames" aria-hidden="true"><code><span class="x">EXC_BREAKPOINT · Fatal error: Index out of range</span>
 Shop`CartStore.remove(at:) <u>CartStore.swift:88</u>
 Shop`CartStore.removeLast() <u>CartStore.swift:61</u>
 ShopTests`testRemovingLastItemClearsTotal()</code></pre>
-              <p class="viz-cap"><span class="ex">Example</span>The top frames, with file and line, in the job summary.</p>
+              <p class="viz-cap"><span class="pill">Example</span>The top frames, with file and line, in the job summary.</p>
               <details class="deep">
                 <summary>How crashes are grouped</summary>
                 <ul>
@@ -262,13 +301,13 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
         </div>
       </section>
 
-      <section id="agents" class="sec sec-agents" aria-labelledby="agents-title">
-        <div class="frame agents-in">
+      <section id="agents" class="sec" aria-labelledby="agents-title">
+        <div class="frame split">
           <div class="sec-head">
-            <p class="eyebrow"><span>03</span>For coding agents</p>
-            <h2 id="agents-title">Agents and fresh worktrees start cold. Warmbuild makes them warm.</h2>
-            <p class="sum">Every worktree of a repository reads the same cache as CI, so an agent’s first build compiles only what it changed.</p>
-            <div class="agent-ways">
+            <p class="tag"><span class="tag-n">04</span>For coding agents</p>
+            <h2 id="agents-title" class="display">Agents and fresh worktrees start cold. Warmbuild makes them warm.</h2>
+            <p class="lead">Every worktree of a repository reads the same cache as CI, so an agent’s first build compiles only what it changed.</p>
+            <div class="ways">
               <div class="way">
                 <h3>With a shell</h3>
                 <p>A skill teaches Claude Code, Codex and Cursor the <code>warmbuild</code> commands: status, hits and misses, test selection and CI reports.</p>
@@ -277,7 +316,7 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
               <div class="way">
                 <h3>Without one</h3>
                 <p>A read-only MCP server gives Claude on the web and cloud agents the same CI reports.</p>
-                <div class="url-copy"><code>{{MCP_URL}}</code><button type="button" class="btn" data-variant="ghost" data-size="sm" data-icon="" data-copy="{{MCP_URL}}" aria-label="Copy the MCP server URL" title="Copy the MCP server URL"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button></div>
+                <div class="url-copy"><code tabindex="0">{{MCP_URL}}</code><button type="button" class="btn" data-variant="ghost" data-size="sm" data-icon="" data-copy="{{MCP_URL}}" aria-label="Copy the MCP server URL" title="Copy the MCP server URL"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button></div>
               </div>
             </div>
             <details class="deep">
@@ -292,19 +331,16 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
             </details>
           </div>
 
-          <figure class="term-fig" aria-labelledby="term-cap">
-            <div class="term" data-term>
-              <div class="term-bar"><span><i></i><i></i><i></i></span><span class="term-name">~/src/shop-fix-cart</span><button type="button" class="term-replay" data-term-replay hidden>Replay</button></div>
-              <pre tabindex="0" role="region" aria-label="Example terminal session in a new worktree"><code><span class="tl" data-cmd><span class="p">$ </span>git worktree add ../shop-fix-cart &amp;&amp; cd ../shop-fix-cart</span>
-<span class="tl" data-cmd><span class="p">$ </span>xcodebuild build -scheme Shop -destination 'generic/platform=iOS Simulator'</span>
-<span class="tl dim">** BUILD SUCCEEDED **</span>
-<span class="tl"> </span>
-<span class="tl" data-cmd><span class="p">$ </span>warmbuild status</span>
-<span class="tl">Warmbuild 1.12.4: on (read-only)</span>
-<span class="tl">Repository: ~/src/shop and its 4 other worktrees</span>
-<span class="tl">Last build (12 s ago), all worktrees: <span class="hot">hits 1840</span> (1795 from Warmbuild, 45 local), misses 31, <span class="hot">hit rate 98%</span></span></code></pre>
-            </div>
-            <figcaption id="term-cap" class="viz-cap"><span class="ex">Example</span>A new worktree’s first build, as an agent would run it.</figcaption>
+          <figure class="trees" data-trees aria-labelledby="trees-cap">
+            <div class="trees-bar"><code>~/src/shop</code><span>and 4 worktrees</span><span class="graph-tag">Example</span></div>
+            <ul class="trees-list">
+              <!--diagram:worktrees-->
+            </ul>
+            <pre class="trees-term" tabindex="0" role="region" aria-label="Example output of warmbuild status"><code><span class="p">$ </span>warmbuild status
+Warmbuild 1.12.4: on (read-only)
+Repository: ~/src/shop and its 4 other worktrees
+Last build (12 s ago), all worktrees: <span class="hot">hits 1840</span> (1795 from Warmbuild, 45 local), misses 31, <span class="hot">hit rate 98%</span></code></pre>
+            <figcaption id="trees-cap" class="fig-cap"><span class="pill">Example</span>Five checkouts of one repository, each building for the first time: every one reads what CI compiled and compiles only its own change.</figcaption>
           </figure>
         </div>
       </section>
@@ -312,17 +348,17 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
       <section id="security" class="sec" aria-labelledby="security-title">
         <div class="frame">
           <header class="sec-head">
-            <p class="eyebrow"><span>04</span>Security</p>
-            <h2 id="security-title">What leaves the runner, and who can read it.</h2>
-            <p class="sum">Compiler outputs and build metadata, per account, checked by hash. Never source code or logs.</p>
+            <p class="tag"><span class="tag-n">05</span>Security</p>
+            <h2 id="security-title" class="display">What leaves the runner, and who can read it.</h2>
+            <p class="lead">Compiler outputs and build metadata, per account, checked by hash. Never source code or logs.</p>
           </header>
           <dl class="facts">
-            <div class="fact" data-reveal><dt>Cache contents</dt><dd>Compiler outputs of your builds, addressed by their hash. Each account has its own keys; nothing is shared across accounts.</dd></div>
-            <div class="fact" data-reveal><dt>Who writes</dt><dd>Pushes to the default branch, unless you change the write rules. Pull requests and Macs only read.</dd></div>
-            <div class="fact" data-reveal><dt>Sign-in</dt><dd>CI uses the job’s short-lived GitHub OIDC token: no secret to paste. Macs sign in with GitHub; the token stays in the Keychain.</dd></div>
-            <div class="fact" data-reveal><dt>Team access</dt><dd>Follows GitHub collaborator access, checked every day. Removed on GitHub, closed within a day.</dd></div>
-            <div class="fact" data-reveal><dt>Integrity</dt><dd>Every object is checked against its hash when it is read. A mismatch is a miss.</dd></div>
-            <div class="fact" data-reveal><dt>Reports</dt><dd>Target and task names, durations, counts and sizes. Never source code or logs.</dd></div>
+            <div class="fact"><dt>Cache contents</dt><dd>Compiler outputs of your builds, addressed by their hash. Each account has its own keys; nothing is shared across accounts.</dd></div>
+            <div class="fact"><dt>Who writes</dt><dd>Pushes to the default branch, unless you change the write rules. Pull requests and Macs only read.</dd></div>
+            <div class="fact"><dt>Sign-in</dt><dd>CI uses the job’s short-lived GitHub OIDC token: no secret to paste. Macs sign in with GitHub; the token stays in the Keychain.</dd></div>
+            <div class="fact"><dt>Team access</dt><dd>Follows GitHub collaborator access, checked every day. Removed on GitHub, closed within a day.</dd></div>
+            <div class="fact"><dt>Integrity</dt><dd>Every object is checked against its hash when it is read. A mismatch is a miss.</dd></div>
+            <div class="fact"><dt>Reports</dt><dd>Target and task names, durations, counts and sizes. Never source code or logs.</dd></div>
           </dl>
           <a class="more" href="/docs/#security">Security and privacy docs</a>
         </div>
@@ -331,20 +367,20 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
       <section id="pricing" class="sec" aria-labelledby="pricing-title">
         <div class="frame">
           <header class="sec-head">
-            <p class="eyebrow"><span>05</span>Pricing</p>
-            <h2 id="pricing-title">{{PRICING_HEADLINE}}</h2>
-            <p class="sum">{{PRICING_SUMMARY}}</p>
+            <p class="tag"><span class="tag-n">06</span>Pricing</p>
+            <h2 id="pricing-title" class="display">{{PRICING_HEADLINE}}</h2>
+            <p class="lead">{{PRICING_SUMMARY}}</p>
           </header>
           <!--pricing-->
         </div>
       </section>
 
       <section id="faq" class="sec" aria-labelledby="faq-title">
-        <div class="frame faq-in">
+        <div class="frame split faq-in">
           <header class="sec-head">
-            <p class="eyebrow"><span>06</span>FAQ</p>
-            <h2 id="faq-title">Questions, answered.</h2>
-            <p class="sum">The rest is in <a href="/docs/">the docs</a>.</p>
+            <p class="tag"><span class="tag-n">07</span>FAQ</p>
+            <h2 id="faq-title" class="display">Questions, answered.</h2>
+            <p class="lead">The rest is in <a href="/docs/">the docs</a>.</p>
           </header>
           <div class="faq"><!--faq--></div>
         </div>
@@ -352,10 +388,9 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
 
       <section class="close" aria-labelledby="close-title">
         <div class="frame close-in">
-          <svg class="close-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#flame" /></svg>
-          <h2 id="close-title">Make the next build a warm one.</h2>
-          <p>Free tier, every feature, no card. One step on CI, one command on a Mac.</p>
-          <div class="hero-cta">
+          <h2 id="close-title" class="display">Make the next build a <em>warm</em> one.</h2>
+          <p class="lead">Free tier, every feature, no card. One step on CI, one command on a Mac.</p>
+          <div class="cta">
             <a class="btn" data-variant="primary" data-size="lg" href="/app/">Get started</a>
             <a class="btn" data-variant="secondary" data-size="lg" href="/docs/">Read the docs</a>
           </div>
