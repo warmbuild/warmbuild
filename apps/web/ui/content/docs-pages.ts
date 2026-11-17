@@ -69,6 +69,13 @@ export const DOCS_PAGES: ReadonlyArray<DocsPage> = [
     sections: ["report", "crashes"],
   },
   {
+    slug: "release-builds",
+    title: "Release and archive builds",
+    description: "What the cache serves for xcodebuild archive and Release builds, and what it needs.",
+    group: "Features",
+    sections: ["archive"],
+  },
+  {
     slug: "security",
     title: "Security and write rules",
     description:
