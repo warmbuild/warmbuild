@@ -32,6 +32,10 @@ permissions:
   contents: read
   id-token: write
 
+env:
+  # The dev stage: the Action's `url` input and the client's commands both default to prod.
+  WARMBUILD_URL: https://cache-dev.warmbuild.dev
+
 jobs:
   build:
     runs-on: ${{ inputs.runner }}
@@ -60,6 +64,7 @@ jobs:
         run: bash -euo pipefail -c "$SETUP"
       - uses: ./warmbuild
         with:
+          url: ${{ env.WARMBUILD_URL }}
           workspace: ${{ github.workspace }}/src
           report: "false"
       - name: Build

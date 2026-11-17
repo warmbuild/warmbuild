@@ -31,6 +31,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # The dev stage: the Action's `url` input and the client's commands both default to prod.
+  WARMBUILD_URL: https://cache-dev.warmbuild.dev
   XCODEGEN_VERSION: 2.46.0
   XCODEGEN_SHA256: 4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
 
@@ -55,6 +57,8 @@ jobs:
       - run: xcodebuild -version
       - uses: ./
         id: warmbuild
+        with:
+          url: ${{ env.WARMBUILD_URL }}
       - name: Build and test
         run: .github/scripts/fixture-build.sh fill "$GITHUB_WORKSPACE"
       - name: Check the CI report
@@ -139,6 +143,7 @@ jobs:
       - uses: ./elsewhere/warmbuild
         id: warmbuild
         with:
+          url: ${{ env.WARMBUILD_URL }}
           workspace: ${{ github.workspace }}/elsewhere/warmbuild
       - name: Build and test
         id: build
@@ -242,6 +247,8 @@ jobs:
         run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
       - run: echo "STARTED_MS=$(($(date +%s) * 1000))" >> "$GITHUB_ENV"
       - uses: ./
+        with:
+          url: ${{ env.WARMBUILD_URL }}
       - name: Tests that crash
         run: |
           cd fixtures/crash
