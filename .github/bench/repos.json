@@ -53,47 +53,38 @@
     "build": "env -u XCODE_XCCONFIG_FILE xcodebuild build -project Wikipedia.xcodeproj -scheme Wikipedia -destination 'generic/platform=iOS Simulator' -derivedDataPath \"$DERIVED_DATA\" -resultBundlePath \"$RESULT_BUNDLE\" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES SWIFT_ENABLE_PREFIX_MAPPING=YES CLANG_ENABLE_PREFIX_MAPPING=YES"
   },
   {
-    "name": "wb-nosrcmap",
+    "name": "wb-notemp",
     "repository": "wikimedia/wikipedia-ios",
     "ref": "7fda4f243532999f4919a6c79b6571ce5d4f7fa5",
     "setup": "git submodule update --init --recursive && scripts/setup_bundle_id ci",
-    "build": "sed -E 's# [^ ]+=/tmp/warmbuild/src##' \"$XCODE_XCCONFIG_FILE\" > \"$RUNNER_TEMP/variant.xcconfig\" && cat \"$RUNNER_TEMP/variant.xcconfig\" && XCODE_XCCONFIG_FILE=\"$RUNNER_TEMP/variant.xcconfig\" xcodebuild build -project Wikipedia.xcodeproj -scheme Wikipedia -destination 'generic/platform=iOS Simulator' -derivedDataPath \"$DERIVED_DATA\" -resultBundlePath \"$RESULT_BUNDLE\" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO"
+    "build": "sed -E 's#\\$\\(PROJECT_TEMP_DIR\\)=[^ ]+ ?##' \"$XCODE_XCCONFIG_FILE\" > \"$RUNNER_TEMP/variant.xcconfig\" && grep PREFIX_MAPPINGS \"$RUNNER_TEMP/variant.xcconfig\" && XCODE_XCCONFIG_FILE=\"$RUNNER_TEMP/variant.xcconfig\" xcodebuild build -project Wikipedia.xcodeproj -scheme Wikipedia -destination 'generic/platform=iOS Simulator' -derivedDataPath \"$DERIVED_DATA\" -resultBundlePath \"$RESULT_BUNDLE\" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO"
   },
   {
-    "name": "wb-nomaps",
+    "name": "wb-noproducts",
     "repository": "wikimedia/wikipedia-ios",
     "ref": "7fda4f243532999f4919a6c79b6571ce5d4f7fa5",
     "setup": "git submodule update --init --recursive && scripts/setup_bundle_id ci",
-    "build": "sed -E '/OTHER_PREFIX_MAPPINGS/d' \"$XCODE_XCCONFIG_FILE\" > \"$RUNNER_TEMP/variant.xcconfig\" && cat \"$RUNNER_TEMP/variant.xcconfig\" && XCODE_XCCONFIG_FILE=\"$RUNNER_TEMP/variant.xcconfig\" xcodebuild build -project Wikipedia.xcodeproj -scheme Wikipedia -destination 'generic/platform=iOS Simulator' -derivedDataPath \"$DERIVED_DATA\" -resultBundlePath \"$RESULT_BUNDLE\" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO"
+    "build": "sed -E 's#\\$\\(BUILT_PRODUCTS_DIR\\)=[^ ]+ ?##' \"$XCODE_XCCONFIG_FILE\" > \"$RUNNER_TEMP/variant.xcconfig\" && grep PREFIX_MAPPINGS \"$RUNNER_TEMP/variant.xcconfig\" && XCODE_XCCONFIG_FILE=\"$RUNNER_TEMP/variant.xcconfig\" xcodebuild build -project Wikipedia.xcodeproj -scheme Wikipedia -destination 'generic/platform=iOS Simulator' -derivedDataPath \"$DERIVED_DATA\" -resultBundlePath \"$RESULT_BUNDLE\" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO"
   },
   {
-    "name": "wb-noplugin",
+    "name": "wb-nomodcache",
     "repository": "wikimedia/wikipedia-ios",
     "ref": "7fda4f243532999f4919a6c79b6571ce5d4f7fa5",
     "setup": "git submodule update --init --recursive && scripts/setup_bundle_id ci",
-    "build": "sed -E '/COMPILATION_CACHE_ENABLE_PLUGIN|REMOTE_SERVICE_PATH/d' \"$XCODE_XCCONFIG_FILE\" > \"$RUNNER_TEMP/variant.xcconfig\" && cat \"$RUNNER_TEMP/variant.xcconfig\" && XCODE_XCCONFIG_FILE=\"$RUNNER_TEMP/variant.xcconfig\" xcodebuild build -project Wikipedia.xcodeproj -scheme Wikipedia -destination 'generic/platform=iOS Simulator' -derivedDataPath \"$DERIVED_DATA\" -resultBundlePath \"$RESULT_BUNDLE\" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO"
+    "build": "sed -E 's#\\$\\(MODULE_CACHE_DIR\\)=[^ ]+ ?##' \"$XCODE_XCCONFIG_FILE\" > \"$RUNNER_TEMP/variant.xcconfig\" && grep PREFIX_MAPPINGS \"$RUNNER_TEMP/variant.xcconfig\" && XCODE_XCCONFIG_FILE=\"$RUNNER_TEMP/variant.xcconfig\" xcodebuild build -project Wikipedia.xcodeproj -scheme Wikipedia -destination 'generic/platform=iOS Simulator' -derivedDataPath \"$DERIVED_DATA\" -resultBundlePath \"$RESULT_BUNDLE\" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO"
   },
   {
-    "name": "wb-session",
+    "name": "wb-noroot",
     "repository": "wikimedia/wikipedia-ios",
     "ref": "7fda4f243532999f4919a6c79b6571ce5d4f7fa5",
     "setup": "git submodule update --init --recursive && scripts/setup_bundle_id ci",
-    "build": "sed -E '/CLANG_MODULES_BUILD_SESSION_FILE/d' \"$XCODE_XCCONFIG_FILE\" > \"$RUNNER_TEMP/variant.xcconfig\" && cat \"$RUNNER_TEMP/variant.xcconfig\" && XCODE_XCCONFIG_FILE=\"$RUNNER_TEMP/variant.xcconfig\" xcodebuild build -project Wikipedia.xcodeproj -scheme Wikipedia -destination 'generic/platform=iOS Simulator' -derivedDataPath \"$DERIVED_DATA\" -resultBundlePath \"$RESULT_BUNDLE\" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO"
+    "build": "sed -E 's#\\$\\(WARMBUILD_DERIVED_DATA\\)=[^ ]+ ?##' \"$XCODE_XCCONFIG_FILE\" > \"$RUNNER_TEMP/variant.xcconfig\" && grep PREFIX_MAPPINGS \"$RUNNER_TEMP/variant.xcconfig\" && XCODE_XCCONFIG_FILE=\"$RUNNER_TEMP/variant.xcconfig\" xcodebuild build -project Wikipedia.xcodeproj -scheme Wikipedia -destination 'generic/platform=iOS Simulator' -derivedDataPath \"$DERIVED_DATA\" -resultBundlePath \"$RESULT_BUNDLE\" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO"
   },
   {
-    "name": "wb-nodetached",
-    "repository": "wikimedia/wikipedia-ios",
-    "ref": "7fda4f243532999f4919a6c79b6571ce5d4f7fa5",
-    "setup": "git submodule update --init --recursive && scripts/setup_bundle_id ci",
-    "build": "sed -E '/DETACHED_KEY_QUERIES/d' \"$XCODE_XCCONFIG_FILE\" > \"$RUNNER_TEMP/variant.xcconfig\" && cat \"$RUNNER_TEMP/variant.xcconfig\" && XCODE_XCCONFIG_FILE=\"$RUNNER_TEMP/variant.xcconfig\" xcodebuild build -project Wikipedia.xcodeproj -scheme Wikipedia -destination 'generic/platform=iOS Simulator' -derivedDataPath \"$DERIVED_DATA\" -resultBundlePath \"$RESULT_BUNDLE\" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO"
-  },
-  {
-    "name": "wb-xcode27-error",
-    "repository": "wikimedia/wikipedia-ios",
-    "ref": "7fda4f243532999f4919a6c79b6571ce5d4f7fa5",
-    "setup": "git submodule update --init --recursive && scripts/setup_bundle_id ci && printf '\\nlet warmbuildBenchError: Int = \"not an int\"\\n' >> 'WMFComponents/Sources/WMFComponents/Extensions/Navigation Bar/WMFNavigationBarConfiguring.swift'",
-    "build": "xcodebuild build -project Wikipedia.xcodeproj -scheme Wikipedia -destination 'generic/platform=iOS Simulator' -derivedDataPath \"$DERIVED_DATA\" -resultBundlePath \"$RESULT_BUNDLE\" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO",
-    "runner": "xcode-27",
-    "xcode": "27"
+    "name": "wb-fixture-warning",
+    "repository": "warmbuild/warmbuild",
+    "ref": "bench/external-repos",
+    "setup": "export XCODEGEN_VERSION=2.46.0 XCODEGEN_SHA256=4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806 && .github/scripts/install-xcodegen.sh && printf '\\nfunc benchNeverMutated() -> Int {\\n    var value = 1\\n    return value\\n}\\n' >> fixtures/ios/App/ContentView.swift && cd fixtures/ios && \"$RUNNER_TEMP/xcodegen/bin/xcodegen\" generate --quiet",
+    "build": "cd fixtures/ios && xcodebuild build -project Fixture.xcodeproj -scheme Fixture -destination 'generic/platform=iOS Simulator' -derivedDataPath \"$DERIVED_DATA\" -resultBundlePath \"$RESULT_BUNDLE\" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO"
   }
 ]
