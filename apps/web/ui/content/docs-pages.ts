@@ -19,9 +19,9 @@ export const DOCS_PAGES: ReadonlyArray<DocsPage> = [
     slug: "",
     title: "Set up Warmbuild",
     description:
-      "What Warmbuild is, what to do before you start, and where each part of the setup lives.",
+      "What Warmbuild is, what to do before you start, how it works, and where each part lives.",
     group: "Get started",
-    sections: ["start"],
+    sections: ["start", "how"],
   },
   {
     slug: "ci",

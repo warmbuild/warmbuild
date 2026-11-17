@@ -43,6 +43,17 @@
             <li>Xcode 26 or later on the runner or Mac. GitHub-hosted <code>macos-26</code> runners have it.</li>
           </ul>
         </section>
+        <section id="how" aria-labelledby="how-title">
+          <h2 id="how-title">How it works</h2>
+          <ul>
+            <li>Xcode 26’s compilation caching talks to a local service through <code>COMPILATION_CACHE_REMOTE_SERVICE_PATH</code>. Warmbuild’s client is that service: it keeps a local tier on the machine and fetches the rest from Warmbuild in batches.</li>
+            <li>On CI, the Action starts the client and exports <code>XCODE_XCCONFIG_FILE</code>, so every later <code>xcodebuild</code> in the job uses it. An xcconfig the job already set is included, not replaced.</li>
+            <li>On a Mac, <code>warmbuild start</code> runs the client as a LaunchAgent, gives the Xcode app the settings through launchd, and links every worktree of the repository, so a build in any worktree gets CI’s results for the files it has not changed.</li>
+            <li>Next to each cache entry, Warmbuild stores a bundle of the objects it names, so a hit is usually one read instead of one per object.</li>
+            <li>Every object is addressed by the SHA-256 of its contents and checked when it is read. A mismatch is a miss, and Xcode compiles that file itself.</li>
+            <li>Entries expire after 14 days, so the cache follows what your branches build now.</li>
+          </ul>
+        </section>
 
         <!--docs-pager:-->
       </main>
