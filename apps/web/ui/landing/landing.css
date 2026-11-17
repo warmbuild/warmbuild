@@ -222,6 +222,33 @@ h2.display {
   white-space: nowrap;
 }
 
+/* Side by side, the whole hero fits a laptop's first screen down to about 620px of height (a
+   13" MacBook with the browser's bars and the Dock): its padding, gaps, headline and graph
+   shrink with the viewport's height as well as its width, so the buttons and the graph's
+   caption are never cut off. */
+@media (min-width: 1101px) {
+  .hero-in {
+    --hero-pad: clamp(24px, 8svh - 20px, 64px);
+    padding-top: var(--hero-pad);
+    padding-bottom: var(--hero-pad);
+  }
+
+  .hero-copy {
+    gap: clamp(14px, 3svh - 2px, 24px);
+  }
+
+  .hero h1 {
+    font-size: clamp(44px, min(6.2vw, 11svh - 8px), 88px);
+  }
+
+  /* The graph keeps its proportions and narrows instead: what's left of the first screen after
+     the top bar, the hero's padding and the panel's bar, meters and caption. */
+  .hero .graph-svg {
+    max-height: calc(100svh - var(--top-h) - 2 * var(--hero-pad) - 270px);
+    margin-inline: auto;
+  }
+}
+
 /* Tabs: mono labels, the chosen one underlined in ember. Shared by the install box and the
    dashboard shots (tabs.ts). */
 .tabs {
