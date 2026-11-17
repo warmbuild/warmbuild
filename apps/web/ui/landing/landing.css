@@ -333,7 +333,7 @@ h2.display {
    being cut off. */
 .install-line {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--s-3);
   font: 400 clamp(11px, (100cqi - 72px) / 32.7, 12.5px) / 1.5 var(--mono);
 }
