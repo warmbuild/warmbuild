@@ -7,7 +7,7 @@ import { DOCS_PAGES, docsPath } from "./docs-pages.ts";
 import { FAQ, plain } from "./faq.ts";
 import { ENTERPRISE, PLANS, PRICING, PRICING_STATUS } from "./pricing.ts";
 import { esc, inline } from "./render.ts";
-import { ACTION_VERSION, MCP_URL, SETUP, SITE } from "./setup.ts";
+import { ACTION_VERSION, MCP_URL, SETUP, SITE, SUPPORT_EMAIL } from "./setup.ts";
 
 export const TITLE = "Warmbuild · Shared compilation cache for Xcode";
 export const DESCRIPTION =
@@ -107,6 +107,7 @@ ${SUMMARY}
 - Setup on a Mac: \`curl -fsSL ${SITE}/install.sh | sh\` in the repository, or \`brew install warmbuild/tap/warmbuild\` then \`warmbuild login && warmbuild start\`.
 - \`xcodebuild\` commands stay unchanged. If the cache is unreachable, Xcode compiles as usual; a build never fails because of Warmbuild.
 - Dashboard: ${SITE}/app/ · MCP server: ${MCP_URL}
+- Support: ${SUPPORT_EMAIL}
 
 ## Pricing
 

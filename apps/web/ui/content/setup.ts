@@ -6,6 +6,8 @@
 export const ACTION_VERSION = "v1.12.4";
 export const SITE = "https://warmbuild.dev";
 export const MCP_URL = "https://mcp.warmbuild.dev/mcp";
+/** Where people write with a question or a problem: shown in the footer, the FAQ and llms.txt. */
+export const SUPPORT_EMAIL = "support@warmbuild.dev";
 
 export interface SetupBlock {
   readonly id: string;

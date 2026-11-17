@@ -2,7 +2,7 @@
 // landing page and /docs/. Runs at build time from vite.config.ts; the pages need no script for it.
 import { footer, icons, topbar } from "./chrome.ts";
 import { docsPager, docsToc } from "./docs-pages.ts";
-import { ACTION_VERSION, MCP_URL, SETUP, SITE, type SetupBlock } from "./setup.ts";
+import { ACTION_VERSION, MCP_URL, SETUP, SITE, SUPPORT_EMAIL, type SetupBlock } from "./setup.ts";
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -72,4 +72,5 @@ export const renderSetup = (html: string) =>
     .replace("<!--setup-->", SETUP.map((b) => block(b, "h3")).join(""))
     .replaceAll("{{ACTION_VERSION}}", ACTION_VERSION)
     .replaceAll("{{MCP_URL}}", MCP_URL)
-    .replaceAll("{{SITE}}", SITE);
+    .replaceAll("{{SITE}}", SITE)
+    .replaceAll("{{SUPPORT_EMAIL}}", SUPPORT_EMAIL);

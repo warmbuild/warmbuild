@@ -3,6 +3,8 @@
 // pages carry the same markup and need no script for it. site/site.ts swaps the session slot when a
 // visitor is signed in, and wires the search button and the theme toggle.
 
+import { SUPPORT_EMAIL } from "./setup.ts";
+
 const GITHUB = "https://github.com/warmbuild/action";
 
 const THEME_TOGGLE =
@@ -63,6 +65,7 @@ export const footer = () =>
     ["GitHub", GITHUB],
     ["Install script", "/install.sh"],
     ["For agents: llms.txt", "/llms.txt"],
+    [SUPPORT_EMAIL, `mailto:${SUPPORT_EMAIL}`],
   ]) +
   `</div>` +
   `<div class="foot-base"><span>Warmbuild · Beta</span><span>Xcode 26 and later</span></div>` +
