@@ -186,8 +186,15 @@ h2.display {
 
 /* Hero ------------------------------------------------------------------------------------- */
 
+/* The first screen is exactly the window below the top bar (and its 1px border) on every screen:
+   the next section starts at the fold instead of showing a different slice of itself on each
+   one. svh, the height with the browser's bars shown, doesn't change as a phone's bars hide on
+   scroll. */
 .hero {
   position: relative;
+  box-sizing: border-box;
+  display: grid;
+  min-height: calc(100svh - var(--top-h) - 1px);
   border-bottom: 1px solid var(--border);
   overflow: clip;
 }
@@ -195,9 +202,13 @@ h2.display {
 .hero-in {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  /* Even halves: the graph is held to the window's height anyway, and the copy column needs the
+     room for the install command on one line. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--s-12);
   align-items: center;
+  /* The frame's side rails run the full height; the content sits in the middle between them. */
+  align-content: center;
   padding-top: var(--s-16);
   padding-bottom: var(--s-16);
 }
@@ -220,6 +231,33 @@ h2.display {
 /* The headline breaks between its phrases only, so "warm." can end on its own. */
 .hero h1 .line {
   white-space: nowrap;
+}
+
+/* Side by side, the whole hero fits a laptop's first screen down to about 620px of height (a
+   13" MacBook with the browser's bars and the Dock): its padding, gaps, headline and graph
+   shrink with the viewport's height as well as its width, so the buttons and the graph's
+   legend are never cut off. */
+@media (min-width: 1101px) {
+  .hero-in {
+    --hero-pad: clamp(24px, 8svh - 20px, 64px);
+    padding-top: var(--hero-pad);
+    padding-bottom: var(--hero-pad);
+  }
+
+  .hero-copy {
+    gap: clamp(14px, 3svh - 2px, 24px);
+  }
+
+  .hero h1 {
+    font-size: clamp(44px, min(6.2vw, 11svh - 8px), 88px);
+  }
+
+  /* The graph keeps its proportions and narrows instead: what's left of the first screen after
+     the top bar, the hero's padding and the panel's bar, meters and caption. */
+  .hero .graph-svg {
+    max-height: calc(100svh - var(--top-h) - 2 * var(--hero-pad) - 190px);
+    margin-inline: auto;
+  }
 }
 
 /* Tabs: mono labels, the chosen one underlined in ember. Shared by the install box and the
@@ -271,6 +309,7 @@ h2.display {
 .install {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
 }
 
 .install-panel {
@@ -288,11 +327,15 @@ h2.display {
   visibility: hidden;
 }
 
+/* The longest command (46 characters of Martian Mono, about 0.67em each, plus 6% for macOS's
+   wider rendering) fits on one line beside the prompt and the copy button (about 72px): the
+   text shrinks with the box down to 11px, and below that it wraps at its spaces rather than
+   being cut off. */
 .install-line {
   display: flex;
   align-items: center;
   gap: var(--s-3);
-  font: 400 12.5px / 1 var(--mono);
+  font: 400 clamp(11px, (100cqi - 72px) / 32.7, 12.5px) / 1.5 var(--mono);
 }
 
 .install-prompt {
@@ -306,10 +349,8 @@ h2.display {
   border: 0;
   background: none;
   font-size: inherit;
-  white-space: nowrap;
-  overflow-x: auto;
+  white-space: normal;
   overflow-wrap: normal;
-  scrollbar-width: none;
 }
 
 .install-note {
@@ -408,12 +449,6 @@ h2.display {
   fill: var(--amber);
 }
 
-/* A hit's key lookup: brief, between the old colour and the answer. */
-.graph-svg .job[data-state="asking"] {
-  fill: var(--white-hot);
-  transition-duration: 80ms;
-}
-
 .graph-svg .job[data-state="built"] {
   fill: var(--ember);
 }
@@ -473,7 +508,7 @@ h2.display {
 .graph-meter div {
   display: grid;
   gap: 6px;
-  padding: var(--s-3) var(--s-4);
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
   border-left: 1px solid var(--border);
 }
 
@@ -481,7 +516,9 @@ h2.display {
   border-left: 0;
 }
 
+/* One line each, so the four numbers stand on one baseline. */
 .graph-meter dt {
+  white-space: nowrap;
   font: 400 10px / 1.2 var(--mono);
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -526,10 +563,6 @@ h2.display {
   background: var(--cold);
 }
 
-.legend i[data-k="asking"] {
-  background: var(--white-hot);
-}
-
 .legend i[data-k="built"] {
   background: var(--ember);
 }
@@ -555,13 +588,6 @@ h2.display {
 .legend i[data-k="reach"],
 .legend i[data-k="changed"]:not([data-shape]) {
   border-radius: 50%;
-}
-
-.graph-note {
-  flex-basis: 100%;
-  font-family: var(--sans);
-  font-size: 12.5px;
-  line-height: 1.55;
 }
 
 /* Measured proof ----------------------------------------------------------------------------- */
@@ -1027,9 +1053,11 @@ h2.display {
 
 /* Setup steps -------------------------------------------------------------------------------- */
 
+/* The last step holds the install command, which reads only on one line: it gets the widest
+   column, and the first step, plain text, the narrowest. */
 .steps {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.1fr) minmax(0, 1.35fr);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1037,6 +1065,7 @@ h2.display {
 }
 
 .step {
+  container-type: inline-size;
   display: grid;
   grid-template-rows: auto auto auto 1fr auto;
   gap: var(--s-3);
@@ -1076,7 +1105,14 @@ h2.display {
 .snip code {
   font-size: inherit;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+}
+
+/* A command that must read as one line ([data-chars] = its longest line) shrinks with its column
+   to keep it whole: Martian Mono is about 0.67em a character, plus 6% for macOS's wider
+   rendering, inside the snippet's padding and border (34px), down to 9.5px on a 390px phone.
+   Narrower than that it wraps at spaces. */
+.snip[data-chars] {
+  font-size: clamp(9.5px, (100cqi - 34px) / (var(--chars) * 0.71), 12px);
 }
 
 .snip .c {
@@ -2026,8 +2062,10 @@ h2.display {
   border-bottom: 1px solid var(--border);
 }
 
+/* The shots are the dashboard's content without its own header and tabs, so the landing page
+   doesn't show a second site inside itself. */
 .shots-body {
-  aspect-ratio: 1280 / 800;
+  aspect-ratio: 1104 / 476;
   border-bottom: 1px solid var(--border);
 }
 

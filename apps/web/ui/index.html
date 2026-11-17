@@ -38,6 +38,10 @@
             <p class="tag">Shared compilation cache for Xcode 26+</p>
             <h1 id="hero-title" class="display"><span class="line">Xcode builds</span> <span class="line">that start</span> <em>warm</em>.</h1>
             <p class="lead">GitHub Actions and every Mac on your team reuse what earlier builds already compiled. Your <code>xcodebuild</code> stays exactly as it is.</p>
+            <div class="cta">
+              <a class="btn" data-variant="primary" data-size="lg" href="/app/">Get started</a>
+              <a class="btn" data-variant="secondary" data-size="lg" href="/docs/">Read the docs</a>
+            </div>
             <div class="install" data-tabs>
               <div class="install-tabs tabs" role="tablist" aria-label="How to install">
                 <button type="button" role="tab" id="install-tab-script" aria-controls="install-script" aria-selected="true">Mac</button>
@@ -50,7 +54,7 @@
                   <code class="install-cmd" tabindex="0">curl -fsSL {{SITE}}/install.sh | sh</code>
                   <button type="button" class="btn install-copy" data-variant="ghost" data-size="sm" data-icon="" data-copy="curl -fsSL {{SITE}}/install.sh | sh" aria-label="Copy the install command" title="Copy the install command"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button>
                 </div>
-                <p class="install-note">In your repository: installs the client, signs you in with GitHub and starts the cache.</p>
+                <p class="install-note">Run it in your repository. It signs you in with GitHub.</p>
               </div>
               <div class="install-panel" id="install-brew" role="tabpanel" aria-labelledby="install-tab-brew" hidden>
                 <div class="install-line">
@@ -66,12 +70,8 @@
                   <code class="install-cmd" tabindex="0">uses: warmbuild/action@v1</code>
                   <button type="button" class="btn install-copy" data-variant="ghost" data-size="sm" data-icon="" data-copy="uses: warmbuild/action@v1" aria-label="Copy the workflow step command" title="Copy the workflow step command"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button>
                 </div>
-                <p class="install-note">A step before <code>xcodebuild</code>, with <code>permissions: id-token: write</code>.</p>
+                <p class="install-note">A step before <code>xcodebuild</code>, with <code>id-token: write</code>.</p>
               </div>
-            </div>
-            <div class="cta">
-              <a class="btn" data-variant="primary" data-size="lg" href="/app/">Get started</a>
-              <a class="btn" data-variant="secondary" data-size="lg" href="/docs/">Read the docs</a>
             </div>
           </div>
 
@@ -90,11 +90,9 @@
               <div><dt>Cache keys</dt><dd data-meter="keys">{{GRAPH_KEYS}}</dd></div>
             </dl>
             <figcaption id="graph-cap" class="graph-cap">
-              <span class="legend"><i data-k="asking"></i>Key lookup</span>
               <span class="legend"><i data-k="built"></i>Compiled</span>
               <span class="legend"><i data-k="hit"></i>From the cache</span>
               <span class="legend"><i data-k="changed"></i>Changed in the pull request</span>
-              <span class="graph-note">A push to <code>main</code> already compiled every job and wrote each result under its key. The pull request asks for the same keys: the jobs its change reaches miss and compile, everything else is fetched.</span>
             </figcaption>
           </figure>
         </div>
@@ -176,7 +174,7 @@
             <li class="step">
               <span class="step-n" aria-hidden="true">2</span>
               <h3>Add one step to the workflow</h3>
-              <pre class="snip" tabindex="0" role="region" aria-label="Workflow step"><code><span class="c">permissions: { id-token: write }</span>
+              <pre class="snip" data-chars style="--chars: 32" tabindex="0" role="region" aria-label="Workflow step"><code><span class="c">permissions: { id-token: write }</span>
 - uses: <b>warmbuild/action@v1</b>
 - run: xcodebuild build …</code></pre>
               <a class="more" href="/docs/#ci">The full workflow</a>
@@ -184,7 +182,7 @@
             <li class="step">
               <span class="step-n" aria-hidden="true">3</span>
               <h3>Run one command on each Mac</h3>
-              <pre class="snip" tabindex="0" role="region" aria-label="Mac install command"><code>cd your-app
+              <pre class="snip" data-chars style="--chars: 46" tabindex="0" role="region" aria-label="Mac install command"><code>cd your-app
 curl -fsSL {{SITE}}/install.sh | sh</code></pre>
               <a class="more" href="/docs/#mac">Mac setup</a>
             </li>
@@ -193,19 +191,6 @@ curl -fsSL {{SITE}}/install.sh | sh</code></pre>
           <div class="assure">
             <p><b>A build never fails because of Warmbuild.</b> If the cache is slow, unreachable or switched off, Xcode compiles as usual.</p>
             <p><b>Remove it with one line.</b> Delete the step from the workflow. On a Mac, <code>warmbuild stop</code> and builds run plain.</p>
-          </div>
-
-          <div class="notes">
-              <h3 class="notes-title">What happens under the hood</h3>
-            <ul>
-              <li>Xcode 26’s compilation caching talks to a local service through <code>COMPILATION_CACHE_REMOTE_SERVICE_PATH</code>. Warmbuild’s client is that service: it keeps a local tier on the machine and fetches the rest from Warmbuild in batches.</li>
-              <li>On CI, the Action starts the client and exports <code>XCODE_XCCONFIG_FILE</code>, so every later <code>xcodebuild</code> in the job uses it. An xcconfig the job already set is included, not replaced.</li>
-              <li>On a Mac, <code>warmbuild start</code> runs the client as a LaunchAgent, gives the Xcode app the settings through launchd, and links every worktree of the repository, so a build in any worktree gets CI’s results for the files it has not changed.</li>
-              <li>Next to each cache entry, Warmbuild stores a bundle of the objects it names, so a hit is usually one read instead of one per object.</li>
-              <li>Every object is addressed by the SHA-256 of its contents and checked when it is read. A mismatch is a miss, and Xcode compiles that file itself.</li>
-              <li>Entries expire after 14 days, so the cache follows what your branches build now.</li>
-            </ul>
-            <a class="more" href="/docs/">Read the setup docs</a>
           </div>
         </div>
       </section>
@@ -341,12 +326,12 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
             </div>
             <div class="shots-body">
               <div class="shot" id="shot-overview" role="tabpanel" aria-labelledby="shot-tab-overview">
-                <img class="shot-dark" src="/shots/overview-dark.webp" alt="The dashboard’s overview: a 30-day cache hit rate, time saved, builds per day coloured by hit rate, the latest CI jobs and the slowest targets." width="2560" height="1600" loading="lazy" decoding="async" />
-                <img class="shot-light" src="/shots/overview-light.webp" alt="The dashboard’s overview: a 30-day cache hit rate, time saved, builds per day coloured by hit rate, the latest CI jobs and the slowest targets." width="2560" height="1600" loading="lazy" decoding="async" />
+                <img class="shot-dark" src="/shots/overview-dark.webp" alt="The dashboard’s overview: a 30-day cache hit rate, time saved, builds, data downloaded from the cache, and builds per day coloured by hit rate." width="2208" height="952" loading="lazy" decoding="async" />
+                <img class="shot-light" src="/shots/overview-light.webp" alt="The dashboard’s overview: a 30-day cache hit rate, time saved, builds, data downloaded from the cache, and builds per day coloured by hit rate." width="2208" height="952" loading="lazy" decoding="async" />
               </div>
               <div class="shot" id="shot-ci" role="tabpanel" aria-labelledby="shot-tab-ci" hidden>
-                <img class="shot-dark" src="/shots/ci-dark.webp" alt="The CI report: median job time, compilation cache hits, and where a job’s minutes go by kind of work." width="2560" height="1600" loading="lazy" decoding="async" />
-                <img class="shot-light" src="/shots/ci-light.webp" alt="The CI report: median job time, compilation cache hits, and where a job’s minutes go by kind of work." width="2560" height="1600" loading="lazy" decoding="async" />
+                <img class="shot-dark" src="/shots/ci-dark.webp" alt="The CI report: median job time, compilation cache hits, and where a job’s minutes go by kind of work." width="2208" height="952" loading="lazy" decoding="async" />
+                <img class="shot-light" src="/shots/ci-light.webp" alt="The CI report: median job time, compilation cache hits, and where a job’s minutes go by kind of work." width="2208" height="952" loading="lazy" decoding="async" />
               </div>
             </div>
             <figcaption id="shots-cap" class="graph-cap">The real dashboard, filled with sample data. Yours shows your own builds after the first job.</figcaption>
