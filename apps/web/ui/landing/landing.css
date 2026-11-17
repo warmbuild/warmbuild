@@ -68,10 +68,7 @@
 
 .display em {
   font-style: normal;
-  background: linear-gradient(100deg, var(--ember) 10%, var(--amber) 60%, var(--white-hot));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--ember-text);
 }
 
 h2.display {
@@ -100,16 +97,6 @@ h2.display {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-2);
-}
-
-.tag-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ember);
-  box-shadow:
-    0 0 0 3px var(--glow),
-    0 0 12px var(--ember);
 }
 
 .tag-n {
@@ -179,9 +166,6 @@ h2.display {
   background: var(--cta);
   border-color: var(--cta);
   color: var(--cta-text);
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.25) inset,
-    0 8px 24px -10px var(--ember);
 }
 
 .landing .btn[data-variant="primary"]:hover {
@@ -206,18 +190,6 @@ h2.display {
   position: relative;
   border-bottom: 1px solid var(--border);
   overflow: clip;
-}
-
-/* A faint dot grid that fades out from the diagram: texture, not decoration. */
-.hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(var(--border-strong) 1px, transparent 1.4px);
-  background-size: 20px 20px;
-  mask-image: radial-gradient(60% 70% at 72% 45%, #000 0%, transparent 75%);
-  opacity: 0.55;
-  pointer-events: none;
 }
 
 .hero-in {
@@ -294,8 +266,7 @@ h2.display {
   margin: 0;
   border: 1px solid var(--border);
   border-radius: var(--r-panel);
-  background: radial-gradient(80% 60% at 50% 110%, var(--glow), transparent 70%), var(--surface);
-  box-shadow: 0 40px 80px -48px light-dark(rgb(80 40 10 / 0.35), rgb(0 0 0 / 0.8));
+  background: var(--surface);
 }
 
 .graph-bar,
@@ -311,50 +282,14 @@ h2.display {
   color: var(--text-3);
 }
 
-.graph-phases {
-  display: flex;
-  gap: var(--s-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.graph-title {
   flex: 1;
   min-width: 0;
+  margin: 0;
+  color: var(--text-2);
 }
 
-.graph-phases li {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  color: var(--text-3);
-  transition: color 300ms var(--ease);
-}
-
-.graph-phases b {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border: 1px solid var(--border-strong);
-  border-radius: 50%;
-  font-weight: 500;
-  font-size: 10px;
-  transition:
-    background 300ms var(--ease),
-    border-color 300ms var(--ease),
-    color 300ms var(--ease);
-}
-
-.graph-phases li[aria-current] {
-  color: var(--text);
-}
-
-.graph-phases li[aria-current] b {
-  border-color: var(--cta);
-  background: var(--cta);
-  color: var(--cta-text);
-}
-
-.landing .graph-phases code {
+.landing .graph-title code {
   font-size: 1em;
   padding: 0 3px;
 }
@@ -411,6 +346,12 @@ h2.display {
 
 .graph-svg .job[data-state="hit"] {
   fill: var(--amber);
+}
+
+/* A hit's key lookup: brief, between the old colour and the answer. */
+.graph-svg .job[data-state="asking"] {
+  fill: var(--white-hot);
+  transition-duration: 80ms;
 }
 
 .graph-svg .job[data-state="built"] {
@@ -523,6 +464,10 @@ h2.display {
   height: 9px;
   border-radius: 2px;
   background: var(--cold);
+}
+
+.legend i[data-k="asking"] {
+  background: var(--white-hot);
 }
 
 .legend i[data-k="built"] {
@@ -712,6 +657,14 @@ h2.display {
   font-size: 1em;
 }
 
+/* On wide screens the header's text starts one step inside the rails (site.css); every block of
+   the landing page starts on that same line. */
+@media (min-width: 1264px) {
+  .landing main .frame {
+    padding-inline: calc(var(--gutter) + var(--s-8));
+  }
+}
+
 /* Sections ----------------------------------------------------------------------------------- */
 
 .sec {
@@ -833,8 +786,7 @@ h2.display {
 }
 
 .station[data-busy] {
-  border-color: color-mix(in srgb, var(--amber) 60%, var(--border));
-  box-shadow: 0 0 0 4px var(--glow);
+  border-color: var(--amber);
 }
 
 .station-k {
@@ -1551,7 +1503,7 @@ h2.display {
 
 .plan[data-featured] {
   border-color: color-mix(in srgb, var(--ember) 55%, var(--border));
-  background: radial-gradient(90% 50% at 50% 0%, var(--glow), transparent 70%), var(--surface);
+  background: var(--surface);
 }
 
 .plan[data-featured]::before {
@@ -1930,11 +1882,6 @@ h2.display {
   .graph-bar {
     flex-wrap: wrap;
     padding: var(--s-2) var(--s-3);
-  }
-
-  .graph-phases {
-    flex-direction: column;
-    gap: 6px;
   }
 
   .graph-body {

@@ -186,6 +186,8 @@ const renderDiagrams = (html: string) => {
     .replaceAll("{{GRAPH_JOBS}}", String(JOB_COUNT))
     .replaceAll("{{GRAPH_HITS}}", String(HIT_COUNT))
     .replaceAll("{{GRAPH_MISSES}}", String(MISS_COUNT))
+    // After the pull request: main's keys plus one new key for every job its change recompiled.
+    .replaceAll("{{GRAPH_KEYS}}", String(JOB_COUNT + MISS_COUNT))
     .replaceAll("{{TG_TESTS}}", String(tests.tests))
     .replaceAll("{{TG_SELECTED}}", String(tests.selected[0]));
 };

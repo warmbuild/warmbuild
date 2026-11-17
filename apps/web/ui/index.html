@@ -35,7 +35,7 @@
       <section class="hero" aria-labelledby="hero-title">
         <div class="frame hero-in">
           <div class="hero-copy">
-            <p class="tag"><span class="tag-dot" aria-hidden="true"></span>Shared compilation cache for Xcode 26+</p>
+            <p class="tag">Shared compilation cache for Xcode 26+</p>
             <h1 id="hero-title" class="display"><span class="line">Xcode builds</span> <span class="line">that start</span> <em>warm</em>.</h1>
             <p class="lead">GitHub Actions and every Mac on your team reuse what earlier builds already compiled. Your <code>xcodebuild</code> stays exactly as it is.</p>
             <div class="install">
@@ -52,10 +52,7 @@
 
           <figure class="graph" data-graph aria-labelledby="graph-cap">
             <div class="graph-bar">
-              <ol class="graph-phases">
-                <li data-phase="main"><b>1</b><span>Push to <code>main</code> fills the cache</span></li>
-                <li data-phase="pr" aria-current="step"><b>2</b><span>A pull request reads it</span></li>
-              </ol>
+              <p class="graph-title">A pull request: 2 files changed in <code>Cart</code></p>
               <span class="graph-tag">Illustration</span>
             </div>
             <div class="graph-body">
@@ -65,14 +62,14 @@
               <div><dt>Compile jobs</dt><dd data-meter="jobs">{{GRAPH_JOBS}}</dd></div>
               <div><dt>From the cache</dt><dd data-meter="hits">{{GRAPH_HITS}}</dd></div>
               <div><dt>Compiled</dt><dd data-meter="built">{{GRAPH_MISSES}}</dd></div>
-              <div><dt>Cache keys</dt><dd data-meter="keys">{{GRAPH_JOBS}}</dd></div>
+              <div><dt>Cache keys</dt><dd data-meter="keys">{{GRAPH_KEYS}}</dd></div>
             </dl>
             <figcaption id="graph-cap" class="graph-cap">
-              <span class="legend"><i data-k="cold"></i>Not built yet</span>
+              <span class="legend"><i data-k="asking"></i>Key lookup</span>
               <span class="legend"><i data-k="built"></i>Compiled</span>
               <span class="legend"><i data-k="hit"></i>From the cache</span>
               <span class="legend"><i data-k="changed"></i>Changed in the pull request</span>
-              <span class="graph-note">A push to <code>main</code> compiles every job and writes each result under its key. A pull request asks for the same keys: the jobs its change reaches miss and compile, everything else is fetched.</span>
+              <span class="graph-note">A push to <code>main</code> already compiled every job and wrote each result under its key. The pull request asks for the same keys: the jobs its change reaches miss and compile, everything else is fetched.</span>
             </figcaption>
           </figure>
         </div>
