@@ -44,11 +44,15 @@ jobs:
       repos: ${{ steps.repos.outputs.repos }}
     steps:
       - uses: actions/checkout@v5
+      # By hand `only` names the entries; a push names them in a `bench-only: a,b` line of its
+      # commit message. Empty runs them all.
       - id: repos
         env:
           ONLY: ${{ inputs.only }}
+          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          chosen='map(select($only == "" or .name == $only))'
+          [ -n "$ONLY" ] || ONLY=$(printf '%s\n' "$MESSAGE" | sed -n 's/^bench-only: *//p' | head -n 1)
+          chosen='map(select($only == "" or (.name as $name | $only | split(",") | index($name))))'
           repos=$(jq -c --arg only "$ONLY" "$chosen" .github/bench/repos.json)
           [ "$repos" != "[]" ] || { echo "::error::no entry named $ONLY in repos.json"; exit 1; }
           echo "repos=$repos" >> "$GITHUB_OUTPUT"
@@ -110,6 +114,9 @@ jobs:
         run: |
           node warmbuild/action/client/warmbuild.mjs ci-report \
             --workspace "$GITHUB_WORKSPACE/src" --out "$RUNNER_TEMP/bench/cold-report.json" || true
+          for log in "$DERIVED_DATA"/Logs/Build/*.xcactivitylog; do
+            [ -f "$log" ] && cp "$log" "$RUNNER_TEMP/bench/cold-$(basename "$log")"
+          done
           cp "${{ steps.warmbuild.outputs.stats }}" "$RUNNER_TEMP/bench/cold-stats.json" || true
       # What a fresh runner lacks: DerivedData and Xcode's own CAS. The server's store stays.
       - name: Wipe DerivedData and Xcode's CAS
@@ -122,6 +129,9 @@ jobs:
         run: |
           node warmbuild/action/client/warmbuild.mjs ci-report \
             --workspace "$GITHUB_WORKSPACE/src" --out "$RUNNER_TEMP/bench/warm-report.json" || true
+          for log in "$DERIVED_DATA"/Logs/Build/*.xcactivitylog; do
+            [ -f "$log" ] && cp "$log" "$RUNNER_TEMP/bench/warm-$(basename "$log")"
+          done
           cp "${{ steps.warmbuild.outputs.stats }}" "$RUNNER_TEMP/bench/warm-stats.json" || true
           cp "$RUNNER_TEMP/warmbuild/warmbuild.log" "$RUNNER_TEMP/bench/" || true
       - uses: actions/upload-artifact@v4
@@ -133,6 +143,7 @@ jobs:
             ${{ runner.temp }}/bench/*.json
             ${{ runner.temp }}/bench/*.txt
             ${{ runner.temp }}/bench/*.log
+            ${{ runner.temp }}/bench/*.xcactivitylog
 
   remote:
     if: inputs.remote == 'true'
