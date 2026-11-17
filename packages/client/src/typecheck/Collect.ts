@@ -13,8 +13,9 @@ import {
   TypecheckPlan,
 } from "./Plan.ts";
 
-// Makes the builds' type-check entries fit to leave the machine (paths relative to the checkout,
-// or the bare file name), and marks the ones in code the pull request changed.
+// Makes the builds' type-check entries and compiler crashes fit to leave the machine (paths
+// relative to the checkout, or the bare file name), and marks the entries in code the pull request
+// changed.
 
 // Report fields hold 300 characters.
 const FIELD_CHARS = 300;
@@ -115,10 +116,20 @@ export const finishTypecheck = Effect.fn("finishTypecheck")(function* (
     const file = relative(entry.file);
     return finishEntry(entry, file, sources.get(file) ?? null, plan);
   };
+  const finishBuild = (build: BuildLog): BuildLog => ({
+    ...build,
+    ...(build.typecheck?.length ? { typecheck: build.typecheck.map(finish) } : {}),
+    ...(build.compilerCrashes?.length
+      ? {
+          compilerCrashes: build.compilerCrashes.map((crash) => ({
+            ...crash,
+            file: relative(crash.file),
+          })),
+        }
+      : {}),
+  });
   const finished: FinishedTypecheck = {
-    builds: builds.map((build) =>
-      build.typecheck?.length ? { ...build, typecheck: build.typecheck.map(finish) } : build,
-    ),
+    builds: builds.map(finishBuild),
     changed: changedFiles(plan),
     run: plan ? runOf(plan) : null,
   };

@@ -8,15 +8,18 @@ import {
 } from "@warmbuild/api/Cacheability";
 import {
   Categories,
+  MAX_COMPILER_CRASHES,
   type BuildLog,
   type Category,
   type CategoryTime,
+  type CompilerCrash,
   type SlowTask,
   type TargetTime,
 } from "@warmbuild/api/CiReport";
 import { MAX_TYPECHECK_ENTRIES, type TypecheckEntry } from "@warmbuild/api/Typecheck";
 import { Array as Arr } from "effect";
 import { cacheLine, type ActivityLog, type CachingNote, type LogSection } from "./ActivityLog.ts";
+import { compilerCrashNotes } from "./compiler-crash.ts";
 import { typecheckNotes } from "./typecheck/Notes.ts";
 import type { XcresultBuildLog } from "./xcresult.ts";
 
@@ -73,6 +76,7 @@ const xcresultTask = (section: XcresultSection): LogSection => {
     head: cacheLine(output) ?? firstLine(output),
     attachments: xcresultAttachments(section),
     typecheck: typecheckNotes(output),
+    compilerCrashes: compilerCrashNotes(output),
   };
 };
 
@@ -512,6 +516,7 @@ const slowTasksOf = (tasks: ReadonlyArray<Task>): Array<SlowTask> =>
 export const summarizeBuild = (log: ActivityLog): BuildLog => {
   const tasks = tasksOf(log);
   const typecheck = typecheckOf(log);
+  const compilerCrashes = compilerCrashesOf(log);
   const from = appleToUnixMs(log.start);
   const to = Math.max(appleToUnixMs(log.end), ...tasks.map((task) => task.start + task.ms));
   const timeline = timelineOf(tasks, from, to);
@@ -527,8 +532,30 @@ export const summarizeBuild = (log: ActivityLog): BuildLog => {
     cacheHits: countCache(tasks, "hit"),
     cacheMisses: countCache(tasks, "miss"),
     ...(typecheck.length > 0 ? { typecheck } : {}),
+    ...(compilerCrashes.length > 0 ? { compilerCrashes } : {}),
     ...cacheabilityOf(tasks, log),
   };
+};
+
+// ---- Compiler crashes
+
+// Each place the compiler crashed once (every batch and architecture of a target crashes on the
+// same statement), with full paths: typecheck/Collect.ts makes them relative to the checkout.
+export const compilerCrashesOf = (log: ActivityLog): Array<CompilerCrash> => {
+  const seen = new Map<string, CompilerCrash>();
+  for (const section of log.sections) {
+    for (const note of section.compilerCrashes ?? []) {
+      const key = `${note.path}:${note.line}`;
+      const had = seen.get(key);
+      seen.set(key, {
+        file: note.path,
+        line: note.line,
+        target: TARGET.exec(section.signature)?.[1] ?? had?.target ?? "",
+        hidesDiagnostic: note.hidesDiagnostic || (had?.hidesDiagnostic ?? false),
+      });
+    }
+  }
+  return [...seen.values()].slice(0, MAX_COMPILER_CRASHES);
 };
 
 // ---- Type-check notes

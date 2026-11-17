@@ -1,6 +1,7 @@
 import { gunzipSync, constants as zlibConstants } from "node:zlib";
 import { CACHING_NOTE, TARGET_IN } from "@warmbuild/api/Cacheability";
 import { Result, Schema } from "effect";
+import { compilerCrashNotes, type CompilerCrashNote } from "./compiler-crash.ts";
 import { typecheckNotes, type TypecheckNote } from "./typecheck/Notes.ts";
 
 // Reads Xcode's build logs (`Logs/Build/*.xcactivitylog`): gzip around SLF0, a token stream of
@@ -141,6 +142,8 @@ export interface LogSection {
   readonly attachments: Readonly<Record<string, string>>;
   // Type-check times and failures the compiler printed in this task (typecheck/Notes.ts).
   readonly typecheck?: ReadonlyArray<TypecheckNote>;
+  // Where the Swift compiler crashed in this task (compiler-crash.ts).
+  readonly compilerCrashes?: ReadonlyArray<CompilerCrashNote>;
 }
 
 const CACHE_LINE = /^[ \t]*(Cache hit|Cache miss)[ \t]*$/m;
@@ -214,6 +217,8 @@ const SKIPPED_VALUES: Readonly<Record<string, number>> = {
   IDEConsoleDocumentLocation: 3,
   DVTMemberDocumentLocation: 3,
   IBDocumentMemberLocation: 4,
+  // The project file itself, on a warning about a target or a script phase: a URL and a time.
+  Xcode3ProjectDocumentLocation: 2,
 };
 
 // title, shortTitle, timeEmitted, rangeEnd, rangeStart, subMessages, severity, type, location,
@@ -357,6 +362,7 @@ class Parser {
   private sectionOf(fields: ReadonlyArray<unknown>): LogSection {
     const taskText = text(fields[TEXT]);
     const notes = typecheckNotes(taskText);
+    const crashes = compilerCrashNotes(taskText);
     return {
       depth: this.depth + 1,
       title: text(fields[TITLE]),
@@ -366,6 +372,7 @@ class Parser {
       head: headOf(taskText),
       attachments: attachmentsOf(fields[ATTACHMENTS]),
       ...(notes.length > 0 ? { typecheck: notes } : {}),
+      ...(crashes.length > 0 ? { compilerCrashes: crashes } : {}),
     };
   }
 

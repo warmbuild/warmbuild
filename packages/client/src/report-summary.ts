@@ -92,13 +92,50 @@ const notCachedText = (report: CiReport) => {
   );
 };
 
+// What Xcode does for every compile task, hit or miss: plan the Swift modules and scan the
+// dependencies of each file. The cache serves neither.
+const PLANNING_RULES: ReadonlySet<string> = new Set([
+  "SwiftDriver",
+  "SwiftDriverJobDiscovery",
+  "ScanDependencies",
+]);
+// The planning line is for builds that came from the cache, where "Compile" would mislead…
+const MIN_HIT_RATE_FOR_PLANNING_LINE = 0.8;
+// …and only once planning is most of what the Compile row holds.
+const MIN_PLANNING_SHARE = 0.5;
+
+const sumOf = (values: ReadonlyArray<number>) => values.reduce((total, value) => total + value, 0);
+
+const planningTaskMs = (build: CiReport["builds"][number]) =>
+  sumOf(build.rules.filter((rule) => PLANNING_RULES.has(rule.rule)).map((rule) => rule.taskMs));
+
+// On a build served from the cache, the Compile row is mostly planning: say so, or a reader takes
+// it for compiling that the cache failed to spare.
+const planningText = (report: CiReport, hitRate: number) => {
+  if (hitRate < MIN_HIT_RATE_FOR_PLANNING_LINE) return "";
+  const compileTaskMs = sumOf(report.builds.map((build) => build.categories.compile?.taskMs ?? 0));
+  const compileShareMs = sumOf(
+    report.builds.map((build) => build.categories.compile?.shareMs ?? 0),
+  );
+  if (compileTaskMs === 0 || compileShareMs < MIN_ROW_MS) return "";
+  const planningShare = Math.min(1, sumOf(report.builds.map(planningTaskMs)) / compileTaskMs);
+  if (planningShare < MIN_PLANNING_SHARE) return "";
+  return (
+    ` About ${seconds(compileShareMs * planningShare)} of the ${seconds(compileShareMs)} under ` +
+    "Compile is Xcode planning the Swift modules and scanning dependencies, which it does on " +
+    "every build, cached or not."
+  );
+};
+
 const cacheSection = (report: CiReport) => {
-  const hits = report.builds.reduce((total, build) => total + build.cacheHits, 0);
-  const misses = report.builds.reduce((total, build) => total + build.cacheMisses, 0);
+  const hits = sumOf(report.builds.map((build) => build.cacheHits));
+  const misses = sumOf(report.builds.map((build) => build.cacheMisses));
   const notCached = notCachedText(report);
   if (hits + misses === 0 && !notCached) return [];
   const rate = percent(hits, hits + misses);
-  return [`Xcode compilation cache: ${hits} hits, ${misses} misses (${rate}%).${notCached}`, ""];
+  const planning = hits + misses > 0 ? planningText(report, hits / (hits + misses)) : "";
+  const counts = `Xcode compilation cache: ${hits} hits, ${misses} misses (${rate}%).`;
+  return [`${counts}${notCached}${planning}`, ""];
 };
 
 const packagesSection = (report: CiReport) => {

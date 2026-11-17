@@ -59,6 +59,19 @@ describe("cacheability", () => {
     ]);
   });
 
+  it("reads a log whose warnings point at the project file", () => {
+    const b = summarizeBuild(
+      parsedLog(
+        slf([task("SwiftCompile", "T", "")], [SWIFT_IMPLICIT], {
+          projectLocation: "file:///src/App.xcodeproj/",
+        }),
+      ),
+    );
+    expect(b.cacheability!.reasons.map((r) => r.what)).toEqual([
+      "SWIFT_ENABLE_EXPLICIT_MODULES = NO",
+    ]);
+  });
+
   it("says when no task used the cache at all", () => {
     const b = summarizeBuild(parsedLog(slf([task("SwiftCompile", "App", ""), task("CompileC", "App", "")])));
     expect(b.cacheability!.reasons).toEqual([expect.objectContaining({ what: "COMPILATION_CACHE_ENABLE_CACHING", tasks: 2 })]);

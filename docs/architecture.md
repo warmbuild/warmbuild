@@ -184,6 +184,16 @@ Where a CI job's minutes go, from files Xcode writes anyway. The Action's post s
   task of the kind ran), sole time (only that kind ran; about what the build saves without it) and
   share (the build's wall time, time shared between kinds split evenly, idle time as other), so
   the shares add up to the build.
+  On a build served from the cache the compile kind is mostly Xcode planning the Swift modules
+  and scanning dependencies (`SwiftDriver`, `SwiftDriverJobDiscovery`, `ScanDependencies`), which
+  no cache spares; the summary says how much of the row that is.
+- **Compiler crashes.** A stack dump of `swift-frontend` in a compile task's text
+  (`compiler-crash.ts`): the innermost statement it was type-checking, the target, and whether
+  the diagnostics cache (`CachingDiagnosticsProcessor`) was on the stack. In that case the compiler
+  found an ordinary error or warning and crashed while recording it, so the build failed without
+  the message; the finding names the place and how to read it (run that `xcodebuild` once with
+  `XCODE_XCCONFIG_FILE` unset). Seen with Xcode 26.6 in one package target of Wikipedia iOS, with
+  any of Warmbuild's prefix maps that covers the task's inputs; Xcode 27 printed the same warning.
 - **Result bundles.** `xcresulttool get test-results summary|tests` and `get log --type
   action|build` per `.xcresult`: tests with their repetitions (failed then passed is flaky), the wait
   from the end of the build to the first test (Simulator boot, install, launch) and the time after
@@ -223,6 +233,7 @@ finding states its estimate's assumption:
 
 | Slow type-checking (functions ≥ 500 ms) | each down to 100 ms, times compile parallelism, for builds that recompile them |
 | Type-check failures | none (they fail the build) |
+| The compiler crashed (instead of reporting an error) | none (it fails the build) |
 | A module that recompiles whole (module split) | its compile time × the part's share of lines × share of pull requests spared |
 
 ### Type-checking
