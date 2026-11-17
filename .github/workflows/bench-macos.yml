@@ -23,7 +23,7 @@ on:
         required: false
         default: https://cache-dev.warmbuild.dev
       runner:
-        description: Runner image label
+        description: Runner image label, for entries that name none
         required: false
         default: macos-26
   push:
@@ -56,7 +56,7 @@ jobs:
   local:
     needs: plan
     name: ${{ matrix.repo.name }}
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ matrix.repo.runner || inputs.runner || 'macos-26' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -83,7 +83,8 @@ jobs:
           XCODE: ${{ matrix.repo.xcode }}
         run: |
           ls -d /Applications/Xcode*.app
-          newest=$(ls -d /Applications/Xcode_"$XCODE"*.app | sort -V | tail -n 1)
+          newest=$(ls -d /Applications/Xcode_"$XCODE"*.app 2> /dev/null | sort -V | tail -n 1)
+          [ -n "$newest" ] || { echo "::warning::no Xcode $XCODE here; keeping the default"; exit 0; }
           sudo xcode-select -s "$newest"
       - run: xcodebuild -version
       - name: Set up
@@ -134,7 +135,7 @@ jobs:
     if: inputs.remote == 'true'
     needs: [plan, local]
     name: ${{ matrix.repo.name }} (fresh runner)
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ matrix.repo.runner || inputs.runner || 'macos-26' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -162,7 +163,8 @@ jobs:
           XCODE: ${{ matrix.repo.xcode }}
         run: |
           ls -d /Applications/Xcode*.app
-          newest=$(ls -d /Applications/Xcode_"$XCODE"*.app | sort -V | tail -n 1)
+          newest=$(ls -d /Applications/Xcode_"$XCODE"*.app 2> /dev/null | sort -V | tail -n 1)
+          [ -n "$newest" ] || { echo "::warning::no Xcode $XCODE here; keeping the default"; exit 0; }
           sudo xcode-select -s "$newest"
       - run: xcodebuild -version
       - name: Set up
