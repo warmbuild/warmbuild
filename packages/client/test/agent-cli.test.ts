@@ -5,6 +5,7 @@ import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { ConfigProvider, Console, Effect, Layer, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
+import { FetchHttpClient } from "effect/http";
 import { bundleHash, devPaths, writeReady, writeXcconfig } from "../src/Dev.ts";
 import { devStatus, devStop, devWait } from "../src/DevCommands.ts";
 import {
@@ -33,8 +34,10 @@ const devHome = () => {
     WARMBUILD_CREDENTIALS: join(home, "no-credentials.json"),
     HOME: home,
   };
+  // status's diagnosis may ask GitHub and Warmbuild; the tests pass their own.
   const layer = Layer.mergeAll(
     NodeServices.layer,
+    FetchHttpClient.layer,
     ConfigProvider.layer(ConfigProvider.fromEnvRecord(environment)),
   );
   return { paths: devPaths(home), layer };
