@@ -149,6 +149,24 @@ file removed under a build is a local miss, which Warmbuild's cache answers.
   and `warmbuild status` prints a warning. The usual cause is DerivedData of old worktrees, which
   Warmbuild never deletes: remove the ones you no longer build.
 
+### What each worktree's DerivedData costs
+
+Xcode asks the server for each cached object over gRPC. The server answers in one of two ways:
+
+- **Inline**, for payloads up to 1 MiB or when Xcode does not ask for a file. Xcode writes the
+  bytes into the worktree's DerivedData (its `CompilationCache.noindex` and the build products)
+  itself, so every worktree holds its own copy. Warmbuild cannot change that.
+- **As a file**, for larger payloads when Xcode sets `write_to_disk`. The server writes a file in
+  `~/.warmbuild/store/out/` and Xcode moves it into DerivedData. On APFS, that file is a clone
+  (`clonefile`) of the one copy in `~/.warmbuild/store/blob/`, so every worktree's copy shares
+  the same blocks until Xcode changes it. On a file system without clones it is a plain copy,
+  and `blob/` stays empty. If `blob/` holds files, Xcode asked for files.
+
+The server uses clones and never hardlinks: Xcode owns the moved file and may rewrite it in place,
+which through a hardlink would corrupt the cache, and the sweep's last-use marks would change
+Xcode's file times. Clones share blocks only while DerivedData is on the same APFS volume as
+`~/.warmbuild`.
+
 `start` stops a running server of another version first (and anything it left behind), then waits
 for the new one to say it is ready, however long a busy Mac takes. If it gives up while the server
 is still starting, the server turns the cache on by itself once it answers.
