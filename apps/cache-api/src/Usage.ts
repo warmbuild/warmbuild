@@ -1,3 +1,4 @@
+import type { UsagePool } from "@warmbuild/api";
 import { Context, Effect, Layer } from "effect";
 import { WorkerEnv } from "./env.ts";
 
@@ -10,6 +11,7 @@ export interface UsageEvent {
   readonly ref: string;
   readonly build: string;
   readonly subject: string;
+  readonly pool: UsagePool;
   readonly counters: Partial<Record<Counter, number>>;
 }
 
@@ -49,7 +51,7 @@ export class Usage extends Context.Service<Usage, { readonly record: (event: Usa
           Effect.sync(() => {
             env.USAGE?.writeDataPoint({
               indexes: [event.tenantId],
-              blobs: [event.kind, event.tenantId, event.repository, event.ref, event.build, event.subject],
+              blobs: [event.kind, event.tenantId, event.repository, event.ref, event.build, event.subject, event.pool],
               doubles: Counters.map((c) => event.counters[c] ?? 0),
             });
           }),

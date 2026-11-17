@@ -95,6 +95,18 @@ describe("session exchange", () => {
   });
 });
 
+describe("usage pool", () => {
+  it("counts a public repository's sessions as open source and everything else as standard", async () => {
+    const { app, events } = makeTestApp();
+    await session(app, { repository_visibility: "public" });
+    await session(app, { repository_visibility: "private" });
+    await session(app, { repository_visibility: "internal" });
+    await session(app);
+    const pools = events.filter((e) => e.kind === "session").map((e) => e.pool);
+    expect(pools).toEqual(["open-source", "standard", "standard", "standard"]);
+  });
+});
+
 describe("batch", () => {
   it("stores and returns objects, KV entries and bundles in one request", async () => {
     const { app, events } = makeTestApp();
