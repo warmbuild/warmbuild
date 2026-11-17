@@ -66,7 +66,7 @@ projects, the last build of all worktrees together and each worktree's own last 
 | `repositories`, `projects`, `conflicts` | linked repositories (git directories); project name → directory below the checkout root; names at two places in as many worktrees each, not mapped |
 | `worktrees` | each worktree: `path`, `counted` (has its own socket, so its builds are counted apart), `lastBuild` (`hits`, `misses`, `hitRate`, `startedAt`, `endedAt`) or `null`, `disk` (`bytes`, `derivedData[]`: its DerivedData folders, measured every 10 min) or `null` |
 | `lastBuild` | all worktrees together: `hits`, `misses`, `hitRate` (0–1), `remoteHits` (from Warmbuild), `localHits` (this Mac), `mbDown`, `mbUp`, `httpFailures`, `failedRequests` (by reason: `network`, `token`, `key`, `account`, `server`), `startedAt`, `endedAt` (ms) |
-| `localTier` | the server's store: `path`, `bytes`, `measuredAt` (`null` before the first measurement), `lastGcAt` (`null`: nothing sweeps it yet) |
+| `localTier` | the server's store: `path`, `bytes`, `measuredAt` (`null` before the first measurement), `lastGcAt` and `maxBytes` (the last sweep and its cap; `null` before the first), `freeBytes` on its disk now, `lowDisk` below 10 GiB free |
 | `diagnosis` | when the cache is off or the last build hit little: `id`, `detail`, `fix`; else `null` |
 
 The last build is the last burst of cache traffic, split at 20 s without lookups. A miss is a

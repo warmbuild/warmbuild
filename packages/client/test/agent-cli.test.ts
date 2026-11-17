@@ -105,6 +105,9 @@ const report: StatusReport = {
     bytes: 6.25e9,
     measuredAt: NOW - 180_000,
     lastGcAt: null,
+    maxBytes: null,
+    freeBytes: null,
+    lowDisk: false,
   },
   diagnosis: null,
 };
@@ -137,11 +140,31 @@ describe("status --json", () => {
         "built it",
     );
     expect(lines).toContain(
-      "Local tier: 6.3 GB in ~/.warmbuild/store (measured 3 min ago); last GC: none (nothing " +
-        "sweeps the local tier yet)",
+      "Local tier: 6.3 GB in ~/.warmbuild/store (measured 3 min ago); last GC: none yet",
     );
     expect(lines).toContain("Disk per worktree (DerivedData): 4.2 GB in 1 worktree");
     expect(lines).toContain("  ~/src/app: 4.2 GB");
+  });
+
+  it("shows the local tier's cap, the free disk space and a warning when the disk is low", () => {
+    const GIB = 1024 ** 3;
+    const swept: StatusReport = {
+      ...report,
+      localTier: {
+        ...report.localTier,
+        lastGcAt: NOW - 120_000,
+        maxBytes: 10 * GIB,
+        freeBytes: 4 * GIB,
+        lowDisk: true,
+      },
+    };
+    const lines = formatStatus(swept, "/Users/you");
+    expect(lines).toContain(
+      "Local tier: 6.3 GB in ~/.warmbuild/store (measured 3 min ago); last GC 2 min ago",
+    );
+    expect(lines).toContain("  cap 10 GiB, disk 4 GiB free (warmbuild gc shrinks it now)");
+    expect(lines.join("\n")).toContain("  warning: only 4 GiB free on the disk");
+    expect(formatStatus(report, "/Users/you").join("\n")).not.toContain("warmbuild gc shrinks");
   });
 
   it("says when the disk has not been measured yet", () => {

@@ -134,6 +134,21 @@ with the cache and fall back to a plain build.
 - Xcode's on-disk cache stays in each DerivedData folder (`CompilationCache.noindex`, where Xcode
   keeps it without Warmbuild); the server's store in `~/.warmbuild/store` is shared by all of them.
 
+### The local tier's size
+
+The server's store in `~/.warmbuild/store` is capped at 10 GiB. Once an hour, or sooner after a
+large fill, the server removes the least recently used files until the store is at 80% of the cap.
+Files used in the last 10 minutes stay, so a running build keeps what it just wrote or fetched; a
+file removed under a build is a local miss, which Warmbuild's cache answers.
+
+- Another cap: `{ "maxSize": "20G" }` in `~/.warmbuild/config.json` (read when the daemon
+  starts), `WARMBUILD_MAX_SIZE` for a CI server, or `serve --max-size`. Sizes are `20G`, `512MiB`,
+  `10 GB` or bytes.
+- `warmbuild gc [--max-size 5G] [--json]` sweeps now, also while the server runs.
+- With less than 10 GiB free on the disk the sweep shrinks the store further, the server log warns,
+  and `warmbuild status` prints a warning. The usual cause is DerivedData of old worktrees, which
+  Warmbuild never deletes: remove the ones you no longer build.
+
 `start` stops a running server of another version first (and anything it left behind), then waits
 for the new one to say it is ready, however long a busy Mac takes. If it gives up while the server
 is still starting, the server turns the cache on by itself once it answers.
@@ -253,7 +268,8 @@ Last build (12 s ago), all worktrees: hits 1840 (1795 from Warmbuild, 45 local),
 Worktrees: 13, 2 built since the cache started
   ~/src/your-app: 12 s ago, hits 1840, misses 31, hit rate 98%
   ~/src/your-app-feature: 6 min ago, hits 1702, misses 169, hit rate 91%
-Local tier: 6.2 GB in ~/.warmbuild/store (measured 4 min ago); last GC: none (nothing sweeps the local tier yet)
+Local tier: 6.2 GB in ~/.warmbuild/store (measured 4 min ago); last GC 40 min ago
+  cap 10 GiB, disk 84 GiB free (warmbuild gc shrinks it now)
 Disk per worktree (DerivedData): 48.1 GB in 13 worktrees
   ~/src/your-app: 6.3 GB
   ~/src/your-app-feature: 5.9 GB
@@ -270,7 +286,8 @@ Disk per worktree (DerivedData): 48.1 GB in 13 worktrees
   `-derivedDataPath` the daemon saw its builds use (a folder two worktrees share counts for both).
   The daemon measures both with `du` every 10 minutes, in the background, so `status` stays quick;
   they show once it has measured.
-- **Last GC** stays `none` until garbage collection of the local tier ships (`warmbuild gc`).
+- **Last GC** is the last sweep of the local tier (see below), by the server or by
+  `warmbuild gc`; the line after it shows the cap that sweep kept and the disk's free space.
 
 `warmbuild status --json` prints the same for scripts and coding agents; the exit code is 0 when
 the cache is on, 1 when it is off. The JSON is a stable interface: `schemaVersion` (now `1`) is
@@ -289,7 +306,7 @@ release. Fields (times in Unix ms):
 | `repositories`, `projects`, `conflicts` | linked repositories; project name → folder below the checkout root (`""` for the root); names at two places in as many worktrees each (not mapped) |
 | `worktrees[]` | `path`, `counted` (has its own socket), `lastBuild` (`startedAt`, `endedAt`, `hits`, `misses`, `hitRate`) or `null`, `disk` (`bytes`, `derivedData[]`: its DerivedData at the last measurement) or `null` |
 | `lastBuild` | all worktrees together: `startedAt`, `endedAt`, `hits`, `misses`, `hitRate` (0–1), `remoteHits`, `localHits`, `mbDown`, `mbUp`, `httpFailures`, `failedRequests` (`network`, `token`, `key`, `account`, `server`); or `null` |
-| `localTier` | `path`, `bytes` and `measuredAt` (`null` before the first measurement), `lastGcAt` (`null` while nothing sweeps it) |
+| `localTier` | `path`, `bytes` and `measuredAt` (`null` before the first measurement), `lastGcAt` and `maxBytes` (the last sweep and its cap; `null` before the first), `freeBytes` on its disk now, `lowDisk` (below 10 GiB free) |
 | `diagnosis` | `{id, detail, fix}` (see below) or `null` |
 
 ### Scripts and coding agents

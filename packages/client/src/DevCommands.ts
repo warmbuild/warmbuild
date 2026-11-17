@@ -60,6 +60,7 @@ import { home, launchdServiceName, searchPath } from "./environment-variables.ts
 import { EXIT_ERROR, EXIT_OK, EXIT_TIMEOUT } from "./exit-codes.ts";
 import { exists, removeIfPresent, readTextIfPresent } from "./files.ts";
 import { linkSourceRoot, SOURCE_ROOT } from "./Flags.ts";
+import { freeDiskBytes, isDiskLow, readSweepSummary } from "./local-tier-gc.ts";
 import {
   compilersRunning,
   type RunningBuild,
@@ -378,7 +379,12 @@ const measureDiskWhenDue = (state: DaemonState) =>
     Effect.catch((error) => Console.error(`warmbuild: disk usage not measured: ${error.message}`)),
   );
 
-const serveArgs = (paths: DevPaths, url: string, write: boolean) => [
+const serveArgs = (
+  paths: DevPaths,
+  url: string,
+  write: boolean,
+  maxSize: string | undefined,
+) => [
   "--socket",
   paths.socket,
   "--dir",
@@ -390,6 +396,7 @@ const serveArgs = (paths: DevPaths, url: string, write: boolean) => [
   "--slots",
   paths.slots,
   ...(write ? [] : ["--read-only"]),
+  ...(maxSize === undefined ? [] : ["--max-size", maxSize]),
 ];
 
 const daemonArgs = (paths: DevPaths, write: boolean) => [
@@ -489,7 +496,8 @@ export const runDaemon = Effect.fn("runDaemon")(function* (options: DaemonOption
       yield* Effect.forkScoped(Effect.interruptible(loop));
       const diskLoop = Effect.repeat(measureDiskWhenDue(state), Schedule.spaced(DISK_CHECK));
       yield* Effect.forkScoped(Effect.interruptible(diskLoop));
-      return yield* supervise(serveArgs(paths, url, options.write));
+      const { maxSize } = yield* readConfig(paths);
+      return yield* supervise(serveArgs(paths, url, options.write, maxSize));
     }),
   );
   yield* releaseIfOwner(paths);
@@ -1099,18 +1107,20 @@ const worktreeStatuses = (
     };
   });
 
-// The hook for the local tier's garbage collection: `warmbuild gc` (branch feat/local-tier-gc)
-// records its sweeps; read the last one's time here once it lands. Until then nothing sweeps the
-// local tier, so there is no last GC to report.
-const lastLocalTierGc = (_paths: DevPaths): Effect.Effect<number | null> => Effect.succeed(null);
-
+// The local tier's size at the daemon's last measurement, its cap and the time of the last
+// sweep (gc.json in the store), and the disk's free space now.
 const localTierStatus = (paths: DevPaths, usage: DiskUsage | undefined) =>
   Effect.gen(function* () {
+    const sweep = yield* readSweepSummary(paths.store);
+    const freeBytes = (yield* freeDiskBytes(paths.store)) ?? null;
     return {
       path: paths.store,
       bytes: usage?.localTierBytes ?? null,
       measuredAt: usage?.measuredAt ?? null,
-      lastGcAt: yield* lastLocalTierGc(paths),
+      lastGcAt: sweep?.sweptAt ?? null,
+      maxBytes: sweep?.maxBytes ?? null,
+      freeBytes,
+      lowDisk: isDiskLow(freeBytes),
     };
   });
 

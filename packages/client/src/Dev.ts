@@ -720,6 +720,8 @@ const DevConfigFile = Schema.StructWithRest(
   Schema.Struct({
     autoUpdate: Schema.optional(Schema.Boolean),
     noInclude: Schema.optional(Schema.Array(Schema.String)),
+    // The local tier's size cap, as `warmbuild gc --max-size` takes it (e.g. "20G").
+    maxSize: Schema.optional(Schema.String),
   }),
   [Schema.Record(Schema.String, Schema.Unknown)],
 );

@@ -34,9 +34,15 @@ import {
   runDaemon,
 } from "./DevCommands.ts";
 import {
+  DEFAULT_MAX_BYTES,
+  formatBytes,
+  maxBytesFrom,
+} from "./local-tier-gc.ts";
+import {
   githubActionsSet,
   githubRepository as githubRepositoryVariable,
   inGitHubActions,
+  localTierMaxSize,
 } from "./environment-variables.ts";
 import {
   EXIT_ERROR,
@@ -57,6 +63,7 @@ import { environmentNotice, type History, markdown } from "./report-summary.ts";
 import { runInTerminal, spawnDetached } from "./run-command.ts";
 import { testsCommand } from "./selection/command.ts";
 import { githubRepository } from "./selection/Git.ts";
+import { gcCommand } from "./gc-command.ts";
 import { selftest } from "./Selftest.ts";
 import { serve } from "./Server.ts";
 import { DEFAULT_URL, DEFAULT_WEB } from "./service-urls.ts";
@@ -111,6 +118,13 @@ const write = Flag.Boolean("write").pipe(
   Flag.withDescription(
     "Also upload what this Mac compiles (needs a write token: warmbuild login --write)",
   ),
+);
+const maxSize = Flag.String("max-size").pipe(
+  Flag.withDescription(
+    "Size cap of the local tier, e.g. 20G or 512MiB; the least recently used files go first " +
+      `(default ${formatBytes(DEFAULT_MAX_BYTES)}, or WARMBUILD_MAX_SIZE)`,
+  ),
+  Flag.optional,
 );
 const casPath = Flag.String("cas-path").pipe(Flag.withDefault(join(ciHome, "cas")));
 const workspace = Flag.String("workspace").pipe(Flag.withDefault(process.cwd()));
@@ -185,18 +199,26 @@ const askYesNo = (question: string) =>
 
 // ---- serve, supervise, daemon: the server processes
 
-const serveCommand = Command.make("serve", { socket, dir, url, stats, readOnly, slots }, (flags) =>
-  serve(
-    {
-      socket: flags.socket,
-      dir: flags.dir,
-      url: flags.url,
-      statsFile: Option.getOrUndefined(flags.stats),
-      readOnly: flags.readOnly,
-      tagged: taggedSockets(flags.slots),
-    },
-    exitProcess(0),
-  ),
+const serveCommand = Command.make(
+  "serve",
+  { socket, dir, url, stats, readOnly, slots, maxSize },
+  (flags) =>
+    Effect.gen(function* () {
+      const maxBytes = yield* maxBytesFrom([
+        Option.getOrUndefined(flags.maxSize),
+        yield* localTierMaxSize,
+      ]);
+      const options = {
+        socket: flags.socket,
+        dir: flags.dir,
+        url: flags.url,
+        statsFile: Option.getOrUndefined(flags.stats),
+        readOnly: flags.readOnly,
+        tagged: taggedSockets(flags.slots),
+        maxBytes,
+      };
+      yield* serve(options, exitProcess(0));
+    }).pipe(Effect.catchTag("InvalidSize", (error) => reportFailure(error.message))),
 ).pipe(Command.withDescription("Run the cache server in the foreground"));
 
 const superviseCommand = Command.make(
@@ -767,6 +789,7 @@ const root = Command.make("warmbuild").pipe(
     statusCommand,
     waitCommand,
     doctorCommand,
+    gcCommand,
     updateCommand,
     initCommand,
     inviteCommand,

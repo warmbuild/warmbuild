@@ -16,6 +16,9 @@ export const warmbuildWeb = optionalVariable("WARMBUILD_WEB");
 // Where self-update looks for releases (tests point it at a local server).
 export const releasesUrl = optionalVariable("WARMBUILD_RELEASES_URL");
 
+// The local tier's size cap (20G, 512MiB, 10 GB) for servers started without --max-size.
+export const localTierMaxSize = optionalVariable("WARMBUILD_MAX_SIZE");
+
 // Credentials: a token for CI outside GitHub Actions, and where `login` keeps its file.
 export const warmbuildToken = optionalVariable("WARMBUILD_TOKEN");
 export const credentialsFile = optionalVariable("WARMBUILD_CREDENTIALS");

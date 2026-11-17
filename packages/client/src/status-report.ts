@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { DISK_MEASURE_EVERY_MS } from "./disk-usage.ts";
 import { SOURCE_ROOT } from "./Flags.ts";
+import { formatBytes, lowDiskWarning } from "./local-tier-gc.ts";
 
 // What `warmbuild status` reports. The text and `--json` are both made from one StatusReport, so
 // the JSON has every field the text shows. The JSON is a stable interface for scripts and coding
@@ -57,8 +58,13 @@ const LocalTier = Schema.Struct({
   // Its size at the last measurement, and when that was; null before the first.
   bytes: Schema.NullOr(Schema.Number),
   measuredAt: Schema.NullOr(Schema.Number),
-  // When garbage collection last swept it; null while nothing sweeps it.
+  // When garbage collection last swept it, and the size cap it kept; null before the first sweep.
   lastGcAt: Schema.NullOr(Schema.Number),
+  maxBytes: Schema.NullOr(Schema.Number),
+  // Free space on the store's disk now (null when it cannot be asked), and whether that is
+  // below the reserve the sweep keeps free.
+  freeBytes: Schema.NullOr(Schema.Number),
+  lowDisk: Schema.Boolean,
 });
 
 const Diagnosis = Schema.Struct({
@@ -212,7 +218,7 @@ const worktreeLines = (report: StatusReport, home: string) => {
 
 const lastGcPart = (report: StatusReport) =>
   report.localTier.lastGcAt === null
-    ? "last GC: none (nothing sweeps the local tier yet)"
+    ? "last GC: none yet"
     : `last GC ${ago(report.generatedAt - report.localTier.lastGcAt)}`;
 
 const localTierLine = (report: StatusReport, home: string) => {
@@ -227,6 +233,19 @@ const localTierLine = (report: StatusReport, home: string) => {
     `Local tier: ${gigabytes(tier.bytes)} in ${where} (measured ${measured}); ` +
     lastGcPart(report)
   );
+};
+
+// The cap of the last sweep and the disk's free space, with a warning when the disk is low.
+const localTierLimitLines = (report: StatusReport) => {
+  const tier = report.localTier;
+  const cap = tier.maxBytes === null ? [] : [`cap ${formatBytes(tier.maxBytes)}`];
+  const free = tier.freeBytes === null ? [] : [`disk ${formatBytes(tier.freeBytes)} free`];
+  const limits = [...cap, ...free].join(", ");
+  const lines = limits ? [`  ${limits} (warmbuild gc shrinks it now)`] : [];
+  if (tier.lowDisk && tier.freeBytes !== null) {
+    lines.push(`  warning: ${lowDiskWarning(tier.freeBytes)}`);
+  }
+  return lines;
 };
 
 // The worktrees that cost the most disk are listed by name; the rest in the total.
@@ -278,6 +297,7 @@ export const formatStatus = (report: StatusReport, home: string): ReadonlyArray<
   ...lastBuildLines(report),
   ...worktreeLines(report, home),
   localTierLine(report, home),
+  ...localTierLimitLines(report),
   ...diskLines(report, home),
   ...diagnosisLines(report),
 ];
