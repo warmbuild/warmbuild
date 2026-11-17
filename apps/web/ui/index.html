@@ -174,7 +174,7 @@
             <li class="step">
               <span class="step-n" aria-hidden="true">2</span>
               <h3>Add one step to the workflow</h3>
-              <pre class="snip" tabindex="0" role="region" aria-label="Workflow step"><code><span class="c">permissions: { id-token: write }</span>
+              <pre class="snip" data-chars style="--chars: 32" tabindex="0" role="region" aria-label="Workflow step"><code><span class="c">permissions: { id-token: write }</span>
 - uses: <b>warmbuild/action@v1</b>
 - run: xcodebuild build …</code></pre>
               <a class="more" href="/docs/#ci">The full workflow</a>
@@ -182,7 +182,7 @@
             <li class="step">
               <span class="step-n" aria-hidden="true">3</span>
               <h3>Run one command on each Mac</h3>
-              <pre class="snip" tabindex="0" role="region" aria-label="Mac install command"><code>cd your-app
+              <pre class="snip" data-chars style="--chars: 46" tabindex="0" role="region" aria-label="Mac install command"><code>cd your-app
 curl -fsSL {{SITE}}/install.sh | sh</code></pre>
               <a class="more" href="/docs/#mac">Mac setup</a>
             </li>
@@ -339,12 +339,12 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
             </div>
             <div class="shots-body">
               <div class="shot" id="shot-overview" role="tabpanel" aria-labelledby="shot-tab-overview">
-                <img class="shot-dark" src="/shots/overview-dark.webp" alt="The dashboard’s overview: a 30-day cache hit rate, time saved, builds per day coloured by hit rate, the latest CI jobs and the slowest targets." width="2560" height="1600" loading="lazy" decoding="async" />
-                <img class="shot-light" src="/shots/overview-light.webp" alt="The dashboard’s overview: a 30-day cache hit rate, time saved, builds per day coloured by hit rate, the latest CI jobs and the slowest targets." width="2560" height="1600" loading="lazy" decoding="async" />
+                <img class="shot-dark" src="/shots/overview-dark.webp" alt="The dashboard’s overview: a 30-day cache hit rate, time saved, builds, data downloaded from the cache, and builds per day coloured by hit rate." width="2208" height="952" loading="lazy" decoding="async" />
+                <img class="shot-light" src="/shots/overview-light.webp" alt="The dashboard’s overview: a 30-day cache hit rate, time saved, builds, data downloaded from the cache, and builds per day coloured by hit rate." width="2208" height="952" loading="lazy" decoding="async" />
               </div>
               <div class="shot" id="shot-ci" role="tabpanel" aria-labelledby="shot-tab-ci" hidden>
-                <img class="shot-dark" src="/shots/ci-dark.webp" alt="The CI report: median job time, compilation cache hits, and where a job’s minutes go by kind of work." width="2560" height="1600" loading="lazy" decoding="async" />
-                <img class="shot-light" src="/shots/ci-light.webp" alt="The CI report: median job time, compilation cache hits, and where a job’s minutes go by kind of work." width="2560" height="1600" loading="lazy" decoding="async" />
+                <img class="shot-dark" src="/shots/ci-dark.webp" alt="The CI report: median job time, compilation cache hits, and where a job’s minutes go by kind of work." width="2208" height="952" loading="lazy" decoding="async" />
+                <img class="shot-light" src="/shots/ci-light.webp" alt="The CI report: median job time, compilation cache hits, and where a job’s minutes go by kind of work." width="2208" height="952" loading="lazy" decoding="async" />
               </div>
             </div>
             <figcaption id="shots-cap" class="graph-cap">The real dashboard, filled with sample data. Yours shows your own builds after the first job.</figcaption>
