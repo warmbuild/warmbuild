@@ -408,12 +408,6 @@ h2.display {
   fill: var(--amber);
 }
 
-/* A hit's key lookup: brief, between the old colour and the answer. */
-.graph-svg .job[data-state="asking"] {
-  fill: var(--white-hot);
-  transition-duration: 80ms;
-}
-
 .graph-svg .job[data-state="built"] {
   fill: var(--ember);
 }
@@ -524,10 +518,6 @@ h2.display {
   height: 9px;
   border-radius: 2px;
   background: var(--cold);
-}
-
-.legend i[data-k="asking"] {
-  background: var(--white-hot);
 }
 
 .legend i[data-k="built"] {

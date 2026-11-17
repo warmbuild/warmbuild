@@ -2,12 +2,11 @@
 //
 // A push to main has already filled the cache. Looped, a pull request that changed two files in
 // Cart builds on it: jobs run in parallel lanes, a module only after the modules it imports. Each
-// job asks the cache for its key; 116 answers come back, the 4 jobs the change reached miss,
-// compile and write their results under new keys.
-// The graph never empties: every job keeps its last colour until its turn comes, so the first
-// screen stays composed while the build replays.
+// hit's answer flies from the cache to its job; the 4 jobs the change reached compile and send
+// their results to the cache under new keys.
+// The first screen stays as it was painted: no job changes colour except while the 4 compile, and
+// the counts never move, since they already show this build's result.
 import {
-  JOB_COUNT,
   MISSES,
   MODULES,
   type GraphModule,
@@ -29,7 +28,7 @@ const ANSWER_MS = HIT_MS.min;
 const OPENING_HOLD_MS = 2400;
 const CLOSING_HOLD_MS = 3200;
 
-type JobState = "asking" | "compiling" | "built" | "hit";
+type JobState = "compiling" | "built";
 
 interface Job {
   readonly module: GraphModule;
@@ -50,7 +49,6 @@ interface Scene {
   readonly clock: SceneClock;
   readonly jobs: ReadonlyArray<Job>;
   readonly packets: SVGGElement;
-  readonly meters: Record<"hits" | "built" | "keys", HTMLElement>;
 }
 
 const readScene = (root: HTMLElement): Scene => {
@@ -68,13 +66,11 @@ const readScene = (root: HTMLElement): Scene => {
       jobs.push({ module, element, slot, miss: miss !== undefined, changed });
     });
   }
-  const meter = (name: string) => root.querySelector<HTMLElement>(`[data-meter="${name}"]`)!;
   return {
     root,
     clock: new SceneClock(),
     jobs,
     packets: svg.querySelector<SVGGElement>(".packets")!,
-    meters: { hits: meter("hits"), built: meter("built"), keys: meter("keys") },
   };
 };
 
@@ -115,20 +111,8 @@ const centreOf = (element: SVGRectElement): Point => {
   return { x, y };
 };
 
-const countUp = (meter: HTMLElement) => {
-  meter.textContent = String(Number(meter.textContent) + 1);
-};
-
-/** The meters count this build from zero; the cache already holds every key from main. */
-const resetMeters = (scene: Scene) => {
-  scene.meters.hits.textContent = "0";
-  scene.meters.built.textContent = "0";
-  scene.meters.keys.textContent = String(JOB_COUNT);
-};
-
 /** A hit: the slot answers, and the result travels back to the job. */
 const fetchFromCache = (job: Job, scene: Scene) => {
-  setJob(job, "asking");
   job.slot.dataset.state = "read";
   void flyDot(scene.packets, centreOf(job.slot), centreOf(job.element), ANSWER_MS);
 };
@@ -138,12 +122,10 @@ const uploadResult = (job: Job, scene: Scene) => {
   const upload = flyDot(scene.packets, centreOf(job.element), centreOf(job.slot), PACKET_MS);
   void upload.then(() => {
     job.slot.dataset.state = "read";
-    countUp(scene.meters.keys);
   });
 };
 
 const pullRequest = async (scene: Scene, random: () => number) => {
-  resetMeters(scene);
   const durationOf = (job: Job) => between(random, job.miss ? COMPILE_MS : HIT_MS);
   const plan = planBuild(scene.jobs, durationOf);
   const begin = (job: Job) => {
@@ -152,9 +134,9 @@ const pullRequest = async (scene: Scene, random: () => number) => {
   };
   const finish = (job: Job) => {
     job.slot.dataset.state = "stored";
-    setJob(job, job.miss ? "built" : "hit");
-    countUp(job.miss ? scene.meters.built : scene.meters.hits);
-    if (job.miss) uploadResult(job, scene);
+    if (!job.miss) return;
+    setJob(job, "built");
+    uploadResult(job, scene);
   };
   await playPlan(scene, plan, begin, finish);
   await scene.clock.wait(PACKET_MS);
