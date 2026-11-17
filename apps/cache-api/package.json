@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "test": "vp test"
   },
   "dependencies": {
     "@warmbuild/api": "workspace:*",
@@ -17,6 +17,7 @@
     "@cloudflare/workers-types": "catalog:",
     "@effect/vitest": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

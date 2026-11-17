@@ -7,7 +7,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "vitest run --passWithNoTests"
+    "test": "vp test --passWithNoTests"
   },
   "dependencies": {
     "@effect/sql-d1": "catalog:",
@@ -19,6 +19,7 @@
     "@effect/vitest": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "@types/node": "catalog:"
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

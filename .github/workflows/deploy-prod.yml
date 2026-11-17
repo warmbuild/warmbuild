@@ -36,16 +36,16 @@ jobs:
       GITHUB_WEBHOOK_SECRET: ${{ secrets.GH_WEBHOOK_SECRET }}
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @warmbuild/web build
-      - run: pnpm exec alchemy plan --stage prod --no-input
+          cache: true
+          run-install: false
+      - run: vp install --frozen-lockfile
+      - run: vp run --filter @warmbuild/web build
+      - run: vp exec alchemy plan --stage prod --no-input
       - if: ${{ !inputs.plan_only }}
-        run: pnpm exec alchemy deploy --stage prod --no-input --yes
+        run: vp exec alchemy deploy --stage prod --no-input --yes
       - if: ${{ !inputs.plan_only }}
         name: Smoke test
         run: |

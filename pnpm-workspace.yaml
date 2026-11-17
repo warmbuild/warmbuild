@@ -16,8 +16,8 @@ catalog:
   alchemy: 2.0.0-beta.85
   effect: 4.1.4
   esbuild: 0.28.2
+  eslint-plugin-sonarjs: 4.2.2
   miniflare: 4.20260730.0
-  turbo: 2.11.11
   typescript: 6.0.3
   vitest: 5.1.0
   yaml: 2.9.1
@@ -26,24 +26,23 @@ catalog:
   "@vitejs/plugin-react": 6.2.1
   react: 19.3.1
   react-dom: 19.3.1
-  vite: 8.3.5
+  vite: npm:@voidzero-dev/vite-plus-core@1.6.0
+  vite-plus: 1.6.0
   "@fontsource-variable/geist": 5.3.0
   "@fontsource-variable/geist-mono": 5.3.0
   "@fontsource-variable/bricolage-grotesque": 5.3.0
   "@fontsource-variable/instrument-sans": 5.3.0
   "@fontsource-variable/martian-mono": 5.3.0
 
+# Vite+ ships its own Vite core and a pinned Vitest; every Vite and Vitest consumer resolves to them.
+overrides:
+  vite@*: npm:@voidzero-dev/vite-plus-core@1.6.0
+  vitest@*: 5.1.0
+
 minimumReleaseAgeExclude:
   - "@effect/platform-node-shared@4.1.4"
   - "@effect/platform-node@4.1.4"
-  - "@turbo/darwin-64@2.11.11"
-  - "@turbo/darwin-arm64@2.11.11"
-  - "@turbo/linux-64@2.11.11"
-  - "@turbo/linux-arm64@2.11.11"
-  - "@turbo/windows-64@2.11.11"
-  - "@turbo/windows-arm64@2.11.11"
   - effect@4.1.4
-  - turbo@2.11.11
   - "@effect/vitest@4.1.4"
   - "@effect/sql-d1@4.1.4"
 

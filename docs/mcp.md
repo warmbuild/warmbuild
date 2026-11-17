@@ -53,6 +53,6 @@ DELETE need nothing kept.
 
 ## Tests
 
-`pnpm --filter @warmbuild/mcp test`: the views against fixtures, every tool through a 2025 session,
+`vp run --filter @warmbuild/mcp test`: the views against fixtures, every tool through a 2025 session,
 and the whole OAuth flow followed by initialize, tools/list and a call, with raw JSON-RPC and with
 Effect's MCP client on 2026-07-28.
