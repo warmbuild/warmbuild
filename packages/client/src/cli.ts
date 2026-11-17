@@ -601,17 +601,15 @@ const collectCiReport = Effect.fn("collectCiReport")(function* (flags: CiReportF
     roots: yield* defaultRoots(workspacePath),
     statsFile: Option.getOrUndefined(flags.stats),
   }).pipe(Effect.provide(Xcrun.layer(Duration.seconds(Math.max(0, flags.budget)))));
-  const builds = report.builds.length;
-  const tests = report.tests.length;
-  yield* Console.log(
-    `warmbuild: CI report from ${plural(builds, "build log")} and ${plural(tests, "result bundle")}`,
-  );
+  const builds = plural(report.builds.length, "build log");
+  const tests = plural(report.tests.length, "result bundle");
+  yield* Console.log(`warmbuild: CI report from ${builds} and ${tests}`);
   for (const problem of report.problems) yield* Console.log(`warmbuild: not read: ${problem}`);
   if (Option.isSome(flags.out))
     yield* fileSystem.writeFileString(flags.out.value, JSON.stringify(report));
 
   const transport = environmentTransport(flags.url);
-  const shouldUpload = flags.upload && builds + tests > 0;
+  const shouldUpload = flags.upload && report.builds.length + report.tests.length > 0;
   const history = shouldUpload
     ? yield* readHistory.pipe(
         Effect.provide(transport),
