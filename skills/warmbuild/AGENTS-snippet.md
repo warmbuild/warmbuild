@@ -14,6 +14,8 @@ cache from what CI built.
   hit rate and MB, and each worktree's last build. `warmbuild start` in the repository turns the
   cache on for all its worktrees, also ones created later (a new worktree needs no setup; keep its
   path free of spaces); `warmbuild stop` turns it off, and builds then run without it.
+  `warmbuild wait && xcodebuild …` waits until the cache serves builds (exit 124 after
+  `--timeout <s>`, 1 when it is off). Exit codes: 0 ok, 1 error, 2 usage, 124 timeout.
 - Building with it: `XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig" xcodebuild …`
   (always safe; the project's include line alone does not reach Swift package targets). A
   low hit rate: `warmbuild doctor` prints the cause and the fix. Keep

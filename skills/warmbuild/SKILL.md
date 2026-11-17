@@ -17,10 +17,15 @@ is optional: builds work the same without it.
 | `warmbuild login` | GitHub device flow: prints a URL and a code, then waits up to 15 minutes for the user to enter the code in a browser. Run it in the background (or let the user run it) and show them both. Stores a read-only token in the macOS Keychain. |
 | `warmbuild start` | In a repository: starts the cache server (LaunchAgent), writes `~/.warmbuild/warmbuild.xcconfig`, and maps every worktree of the repository the way CI maps its checkout, so builds in any worktree (also several at once) share CI's keys. Once per repository. |
 | `warmbuild stop` | Stops the server and empties the xcconfig; builds then run without the cache. |
+| `warmbuild wait [--timeout <s>]` | Blocks until the cache serves builds: exit 0 ready, 124 still not ready after the timeout (default 900 s), 1 at once when the cache is off. `warmbuild wait && xcodebuild …`. |
 | `warmbuild link [dir]` | Links the repository at `dir` (default `.`) too, and points `/tmp/warmbuild/src` at this checkout. `#filePath` and the debugger resolve through that link; the daemon also moves it to the checkout of each `xcodebuild` it sees start. |
 | `warmbuild run -- xcodebuild …` | One build with its own short-lived server, without the LaunchAgent. |
 
 `warmbuild` may not be on PATH; `~/.warmbuild/bin/warmbuild` is the same command.
+
+`start --quiet` and `stop --quiet` print one line (`Warmbuild: on (read-only)`, `Warmbuild: off`, …).
+Exit codes for every command: 0 ok, 1 error (`status`: off), 2 wrong command line, 124 gave up
+waiting. `warmbuild run` exits with the build's code.
 
 ## Building with the cache
 
@@ -47,11 +52,13 @@ worktree; tests that find files through it read the checkout that link points at
 ## Status: hits and misses
 
 `warmbuild status` prints whether the cache is on, the account, the linked repositories and their
-projects, the last build of all worktrees together and each worktree's own last build. Exit code 0 means on, 1 means off. `warmbuild status --json` prints:
+projects, the last build of all worktrees together and each worktree's own last build. Exit code 0 means on, 1 means off. `warmbuild status --json` prints (schema version 1: fields may be added; `schemaVersion` goes up only when one is renamed, removed or changes meaning):
 
 | Field | |
 | --- | --- |
-| `running` | the server answers and the xcconfig points at it |
+| `schemaVersion`, `generatedAt` | `1`; when the report was made (ms) |
+| `running`, `pid` | the server answers and the xcconfig points at it; the daemon's pid or `null` |
+| `version`, `xcconfig` | the CLI version; the xcconfig's path |
 | `mode` | `read-only` or `read-write` |
 | `account`, `tokenExpiresAt` | signed-in account, or `null` |
 | `sourceRoot` | where `/tmp/warmbuild/src` points |
@@ -59,6 +66,7 @@ projects, the last build of all worktrees together and each worktree's own last 
 | `repositories`, `projects`, `conflicts` | linked repositories (git directories); project name → directory below the checkout root; names at two places in as many worktrees each, not mapped |
 | `worktrees` | each worktree: `path`, `counted` (has its own socket, so its builds are counted apart), `lastBuild` (`hits`, `misses`, `hitRate`, `startedAt`, `endedAt`) or `null` |
 | `lastBuild` | all worktrees together: `hits`, `misses`, `hitRate` (0–1), `remoteHits` (from Warmbuild), `localHits` (this Mac), `mbDown`, `mbUp`, `httpFailures`, `startedAt`, `endedAt` (ms) |
+| `diagnosis` | when the cache is off or the last build hit little: `id`, `detail`, `fix`; else `null` |
 
 The last build is the last burst of cache traffic, split at 20 s without lookups. A miss is a
 compilation whose key is in neither this Mac's cache nor Warmbuild's. Keys differ when the Xcode

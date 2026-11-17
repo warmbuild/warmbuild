@@ -1,0 +1,208 @@
+import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { NodeServices } from "@effect/platform-node";
+import { describe, expect, it } from "@effect/vitest";
+import { ConfigProvider, Console, Effect, Layer, Schema } from "effect";
+import { Command, Flag } from "effect/cli";
+import { bundleHash, devPaths, writeReady, writeXcconfig } from "../src/Dev.ts";
+import { devStatus, devStop, devWait } from "../src/DevCommands.ts";
+import {
+  EXIT_ERROR,
+  EXIT_OK,
+  EXIT_TIMEOUT,
+  EXIT_USAGE,
+  helpExitCode,
+  isShowHelp,
+} from "../src/exit-codes.ts";
+import { quietly } from "../src/quiet.ts";
+import {
+  formatStatus,
+  STATUS_SCHEMA_VERSION,
+  StatusReport,
+  statusJson,
+} from "../src/status-report.ts";
+
+const temp = () => realpathSync(mkdtempSync(join(tmpdir(), "wb-agent-")));
+
+// A Mac's ~/.warmbuild in a temporary folder, and no login.
+const devHome = () => {
+  const home = temp();
+  const environment = {
+    WARMBUILD_HOME: home,
+    WARMBUILD_CREDENTIALS: join(home, "no-credentials.json"),
+    HOME: home,
+  };
+  const layer = Layer.mergeAll(
+    NodeServices.layer,
+    ConfigProvider.layer(ConfigProvider.fromEnvRecord(environment)),
+  );
+  return { paths: devPaths(home), layer };
+};
+
+const capture = () => {
+  const out: Array<string> = [];
+  const err: Array<string> = [];
+  const console: Console.Console = {
+    ...globalThis.console,
+    log: (...args: Array<unknown>) => void out.push(args.join(" ")),
+    error: (...args: Array<unknown>) => void err.push(args.join(" ")),
+  };
+  return { out, err, console };
+};
+
+const NOW = Date.UTC(2026, 10, 17, 12);
+
+const report: StatusReport = {
+  schemaVersion: STATUS_SCHEMA_VERSION,
+  generatedAt: NOW,
+  running: true,
+  pid: 4242,
+  version: "1.13.0",
+  mode: "read-only",
+  xcconfig: "/Users/you/.warmbuild/warmbuild.xcconfig",
+  account: "acme",
+  tokenExpiresAt: NOW + 86_400_000,
+  sourceRoot: "/Users/you/src/app",
+  checkouts: ["/Users/you/src/app", "/Users/you/src/app-feature"],
+  repositories: ["/Users/you/src/app"],
+  projects: { App: "ios", Kit: "" },
+  conflicts: [],
+  unmappable: [],
+  worktrees: [
+    {
+      path: "/Users/you/src/app",
+      counted: true,
+      lastBuild: {
+        startedAt: NOW - 60_000,
+        endedAt: NOW - 12_000,
+        hits: 9,
+        misses: 1,
+        hitRate: 0.9,
+      },
+    },
+    { path: "/Users/you/src/app-feature", counted: false, lastBuild: null },
+  ],
+  lastBuild: {
+    startedAt: NOW - 60_000,
+    endedAt: NOW - 12_000,
+    hits: 9,
+    misses: 1,
+    hitRate: 0.9,
+    remoteHits: 7,
+    localHits: 2,
+    mbDown: 12.34,
+    mbUp: 0,
+    httpFailures: 3,
+  },
+  diagnosis: null,
+};
+
+describe("status --json", () => {
+  it("is versioned and decodes with its schema", () => {
+    const parsed = JSON.parse(statusJson(report));
+    expect(parsed.schemaVersion).toBe(1);
+    expect(Schema.decodeUnknownSync(StatusReport)(parsed)).toEqual(report);
+  });
+
+  it("prints the text from the same report", () => {
+    const lines = formatStatus(report, "/Users/you");
+    expect(lines[0]).toBe("Warmbuild 1.13.0: on (read-only), pid 4242");
+    expect(lines).toContain("Projects: App (ios), Kit (.)");
+    expect(lines).toContain(
+      "Last build (12 s ago), all worktrees: hits 9 (7 from Warmbuild, 2 local), misses 1, hit " +
+        "rate 90%, down 12.3 MB, up 0.0 MB, failed requests 3",
+    );
+    expect(lines).toContain("  ~/src/app: 12 s ago, hits 9, misses 1, hit rate 90%");
+    expect(lines.at(-1)).toContain("1 worktree without a socket of their own");
+  });
+
+  it.live("reports a cache that is off with exit 1, in the schema", () =>
+    Effect.gen(function* () {
+      const { out, console } = capture();
+      const code = yield* devStatus({ json: true, diagnose: () => Effect.succeed([]) }).pipe(
+        Effect.provideService(Console.Console, console),
+      );
+      expect(code).toBe(EXIT_ERROR);
+      const status = Schema.decodeUnknownSync(StatusReport)(JSON.parse(out.join("\n")));
+      expect(status).toMatchObject({ running: false, pid: null, account: null, lastBuild: null });
+    }).pipe(Effect.provide(devHome().layer)),
+  );
+});
+
+describe("wait", () => {
+  it.live("exits 1 at once when the cache is off", () =>
+    Effect.gen(function* () {
+      const { err, console } = capture();
+      const code = yield* devWait(60_000).pipe(Effect.provideService(Console.Console, console));
+      expect(code).toBe(EXIT_ERROR);
+      expect(err.join("\n")).toContain("the cache is off");
+    }).pipe(Effect.provide(devHome().layer)),
+  );
+
+  it.live("exits 0 once the daemon is ready", () => {
+    const { paths, layer } = devHome();
+    return Effect.gen(function* () {
+      writeFileSync(paths.pid, String(process.pid));
+      yield* writeXcconfig(paths, true);
+      yield* writeReady(paths, { pid: process.pid, bundle: yield* bundleHash(paths) });
+      const { out, console } = capture();
+      const code = yield* devWait(5_000, { pollMs: 20, answers: () => Effect.succeed(true) }).pipe(
+        Effect.provideService(Console.Console, console),
+      );
+      expect(code).toBe(EXIT_OK);
+      expect(out).toEqual(["Warmbuild: on (read-only)"]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.live("exits 124 when the daemon runs but is not ready in time", () => {
+    const { paths, layer } = devHome();
+    return Effect.gen(function* () {
+      writeFileSync(paths.pid, String(process.pid));
+      const { err, console } = capture();
+      const code = yield* devWait(200, { pollMs: 20, answers: () => Effect.succeed(true) }).pipe(
+        Effect.provideService(Console.Console, console),
+      );
+      expect(code).toBe(EXIT_TIMEOUT);
+      expect(err.join("\n")).toContain("not ready after 0 s");
+    }).pipe(Effect.provide(layer));
+  });
+});
+
+describe("--quiet", () => {
+  it.live("drops what a step prints", () =>
+    Effect.gen(function* () {
+      const { out, err, console } = capture();
+      yield* quietly(Effect.all([Console.log("detail"), Console.error("more")])).pipe(
+        Effect.provideService(Console.Console, console),
+      );
+      expect([...out, ...err]).toEqual([]);
+    }),
+  );
+
+  it.live("stop prints one line", () =>
+    Effect.gen(function* () {
+      const { out, console } = capture();
+      yield* devStop({ quiet: true }).pipe(Effect.provideService(Console.Console, console));
+      expect(out).toEqual(["Warmbuild: off"]);
+    }).pipe(Effect.provide(devHome().layer)),
+  );
+});
+
+describe("exit codes", () => {
+  const command = Command.make("probe", { verbose: Flag.Boolean("verbose") }, () => Effect.void);
+  const exitCodeFor = (args: ReadonlyArray<string>) =>
+    Command.runWith(command, { version: "0", renderErrors: false })(args).pipe(
+      Effect.as(EXIT_OK),
+      Effect.catchIf(isShowHelp, (help) => Effect.succeed(helpExitCode(help))),
+      quietly,
+    );
+
+  it.live("are 2 for a wrong command line and 0 for --help", () =>
+    Effect.gen(function* () {
+      expect(yield* exitCodeFor(["--bogus"])).toBe(EXIT_USAGE);
+      expect(yield* exitCodeFor(["--help"])).toBe(EXIT_OK);
+      expect(yield* exitCodeFor(["--verbose"])).toBe(EXIT_OK);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+});

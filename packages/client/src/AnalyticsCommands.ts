@@ -14,6 +14,7 @@ import { readAccount } from "./Credentials.ts";
 import { gitCheckout } from "./Dev.ts";
 import { warmbuildUrl } from "./environment-variables.ts";
 import { formatModules, localAdvice } from "./modules/Local.ts";
+import { EXIT_OK } from "./exit-codes.ts";
 import { setExitCode } from "./process-signals.ts";
 import { githubRepository, repoRoot } from "./selection/Git.ts";
 import { CredentialSource, httpTransport, Transport, TransportError } from "./Transport.ts";
@@ -242,7 +243,7 @@ const printLocalModules = (
 ) =>
   Effect.gen(function* () {
     // The checkout answers even when the server did not: this is no failure.
-    yield* setExitCode(0);
+    yield* setExitCode(EXIT_OK);
     const modules = remote?.modules ?? null;
     const compileMs = new Map(
       (modules?.modules ?? []).map((stat) => [stat.target, stat.compileMs] as const),

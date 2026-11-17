@@ -9,6 +9,7 @@ import {
   githubRepository as githubRepositoryVariable,
   warmbuildUrl,
 } from "../environment-variables.ts";
+import { EXIT_USAGE } from "../exit-codes.ts";
 import { setExitCode } from "../process-signals.ts";
 import { CredentialSource, httpTransport, Transport, TransportError } from "../Transport.ts";
 import {
@@ -45,8 +46,6 @@ const STATS_TIMEOUT = "60 seconds";
 const HINTS_TIMEOUT = "15 seconds";
 // Rows of the summary table; the rest is counted in one line.
 const SUMMARY_FILES = 50;
-// Exit code for flags that cannot go together, as for other usage errors.
-const USAGE_EXIT_CODE = 2;
 
 export class SelectionError extends Schema.TaggedError<SelectionError>()("SelectionError", {
   message: Schema.String,
@@ -455,7 +454,7 @@ const runTests = (options: TestsFlags) =>
     const kinds = STAT_KINDS.filter((kind) => options[kind]);
     if (kinds.length > 1) {
       yield* Console.error("warmbuild: pass one of --slow, --flaky, --failing");
-      return yield* setExitCode(USAGE_EXIT_CODE);
+      return yield* setExitCode(EXIT_USAGE);
     }
     const format = options.json ? "json" : options.format;
     const [kind] = kinds;
