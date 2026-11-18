@@ -1,6 +1,6 @@
 import { Limits, Protocol, type SessionClaims } from "@warmbuild/api";
 import { Effect, Option } from "effect";
-import { ObjectStore, type Scope } from "./ObjectStore.ts";
+import { type Kind, ObjectStore, type Scope } from "./ObjectStore.ts";
 import type { Counter } from "./Usage.ts";
 
 const { Op, Status } = Protocol;
@@ -13,7 +13,13 @@ export interface BatchOutcome {
   readonly counters: Record<Counter, number>;
 }
 
-const isWrite = (op: Protocol.Op) => op === Op.PutObject || op === Op.PutKv || op === Op.PutBundle;
+const WRITES: ReadonlySet<Protocol.Op> = new Set([
+  Op.PutObject,
+  Op.PutKv,
+  Op.PutBundle,
+  Op.PutPacked,
+]);
+const isWrite = (op: Protocol.Op) => WRITES.has(op);
 
 export const runBatch = (
   session: SessionClaims,
@@ -35,7 +41,7 @@ export const runBatch = (
     counters.ops = ops.length;
     let responseBytes = 0;
 
-    const read = (kind: "o" | "k" | "b", key: Uint8Array) =>
+    const read = (kind: Kind, key: Uint8Array) =>
       Effect.gen(function* () {
         if (responseBytes >= Limits.maxResponseBytes) return Protocol.result(Status.Deferred);
         const { found, reads } = yield* store.get(scope, kind, Protocol.toHex(key));
@@ -47,7 +53,7 @@ export const runBatch = (
         }
         responseBytes += found.value.bytes.length;
         counters.bytesOut += found.value.bytes.length;
-        if (kind === "o") counters.objectHits++;
+        if (kind === "o" || kind === "z") counters.objectHits++;
         else if (kind === "k") counters.kvHits++;
         else counters.bundleHits++;
         return Protocol.result(Status.Ok, found.value.bytes);
@@ -66,6 +72,19 @@ export const runBatch = (
           case Op.GetObject:
             counters.objectGets++;
             return yield* read("o", key);
+          case Op.GetPacked:
+            counters.objectGets++;
+            return yield* read("z", key);
+          case Op.PutPacked: {
+            counters.objectPuts++;
+            if (!Protocol.isPacked(body)) {
+              counters.invalid++;
+              return Protocol.result(Status.Invalid);
+            }
+            counters.r2Reads++;
+            if (yield* store.putObject(scope, "z", Protocol.toHex(key), body)) counters.r2Writes++;
+            return Protocol.result(Status.Ok);
+          }
           case Op.GetKv:
             counters.kvGets++;
             return yield* read("k", key);
@@ -85,7 +104,7 @@ export const runBatch = (
               return Protocol.result(Status.Invalid);
             }
             counters.r2Reads++;
-            if (yield* store.putObject(scope, Protocol.toHex(key), body)) counters.r2Writes++;
+            if (yield* store.putObject(scope, "o", Protocol.toHex(key), body)) counters.r2Writes++;
             return Protocol.result(Status.Ok);
           }
           case Op.PutKv:

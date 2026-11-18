@@ -160,6 +160,30 @@ describe("batch", () => {
     expect(r.results[0]!.status).toBe(Status.Invalid);
   });
 
+  it("keeps a packed object as its writer packed it, and refuses bytes that are not one", async () => {
+    const { app } = makeTestApp();
+    const { token } = await session(app);
+    const key = new Uint8Array(32).fill(7);
+    const zstdFrame = [0x28, 0xb5, 0x2f, 0xfd, 1, 2, 3];
+    const packed = new Uint8Array([Protocol.Packing.Zstd, 3, 0, 0, 0, ...zstdFrame]);
+    const noFrame = new Uint8Array([Protocol.Packing.Zstd, 3, 0, 0, 0, 1, 2, 3]);
+    const put = await batch(app, token, [
+      { op: Op.PutPacked, key, body: packed },
+      { op: Op.PutPacked, key: new Uint8Array(32).fill(8), body: new Uint8Array([9, 1]) },
+      { op: Op.PutPacked, key: new Uint8Array(32).fill(9), body: EMPTY },
+      { op: Op.PutPacked, key: new Uint8Array(32).fill(10), body: noFrame },
+    ]);
+    const invalid = [Status.Invalid, Status.Invalid, Status.Invalid];
+    expect(put.results.map((result) => result.status)).toEqual([Status.Ok, ...invalid]);
+    const get = await batch(app, token, [
+      { op: Op.GetPacked, key, body: EMPTY },
+      // A packed object is not an object the API checked, and is not served as one.
+      { op: Op.GetObject, key, body: EMPTY },
+    ]);
+    expect(get.results[0]!.body).toEqual(packed);
+    expect(get.results[1]!.status).toBe(Status.NotFound);
+  });
+
   it("denies writes to read-only sessions but serves their reads", async () => {
     const { app } = makeTestApp();
     const writer = await session(app);

@@ -50,7 +50,7 @@ describe("expiry invariant", () => {
   it("uploads an object again when the stored copy is older than 7 days", async () => {
     const fake = fakeBucket();
     const env = { STORE_ENAM: fake.bucket };
-    const put = (s: ObjectStore["Service"]) => s.putObject(enam, "bb", new Uint8Array([2]));
+    const put = (s: ObjectStore["Service"]) => s.putObject(enam, "o", "bb", new Uint8Array([2]));
     expect(await run(env, put)).toBe(true);
     expect(await run(env, put)).toBe(false);
     fake.age("t/t1/o/bb", 6);
@@ -76,7 +76,7 @@ describe("regions", () => {
     const env = { STORE_ENAM: us.bucket, STORE_WEUR: eu.bucket } as Partial<Env>;
     const fromUs: Scope = { tenantId: "t2", regions: ["enam", "weur"] };
     const fromEu: Scope = { tenantId: "t2", regions: ["weur", "enam"] };
-    await run(env, (s) => s.putObject(fromUs, "cc", new Uint8Array([3])));
+    await run(env, (s) => s.putObject(fromUs, "o", "cc", new Uint8Array([3])));
     await run(env, (s) => s.put(fromUs, "k", "dd", new Uint8Array([4])));
     expect([...us.objects.keys()].sort()).toEqual(["t/t2/k/dd", "t/t2/o/cc"]);
     expect(eu.objects.size).toBe(0);

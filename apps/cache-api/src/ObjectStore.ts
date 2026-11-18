@@ -27,7 +27,10 @@ export interface Lookup {
   readonly reads: number;
 }
 
-export type Kind = "o" | "k" | "b";
+// Objects (`o`, and `z` as their writer packed them), entries (`k`) and bundles (`b`).
+export type Kind = "o" | "z" | "k" | "b";
+export type ObjectKind = "o" | "z";
+const isObjectKind = (kind: Kind): kind is ObjectKind => kind === "o" || kind === "z";
 
 export const storeKey = (tenantId: string, kind: Kind, hex: string) => `t/${tenantId}/${kind}/${hex}`;
 
@@ -59,7 +62,12 @@ export class ObjectStore extends Context.Service<
   {
     readonly get: (scope: Scope, kind: Kind, hex: string) => Effect.Effect<Lookup, StoreError>;
     // Puts an object unless a fresh copy is there. Answers whether it wrote.
-    readonly putObject: (scope: Scope, hex: string, bytes: Uint8Array) => Effect.Effect<boolean, StoreError>;
+    readonly putObject: (
+      scope: Scope,
+      kind: ObjectKind,
+      hex: string,
+      bytes: Uint8Array,
+    ) => Effect.Effect<boolean, StoreError>;
     readonly put: (scope: Scope, kind: "k" | "b", hex: string, bytes: Uint8Array) => Effect.Effect<void, StoreError>;
   }
 >()("warmbuild/ObjectStore") {
@@ -114,7 +122,7 @@ export class ObjectStore extends Context.Service<
         Effect.gen(function* () {
           const object = yield* attempt(() => bucket.get(key));
           if (!object) return undefined;
-          if (kind !== "o" && Date.now() - object.uploaded.getTime() > KV_MAX_AGE) {
+          if (!isObjectKind(kind) && Date.now() - object.uploaded.getTime() > KV_MAX_AGE) {
             yield* attempt(() => object.body.cancel());
             return undefined;
           }
@@ -135,7 +143,7 @@ export class ObjectStore extends Context.Service<
               reads++;
               const bytes = yield* readFrom(bucket, key, kind);
               if (!bytes) continue;
-              if (kind !== "k") yield* edgePut(key, bytes, kind === "o" ? EDGE_OBJECT_SECONDS : EDGE_BUNDLE_SECONDS);
+              if (kind !== "k") yield* edgePut(key, bytes, isObjectKind(kind) ? EDGE_OBJECT_SECONDS : EDGE_BUNDLE_SECONDS);
               // Lazy replication: an object or bundle found elsewhere is copied to the nearest
               // region. A bare KV entry is not: it may name objects that region lacks.
               if (i > 0 && kind !== "k") yield* later(all[0]!.bucket.put(key, bytes).catch(() => undefined));
@@ -143,10 +151,10 @@ export class ObjectStore extends Context.Service<
             }
             return { found: Option.none(), reads };
           }),
-        putObject: (scope, hex, bytes) =>
+        putObject: (scope, kind, hex, bytes) =>
           Effect.gen(function* () {
             const bucket = yield* home(scope);
-            const key = storeKey(scope.tenantId, "o", hex);
+            const key = storeKey(scope.tenantId, kind, hex);
             const head = yield* attempt(() => bucket.head(key));
             if (head && Date.now() - head.uploaded.getTime() < OBJECT_REFRESH_AGE) return false;
             yield* attempt(() => bucket.put(key, bytes));

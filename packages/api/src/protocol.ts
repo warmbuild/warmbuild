@@ -12,6 +12,10 @@ export const Op = {
   PutKv: 4,
   GetBundle: 5,
   PutBundle: 6,
+  // An object as its writer packed it (`Packing`), under its id. The API cannot check these
+  // against the id; the reader does, after unpacking.
+  GetPacked: 7,
+  PutPacked: 8,
 } as const;
 export type Op = (typeof Op)[keyof typeof Op];
 
@@ -135,7 +139,7 @@ export const decodeBatch = (bytes: Uint8Array): Array<BatchOp> => {
   const ops: Array<BatchOp> = [];
   for (let n = r.u32(); n > 0; n--) {
     const op = r.u8();
-    if (op < Op.GetObject || op > Op.PutBundle) throw new ProtocolError(`unknown op ${op}`);
+    if (op < Op.GetObject || op > Op.PutPacked) throw new ProtocolError(`unknown op ${op}`);
     const key = r.take(KEY_BYTES);
     const body = r.take(r.u32());
     ops.push({ op: op as Op, key, body });
@@ -166,6 +170,27 @@ export const decodeResults = (bytes: Uint8Array): Array<BatchResult> => {
   }
   if (!r.done) throw new ProtocolError("trailing bytes");
   return results;
+};
+
+// How a packed object's bytes are stored: its first byte.
+export const Packing = {
+  Plain: 0,
+  Zstd: 1,
+} as const;
+export type Packing = (typeof Packing)[keyof typeof Packing];
+
+// After the byte that says Zstd: the object's length (four bytes, little-endian), then a zstd
+// frame, which starts with these four bytes.
+export const PACKED_LENGTH_BYTES = 4;
+const ZSTD_MAGIC = [0x28, 0xb5, 0x2f, 0xfd];
+
+const startsWithZstdFrame = (bytes: Uint8Array, at: number) =>
+  ZSTD_MAGIC.every((byte, index) => bytes[at + index] === byte);
+
+// Whether bytes have the shape of a packed object. What they unpack to is the reader's to check.
+export const isPacked = (bytes: Uint8Array): boolean => {
+  if (bytes[0] === Packing.Plain) return true;
+  return bytes[0] === Packing.Zstd && startsWithZstdFrame(bytes, 1 + PACKED_LENGTH_BYTES);
 };
 
 export const result = (status: Status, body: Uint8Array = EMPTY): BatchResult => ({ status, body });
