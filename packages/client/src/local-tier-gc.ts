@@ -12,9 +12,9 @@ import {
   Schema,
 } from "effect";
 import { readJsonIfPresent, writeAtomic } from "./files.ts";
-import { ENTRIES, HANDOFFS, LocalStore, OBJECTS, TEMPORARY } from "./LocalStore.ts";
+import { BLOBS, ENTRIES, HANDOFFS, LocalStore, OBJECTS, TEMPORARY } from "./LocalStore.ts";
 
-// Keeps Warmbuild's own local tier (obj, kv and the handoff files) under a size cap, evicting
+// Keeps Warmbuild's own local tier (obj, kv, blob and the handoff files) under a size cap, evicting
 // the least recently used files first, and warns before the disk runs out. It never touches
 // anything outside the tier's directory: Xcode's DerivedData is not ours to delete.
 //
@@ -178,6 +178,8 @@ export const sweepDue = (signals: SweepSignals) => {
 const DIRECTORY_KINDS: ReadonlyArray<readonly [string, TierKind]> = [
   [OBJECTS, "object"],
   [ENTRIES, "entry"],
+  // The sources of handoff clones: cache like the objects, and forgotten like them.
+  [BLOBS, "object"],
   [HANDOFFS, "scratch"],
   [TEMPORARY, "scratch"],
 ];
