@@ -61,7 +61,7 @@ jobs:
     code: `cd your-app
 curl -fsSL ${SITE}/install.sh | sh`,
     notes: [
-      "Needs macOS and Node 20 or newer. The installer checks the download against its published SHA-256 and installs to `~/.warmbuild/bin` without sudo, offers to add it to PATH, signs you in with a GitHub code, and starts the cache for this repository (also after every reboot). Run it again to update.",
+      "Needs macOS and Node 22.15 or newer. The installer checks the download against its published SHA-256 and installs to `~/.warmbuild/bin` without sudo, offers to add it to PATH, signs you in with a GitHub code, and starts the cache for this repository (also after every reboot). Run it again to update.",
       'The Xcode app gets the settings from launchd, which `warmbuild start` sets. For xcodebuild, export `XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"`: it reaches every target. `warmbuild start` also offers `#include? "warmbuild.local.xcconfig"` for the project\'s xcconfig, which covers the project\'s own targets but not its Swift packages (Macs without Warmbuild build as before).',
       "`warmbuild doctor` explains a low hit rate, with the fix. The cache updates itself daily (`warmbuild update` now).",
       "`warmbuild stop` turns it off.",

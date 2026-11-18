@@ -10,13 +10,16 @@ export interface Benchmark {
   /** The commit that was built, so anyone can build the same thing. */
   readonly commit: string;
   readonly xcode: string;
-  /** The runner label and size, as GitHub names it ("macos-26, 3-core M1"). */
+  /** The runner as the bench repository's repos.json labels it (GitHub-hosted macOS arm64, standard). */
   readonly runner: string;
   /** Wall time of the build step on a fresh runner with no cache. */
   readonly coldS: number;
   /** The same build on another fresh runner, served by the remote cache the first one filled. */
   readonly warmS: number;
-  /** Cacheable compile tasks that hit, in percent. */
+  /**
+   * Hits among the "Cache hit" / "Cache miss" lines xcodebuild prints, in percent: cacheable
+   * compile tasks (Swift and Clang), not every build task.
+   */
   readonly hitRate: number;
   /** How it was measured, in one line. */
   readonly method: string;
@@ -28,7 +31,7 @@ export const BENCHMARKS: ReadonlyArray<Benchmark> = [];
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
-/** "8.1×" faster, one decimal: more would claim precision one run does not have. */
+/** Cold ÷ warm, one decimal: more would claim precision one run does not have. */
 const speedup = (bench: Benchmark) => `${(bench.coldS / bench.warmS).toFixed(1)}×`;
 
 const shortCommit = (commit: string) => commit.slice(0, 7);
@@ -43,7 +46,7 @@ const benchTable = (bench: Benchmark) =>
   row("Fresh runner, no cache", `${bench.coldS} s`) +
   row("Fresh runner, remote cache", `${bench.warmS} s`) +
   row("Faster", speedup(bench)) +
-  row("Cache hits", `${bench.hitRate}%`) +
+  row("Compile tasks from the cache", `${bench.hitRate}%`) +
   row("Xcode", escapeHtml(bench.xcode)) +
   row("Runner", escapeHtml(bench.runner)) +
   `</tbody></table><p class="bench-method">${escapeHtml(bench.method)}</p></figure>`;
@@ -55,7 +58,9 @@ export const benchmarksHtml = () => {
     `<section class="bench" id="benchmarks" aria-labelledby="bench-title"><div class="frame">` +
     `<h2 id="bench-title" class="bench-title">Measured on public apps</h2>` +
     `<p class="bench-lead">Each app built twice on fresh GitHub-hosted runners: once with no cache, ` +
-    `once served by the cache the first build filled. The scripts and results are in ` +
+    `once served by the cache the first build filled. The two builds ran on different runners of ` +
+    `the same type, and hosted runners vary from run to run. Hits count the cacheable compile ` +
+    `tasks xcodebuild reports (Swift and Clang), not every build task. The scripts and results are in ` +
     `<a href="${BENCH_REPO}" rel="noopener">warmbuild/bench</a>, so you can run them yourself.</p>` +
     `<div class="bench-grid">${BENCHMARKS.map(benchTable).join("")}</div></div></section>`
   );
@@ -64,10 +69,11 @@ export const benchmarksHtml = () => {
 const benchLine = (bench: Benchmark) =>
   `- ${bench.project} (${bench.repo}, commit ${shortCommit(bench.commit)}, Xcode ${bench.xcode}, ` +
   `${bench.runner}): ${bench.coldS} s on a fresh runner with no cache, ${bench.warmS} s on a fresh ` +
-  `runner served by the remote cache (${speedup(bench)}), ${bench.hitRate}% hits. ${bench.method}`;
+  `runner served by the remote cache (${speedup(bench)}; different runners of the same type), ` +
+  `${bench.hitRate}% of cacheable compile tasks hit. ${bench.method}`;
 
 /** The same figures for llms-full.txt; empty while there are none. */
 export const benchmarksText = () => {
   if (BENCHMARKS.length === 0) return "";
-  return `## Measured on public apps\n\nScripts and logs: ${BENCH_REPO}\n\n${BENCHMARKS.map(benchLine).join("\n")}\n\n`;
+  return `## Measured on public apps\n\nScripts and results: ${BENCH_REPO}\n\n${BENCHMARKS.map(benchLine).join("\n")}\n\n`;
 };
