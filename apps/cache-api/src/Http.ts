@@ -12,6 +12,7 @@ import {
   Unauthorized,
   type SessionClaims,
 } from "@warmbuild/api";
+import { branchFailures } from "@warmbuild/api/branch-failures";
 import { MAX_REPORT_BYTES } from "@warmbuild/api/CiReport";
 import { insightsOf } from "@warmbuild/api/Findings";
 import { testHints } from "@warmbuild/api/SelectionInsights";
@@ -49,6 +50,9 @@ const approved = (record: Option.Option<TenantRecord>, tenantId: string) =>
 // Jobs the read routes look back over, as on the dashboard.
 const INSIGHT_JOBS = 60;
 const readFailed = () => new BadBatch({ message: "could not read the reports, try again" });
+// Default-branch jobs a red job's failures are compared with: about the last week or two of
+// merges on a busy repository, and still one cheap indexed read.
+const BRANCH_FAILURE_JOBS = 30;
 
 // A CI session reads its own repository; a token (a developer's Mac) names one of its tenant's.
 const repositoryOf = (named: string | undefined) =>
@@ -197,6 +201,15 @@ const CacheLive = HttpApiBuilder.group(
     const reports = yield* CiReports;
     const testResults = yield* TestResults;
     const activation = yield* Activation;
+    const defaultBranch = yield* DefaultBranch;
+    // GitHub's answer through the tenant's installation, else the branch the job named.
+    const defaultBranchOf = (tenantId: string, repository: string, named: string | undefined) =>
+      Effect.gen(function* () {
+        const record = yield* tenants.get(tenantId).pipe(Effect.orElseSucceed(() => Option.none()));
+        const installation = Option.isSome(record) ? record.value.tenant.installation_id : null;
+        const fromGitHub = yield* defaultBranch.get(repository, installation);
+        return fromGitHub ?? named ?? null;
+      });
     const event = (session: SessionClaims, kind: "batch" | "build", counters: Parameters<typeof usage.record>[0]["counters"]) =>
       usage.record({
         kind,
@@ -297,6 +310,18 @@ const CacheLive = HttpApiBuilder.group(
             .recent(session.tenantId, repository, 40)
             .pipe(Effect.mapError(() => new BadBatch({ message: "could not read the reports, try again" })));
           return testHints(rows.map((r) => r.report));
+        }),
+      )
+      .handle("branchFailures", ({ query }) =>
+        Effect.gen(function* () {
+          const repository = yield* repositoryOf(query.repository);
+          const session = yield* CurrentSession;
+          const branch = yield* defaultBranchOf(session.tenantId, repository, query.branch);
+          if (!branch) return { branch: null, failures: [] };
+          const rows = yield* reports
+            .recentOnRef(session.tenantId, repository, `refs/heads/${branch}`, BRANCH_FAILURE_JOBS)
+            .pipe(Effect.mapError(readFailed));
+          return { branch, failures: branchFailures(rows) };
         }),
       )
       .handle("repositories", () =>

@@ -52,6 +52,7 @@ import { login } from "./Login.ts";
 import { exitProcess, isAlive, sendSignal, setExitCode } from "./process-signals.ts";
 import { defaultRoots } from "./derived-data.ts";
 import { collect } from "./Report.ts";
+import { HISTORY_JOBS, readHistory } from "./report-history.ts";
 import { environmentNotice, type History, markdown } from "./report-summary.ts";
 import { runInTerminal, spawnDetached } from "./run-command.ts";
 import { testsCommand } from "./selection/command.ts";
@@ -543,30 +544,10 @@ const loginCommand = Command.make(
 
 // ---- ci-report: the Action's post step
 
-// Earlier jobs give this many reports to compare with.
-const HISTORY_JOBS = 60;
-const HISTORY_TIMEOUT = "20 seconds";
-
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 // Workflow commands take one line, with % escaped.
 const workflowCommandText = (text: string) => text.replace(/%/g, "%25").replace(/\r?\n/g, " ");
-
-const errorMessage = (error: unknown) =>
-  typeof error === "object" && error !== null && "message" in error
-    ? String(error.message)
-    : String(error);
-
-// Earlier jobs of this repository, asked before this one is stored: the type-check times of the
-// same functions unchanged, and what the jobs ran on.
-const readHistory = Effect.gen(function* () {
-  const insights = yield* (yield* Transport).insights(undefined, HISTORY_JOBS);
-  const history: History = {
-    typecheckBaselines: insights.typecheck?.baselines ?? [],
-    environment: insights.environment ?? null,
-  };
-  return history;
-});
 
 const announceEnvironmentChange = (report: CiReport, history: History | null) =>
   Effect.gen(function* () {
@@ -629,17 +610,7 @@ const collectCiReport = Effect.fn("collectCiReport")(function* (flags: CiReportF
 
   const transport = environmentTransport(flags.url);
   const shouldUpload = flags.upload && report.builds.length + report.tests.length > 0;
-  const history = shouldUpload
-    ? yield* readHistory.pipe(
-        Effect.provide(transport),
-        Effect.timeout(HISTORY_TIMEOUT),
-        Effect.catch((error) =>
-          Console.log(`warmbuild: no earlier jobs to compare with (${errorMessage(error)})`).pipe(
-            Effect.as(null),
-          ),
-        ),
-      )
-    : null;
+  const history = shouldUpload ? yield* readHistory(report).pipe(Effect.provide(transport)) : null;
 
   if (yield* inGitHubActions) {
     for (const annotation of typecheckAnnotations(report)) yield* Console.log(annotation);

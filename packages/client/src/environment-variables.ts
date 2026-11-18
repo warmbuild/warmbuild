@@ -41,6 +41,8 @@ export const githubActionsSet = optionalVariable("GITHUB_ACTIONS").pipe(
   Effect.map((value) => value !== undefined),
 );
 export const githubRepository = optionalVariable("GITHUB_REPOSITORY");
+// https://github.com, or a GitHub Enterprise Server's address, for links to runs.
+export const githubServerUrl = optionalVariable("GITHUB_SERVER_URL");
 export const githubEventPath = optionalVariable("GITHUB_EVENT_PATH");
 export const githubWorkspace = optionalVariable("GITHUB_WORKSPACE");
 // The job a CI report describes.

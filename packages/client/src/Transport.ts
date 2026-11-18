@@ -9,6 +9,7 @@ import {
   type TestHints,
   type TestResult,
 } from "@warmbuild/api";
+import type { BranchFailures } from "@warmbuild/api/branch-failures";
 import type { CiReport } from "@warmbuild/api/CiReport";
 import type { TestKind, TestStat } from "@warmbuild/api/TestStats";
 import type { Insights } from "@warmbuild/api/WebApi";
@@ -50,6 +51,12 @@ export class Transport extends Context.Service<
     readonly testHints: (
       repository: string | undefined,
     ) => Effect.Effect<TestHints, TransportError>;
+    // Tests that failed on the default branch lately; `branch` names it when the server cannot
+    // ask GitHub, `repository` for token sessions.
+    readonly branchFailures: (
+      repository: string | undefined,
+      branch: string | undefined,
+    ) => Effect.Effect<BranchFailures, TransportError>;
     // Earlier passes of test targets by key, for the test-result cache (CI sessions only).
     readonly testResults: (
       keys: ReadonlyArray<string>,
@@ -285,6 +292,8 @@ const makeHttpTransport = (baseUrl: string) =>
       ciReport: (report: CiReport) => authorized(api.cache.ciReport({ payload: report })),
       testHints: (repository: string | undefined) =>
         authorized(api.cache.testHints({ query: { repository } })),
+      branchFailures: (repository: string | undefined, branch: string | undefined) =>
+        authorized(api.cache.branchFailures({ query: { repository, branch } })),
       testResults: (keys: ReadonlyArray<string>) =>
         authorized(api.cache.testResults({ payload: { keys } })).pipe(
           Effect.map((response) => response.results),

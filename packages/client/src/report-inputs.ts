@@ -180,6 +180,22 @@ export const mergedOf = Effect.fn("mergedOf")(function* () {
   return [...new Set(numbers)].slice(0, MAX_MERGED);
 });
 
+// ---- The repository's default branch
+
+const RepositoryEvent = Schema.Struct({
+  repository: Schema.optional(
+    Schema.Struct({ default_branch: Schema.optional(Schema.String) }),
+  ),
+});
+
+// The default branch, from the event payload: push and pull request events carry it.
+export const defaultBranchOf = Effect.fn("defaultBranchOf")(function* () {
+  const eventPath = yield* githubEventPath;
+  if (!eventPath) return undefined;
+  const event = yield* readJsonIfPresent(eventPath, RepositoryEvent);
+  return event?.repository?.default_branch || undefined;
+});
+
 // ---- The cache server's counters
 
 const Counters = Schema.Record(Schema.String, Schema.Number);
