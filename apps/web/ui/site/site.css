@@ -129,6 +129,8 @@ kbd { display: inline-grid; place-items: center; height: 18px; padding: 0 4px; b
 .pager .pager-next { grid-column: 2; text-align: right; }
 .pager b { font-weight: 500; }
 .prose { display: grid; gap: var(--s-12); min-width: 0; max-width: 760px; }
+/* Long code lines scroll inside their block instead of widening the page. */
+.prose > *, .prose > section > * { min-width: 0; }
 .prose > section, .prose .setup-item { display: grid; gap: var(--s-4); scroll-margin-top: 80px; }
 .prose .docs-intro { gap: var(--s-4); }
 .prose h1 { font-size: clamp(32px, 4vw, 40px); letter-spacing: -0.035em; line-height: 1.1; font-weight: 600; }
@@ -146,7 +148,7 @@ kbd { display: inline-grid; place-items: center; height: 18px; padding: 0 4px; b
 .docs-cards b { font-weight: 500; }
 .docs-cards span { color: var(--text-3); font-size: var(--t-sm); line-height: 1.5; }
 @media (max-width: 900px) {
-  .docs { grid-template-columns: 1fr; gap: var(--s-8); padding-top: var(--s-8); }
+  .docs { grid-template-columns: minmax(0, 1fr); gap: var(--s-8); padding-top: var(--s-8); }
   .toc { position: static; display: none; }
   .toc-menu { display: block; }
 }

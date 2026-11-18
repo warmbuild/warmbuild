@@ -25,6 +25,57 @@
           <h1 id="page-title">Coding agents and MCP</h1>
         </header>
         <div class="setup"><!--setup:docs:agents--></div>
+        <section id="agent-setup" aria-labelledby="agent-setup-title">
+          <h2 id="agent-setup-title">Set it up from an agent</h2>
+          <p>
+            Everything after one step is a command an agent can run. The step that needs a person: installing the
+            Warmbuild GitHub App on the account that owns the repository (<a href="/docs/">before you start</a>).
+          </p>
+          <ol>
+            <li>
+              <p>Install the CLI in the repository root. It needs macOS, Xcode 26 or 27 and Node 20 or newer, and installs to <code>~/.warmbuild/bin</code> without sudo.</p>
+<pre data-code="Terminal">
+curl -fsSL {{SITE}}/install.sh | sh -s -- --add-to-path
+# or: brew install warmbuild/tap/warmbuild
+</pre>
+            </li>
+            <li>
+              <p>
+                Sign in. <code>warmbuild login</code> prints a GitHub URL and a code and waits up to 15 minutes for a person
+                to enter it. Without a person, set <code>WARMBUILD_TOKEN</code> to an API token created in the dashboard’s
+                settings; tokens only read unless an account admin gives them write access.
+              </p>
+            </li>
+            <li>
+              <p>Start the cache once in any checkout; it covers every worktree of the repository, including later ones.</p>
+<pre data-code="Terminal">
+warmbuild start
+XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig" xcodebuild build -scheme App
+warmbuild status
+</pre>
+              <p>
+                <code>XCODE_XCCONFIG_FILE</code> reaches every target, Swift packages included. <code>warmbuild status</code>
+                shows the hit rate of the last build; if it is low, <code>warmbuild doctor</code> says why.
+              </p>
+            </li>
+            <li>
+              <p>On CI, add the step before <code>xcodebuild</code>. The job signs in with its GitHub OIDC token, so there is no secret.</p>
+<pre data-code=".github/workflows/build.yml">
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - uses: warmbuild/action@{{ACTION_VERSION}}
+      - run: xcodebuild build -scheme App -destination &#39;generic/platform=iOS Simulator&#39;
+</pre>
+            </li>
+            <li><p>If a <code>warmbuild</code> command fails, <code>warmbuild stop</code> turns it off and builds run as before.</p></li>
+          </ol>
+        </section>
         <section id="mcp" aria-labelledby="mcp-title">
           <h2 id="mcp-title">MCP server: agents without a shell</h2>
           <p>

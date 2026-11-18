@@ -1,7 +1,7 @@
 // The landing page's FAQ. Rendered into the static HTML, into the FAQPage JSON-LD and into
 // /llms-full.txt, so the three always agree. Answers take inline `code` and [text](url).
 import { COMPARISON, PRICING } from "./pricing.ts";
-import { MCP_URL, SITE } from "./setup.ts";
+import { MCP_URL, SITE, SUPPORT_EMAIL } from "./setup.ts";
 
 export interface Faq {
   readonly id: string;
@@ -10,6 +10,21 @@ export interface Faq {
 }
 
 export const FAQ: ReadonlyArray<Faq> = [
+  {
+    id: "faq-speed-up",
+    q: "How do I speed up Xcode builds on GitHub Actions?",
+    a: "Most of a CI build compiles code that an earlier run already compiled, but every GitHub Actions runner starts empty. Xcode 26 and later can reuse compiler results through compilation caching, if a cache outlives the runner. Warmbuild is that cache: add `- uses: warmbuild/action@v1` before `xcodebuild`, with `permissions: id-token: write`. Pushes to the default branch fill it and pull requests read it. Test selection and the CI report cover the rest of the job. [CI setup](/docs/ci/), [what macOS minutes cost](/guides/macos-runner-cost/).",
+  },
+  {
+    id: "faq-remote-cache",
+    q: "Is there a remote compilation cache for Xcode 26?",
+    a: "Yes. Xcode 26 can ask a cache service for compiler results (`COMPILATION_CACHE_ENABLE_PLUGIN`, `COMPILATION_CACHE_REMOTE_SERVICE_PATH`), but Apple ships no shared service; on its own, the cache lives in each DerivedData folder. Warmbuild is a hosted service for it: a local server on each runner and Mac, and a shared store behind it. [How Xcode 26 compilation caching works](/guides/xcode-26-compilation-caching/).",
+  },
+  {
+    id: "faq-deriveddata",
+    q: "What can I use instead of caching DerivedData with actions/cache?",
+    a: "A restored DerivedData folder usually rebuilds anyway: Xcode compares file times and absolute paths, which change on every checkout, and the folder is large to save and restore. A compilation cache is keyed by the contents of each compile instead, so a new runner reuses exactly the results whose inputs did not change. [Why DerivedData caching doesn't help](/guides/deriveddata-actions-cache/).",
+  },
   {
     id: "faq-what",
     q: "What exactly does Warmbuild cache?",
@@ -37,8 +52,18 @@ export const FAQ: ReadonlyArray<Faq> = [
   },
   {
     id: "faq-requirements",
-    q: "What do I need?",
-    a: "Xcode 26 or later, on GitHub Actions (GitHub-hosted `macos-26` runners have it) or on a Mac with macOS and Node 20 or newer. Install the Warmbuild GitHub App on the account that owns the repositories; new accounts are approved automatically.",
+    q: "What do I need, and which Xcode versions work?",
+    a: "Xcode 26 or 27. On CI: GitHub Actions, on GitHub-hosted `macos-26` runners or your own macOS runners. On a Mac: macOS and Node 20 or newer for the CLI. Swift package targets use the cache like the app's own targets (for `xcodebuild` on a Mac, export `XCODE_XCCONFIG_FILE`; `warmbuild start` says when). On Xcode 26, Swift files hit only at the checkout path the cache was filled from (fixed on CI runners), because its Swift compiler crashes on remapped source paths; Xcode 27 hits from any path. Install the Warmbuild GitHub App on the account that owns the repositories; new accounts are approved automatically.",
+  },
+  {
+    id: "faq-self-hosted",
+    q: "Does it work on self-hosted runners?",
+    a: "The Action supports them: with `permissions: id-token: write` it signs in with the job's GitHub OIDC token as on hosted runners, and where OIDC is not available it takes a Warmbuild API token in its `token` input (create one in the dashboard's settings). The runner needs Xcode 26 or later and must run Node 24 actions.",
+  },
+  {
+    id: "faq-cocoapods",
+    q: "Does it work with CocoaPods?",
+    a: `Not tested yet. Warmbuild uses Xcode's own compilation cache, turned on through an xcconfig, so any project that \`xcodebuild\` builds should work, Pods included. If yours does not, write to ${SUPPORT_EMAIL}.`,
   },
   {
     id: "faq-team",
@@ -48,12 +73,12 @@ export const FAQ: ReadonlyArray<Faq> = [
   {
     id: "faq-agents",
     q: "Does it work with git worktrees and coding agents?",
-    a: `Yes. \`warmbuild start\` in one checkout maps every worktree of the repository, including ones created later, so a fresh worktree starts warm. Agents with a shell learn the commands from the Warmbuild skill; agents without one read CI reports through the MCP server at \`${MCP_URL}\`. [Coding agents](/docs/agents/).`,
+    a: `Yes. \`warmbuild start\` in one checkout maps every worktree of the repository, including ones created later, so a fresh worktree starts warm (with Xcode 27; on Xcode 26 only its C and Objective-C modules do). Agents with a shell learn the commands from the Warmbuild skill; agents without one read CI reports through the MCP server at \`${MCP_URL}\`. [Coding agents](/docs/agents/).`,
   },
   {
     id: "faq-fast",
     q: "How much faster will my builds be?",
-    a: "It depends on how much of a build is compiling and how much a change touches. One measured data point: on billet, an iOS app with about 100k lines of Swift, the `xcodebuild build` step of a pull request went from 521 s to 212 s with 97% cache hits. After your first jobs, the CI report shows where your own minutes go. [How it was measured](/docs/case-billet/).",
+    a: "It depends on how much of a build is compiling and how much a change touches: a pull request that changes one file reads everything else from the cache, while a change to a widely imported module recompiles what depends on it. After your first jobs, the job summary shows the hits and the CI report shows where your own minutes go.",
   },
   {
     id: "faq-remove",

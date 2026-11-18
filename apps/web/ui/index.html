@@ -17,7 +17,7 @@
     <meta property="og:image" content="{{SITE}}/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Warmbuild: a cold Xcode build of 521 seconds next to a warm one of 212 seconds with 97% cache hits." />
+    <meta property="og:image:alt" content="Warmbuild: Xcode builds that start warm. A shared compilation cache for GitHub Actions and every Mac on your team." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="{{TITLE}}" />
     <meta name="twitter:description" content="GitHub Actions and every Mac on your team reuse what earlier Xcode builds already compiled." />
@@ -102,22 +102,16 @@
         <div class="frame">
           <h2 id="proof-title" class="sr-only">Measured on one app</h2>
           <dl class="stats">
-            <div class="stat stat-build">
-              <dt>The <code>xcodebuild build</code> step of one pull request</dt>
-              <dd class="race" data-race>
-                <span class="race-row" data-k="cold"><span class="race-name">Without the cache</span><span class="race-bar"><i style="--to: 1"></i></span><span class="race-time"><b>{{CASE_COLD_S}}</b> s</span></span>
-                <span class="race-row" data-k="warm"><span class="race-name">With Warmbuild</span><span class="race-bar"><i style="--to: {{CASE_WARM_SHARE}}"></i></span><span class="race-time"><b>{{CASE_WARM_S}}</b> s</span></span>
-              </dd>
-            </div>
             <div class="stat"><dt>Cache lookups that hit</dt><dd class="stat-fig">{{CASE_HIT_RATE}}<small>%</small></dd><dd class="stat-note">A pull request reading what <code>main</code> compiled.</dd></div>
             <div class="stat"><dt>Unit tests run per commit</dt><dd class="stat-fig">{{CASE_TESTS_RUN}}<small> of {{CASE_TESTS_TOTAL}}</small></dd><dd class="stat-note">Median with test selection, over 100 commits.</dd></div>
           </dl>
           <p class="proof-note"><span class="pill">Measured</span>billet, an iOS app with about 100k lines of Swift, on GitHub-hosted runners, November 2026. One data point; other apps and runners differ. <a href="/docs/case-billet/">How it was measured</a></p>
           <ul class="works" aria-label="Works with">
-            <li>Xcode 26 and later</li><li>xcodebuild</li><li>The Xcode app</li><li>GitHub-hosted <code>macos-26</code> runners</li><li>Swift and C targets</li><li>Swift packages</li><li>XcodeGen</li><li>git worktrees</li><li>Claude Code</li><li>Codex</li><li>Cursor</li><li>Any MCP client</li>
+            <li>Xcode 26 and 27</li><li>xcodebuild</li><li>The Xcode app</li><li>GitHub-hosted <code>macos-26</code> runners</li><li>Swift and C targets</li><li>Swift packages</li><li>XcodeGen</li><li>git worktrees</li><li>Claude Code</li><li>Codex</li><li>Cursor</li><li>Any MCP client</li>
           </ul>
         </div>
       </section>
+      <!--benchmarks-->
 
       <section id="cache" class="sec" aria-labelledby="cache-title">
         <div class="frame">
@@ -344,7 +338,7 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
           <div class="sec-head">
             <p class="tag"><span class="tag-n">05</span>For coding agents</p>
             <h2 id="agents-title" class="display">Agents and fresh worktrees start cold. Warmbuild makes them warm.</h2>
-            <p class="lead">Every worktree of a repository reads the same cache as CI, so an agent’s first build compiles only what it changed.</p>
+            <p class="lead">Every worktree of a repository reads the same cache as CI, so an agent’s first build compiles only what it changed. On Xcode 26, Swift files hit only at the checkout path the cache was filled from; Xcode 27 hits from any worktree.</p>
             <div class="ways">
               <div class="way">
                 <h3>With a shell</h3>

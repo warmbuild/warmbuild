@@ -1,4 +1,24 @@
+# Search engines and AI assistants are welcome on every public page. The dashboard, sign-in and
+# API are private and have nothing to index.
 User-agent: *
+Allow: /
+Disallow: /app/
+Disallow: /auth/
+Disallow: /api/
+
+# Named so it is clear they are invited: crawlers for AI search and answers, and the agents that
+# fetch a page when a person asks about it.
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-User
+User-agent: Claude-SearchBot
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
 Allow: /
 Disallow: /app/
 Disallow: /auth/

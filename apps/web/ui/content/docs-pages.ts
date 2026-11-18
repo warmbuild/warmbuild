@@ -44,7 +44,7 @@ export const DOCS_PAGES: ReadonlyArray<DocsPage> = [
     description:
       "The skill for agents with a shell, and the read-only MCP server for agents without one.",
     group: "Get started",
-    sections: ["agents", "mcp"],
+    sections: ["agents", "agent-setup", "mcp"],
   },
   {
     slug: "test-selection",
@@ -98,6 +98,15 @@ export const DOCS_PAGES: ReadonlyArray<DocsPage> = [
     sections: ["case-billet"],
   },
 ];
+
+/**
+ * Pages kept out of /llms.txt and /llms-full.txt while their figures are being checked against a
+ * run; they stay on the site, and come back to the agent files once a run backs them.
+ */
+export const UNCONFIRMED_PAGES: ReadonlySet<string> = new Set(["case-billet"]);
+
+/** The docs pages agents are pointed at. */
+export const AGENT_DOCS_PAGES = DOCS_PAGES.filter((page) => !UNCONFIRMED_PAGES.has(page.slug));
 
 const GROUPS: ReadonlyArray<DocsGroup> = ["Get started", "Features", "Reference"];
 
