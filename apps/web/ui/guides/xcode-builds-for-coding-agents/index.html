@@ -203,7 +203,8 @@ mkdir -p ~/.claude/skills/warmbuild &amp;&amp; curl -fsSL \
 XCODE_XCCONFIG_FILE=&quot;$HOME/.warmbuild/warmbuild.xcconfig&quot; xcodebuild build -scheme App \
   -destination &#39;generic/platform=iOS Simulator&#39;
 
-warmbuild status --json            # hits, misses, hit rate, per worktree
+warmbuild wait --timeout 120      # 0 ready, 124 timed out, 1 off
+warmbuild status --json            # schemaVersion 1: hits, misses, hit rate, per worktree
 warmbuild doctor                   # why a build hit little, with the fix
 
 # only the tests the diff against the default branch reaches (empty output: all tests)
@@ -212,7 +213,7 @@ xcodebuild test -scheme App -destination &#39;platform=iOS Simulator,name=iPhone
           <p>
             It can also read CI’s results from the terminal: <code>warmbuild builds</code> for recent jobs,
             <code>warmbuild report</code> for where a job’s time went, <code>warmbuild why-miss &lt;target&gt;</code> for a target that
-            stopped hitting, and <code>warmbuild tests --flaky</code>. All take <code>--json</code>.
+            stopped hitting, and <code>warmbuild tests --flaky</code>. All take <code>--json</code>. Every command exits 0 when done, 1 on failure, 2 for a wrong command line and 124 when a wait ran out (<a href="/docs/agents/#scripting">exit codes and the status fields</a>).
           </p>
         </section>
 

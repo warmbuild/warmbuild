@@ -44,7 +44,7 @@ export const DOCS_PAGES: ReadonlyArray<DocsPage> = [
     description:
       "The skill for agents with a shell, and the read-only MCP server for agents without one.",
     group: "Get started",
-    sections: ["agents", "agent-setup", "mcp"],
+    sections: ["agents", "agent-setup", "scripting", "mcp"],
   },
   {
     slug: "test-selection",

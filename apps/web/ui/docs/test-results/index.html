@@ -37,6 +37,12 @@
             <li><b>Nothing left to run:</b> the step’s <code>tests</code> output is <code>none</code>; skip the Simulator boot and the test step with <code>if: steps.tests.outputs.tests != 'none'</code>.</li>
             <li><b>Anything else that changes results</b> (a fixture version, a server under test) goes in <code>extra-key</code>. <code>cache-tests: false</code> runs every target and still records the ones that pass.</li>
           </ul>
+          <p>
+            Swift package tests and package builds (<code>swift test</code>, a package’s <code>xcodebuild build</code>) have no
+            products to hash first, so the <code>warmbuild/action/step-cache</code> step keys them by every file of the package
+            and its local dependencies, <code>Package.resolved</code>, the command, Xcode and the destination, and skips the command
+            when that passed before.
+          </p>
           <p>The job summary lists each target as reused (with the run and commit it came from) or run. Inputs and a full workflow are in the <a href="https://github.com/warmbuild/action" rel="noopener">Action’s README</a>.</p>
         </section>
 

@@ -85,6 +85,12 @@ describe("agent files", () => {
     expect(sitemapXml()).toContain("<loc>https://warmbuild.dev/guides/macos-runner-cost/</loc>");
   });
 
+  it("tells agents how to wait for the cache and read the exit codes", () => {
+    expect(llmsTxt()).toContain("`warmbuild wait`");
+    expect(llmsTxt()).toContain("124 a wait ran out");
+    expect(llmsFullTxt()).toContain("`schemaVersion: 1`");
+  });
+
   it("puts the built pages into llms-full.txt one heading level down", () => {
     const full = llmsFullTxt([
       { path: "/docs/ci/", markdown: "# CI\n\n```\n# not a heading\n```" },

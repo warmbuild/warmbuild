@@ -125,6 +125,7 @@ To start: install the Warmbuild GitHub App from ${SITE}/app/, then add one step 
 
 - Setup on CI: install the Warmbuild GitHub App, then add \`- uses: warmbuild/action@v1\` before \`xcodebuild\` (with \`permissions: id-token: write\`).
 - Setup on a Mac: \`curl -fsSL ${SITE}/install.sh | sh\` in the repository, or \`brew install warmbuild/tap/warmbuild\` then \`warmbuild login && warmbuild start\`.
+- For agents and scripts: \`warmbuild wait\` blocks until the cache serves builds; every command exits 0 done, 1 failed (\`status\`: off), 2 wrong command line, 124 a wait ran out; \`warmbuild status --json\` is versioned (\`schemaVersion: 1\`). Details: ${SITE}/docs/agents/#scripting
 - \`xcodebuild\` commands stay unchanged. If the cache is unreachable, Xcode compiles as usual; a build never fails because of Warmbuild.
 - Dashboard: ${SITE}/app/ · MCP server: ${MCP_URL}
 - Support: ${SUPPORT_EMAIL}
@@ -178,7 +179,7 @@ ${SUMMARY}
 - On CI, the GitHub Action starts the client and exports \`XCODE_XCCONFIG_FILE\`, so every later \`xcodebuild\` in the job uses the cache with no change to its command line.
 - Pushes to each repository's default branch write. Pull requests, other branches and developers' Macs only read (configurable with write rules).
 - On a Mac, \`warmbuild start\` runs the cache as a LaunchAgent, gives the Xcode app the settings through launchd, and maps every git worktree of the repository, so any worktree reads what CI compiled for files it has not changed. On Xcode 26, whose Swift compiler crashes on remapped source paths, Swift files hit only at the checkout path the cache was filled from (fixed on CI runners); Xcode 27 has no such limit.
-- Objects are addressed by the SHA-256 of their contents and checked when read; a mismatch is a miss. Each account has its own keys; nothing is shared across accounts. Entries expire after 14 days.
+- Objects are addressed by the SHA-256 of their contents and checked when read; a mismatch is a miss. Each account has its own keys; nothing is shared across accounts. An entry is served for 7 days after it was written, and stored data is deleted after 14 days.
 - If the cache is slow, unreachable, not approved or switched off, builds run as they did before.
 
 ${benchmarksText()}## Features
@@ -197,6 +198,7 @@ Agents and fresh worktrees usually start cold; with Warmbuild they read the same
 - Skill (Claude Code): \`mkdir -p ~/.claude/skills/warmbuild && curl -fsSL https://raw.githubusercontent.com/warmbuild/action/${ACTION_VERSION}/skills/warmbuild/SKILL.md -o ~/.claude/skills/warmbuild/SKILL.md\`
 - Other agents (Codex, Cursor): paste https://github.com/warmbuild/action/blob/${ACTION_VERSION}/skills/warmbuild/AGENTS-snippet.md into AGENTS.md.
 - CLI commands for agents: \`warmbuild status\`, \`warmbuild builds\`, \`warmbuild report\`, \`warmbuild findings\`, \`warmbuild why-miss <target>\`, \`warmbuild tests --slow|--flaky|--failing\`, \`warmbuild insights\`; every command takes \`--json\`.
+- Scripting: \`warmbuild wait [--timeout <s>]\` (0 ready, 124 not ready after the timeout, 15 minutes by default, 1 at once when off); \`start --quiet\` and \`stop --quiet\` print one line; exit codes for every command: 0 ok, 1 error (\`status\`: off), 2 wrong command line, 124 gave up waiting; \`warmbuild run\` exits with the build's code. \`warmbuild status --json\` has \`schemaVersion: 1\`: fields may be added, and a renamed, removed or changed field raises it.
 - MCP server (agents without a shell): ${MCP_URL}. Read-only tools: list_repositories, latest_ci_report, why_cache_miss, tests, pr_test_selection, build_insights. Sign-in with GitHub on first call.
 
 ${pages.length > 0 ? pagesText(pages) : setupText()}

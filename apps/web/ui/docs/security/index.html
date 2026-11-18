@@ -30,8 +30,9 @@
             <li><b>What is stored:</b> compiler outputs, addressed by their hash, and the CI report’s build metadata. No source code, no logs.</li>
             <li><b>Who can read it:</b> runs and Macs of the same account. Each account has its own keys; nothing is shared or deduplicated across accounts.</li>
             <li><b>Sign-in:</b> on CI, the job’s short-lived GitHub OIDC token (hence <code>id-token: write</code>). On a Mac, GitHub’s device sign-in; the token stays in the macOS Keychain. Self-hosted runners without OIDC can use an API token from the dashboard.</li>
-            <li><b>Integrity:</b> every object is checked against its hash on read; a mismatch counts as a miss.</li>
-            <li><b>Retention:</b> a cache entry is served for at most 7 days after it was written.</li>
+            <li><b>Integrity:</b> objects are addressed by the SHA-256 of their contents, and the client checks every object it downloads against it; a mismatch counts as a miss.</li>
+            <li><b>Preload lists:</b> the list of entries a CI build used, which the next fresh runner fetches first, is kept by the API under the session’s own repository and served to sessions of that repository only; developers’ tokens get none.</li>
+            <li><b>Retention:</b> a cache entry is served for at most 7 days after it was written, and everything stored is deleted after 14 days.</li>
           </ul>
         </section>
         <section id="rules" aria-labelledby="rules-title">

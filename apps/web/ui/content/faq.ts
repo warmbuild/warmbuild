@@ -28,7 +28,7 @@ export const FAQ: ReadonlyArray<Faq> = [
   {
     id: "faq-what",
     q: "What exactly does Warmbuild cache?",
-    a: "The outputs of Xcode 26's own compilation caching: compiler results and the action-cache entries that point to them, addressed by the hash of their contents. Each account has its own keys and nothing is shared across accounts. Entries expire after 14 days. [How the store works](/docs/security/).",
+    a: "The outputs of Xcode 26's own compilation caching: compiler results and the action-cache entries that point to them, addressed by the hash of their contents. Each account has its own keys and nothing is shared across accounts. An entry is served for 7 days after it was written, and stored data is deleted after 14. [How the store works](/docs/security/).",
   },
   {
     id: "faq-change",
@@ -58,7 +58,7 @@ export const FAQ: ReadonlyArray<Faq> = [
   {
     id: "faq-self-hosted",
     q: "Does it work on self-hosted runners?",
-    a: "The Action supports them: with `permissions: id-token: write` it signs in with the job's GitHub OIDC token as on hosted runners, and where OIDC is not available it takes a Warmbuild API token in its `token` input (create one in the dashboard's settings). The runner needs Xcode 26 or later and must run Node 24 actions.",
+    a: "The Action supports them: with `permissions: id-token: write` it signs in with the job's GitHub OIDC token as on hosted runners, and where OIDC is not available it takes a Warmbuild API token in its `token` input (create one in the dashboard's settings). With a token, a fresh runner fetches entries as Xcode asks for them; fetching the last build's entries ahead of Xcode needs OIDC. The runner needs Xcode 26 or later and must run Node 24 actions.",
   },
   {
     id: "faq-cocoapods",

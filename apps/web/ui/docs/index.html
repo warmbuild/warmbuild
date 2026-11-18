@@ -51,7 +51,7 @@
             <li>On a Mac, <code>warmbuild start</code> runs the client as a LaunchAgent, gives the Xcode app the settings through launchd, and links every worktree of the repository, so a build in any worktree gets CI’s results for the files it has not changed.</li>
             <li>Next to each cache entry, Warmbuild stores a bundle of the objects it names, so a hit is usually one read instead of one per object.</li>
             <li>Every object is addressed by the SHA-256 of its contents and checked when it is read. A mismatch is a miss, and Xcode compiles that file itself.</li>
-            <li>Entries expire after 14 days, so the cache follows what your branches build now.</li>
+            <li>An entry is served for 7 days after it was written and everything is deleted after 14, so the cache follows what your branches build now.</li>
           </ul>
         </section>
 
