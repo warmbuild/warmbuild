@@ -48,6 +48,20 @@ export const SlowTask = Schema.Struct({
 });
 export type SlowTask = typeof SlowTask.Type;
 
+// A build names this many compiler crashes: one broken statement fails every batch of its target.
+export const MAX_COMPILER_CRASHES = 10;
+
+export const CompilerCrash = Schema.Struct({
+  // Relative to the checkout (or the bare file name when the file is not in it).
+  file: Name,
+  line: Schema.Int,
+  target: Name,
+  // The compiler crashed while recording a diagnostic for the compilation cache: the statement
+  // has an error or a warning that the build never printed.
+  hidesDiagnostic: Schema.Boolean,
+});
+export type CompilerCrash = typeof CompilerCrash.Type;
+
 export const BuildLog = Schema.Struct({
   // The log's title, e.g. "Build Fixture" or "Test FixtureTests".
   title: Name,
@@ -66,6 +80,10 @@ export const BuildLog = Schema.Struct({
   typecheck: Schema.optional(Schema.Array(TypecheckEntry).check(Schema.isMaxLength(MAX_TYPECHECK_ENTRIES))),
   // Compile tasks that ran without the cache and why (Cacheability.ts).
   cacheability: Schema.optional(BuildCacheability),
+  // Where the Swift compiler crashed while type-checking, instead of finishing the file.
+  compilerCrashes: Schema.optional(
+    Schema.Array(CompilerCrash).check(Schema.isMaxLength(MAX_COMPILER_CRASHES)),
+  ),
 });
 export type BuildLog = typeof BuildLog.Type;
 

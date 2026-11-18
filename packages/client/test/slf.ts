@@ -10,7 +10,13 @@ export interface SlfTask {
   readonly messages?: ReadonlyArray<string>;
 }
 
-export const slf = (tasks: ReadonlyArray<SlfTask>, buildMessages: ReadonlyArray<string> = []) => {
+// `projectLocation` gives every message the location Xcode records for a warning about the project
+// itself: an Xcode3ProjectDocumentLocation (a URL and a time).
+export const slf = (
+  tasks: ReadonlyArray<SlfTask>,
+  buildMessages: ReadonlyArray<string> = [],
+  options: { readonly projectLocation?: string } = {},
+) => {
   let out = "SLF0" + "12#";
   // Class 1 is IDEActivityLogSection, class 2 IDEActivityLogMessage, each defined where first used.
   const defined = new Set<string>();
@@ -23,7 +29,11 @@ export const slf = (tasks: ReadonlyArray<SlfTask>, buildMessages: ReadonlyArray<
   };
   // Fields: title, shortTitle, timeEmitted, rangeEnd, rangeStart, subMessages, severity, type,
   // location, categoryIdent, secondaryLocations, additionalDescription.
-  const message = (title: string) => [ref("IDEActivityLogMessage", 2), str(title), str(""), dbl(800_000_000), "0#", "0#", "-", "1#", str("com.apple.dt.IDE.diagnostic"), "-", str(""), "-", str("")].join("");
+  const location = () =>
+    options.projectLocation
+      ? ref("Xcode3ProjectDocumentLocation", 3) + str(options.projectLocation) + dbl(800_000_000)
+      : "-";
+  const message = (title: string) => [ref("IDEActivityLogMessage", 2), str(title), str(""), dbl(800_000_000), "0#", "0#", "-", "1#", str("com.apple.dt.IDE.diagnostic"), location(), str(""), "-", str("")].join("");
   const messages = (ms: ReadonlyArray<string>) => (ms.length ? `${ms.length}(${ms.map(message).join("")}` : "-");
   const section = (title: string, signature: string, text: string, subs: () => Array<string>, start: number, seconds: number, ms: ReadonlyArray<string>) => {
     const cls = ref("IDEActivityLogSection", 1);

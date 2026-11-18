@@ -232,6 +232,32 @@ describe("collect", () => {
     }),
   );
 
+  it.effect("says how much of Compile is planning when the build came from the cache", () =>
+    Effect.gen(function* () {
+      const base = yield* collected();
+      const compile = { tasks: 60, taskMs: 100_000, wallMs: 50_000, soleMs: 30_000, shareMs: 40_000 };
+      const planned = (hits: number, misses: number): CiReport => ({
+        ...base,
+        builds: [
+          {
+            ...base.builds[0]!,
+            cacheHits: hits,
+            cacheMisses: misses,
+            categories: { ...base.builds[0]!.categories, compile },
+            rules: [
+              { rule: "SwiftDriver", tasks: 10, taskMs: 40_000 },
+              { rule: "ScanDependencies", tasks: 40, taskMs: 35_000 },
+              { rule: "SwiftCompile", tasks: 10, taskMs: 25_000 },
+            ],
+          },
+        ],
+      });
+      // 75 of 100 s of compile task time is planning: 30 of the row's 40 s.
+      expect(markdown(planned(990, 10))).toContain("About 30 s of the 40 s under Compile is Xcode");
+      expect(markdown(planned(100, 900))).not.toContain("under Compile");
+    }),
+  );
+
   it.effect("drops detail until a report fits the upload limit", () =>
     Effect.gen(function* () {
       const r = yield* collected();
@@ -274,6 +300,25 @@ describe("findings", () => {
       const f = findings([missing, missing, missing]).find((x) => x.kind === "cache-misses")!;
       expect(f.items[0]!.name).toBe("Generated");
       expect(f.saveMs).toBeGreaterThan(10_000);
+    }),
+  );
+
+  it.effect("says when the compiler crashed instead of reporting an error", () =>
+    Effect.gen(function* () {
+      const base = yield* report();
+      const crash = { file: "Sources/Bar.swift", line: 391, target: "Kit", hidesDiagnostic: true };
+      const crashed = (hidesDiagnostic: boolean): CiReport => ({
+        ...base,
+        builds: [{ ...base.builds[0]!, compilerCrashes: [{ ...crash, hidesDiagnostic }] }],
+      });
+      const hidden = findings([crashed(true)]).find((x) => x.kind === "compiler-crash")!;
+      expect(hidden.title).toBe("The Swift compiler crashed instead of printing 1 diagnostic");
+      expect(hidden.fix).toContain("env -u XCODE_XCCONFIG_FILE");
+      expect(hidden.items).toEqual([{ name: "Sources/Bar.swift:391", value: "in Kit" }]);
+      const plain = findings([crashed(false)]).find((x) => x.kind === "compiler-crash")!;
+      expect(plain.title).toBe("The Swift compiler crashed in 1 place");
+      // An older job's crash is not this job's.
+      expect(findings([base, crashed(true)]).some((x) => x.kind === "compiler-crash")).toBe(false);
     }),
   );
 

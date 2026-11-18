@@ -1,4 +1,4 @@
-import type { CiReport } from "./CiReport.ts";
+import type { CiReport, CompilerCrash } from "./CiReport.ts";
 import { crashGroups, withoutCrashTexts } from "./Crashes.ts";
 import { selectionSummary } from "./SelectionInsights.ts";
 import { testCacheSummary } from "./TestCacheInsights.ts";
@@ -15,7 +15,7 @@ export type SplitKey = (typeof SplitKeys)[number];
 export type TimeSplit = Record<SplitKey, number>;
 
 export interface Finding {
-  readonly kind: "assets" | "cache-misses" | "slow-module" | "slow-tests" | "flaky-tests" | "simulator-wait" | "test-teardown" | "stat-cache" | "slow-typecheck" | "typecheck-errors" | "module-split" | "uncacheable" | "package-fetch";
+  readonly kind: "assets" | "cache-misses" | "slow-module" | "slow-tests" | "flaky-tests" | "simulator-wait" | "test-teardown" | "stat-cache" | "slow-typecheck" | "typecheck-errors" | "module-split" | "uncacheable" | "package-fetch" | "compiler-crash";
   readonly title: string;
   readonly detail: string;
   readonly fix: string;
@@ -380,6 +380,53 @@ const packageFetch = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
   ];
 };
 
+const MAX_CRASH_ITEMS = 6;
+
+// Where the Swift compiler crashed in the newest job. When it crashed while recording a diagnostic
+// for the compilation cache, the statement has an ordinary error, or only a warning, that the
+// build never printed. Seen with Xcode 26.6 and Warmbuild's settings; Xcode 27 printed the same
+// warning.
+const compilerCrashes = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  const crashes = new Map<string, CompilerCrash>();
+  for (const build of reports[0]!.builds) {
+    for (const crash of build.compilerCrashes ?? []) crashes.set(`${crash.file}:${crash.line}`, crash);
+  }
+  if (crashes.size === 0) return [];
+  const hidden = [...crashes.values()].filter((crash) => crash.hidesDiagnostic).length;
+  const items = [...crashes].slice(0, MAX_CRASH_ITEMS).map(([place, crash]) => ({
+    name: place,
+    value: crash.target ? `in ${crash.target}` : "target unknown",
+  }));
+  if (hidden === 0) {
+    return [
+      {
+        kind: "compiler-crash",
+        title: `The Swift compiler crashed in ${plural(crashes.size, "place")}`,
+        detail: "It crashed while type-checking these statements; the stack is in the build log.",
+        fix: "Simplify the statement, or build it with another Xcode to see whether the crash is its own.",
+        saveMs: null,
+        items,
+      },
+    ];
+  }
+  return [
+    {
+      kind: "compiler-crash",
+      title: `The Swift compiler crashed instead of printing ${plural(hidden, "diagnostic")}`,
+      detail:
+        "The compiler had an error, or only a warning, for these statements and crashed while " +
+        "recording it for the compilation cache, so the build failed without the message. Seen " +
+        "with Xcode 26; Xcode 27 prints it.",
+      fix:
+        "To read the message, run that xcodebuild once without Warmbuild's settings " +
+        "(env -u XCODE_XCCONFIG_FILE xcodebuild …; a setting on the command line does not " +
+        "override them), then fix the statement. Building with Xcode 27 avoids the crash.",
+      saveMs: null,
+      items,
+    },
+  ];
+};
+
 export const findings = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
   if (reports.length === 0) return [];
   const recent = reports.slice(0, 30);
@@ -395,6 +442,7 @@ export const findings = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
     ...moduleSplit(reports.slice(0, 60)),
     ...uncacheable(recent),
     ...packageFetch(recent),
+    ...compilerCrashes(recent),
   ].sort((a, b) => (b.saveMs ?? -1) - (a.saveMs ?? -1));
 };
 
