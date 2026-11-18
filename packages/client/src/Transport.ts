@@ -13,6 +13,7 @@ import type { CiReport } from "@warmbuild/api/CiReport";
 import type { TestKind, TestStat } from "@warmbuild/api/TestStats";
 import type { Insights } from "@warmbuild/api/WebApi";
 import { Context, Effect, FileSystem, Layer, Path, Redacted, Schema, Semaphore } from "effect";
+import { NodeHttpClient } from "@effect/platform-node";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { HttpApiClient, HttpApiMiddleware } from "effect/http-api";
 import { readCredentials, SecretStore } from "./Credentials.ts";
@@ -249,9 +250,13 @@ const makeHttpTransport = (baseUrl: string) =>
     };
   });
 
+// node:https rather than fetch: a build downloads gigabytes through this client, and fetch
+// spends about twice the CPU per byte on its web streams.
+const batchHttpClient = NodeHttpClient.layerNodeHttpOptions({ keepAlive: true });
+
 // The HTTP transport against the cache API, with the session token kept fresh.
 export const httpTransport = (baseUrl: string) =>
-  Layer.effect(Transport, makeHttpTransport(baseUrl)).pipe(Layer.provide(FetchHttpClient.layer));
+  Layer.effect(Transport, makeHttpTransport(baseUrl)).pipe(Layer.provide(batchHttpClient));
 
 // The transport for this environment's credentials (OIDC in GitHub Actions, else a token).
 export const environmentTransport = (baseUrl: string) =>

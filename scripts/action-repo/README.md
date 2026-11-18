@@ -183,6 +183,7 @@ and set it up at the [Warmbuild dashboard](https://warmbuild.dev) (early access)
 | `url` | the Warmbuild cache API | Cache API URL |
 | `token` | none | A Warmbuild API token, for runners without GitHub OIDC |
 | `workspace` | `$GITHUB_WORKSPACE` | The checkout directory, when `actions/checkout` uses `path:` |
+| `build` | the job's id | A name for this build, unique in the workflow, when one job runs several (a matrix), for example `${{ matrix.scheme }}`. On a fresh runner the cache fetches what the last build of the same name used before Xcode asks for it. |
 | `report` | `true` | `false` skips the CI report (summary and upload) |
 | `report-budget` | `90` | Seconds the post step may spend reading result bundles; the rest is skipped and named |
 | `typecheck` | `true` | `false` turns off type-check timing on pull requests (failures are reported either way) |

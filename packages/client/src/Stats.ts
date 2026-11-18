@@ -9,19 +9,27 @@ export const statNames = [
   "kvGets",
   "kvLocalHits",
   "kvRemoteHits",
-  "kvBundleHits",
   "kvMisses",
   "kvPuts",
   "remoteReads",
   "remoteWrites",
   "httpRequests",
   "httpFailures",
+  // Requests of reads and of uploads, the time they took added up, and the time during which at
+  // least one read was in flight: bytesDown over readBusyMs is what the link to the API gave.
+  "readRequests",
+  "readMs",
+  "readBusyMs",
+  "uploadRequests",
+  "uploadMs",
   "bytesDown",
   "bytesUp",
   "verifyFailures",
   "lostWrites",
   "deferred",
-  "bundlesWritten",
+  // Entries the preload brought before Xcode asked, and the time it took.
+  "preloadedEntries",
+  "preloadMs",
   "errors",
 ] as const;
 export type StatName = (typeof statNames)[number];

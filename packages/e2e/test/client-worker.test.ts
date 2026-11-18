@@ -139,7 +139,6 @@ describe("client against the cache API Worker", () => {
     writer.stop();
     const written = writer.stats();
     expect(written.lostWrites).toBe(0);
-    expect(written.bundlesWritten).toBe(ACTIONS);
 
     const reader = startServer(readerToken);
     const r = xcode(reader.socket);
@@ -164,11 +163,11 @@ describe("client against the cache API Worker", () => {
     r.close();
     reader.stop();
     const read = reader.stats();
-    expect(read.kvBundleHits).toBe(ACTIONS);
+    expect(read.kvRemoteHits).toBe(ACTIONS);
     expect(read.kvMisses).toBe(1);
     expect(read.casMisses).toBe(0);
-    // One remote read per entry: the bundle brings every object along.
-    expect(read.remoteReads).toBe(ACTIONS + 1);
+    // Every entry and the missing one are read, and each entry's objects after it.
+    expect(read.remoteReads).toBeGreaterThan(ACTIONS + 1);
     expect(read.remoteWrites).toBe(0);
   });
 
@@ -231,7 +230,7 @@ describe("client against the cache API Worker", () => {
     const post = spawnSync(process.execPath, [join(root, "action/post.mjs")], { env: { ...env, ...state }, encoding: "utf8" });
     expect(post.status).toBe(0);
     expect(readFileSync(files.GITHUB_STEP_SUMMARY!, "utf8")).toContain("### Warmbuild");
-    expect(JSON.parse(readFileSync(lines("GITHUB_OUTPUT").stats!, "utf8")).bundlesWritten).toBe(1);
+    expect(JSON.parse(readFileSync(lines("GITHUB_OUTPUT").stats!, "utf8")).remoteWrites).toBe(2);
   });
 
   it("the Action leaves the build alone when the server cannot start", () => {

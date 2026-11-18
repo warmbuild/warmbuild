@@ -53,9 +53,8 @@ A tenant at every default limit costs roughly 50 GB × $0.015 ≈ $0.75 of stora
 
 ## Levers if costs grow
 
-- Custom domain on every stage: the Workers Cache API turns repeat reads of objects and bundles
-  into edge hits (no R2 op).
-- Smaller bundles (`defaultBundleLimits` in `packages/client/src/Cas.ts`) trade storage for reads.
+- Custom domain on every stage: the Workers Cache API turns repeat reads of objects into edge
+  hits (no R2 op).
 - Per-region buckets (docs/architecture.md, Regions) cut latency, not cost: replication doubles
   storage and writes.
 - R2 Infrequent Access is a poor fit: reads cost more and there is a 30-day minimum against a

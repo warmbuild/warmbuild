@@ -191,7 +191,7 @@ export const cacheOf = Effect.fn("cacheOf")(function* (statsFile: string | undef
   if (!counters) return null;
   const count = (name: string) => counters[name] ?? 0;
   const cache: CiReport["cache"] = {
-    hits: count("kvLocalHits") + count("kvRemoteHits") + count("kvBundleHits"),
+    hits: count("kvLocalHits") + count("kvRemoteHits"),
     misses: count("kvMisses"),
     bytesDown: count("bytesDown"),
     bytesUp: count("bytesUp"),

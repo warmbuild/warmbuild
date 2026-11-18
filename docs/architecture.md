@@ -31,24 +31,33 @@ dashboard / admin ──▶ web Worker ──▶ D1 (tenants, tokens, rules, aud
 - R2 keys: `t/<tenantId>/o/<id>` (objects), `t/<tenantId>/k/<sha256(key)>` (action-cache entries),
   `t/<tenantId>/b/<sha256(key)>` (bundles). Tenants never share keys; there is no cross-tenant
   dedupe.
-- A **bundle** is written next to every KV entry: the entry's value plus every object it names
-  and, transitively, what those reference, up to 24 MB / 4096 objects. A hit then costs one R2
-  read instead of one per object. Objects stay individually addressable; when a bundle is
-  missing, `GetBundle` answers with the bare entry and the client fetches objects one by one.
-
-## Expiry invariant
-
-R2 lifecycle deletes everything under `t/` after 14 days (lifecycle rules filter by prefix only, so
-`t/<tenant>/k/` cannot have its own rule). KV entries and bundles older than 7 days are misses on
-read. A writer's put of an object that already exists re-uploads it when the stored copy is older
-than 7 days. An entry is served for at most 7 days after it was written, and each object it names
-was then at most 7 days old, so it lives at least 7 more: no KV entry outlives its objects.
-
-## Verify on read
-
-The client recomputes each object's id from the bytes that came back (single gets and every object
-in a bundle); a mismatch is a miss. The cache API also refuses an object put whose bytes do not
-hash to its id. Only KV entries can therefore be poisoned, and only writer sessions write them.
+- Xcode's value is one protobuf message (`value`) that names each output by the digest of Xcode's
+  own store and by the 32-byte id this server gave the object; its schema is not public, so the
+  client takes every place that reads as such an id field and keeps those that name a stored
+  object (`namedObjectIds` in `Cas.ts`).
+- On a remote hit the client fetches the objects the entry names, and what they reference,
+  without waiting for Xcode to ask for them one after another.
+- **Packing.** The client uploads an object as one byte naming the packing and the object
+  compressed with zstd, or as it is when that saves nothing (`packing.ts`, `PutPacked`, R2 key
+  `t/<tenantId>/z/<id>`). Compiler outputs about halve. The API cannot check a packed object
+  against its id; the client checks every one it reads, after unpacking. Entries of packing
+  clients are stored under a hash of their own (`entryKey` in `Cas.ts`), so a client that does
+  not pack never finds an entry whose objects it cannot read.
+- **Preload.** When a CI build stops, a session that may write stores the list of the entries the
+  build found or wrote, as one more entry under a key made of the repository, the workflow, the
+  build's name (the job's id, or the Action's `build` input for a matrix) and the ref. The next
+  build of that name reads the list when the server starts (its own ref's, else the pull
+  request's base branch's, else the default branch's) and fetches every listed entry with its
+  objects while Xcode is still planning, so lookups are answered from the runner's disk
+  (`preload.ts`).
+- Requests are small and many: a Worker waits for at most six store reads at once, so reads go
+  six to a request. Three kinds of request have separate limits and never share one: reads a
+  compile waits for, the preload's reads, and uploads. The API answers a request when all of its
+  operations are done, so a compile's read never waits for an upload or for the preload.
+- The API still serves **bundles** (`t/<tenantId>/b/`, an entry with its objects in one read) to
+  clients older than the preload; this client neither writes nor reads them. They made a fresh
+  runner slower: every object was uploaded and stored twice, and downloaded again in each bundle
+  that named it.
 
 ## The hot path
 
@@ -126,8 +135,7 @@ is one R2 bucket, `warmbuild-store-<region>-<stage>`, bound as `STORE_<REGION>`.
 - **Never break a build.** Per-request timeout, two retries, then a miss or a lost write. Not
   approved / over quota / switched off: the remote tier is off for 5 minutes, the build goes on
   locally. If the client cannot start, the Action outputs no cache flags.
-- **Ordering.** A KV entry and its bundle are uploaded only after every object they name is
-  uploaded; if any upload failed, the entry is not written.
+- **Ordering.** A KV entry is uploaded only after every object it names is uploaded; if any upload failed, the entry is not written.
 - **Paths.** Cache keys must not depend on where a checkout lives, so the compiler maps the
   checkout to `/tmp/warmbuild/src` (and build products to `/tmp/warmbuild/derived/…`), and the
   Action / `warmbuild run` symlinks `/tmp/warmbuild/src` to the checkout. `#filePath`, `#file` and

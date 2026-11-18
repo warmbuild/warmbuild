@@ -2,6 +2,7 @@ import { Deferred, Effect, FileSystem, Layer } from "effect";
 import { Cas } from "./Cas.ts";
 import { GrpcServer } from "./GrpcServer.ts";
 import { LocalStore } from "./LocalStore.ts";
+import { preloadLastBuild, preloadListedKeys, rememberBuild } from "./preload.ts";
 import { stopRequested } from "./process-signals.ts";
 import { defaultRemoteOptions, Remote } from "./Remote.ts";
 import { Stats } from "./Stats.ts";
@@ -24,7 +25,7 @@ export const serverLayer = (options: ServeOptions, transport?: Layer.Layer<Trans
     transport ?? httpTransport(options.url).pipe(Layer.provide(CredentialSource.fromEnv));
   const base = Layer.mergeAll(LocalStore.layer(options.dir), Stats.layer, remoteTransport);
   const remote = Remote.layer(defaultRemoteOptions).pipe(Layer.provide(base));
-  const cas = Cas.layer(undefined, { readOnly: options.readOnly === true }).pipe(
+  const cas = Cas.layer({ readOnly: options.readOnly === true }).pipe(
     Layer.provideMerge(Layer.mergeAll(base, remote)),
   );
   return GrpcServer.layer(options.socket, options.tagged).pipe(Layer.provideMerge(cas));
@@ -33,6 +34,8 @@ export const serverLayer = (options: ServeOptions, transport?: Layer.Layer<Trans
 // Uploads still queued after this are given up: a CI job must not wait on a slow network forever.
 const FLUSH_TIMEOUT = "120 seconds";
 const REPORT_TIMEOUT = "10 seconds";
+// The list of what the build used is small; a network that cannot take it in this long is down.
+const REMEMBER_TIMEOUT = "20 seconds";
 // How often the counters file is rewritten: `status` and the daemon read it about this often.
 const STATS_INTERVAL = "2 seconds";
 
@@ -55,7 +58,7 @@ const reportBuild = (startedAt: number) =>
     const transport = yield* Transport;
     const counters = (yield* Stats).snapshot();
     const report = transport.report({
-      hits: counters.kvLocalHits + counters.kvRemoteHits + counters.kvBundleHits,
+      hits: counters.kvLocalHits + counters.kvRemoteHits,
       misses: counters.kvMisses,
       durationMs: Date.now() - startedAt,
       remoteReads: counters.remoteReads,
@@ -84,9 +87,12 @@ export const serve = (
     const writeStats = yield* statsWriter(options.statsFile, (options.tagged?.size ?? 0) > 0);
     yield* writeStats.pipe(Effect.delay(STATS_INTERVAL), Effect.forever, Effect.forkDetach);
     yield* Effect.logInfo(`warmbuild: listening on ${address}, writer=${yield* cas.writer}`);
+    yield* Effect.forkDetach(preloadLastBuild);
+    yield* Effect.forkDetach(preloadListedKeys);
     yield* until;
     yield* Effect.logInfo("warmbuild: stopping, flushing uploads");
     yield* cas.flush(FLUSH_TIMEOUT);
+    yield* rememberBuild.pipe(Effect.timeout(REMEMBER_TIMEOUT), Effect.ignore);
     const counters = yield* reportBuild(startedAt);
     yield* writeStats;
     yield* Effect.logInfo(`warmbuild: stopped ${JSON.stringify(counters)}`);
