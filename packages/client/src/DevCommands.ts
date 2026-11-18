@@ -1,632 +1,1179 @@
-import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { Cause, Clock, Console, Effect, FileSystem, Option, Schedule } from "effect";
 import { readAccount } from "./Credentials.ts";
 import {
-  alive,
-  bundleHash,
-  daemonReady,
-  ownsPidFile,
-  readProjects,
-  readRunningHash,
-  writeReady,
-  writeRunningHash,
   AGENT_LABEL,
   agentPlistPath,
-  devPaths,
+  assignSlots,
+  bundleHash,
+  currentDevPaths,
+  daemonReady,
+  type DevPaths,
   gitCheckout,
   guiDomain,
   IDLE_MS,
-  readSeenBuilds,
-  seenBuildsPath,
-  type SeenBuild,
   install,
   launchAgentPlist,
+  launchAgentsDir,
   launchctl,
   linkRepo,
+  ownsPidFile,
   type ProjectScans,
-  readLastBuild,
   readConfig,
+  readLastBuild,
   readMode,
+  readProjects,
   readRepos,
-  updateConfig,
-  readStats,
-  scanLinked,
-  assignSlots,
+  readRunningHash,
+  readSeenBuilds,
   readSlots,
+  readStats,
   readWorktreeBuilds,
-  type SlotTracker,
-  trackSlots,
-  writeWorktreeBuilds,
   runningPid,
+  scanLinked,
+  type SeenBuild,
+  type SlotTable,
+  type SlotTracker,
   summarize,
   track,
+  trackSlots,
   type Tracker,
+  updateConfig,
   writeLastBuild,
   writeMode,
+  writeReady,
+  writeRunningHash,
+  writeSeenBuilds,
+  writeWorktreeBuilds,
   writeXcconfig,
   xcconfigEnabled,
-  type DevPaths,
 } from "./Dev.ts";
-import { compilersRunning, type RunningBuild, runningXcodebuilds, worktreeOfBuild } from "./LocalBuilds.ts";
-import { update, updateDue } from "./Update.ts";
 import { type Check, diagnose, firstProblem, formatChecks, lowHitRate } from "./Doctor.ts";
-import { resolve } from "node:path";
+import { home, launchdServiceName, searchPath } from "./environment-variables.ts";
+import { removeIfPresent, readTextIfPresent } from "./files.ts";
 import { linkSourceRoot, SOURCE_ROOT } from "./Flags.ts";
-import { repoOf } from "./Worktrees.ts";
-import { describePlan, ensureProjectInclude, harmfulOverrides, INCLUDE_LINE, type IncludeScans, packagesNote, syncLinkedIncludes } from "./ProjectInclude.ts";
+import {
+  compilersRunning,
+  type RunningBuild,
+  runningXcodebuilds,
+  worktreeOfBuild,
+} from "./LocalBuilds.ts";
+import { isAlive, sendSignal, exitProcess } from "./process-signals.ts";
+import {
+  describePlan,
+  ensureProjectInclude,
+  harmfulOverrides,
+  INCLUDE_LINE,
+  type IncludeScans,
+  packagesNote,
+  type Plan,
+  syncLinkedIncludes,
+} from "./ProjectInclude.ts";
 import { STEP_NAME } from "./Reminder.ts";
+import { outputIfSucceeds, spawnDetached } from "./run-command.ts";
+import { selftest } from "./Selftest.ts";
+import { supervise } from "./Supervisor.ts";
 import { addProjectSetup } from "./TeamCommands.ts";
-
-const repoCommonDir = (dir: string) => repoOf(dir)?.commonDir;
-import { runOnNode } from "./run-on-node.ts";
-import { selftest as selftestEffect } from "./Selftest.ts";
-import { supervise as superviseEffect } from "./Supervisor.ts";
-
-const selftest = (socket: string, timeoutMs?: number) => runOnNode(selftestEffect(socket, timeoutMs));
-const supervise = (serveArgs: ReadonlyArray<string>) => runOnNode(superviseEffect(serveArgs));
+import { update, updateDue } from "./Update.ts";
 import { VERSION } from "./Version.ts";
+import { type Repo, repoOf } from "./Worktrees.ts";
 
-type Print = (line: string) => void;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const isMac = process.platform === "darwin";
 // How long a selftest call may take: on a Mac under heavy load (swapping, load average in the
 // hundreds) a healthy server can take seconds to answer.
 const SELFTEST_MS = 10_000;
+// `status` answers at once; a server that takes longer counts as off there.
+const STATUS_SELFTEST_MS = 2000;
+// How often the daemon looks at its server, its counters and the running builds.
+const TICK = "2 seconds";
 // How often the daemon lists the linked repositories' worktrees and projects into the xcconfig
 // (`start` and `link` also write it at once), and looks for running xcodebuilds.
 const SCAN_MS = 5_000;
+// How often the daemon asks whether the daily update check is due.
+const UPDATE_CHECK_MS = 10 * 60_000;
+// How often the daemon looks for a new bundle installed beside it.
+const BUNDLE_CHECK_MS = 30_000;
+// `builds-seen.json` keeps this many builds: enough for doctor to find the last one per worktree.
+const SEEN_BUILDS_KEPT = 40;
+
+const selftestFor = (timeoutMs: number) => (socket: string) =>
+  Effect.scoped(selftest(socket, timeoutMs));
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+// ---- the daemon
+
+interface BuildWatch {
+  readonly paths: DevPaths;
+  readonly worktrees: ReadonlyArray<string>;
+  readonly running: ReadonlyArray<RunningBuild>;
+  // The builds running at the last look, by pid.
+  readonly seen: Map<number, SeenBuild>;
+  readonly slots: Readonly<SlotTable>;
+}
+
+// Whether a finished build's worktree asked the cache anything while it ran. Undefined when the
+// worktree has no socket of its own, so it cannot be told.
+const askedDuring = (
+  build: SeenBuild,
+  builds: Readonly<Record<string, { readonly endedAt: number }>>,
+  slots: Readonly<SlotTable>,
+) => {
+  const counted = build.worktree !== undefined && slots[build.worktree] !== undefined;
+  if (!counted) return undefined;
+  const last = builds[build.worktree!];
+  return last !== undefined && last.endedAt >= build.startedAt;
+};
+
+const finishGoneBuilds = (watch: BuildWatch, now: number) =>
+  Effect.gen(function* () {
+    const runningPids = new Set(watch.running.map((build) => build.pid));
+    const gone = [...watch.seen.values()].filter((build) => !runningPids.has(build.pid));
+    if (gone.length === 0) return [];
+    const builds = yield* readWorktreeBuilds(watch.paths);
+    for (const build of gone) watch.seen.delete(build.pid);
+    return gone.map(
+      (build): SeenBuild => ({
+        ...build,
+        endedAt: now,
+        asked: askedDuring(build, builds, watch.slots),
+      }),
+    );
+  });
+
+const absoluteDerivedData = (build: RunningBuild) =>
+  build.derivedData && build.cwd ? resolve(build.cwd, build.derivedData) : build.derivedData;
+
+// Records builds that started since the last look; returns the worktree of the newest one.
+const recordNewBuilds = (watch: BuildWatch, now: number) => {
+  const started = watch.running.filter((build) => !watch.seen.has(build.pid));
+  let newest: string | undefined;
+  for (const build of started) {
+    const worktree = worktreeOfBuild(build, watch.worktrees);
+    watch.seen.set(build.pid, {
+      pid: build.pid,
+      worktree,
+      project: build.project,
+      derivedData: absoluteDerivedData(build),
+      xcconfigEnv: build.xcconfigEnv,
+      startedAt: now,
+    });
+    newest = worktree ?? newest;
+  }
+  return { started: started.length, newest };
+};
 
 // Points /tmp/warmbuild/src at the checkout of the newest xcodebuild running in a linked worktree
-// (keys do not depend on the link, but #filePath and the debugger follow it), and records the builds.
-const watchBuilds = (paths: DevPaths, worktrees: ReadonlyArray<string>, running: ReadonlyArray<RunningBuild>, seen: Map<number, SeenBuild>, slots: Readonly<Record<string, number>>) => {
-  let changed = false;
-  let newest: string | undefined;
-  const now = Date.now();
-  const finished: Array<SeenBuild> = [];
-  for (const [pid, b] of [...seen]) {
-    if (running.some((r) => r.pid === pid)) continue;
-    seen.delete(pid);
-    const built = b.worktree ? readWorktreeBuilds(paths)[b.worktree] : undefined;
-    const counted = b.worktree !== undefined && slots[b.worktree] !== undefined;
-    finished.push({ ...b, endedAt: now, asked: counted ? built !== undefined && built.endedAt >= b.startedAt : undefined });
-  }
-  for (const r of running) {
-    if (seen.has(r.pid)) continue;
-    const worktree = worktreeOfBuild(r, worktrees);
-    seen.set(r.pid, { pid: r.pid, worktree, project: r.project, derivedData: r.derivedData && r.cwd ? resolve(r.cwd, r.derivedData) : r.derivedData, xcconfigEnv: r.xcconfigEnv, startedAt: now });
-    newest = worktree ?? newest;
-    changed = true;
-  }
-  if (newest && !/\s/.test(newest)) linkSourceRoot(newest);
-  if (changed || finished.length) {
-    const kept = readSeenBuilds(paths).filter((b) => b.endedAt !== undefined);
-    const all = [...kept, ...finished, ...seen.values()].slice(-40);
-    writeFileSync(seenBuildsPath(paths), JSON.stringify(all));
-  }
-};
+// (keys do not depend on the link, but #filePath and the debugger follow it), and records the
+// builds.
+const watchBuilds = (watch: BuildWatch) =>
+  Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const finished = yield* finishGoneBuilds(watch, now);
+    const { started, newest } = recordNewBuilds(watch, now);
+    if (newest && !/\s/.test(newest)) yield* linkSourceRoot(newest);
+    if (started === 0 && finished.length === 0) return;
+    const kept = (yield* readSeenBuilds(watch.paths)).filter(
+      (build) => build.endedAt !== undefined,
+    );
+    const all = [...kept, ...finished, ...watch.seen.values()].slice(-SEEN_BUILDS_KEPT);
+    yield* writeSeenBuilds(watch.paths, all);
+  });
+
+interface DaemonOptions {
+  readonly url: string;
+  readonly write: boolean;
+}
+
+// What the daemon's loop remembers from one tick to the next.
+interface DaemonState {
+  readonly paths: DevPaths;
+  readonly options: DaemonOptions;
+  readonly url: string;
+  // The bundle this daemon runs.
+  readonly bundle: string;
+  enabled: boolean;
+  scannedAt: number;
+  readonly scans: ProjectScans;
+  readonly includeScans: IncludeScans;
+  worktrees: ReadonlyArray<string>;
+  readonly seen: Map<number, SeenBuild>;
+  running: ReadonlyArray<RunningBuild>;
+  // Self-update: the daily check installs a newer bundle; the daemon restarts on it between
+  // builds.
+  updating: boolean;
+  updateCheckedAt: number;
+  bundleCheckedAt: number;
+  restartPending: boolean;
+  restarting: boolean;
+  slots: SlotTable;
+  readonly slotTracker: SlotTracker;
+  readonly tracker: Tracker;
+}
+
+const modeName = (write: boolean) => (write ? "read-write" : "read-only");
+
+// Points builds at the server once it answers, with the projects and slots last found: scanning
+// many worktrees on a busy Mac can take minutes, and the next scan refreshes them.
+const enableOnceServing = (state: DaemonState) =>
+  Effect.gen(function* () {
+    if (state.enabled) return;
+    if (!(yield* selftestFor(SELFTEST_MS)(state.paths.socket))) return;
+    state.enabled = true;
+    state.scannedAt = 0;
+    const { paths } = state;
+    yield* writeXcconfig(paths, true, yield* readProjects(paths), yield* readSlots(paths));
+    yield* writeReady(paths, { pid: process.pid, bundle: state.bundle });
+    const mode = modeName(state.options.write);
+    yield* Console.log(`warmbuild: serving on ${paths.socket} (${mode}), ${state.url}`);
+  });
+
+const rescanWorktrees = (state: DaemonState, now: number) =>
+  Effect.gen(function* () {
+    if (!state.enabled || now - state.scannedAt < SCAN_MS) return;
+    state.scannedAt = now;
+    const linked = yield* scanLinked(state.paths, state.scans);
+    state.worktrees = linked.worktrees;
+    state.slots = yield* assignSlots(state.paths, state.worktrees);
+    yield* writeXcconfig(state.paths, true, linked.projects, state.slots);
+    // warmbuild.local.xcconfig in every worktree whose project includes it (new worktrees too).
+    yield* syncLinkedIncludes(state.worktrees, state.paths.xcconfig, state.includeScans);
+  });
+
+const updateOutcome = (state: DaemonState) =>
+  update(state.paths).pipe(
+    Effect.flatMap((result) =>
+      Console.log(
+        result.kind === "installed"
+          ? `warmbuild: installed ${result.to} (sha256 ${result.sha256}); restarting on it ` +
+              "between builds"
+          : `warmbuild: ${result.version} is the latest release`,
+      ),
+    ),
+    Effect.catch((error) => Console.error(`warmbuild: update check failed: ${error.message}`)),
+    Effect.ensuring(
+      Effect.sync(() => {
+        state.updating = false;
+      }),
+    ),
+  );
+
+// The daily update check, in the background: a slow download must not hold up the loop.
+const checkForUpdate = (state: DaemonState, now: number) =>
+  Effect.gen(function* () {
+    if (state.updating || now - state.updateCheckedAt <= UPDATE_CHECK_MS) return;
+    state.updateCheckedAt = now;
+    const config = yield* readConfig(state.paths);
+    if (config.autoUpdate === false || !(yield* updateDue(state.paths))) return;
+    state.updating = true;
+    yield* Effect.forkDetach(updateOutcome(state));
+  });
+
+// A new bundle (the daily update, warmbuild update, or install.sh): restart on it once no build
+// runs.
+const noticeNewBundle = (state: DaemonState, now: number) =>
+  Effect.gen(function* () {
+    if (state.restartPending || now - state.bundleCheckedAt <= BUNDLE_CHECK_MS) return;
+    state.bundleCheckedAt = now;
+    const installed = yield* bundleHash(state.paths);
+    if (installed && installed !== state.bundle) state.restartPending = true;
+  });
+
+const buildsQuiet = (state: DaemonState, now: number) =>
+  Effect.gen(function* () {
+    if (state.running.length > 0 || now - state.tracker.changedAt <= IDLE_MS) return false;
+    return !(isMac && (yield* compilersRunning));
+  });
+
+// Stops this daemon's server with SIGTERM; the daemon then starts the new bundle.
+const restartWhenQuiet = (state: DaemonState, now: number) =>
+  Effect.gen(function* () {
+    if (!state.restartPending || state.restarting || !state.enabled) return;
+    if (!(yield* buildsQuiet(state, now))) return;
+    state.restarting = true;
+    yield* Console.log("warmbuild: restarting on the new version (no build is running)");
+    yield* sendSignal(process.pid, "SIGTERM");
+  });
+
+const slotOwners = (slots: Readonly<SlotTable>) =>
+  new Map(Object.entries(slots).map(([worktree, slot]) => [String(slot), worktree]));
+
+const recordCounters = (state: DaemonState, now: number) =>
+  Effect.gen(function* () {
+    const stats = yield* readStats(state.paths);
+    if (!stats) return;
+    const lastChanged = track(state.tracker, stats, now);
+    if (lastChanged && state.tracker.last) yield* writeLastBuild(state.paths, state.tracker.last);
+    const changed = stats.tags ? trackSlots(state.slotTracker, stats.tags, now) : [];
+    if (changed.length === 0) return;
+    const owners = slotOwners(state.slots);
+    const builds = yield* readWorktreeBuilds(state.paths);
+    for (const tag of changed) {
+      const worktree = owners.get(tag);
+      const build = state.slotTracker.slots.get(tag)?.build;
+      if (worktree && build) builds[worktree] = build;
+    }
+    yield* writeWorktreeBuilds(state.paths, builds);
+  });
+
+const watchRunningBuilds = (state: DaemonState) =>
+  Effect.gen(function* () {
+    if (!isMac) return;
+    state.running = yield* runningXcodebuilds;
+    if (!state.enabled) return;
+    yield* watchBuilds({
+      paths: state.paths,
+      worktrees: state.worktrees,
+      running: state.running,
+      seen: state.seen,
+      slots: state.slots,
+    });
+  });
+
+const tick = (state: DaemonState) =>
+  Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    yield* enableOnceServing(state);
+    yield* rescanWorktrees(state, now);
+    yield* watchRunningBuilds(state);
+    yield* checkForUpdate(state, now);
+    yield* noticeNewBundle(state, now);
+    yield* restartWhenQuiet(state, now);
+    yield* recordCounters(state, now);
+  }).pipe(
+    Effect.catchCause((cause) => Console.error(`warmbuild: ${messageOf(Cause.squash(cause))}`)),
+  );
+
+const serveArgs = (paths: DevPaths, url: string, write: boolean) => [
+  "--socket",
+  paths.socket,
+  "--dir",
+  paths.store,
+  "--url",
+  url,
+  "--stats",
+  paths.stats,
+  "--slots",
+  paths.slots,
+  ...(write ? [] : ["--read-only"]),
+];
+
+const daemonArgs = (paths: DevPaths, write: boolean) => [
+  paths.bundle,
+  "daemon",
+  ...(write ? ["--write"] : []),
+];
+
+// Only this user may read the home.
+const HOME_MODE = 0o700;
 
 // The home holds the socket, the log and the compiled results of private source: this user's only.
-const privateDir = (dir: string) => {
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  try {
-    chmodSync(dir, 0o700);
-  } catch {
+const makePrivateDirectory = (directory: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const options = { recursive: true, mode: HOME_MODE };
+    yield* fileSystem.makeDirectory(directory, options).pipe(Effect.orDie);
     // Not ours to change (a WARMBUILD_HOME someone else set up): leave it.
+    yield* fileSystem.chmod(directory, HOME_MODE).pipe(Effect.ignore);
+  });
+
+const prepareDaemon = (paths: DevPaths) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    yield* makePrivateDirectory(paths.home);
+    yield* fileSystem.writeFileString(paths.pid, String(process.pid)).pipe(Effect.orDie);
+    yield* removeIfPresent(paths.ready);
+    yield* removeIfPresent(paths.stats);
+    const bundle = yield* bundleHash(paths);
+    yield* writeRunningHash(paths, bundle);
+    // launchctl setenv does not survive a reboot; the LaunchAgent sets it again at every login.
+    if (isMac) yield* launchctl(["setenv", "XCODE_XCCONFIG_FILE", paths.xcconfig]);
+    yield* removeIfPresent(paths.worktreeBuilds);
+    return bundle;
+  });
+
+const initialState = (
+  paths: DevPaths,
+  options: DaemonOptions,
+  url: string,
+  bundle: string,
+  now: number,
+): DaemonState => ({
+  paths,
+  options,
+  url,
+  bundle,
+  enabled: false,
+  scannedAt: 0,
+  scans: new Map(),
+  includeScans: new Map(),
+  worktrees: [],
+  seen: new Map(),
+  running: [],
+  updating: false,
+  updateCheckedAt: 0,
+  bundleCheckedAt: now,
+  restartPending: false,
+  restarting: false,
+  slots: {},
+  slotTracker: { slots: new Map() },
+  tracker: { changedAt: 0 },
+});
+
+// A newer daemon that replaced this one owns the xcconfig and the pid file now.
+const releaseIfOwner = (paths: DevPaths) =>
+  Effect.gen(function* () {
+    if (!(yield* ownsPidFile(paths))) return;
+    yield* writeXcconfig(paths, false);
+    yield* removeIfPresent(paths.ready);
+    yield* removeIfPresent(paths.pid);
+  });
+
+// launchd starts the LaunchAgent again by itself (KeepAlive); without it, start the new bundle
+// here.
+const startNewBundle = (state: DaemonState) =>
+  Effect.gen(function* () {
+    if ((yield* launchdServiceName) === AGENT_LABEL) return;
+    const args = daemonArgs(state.paths, state.options.write);
+    yield* spawnDetached(process.execPath, args, state.paths.log).pipe(Effect.ignore);
+  });
+
+// The LaunchAgent's process: supervises the cache server and keeps the xcconfig, the slots and
+// the build records up to date. Exits with the server's exit code.
+export const runDaemon = Effect.fn("runDaemon")(function* (options: DaemonOptions) {
+  const paths = yield* currentDevPaths;
+  const bundle = yield* prepareDaemon(paths);
+  const account = yield* readAccount();
+  const url = account?.cacheUrl || options.url;
+  const state = initialState(paths, options, url, bundle, yield* Clock.currentTimeMillis);
+  const code = yield* Effect.scoped(
+    Effect.gen(function* () {
+      // Interruptible, though the daemon command runs uninterruptibly: the loop ends with the
+      // scope.
+      const loop = Effect.repeat(tick(state), Schedule.fixed(TICK));
+      yield* Effect.forkScoped(Effect.interruptible(loop));
+      return yield* supervise(serveArgs(paths, url, options.write));
+    }),
+  );
+  yield* releaseIfOwner(paths);
+  if (state.restarting) {
+    yield* startNewBundle(state);
+    return yield* exitProcess(0);
   }
-};
+  return yield* exitProcess(code);
+});
 
-export const runDaemon = async (options: { readonly url: string; readonly write: boolean }) => {
-  const paths = devPaths();
-  privateDir(paths.home);
-  writeFileSync(paths.pid, String(process.pid));
-  rmSync(paths.ready, { force: true });
-  rmSync(paths.stats, { force: true });
-  const bundle = bundleHash(paths);
-  writeRunningHash(paths, bundle);
-  // launchctl setenv does not survive a reboot; the LaunchAgent sets it again at every login.
-  if (isMac) launchctl(["setenv", "XCODE_XCCONFIG_FILE", paths.xcconfig]);
-  const url = readAccount()?.cacheUrl || options.url;
-  rmSync(paths.worktreeBuilds, { force: true });
-  const done = supervise([
-    "--socket",
-    paths.socket,
-    "--dir",
-    paths.store,
-    "--url",
-    url,
-    "--stats",
-    paths.stats,
-    "--slots",
-    paths.slots,
-    ...(options.write ? [] : ["--read-only"]),
-  ]);
+// ---- start, stop, link
 
-  let enabled = false;
-  let scannedAt = 0;
-  const scans: ProjectScans = new Map();
-  const includeScans: IncludeScans = new Map();
-  let worktrees: ReadonlyArray<string> = [];
-  const seen = new Map<number, SeenBuild>();
-  let running: ReadonlyArray<RunningBuild> = [];
-  // Self-update: the daily check installs a newer bundle; the daemon restarts on it between builds.
-  let updating = false;
-  let updateCheckedAt = 0;
-  let bundleCheckedAt = Date.now();
-  let restartPending = false;
-  let restarting = false;
-  let slots: Record<string, number> = {};
-  const slotTracker: SlotTracker = { slots: new Map() };
-  const tracker: Tracker = { changedAt: 0 };
-  let busy = false;
-  const tick = async () => {
-    if (busy) return;
-    busy = true;
-    try {
-      const now = Date.now();
-      if (!enabled && (await selftest(paths.socket, SELFTEST_MS))) {
-        enabled = true;
-        scannedAt = 0;
-        // Point builds at the server at once, with the projects and slots last found: scanning many
-        // worktrees on a busy Mac can take minutes, and the scan below refreshes them.
-        writeXcconfig(paths, true, readProjects(paths), readSlots(paths));
-        writeReady(paths, { pid: process.pid, bundle });
-        console.log(`warmbuild: serving on ${paths.socket} (${options.write ? "read-write" : "read-only"}), ${url}`);
-      }
-      if (enabled && now - scannedAt >= SCAN_MS) {
-        scannedAt = now;
-        const linked = scanLinked(paths, scans, now);
-        worktrees = linked.worktrees;
-        slots = assignSlots(paths, worktrees);
-        writeXcconfig(paths, true, linked.projects, slots);
-        // warmbuild.local.xcconfig in every worktree whose project includes it (new worktrees too).
-        syncLinkedIncludes(worktrees, paths.xcconfig, includeScans, now);
-      }
-      if (isMac) running = runningXcodebuilds();
-      if (enabled && isMac) watchBuilds(paths, worktrees, running, seen, slots);
-      if (!updating && now - updateCheckedAt > 10 * 60_000) {
-        updateCheckedAt = now;
-        if (readConfig(paths).autoUpdate !== false && updateDue(paths, now)) {
-          updating = true;
-          update(paths)
-            .then((r) => console.log(r.kind === "installed" ? `warmbuild: installed ${r.to} (sha256 ${r.sha256}); restarting on it between builds` : `warmbuild: ${r.version} is the latest release`))
-            .catch((e) => console.error(`warmbuild: update check failed: ${e instanceof Error ? e.message : String(e)}`))
-            .finally(() => (updating = false));
-        }
-      }
-      // A new bundle (the daily update, warmbuild update, or install.sh): restart on it once no build runs.
-      if (!restartPending && now - bundleCheckedAt > 30_000) {
-        bundleCheckedAt = now;
-        const installed = bundleHash(paths);
-        if (installed && installed !== bundle) restartPending = true;
-      }
-      if (restartPending && !restarting && enabled && running.length === 0 && now - tracker.changedAt > IDLE_MS && !(isMac && compilersRunning())) {
-        restarting = true;
-        console.log("warmbuild: restarting on the new version (no build is running)");
-        process.kill(process.pid, "SIGTERM");
-      }
-      const stats = readStats(paths);
-      if (stats && track(tracker, stats, now) && tracker.last) writeLastBuild(paths, tracker.last);
-      const changed = stats?.tags ? trackSlots(slotTracker, stats.tags, now) : [];
-      if (changed.length) {
-        const bySlot = new Map(Object.entries(slots).map(([w, n]) => [String(n), w]));
-        const builds = readWorktreeBuilds(paths);
-        for (const tag of changed) {
-          const w = bySlot.get(tag);
-          const b = slotTracker.slots.get(tag)?.build;
-          if (w && b) builds[w] = b;
-        }
-        writeWorktreeBuilds(paths, builds);
-      }
-    } catch (e) {
-      console.error(`warmbuild: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      busy = false;
+// How often `start` and `stop` look whether a process is gone or the daemon is ready.
+const POLL = "500 millis";
+// The server flushes before it exits; with read-only that is quick, with a large upload not.
+const DAEMON_EXIT_MS = 150_000;
+const KILLED_EXIT_MS = 10_000;
+const STRAY_EXIT_MS = 15_000;
+const PGREP_TIMEOUT = "10 seconds";
+// launchctl bootstrap fails now and then right after a bootout; it works on a later try.
+const BOOTSTRAP_ATTEMPTS = 5;
+const BOOTSTRAP_RETRY = "1 second";
+
+const waitUntil = <R>(ms: number, check: Effect.Effect<boolean, never, R>) =>
+  Effect.gen(function* () {
+    const deadline = (yield* Clock.currentTimeMillis) + ms;
+    while ((yield* Clock.currentTimeMillis) < deadline) {
+      if (yield* check) return true;
+      yield* Effect.sleep(POLL);
     }
-  };
-  const timer = setInterval(() => void tick(), 2000);
-  void tick();
-  const code = await done;
-  clearInterval(timer);
-  // A newer daemon that replaced this one owns the xcconfig and the pid file now.
-  if (ownsPidFile(paths)) {
-    writeXcconfig(paths, false);
-    rmSync(paths.ready, { force: true });
-    rmSync(paths.pid, { force: true });
-  }
-  if (restarting) {
-    // launchd starts the LaunchAgent again by itself (KeepAlive); without it, start the new bundle here.
-    if (process.env.XPC_SERVICE_NAME !== AGENT_LABEL) {
-      const out = openSync(paths.log, "a");
-      spawn(process.execPath, [paths.bundle, "daemon", ...(options.write ? ["--write"] : [])], { detached: true, stdio: ["ignore", out, out] }).unref();
-      closeSync(out);
-    }
-    process.exit(0);
-  }
-  process.exit(code);
-};
+    return false;
+  });
 
-const waitUntil = async (ms: number, check: () => Promise<boolean> | boolean) => {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    if (await check()) return true;
-    await sleep(500);
-  }
-  return false;
-};
+const gone = (pid: number) => Effect.map(isAlive(pid), (alive) => !alive);
 
-const kill = (pid: number, signal: NodeJS.Signals) => {
-  try {
-    process.kill(pid, signal);
-  } catch {}
-};
+const allGone = (pids: ReadonlyArray<number>) =>
+  Effect.map(Effect.forEach(pids, isAlive), (alive) => !alive.includes(true));
+
+const signalAll = (pids: ReadonlyArray<number>, signal: "SIGTERM" | "SIGKILL") =>
+  Effect.forEach(pids, (pid) => sendSignal(pid, signal), { discard: true });
 
 // `serve` processes on this Mac's socket that no daemon stops any more: an older daemon's server
 // left behind when the daemon was killed.
 const strayServers = (paths: DevPaths) =>
-  (spawnSync("pgrep", ["-f", `serve --socket ${paths.socket}`], { encoding: "utf8", timeout: 10_000 }).stdout ?? "")
-    .split("\n")
-    .map(Number)
-    .filter((p) => Number.isInteger(p) && p > 0 && p !== process.pid);
+  Effect.gen(function* () {
+    const output = yield* outputIfSucceeds("pgrep", ["-f", `serve --socket ${paths.socket}`], {
+      timeout: PGREP_TIMEOUT,
+    });
+    return (output ?? "")
+      .split("\n")
+      .map(Number)
+      .filter((pid) => Number.isInteger(pid) && pid > 0 && pid !== process.pid);
+  });
+
+const stopDaemon = (pid: number) =>
+  Effect.gen(function* () {
+    yield* sendSignal(pid, "SIGTERM");
+    if (yield* waitUntil(DAEMON_EXIT_MS, gone(pid))) return;
+    // Its process group holds its server too.
+    yield* sendSignal(-pid, "SIGKILL");
+    yield* sendSignal(pid, "SIGKILL");
+    yield* waitUntil(KILLED_EXIT_MS, gone(pid));
+  });
 
 // Stops the running daemon, whichever version it is, and waits until it and its server are gone.
-const stopRunning = async (paths: DevPaths) => {
-  const pid = runningPid(paths);
-  if (isMac) launchctl(["bootout", `${guiDomain()}/${AGENT_LABEL}`]);
-  if (pid) {
-    kill(pid, "SIGTERM");
-    // The server flushes before it exits; with read-only that is quick.
-    if (!(await waitUntil(150_000, () => !alive(pid)))) {
-      // Its process group holds its server too.
-      kill(-pid, "SIGKILL");
-      kill(pid, "SIGKILL");
-      await waitUntil(10_000, () => !alive(pid));
-    }
-  }
-  const stray = strayServers(paths);
-  for (const p of stray) kill(p, "SIGTERM");
-  if (!(await waitUntil(15_000, () => stray.every((p) => !alive(p))))) for (const p of stray) kill(p, "SIGKILL");
-  rmSync(paths.ready, { force: true });
-  if (runningPid(paths) === undefined) rmSync(paths.pid, { force: true });
-};
+const stopRunning = (paths: DevPaths) =>
+  Effect.gen(function* () {
+    const pid = yield* runningPid(paths);
+    if (isMac) yield* launchctl(["bootout", `${guiDomain()}/${AGENT_LABEL}`]);
+    if (pid) yield* stopDaemon(pid);
+    const stray = yield* strayServers(paths);
+    yield* signalAll(stray, "SIGTERM");
+    if (!(yield* waitUntil(STRAY_EXIT_MS, allGone(stray)))) yield* signalAll(stray, "SIGKILL");
+    yield* removeIfPresent(paths.ready);
+    if ((yield* runningPid(paths)) === undefined) yield* removeIfPresent(paths.pid);
+  });
 
-// Waits for the daemon's ready signal for as long as a daemon is alive to give it: a busy Mac can
-// take minutes to start node, the server and the first scan. Gives up after `maxMs`, or when no
-// daemon has been running for `deadMs`.
-export const waitForDaemon = async (
+export interface WaitOptions {
+  // Gives up (still starting) after this long.
+  readonly maxMs?: number;
+  // Gives up (dead) once no daemon has run for this long.
+  readonly deadMs?: number;
+  // Says that it waits after this long.
+  readonly noticeMs?: number;
+  readonly pollMs?: number;
+  readonly answers?: (socket: string) => Effect.Effect<boolean>;
+}
+
+// A busy Mac can take minutes to start node, the server and the first scan.
+const WAIT_MAX_MS = 15 * 60_000;
+const WAIT_DEAD_MS = 120_000;
+const WAIT_NOTICE_MS = 30_000;
+const WAIT_POLL_MS = 500;
+
+const STILL_STARTING =
+  "warmbuild: the cache server is still starting (this Mac is busy); waiting for it…";
+
+// Waits for the daemon's ready signal for as long as a daemon is alive to give it. Gives up after
+// `maxMs`, or when no daemon has been running for `deadMs`.
+export const waitForDaemon = Effect.fn("waitForDaemon")(function* (
   paths: DevPaths,
-  print: Print,
-  options: {
-    readonly maxMs?: number;
-    readonly deadMs?: number;
-    readonly noticeMs?: number;
-    readonly pollMs?: number;
-    readonly answers?: (socket: string) => Promise<boolean>;
-  } = {},
-): Promise<"ready" | "starting" | "dead"> => {
-  const { maxMs = 15 * 60_000, deadMs = 120_000, noticeMs = 30_000, pollMs = 500, answers = (socket) => selftest(socket, SELFTEST_MS) } = options;
-  const bundle = bundleHash(paths);
-  const started = Date.now();
+  options: WaitOptions = {},
+) {
+  const maxMs = options.maxMs ?? WAIT_MAX_MS;
+  const deadMs = options.deadMs ?? WAIT_DEAD_MS;
+  const noticeMs = options.noticeMs ?? WAIT_NOTICE_MS;
+  const pollMs = options.pollMs ?? WAIT_POLL_MS;
+  const answers = options.answers ?? selftestFor(SELFTEST_MS);
+  const bundle = yield* bundleHash(paths);
+  const started = yield* Clock.currentTimeMillis;
   let seenAt = started;
   let noticed = false;
-  for (;;) {
-    const now = Date.now();
-    if (runningPid(paths) !== undefined) seenAt = now;
-    if (daemonReady(paths, bundle) && (await answers(paths.socket))) return "ready";
-    if (now - seenAt > deadMs) return "dead";
-    if (now - started > maxMs) return "starting";
+  while (true) {
+    const now = yield* Clock.currentTimeMillis;
+    if ((yield* runningPid(paths)) !== undefined) seenAt = now;
+    const ready = (yield* daemonReady(paths, bundle)) && (yield* answers(paths.socket));
+    if (ready) return "ready" as const;
+    if (now - seenAt > deadMs) return "dead" as const;
+    if (now - started > maxMs) return "starting" as const;
     if (!noticed && now - started > noticeMs) {
       noticed = true;
-      print("warmbuild: the cache server is still starting (this Mac is busy); waiting for it…");
+      yield* Console.log(STILL_STARTING);
     }
-    await sleep(pollMs);
+    yield* Effect.sleep(pollMs);
   }
-};
+});
 
 // Adds this repository (all its worktrees) to the mapped ones and points the link here.
-const linkHere = (paths: DevPaths, dir: string, print: Print) => {
-  const repo = linkRepo(paths, dir);
-  if (!repo) return undefined;
-  const link = linkSourceRoot(repo.checkout);
-  if (!link.linked) print(`warmbuild: could not link ${SOURCE_ROOT} (${link.reason}); #filePath and the debugger will not find sources`);
-  if (/\s/.test(repo.checkout)) print(`warmbuild: ${repo.checkout} has a space in its path; Xcode's prefix maps cannot hold it, so its keys will not match CI`);
-  return repo;
-};
+const linkHere = (paths: DevPaths, dir: string) =>
+  Effect.gen(function* () {
+    const repo = yield* linkRepo(paths, dir);
+    if (!repo) return undefined;
+    const link = yield* linkSourceRoot(repo.checkout);
+    if (!link.linked) {
+      yield* Console.log(
+        `warmbuild: could not link ${SOURCE_ROOT} (${link.reason}); #filePath and the ` +
+          "debugger will not find sources",
+      );
+    }
+    if (/\s/.test(repo.checkout)) {
+      yield* Console.log(
+        `warmbuild: ${repo.checkout} has a space in its path; Xcode's prefix maps cannot hold ` +
+          "it, so its keys will not match CI",
+      );
+    }
+    return repo;
+  });
 
-const worktreesShare = (worktree: string, repo: { readonly commonDir: string } | undefined) => repo !== undefined && repoCommonDir(worktree) === repo.commonDir;
+const sharesRepository = (worktree: string, repo: Repo) =>
+  Effect.map(repoOf(worktree), (other) => other?.commonDir === repo.commonDir);
 
 // What `start` does about the project's include line: add it, or (in a terminal) ask first.
 export type IncludeChoice = "add" | "ask" | "suggest";
 
-// Brings the include line into this checkout's projects, as `choice` says. Returns the lines to print.
-const projectInclude = async (
+type Ask = (question: string) => Effect.Effect<boolean>;
+
+const includeQuestion = (what: string, packages: ReadonlyArray<string>) => {
+  const reach = packages.length
+    ? "so Xcode and xcodebuild use Warmbuild for the project's own targets without " +
+      "XCODE_XCCONFIG_FILE (its Swift package targets still need it)"
+    : "so Xcode and xcodebuild use Warmbuild without XCODE_XCCONFIG_FILE";
+  return (
+    `Add one line to ${what} ${reach}, and a build step that tells Macs without Warmbuild how ` +
+    "to get it? Commit them; those Macs build as before."
+  );
+};
+
+const addedLine = (changed: ReadonlyArray<string>, stepFiles: ReadonlyArray<string>) => {
+  const step = stepFiles.length
+    ? ` and the ${STEP_NAME} build step (a warning with the install line on Macs without ` +
+      `Warmbuild) to ${stepFiles.join(", ")}`
+    : "";
+  return `Added ${INCLUDE_LINE} to ${changed.join(", ")}${step}: commit it.`;
+};
+
+// Whether to add the include now: always with `add`, after a yes in a terminal with `ask`. A no
+// is remembered, so `start` does not ask again in that repository.
+const decideToAdd = (
+  paths: DevPaths,
+  repoRoot: string,
+  choice: IncludeChoice,
+  ask: Ask | undefined,
+  question: string,
+) =>
+  Effect.gen(function* () {
+    if (choice === "add") return true;
+    const declined = ((yield* readConfig(paths)).noInclude ?? []).includes(repoRoot);
+    if (choice !== "ask" || !ask || declined) return false;
+    const yes = yield* ask(question);
+    if (!yes) {
+      yield* updateConfig(paths, (config) => ({
+        ...config,
+        noInclude: [...(config.noInclude ?? []), repoRoot],
+      }));
+    }
+    return yes;
+  });
+
+const manualLines = (plans: ReadonlyArray<Plan>) =>
+  plans.flatMap((plan) =>
+    plan.kind === "manual"
+      ? [
+          `${plan.project}: ${plan.reason}. To use Warmbuild without XCODE_XCCONFIG_FILE, base ` +
+            "its configurations on an xcconfig (Project > Info > Configurations) that contains: " +
+            INCLUDE_LINE,
+        ]
+      : [],
+  );
+
+// Brings the include line into this checkout's projects, as `choice` says. Returns the lines to
+// print.
+const projectInclude = (
   paths: DevPaths,
   checkout: string,
   repoRoot: string,
   choice: IncludeChoice,
-  ask: ((question: string) => Promise<boolean>) | undefined,
-): Promise<{ readonly lines: Array<string>; readonly included: boolean; readonly packages: ReadonlyArray<string> }> => {
-  const lines: Array<string> = [];
-  const found = ensureProjectInclude(checkout, paths.xcconfig, { add: false });
-  const declined = (readConfig(paths).noInclude ?? []).includes(repoRoot);
-  let state = found;
-  if (found.todo.length) {
-    const what = found.todo.map(describePlan).join("; ");
-    let add = choice === "add";
-    if (!add && choice === "ask" && ask && !declined) {
-      const reach = found.packages.length
-        ? "so Xcode and xcodebuild use Warmbuild for the project's own targets without XCODE_XCCONFIG_FILE (its Swift package targets still need it)"
-        : "so Xcode and xcodebuild use Warmbuild without XCODE_XCCONFIG_FILE";
-      add = await ask(`Add one line to ${what} ${reach}, and a build step that tells Macs without Warmbuild how to get it? Commit them; those Macs build as before.`);
-      if (!add) updateConfig(paths, (c) => ({ ...c, noInclude: [...(c.noInclude ?? []), repoRoot] }));
+  ask: Ask | undefined,
+) =>
+  Effect.gen(function* () {
+    const lines: Array<string> = [];
+    const found = yield* ensureProjectInclude(checkout, paths.xcconfig, { add: false });
+    let state = found;
+    if (found.todo.length) {
+      const what = found.todo.map(describePlan).join("; ");
+      const question = includeQuestion(what, found.packages);
+      const declinedBefore = ((yield* readConfig(paths)).noInclude ?? []).includes(repoRoot);
+      const add = yield* decideToAdd(paths, repoRoot, choice, ask, question);
+      if (add) {
+        const setup = yield* addProjectSetup(checkout, paths);
+        state = setup.include;
+        lines.push(addedLine(state.changed, setup.stepFiles));
+        if (found.todo.some((plan) => plan.project.endsWith("project.yml"))) {
+          lines.push("XcodeGen: run xcodegen once so the project picks it up.");
+        }
+      } else if (!declinedBefore) {
+        lines.push(
+          "Builds here need XCODE_XCCONFIG_FILE. Without it: warmbuild start --add-include " +
+            `(adds ${INCLUDE_LINE} to ${what}).`,
+        );
+      }
     }
-    if (add) {
-      const setup = addProjectSetup(checkout, paths);
-      state = setup.include;
-      lines.push(`Added ${INCLUDE_LINE} to ${state.changed.join(", ")}${setup.stepFiles.length ? ` and the ${STEP_NAME} build step (a warning with the install line on Macs without Warmbuild) to ${setup.stepFiles.join(", ")}` : ""}: commit it.`);
-      if (found.todo.some((p) => p.project.endsWith("project.yml"))) lines.push("XcodeGen: run xcodegen once so the project picks it up.");
-    } else if (!declined) {
-      lines.push(`Builds here need XCODE_XCCONFIG_FILE. Without it: warmbuild start --add-include (adds ${INCLUDE_LINE} to ${what}).`);
+    lines.push(...manualLines(state.manual));
+    if (state.including.length) {
+      for (const override of harmfulOverrides(state.overrides)) {
+        lines.push(
+          `${override.file} sets ${override.names.join(", ")} for the project or its targets, ` +
+            "which wins over the include: without XCODE_XCCONFIG_FILE, builds use those values.",
+        );
+      }
+      const through = state.including.join(", ");
+      if (state.packages.length) {
+        lines.unshift(
+          `Project: includes Warmbuild through ${through}, for the project's own targets only.`,
+          packagesNote(state.packages, paths.xcconfig),
+        );
+      } else {
+        lines.unshift(
+          `Project: includes Warmbuild through ${through}; xcodebuild needs no environment ` +
+            "variable.",
+        );
+      }
     }
-  }
-  for (const p of state.manual)
-    if (p.kind === "manual")
-      lines.push(`${p.project}: ${p.reason}. To use Warmbuild without XCODE_XCCONFIG_FILE, base its configurations on an xcconfig (Project > Info > Configurations) that contains: ${INCLUDE_LINE}`);
-  if (state.including.length) {
-    for (const o of harmfulOverrides(state.overrides))
-      lines.push(`${o.file} sets ${o.names.join(", ")} for the project or its targets, which wins over the include: without XCODE_XCCONFIG_FILE, builds use those values.`);
-    if (state.packages.length) lines.unshift(`Project: includes Warmbuild through ${state.including.join(", ")}, for the project's own targets only.`, packagesNote(state.packages, paths.xcconfig));
-    else lines.unshift(`Project: includes Warmbuild through ${state.including.join(", ")}; xcodebuild needs no environment variable.`);
-  }
-  return { lines, included: state.including.length > 0, packages: state.packages };
-};
+    return { lines, included: state.including.length > 0, packages: state.packages };
+  });
 
-export const devStart = async (options: {
+const noCheckoutLine = (known: number) =>
+  known
+    ? `Not in a git checkout: keeping the ${known} linked repositor${known === 1 ? "y" : "ies"} ` +
+      "(warmbuild status lists them)."
+    : "Not in a git checkout, so no repository is linked yet: run warmbuild start (or warmbuild " +
+      "link) in your repository.";
+
+const bootstrapAgent = (plistPath: string) =>
+  Effect.gen(function* () {
+    for (let attempt = 0; attempt < BOOTSTRAP_ATTEMPTS; attempt++) {
+      if ((yield* launchctl(["bootstrap", guiDomain(), plistPath])) === 0) return true;
+      yield* Effect.sleep(BOOTSTRAP_RETRY);
+    }
+    return false;
+  });
+
+// Loads the LaunchAgent when it is not running as it should; false when launchd refused it.
+const startAgent = (
+  paths: DevPaths,
+  node: string,
+  write: boolean,
+  running: number | undefined,
+  modeChanged: boolean,
+) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const plist = launchAgentPlist(paths, node, write);
+    const path = yield* agentPlistPath;
+    const current = (yield* readTextIfPresent(path)) ?? "";
+    if (running && current === plist && !modeChanged) return true;
+    if (running || current) yield* stopRunning(paths);
+    yield* fileSystem.makeDirectory(yield* launchAgentsDir, { recursive: true });
+    yield* fileSystem.writeFileString(path, plist);
+    if (yield* bootstrapAgent(path)) return true;
+    yield* Console.log(
+      `warmbuild: launchctl could not load ${path}; try warmbuild start --no-agent`,
+    );
+    return false;
+  }).pipe(Effect.orDie);
+
+const startWithoutAgent = (
+  paths: DevPaths,
+  node: string,
+  write: boolean,
+  running: number | undefined,
+  modeChanged: boolean,
+) =>
+  Effect.gen(function* () {
+    if (running && !modeChanged) return;
+    if (running) yield* stopRunning(paths);
+    yield* spawnDetached(node, daemonArgs(paths, write), paths.log).pipe(Effect.orDie);
+  });
+
+const projectList = (projects: ReadonlyMap<string, string>) =>
+  [...projects].map(([name, dir]) => `${name} (${dir || "."})`).join(", ");
+
+const otherWorktrees = (count: number) =>
+  count > 0 ? `${count} other worktree${count === 1 ? "" : "s"}` : "future worktrees";
+
+const printRepository = (
+  checkout: string,
+  repo: Repo,
+  linked: {
+    readonly worktrees: ReadonlyArray<string>;
+    readonly projects: ReadonlyMap<string, string>;
+    readonly conflicts: ReadonlyArray<string>;
+  },
+) =>
+  Effect.gen(function* () {
+    const shared = yield* Effect.filter(linked.worktrees, (worktree) =>
+      sharesRepository(worktree, repo),
+    );
+    yield* Console.log(
+      `Repository: ${checkout} and its ${otherWorktrees(shared.length - 1)}, each as ` +
+        `${SOURCE_ROOT} like CI`,
+    );
+    const projects =
+      projectList(linked.projects) || "none found yet (the daemon looks again every few seconds)";
+    yield* Console.log(`Projects: ${projects}`);
+    if (linked.conflicts.length) {
+      yield* Console.log(
+        "Not mapped (one name at two places, as many worktrees each): " +
+          linked.conflicts.join(", "),
+      );
+    }
+  });
+
+const printXcconfigAdvice = (
+  paths: DevPaths,
+  include: { readonly included: boolean; readonly packages: ReadonlyArray<string> },
+) =>
+  Effect.gen(function* () {
+    if (include.included && include.packages.length === 0) {
+      yield* Console.log(
+        "Xcode and xcodebuild read it through the project. Optional, for other projects: " +
+          `export XCODE_XCCONFIG_FILE="${paths.xcconfig}"`,
+      );
+      return;
+    }
+    yield* Console.log(
+      include.included
+        ? "xcodebuild, for the Swift packages too: add this to ~/.zshrc (new shells pick it up):"
+        : "xcodebuild: add this to ~/.zshrc (new shells pick it up):",
+    );
+    yield* Console.log(`  export XCODE_XCCONFIG_FILE="${paths.xcconfig}"`);
+    if (isMac) {
+      yield* Console.log(
+        "Xcode: quit and reopen it once; it reads XCODE_XCCONFIG_FILE from launchd, which " +
+          "Warmbuild set.",
+      );
+    }
+  });
+
+export interface StartOptions {
   readonly write: boolean;
   readonly agent: boolean;
-  readonly print: Print;
   readonly include?: IncludeChoice;
-  readonly ask?: (question: string) => Promise<boolean>;
-}) => {
-  const { print } = options;
-  const paths = devPaths();
-  privateDir(paths.home);
-  const { node } = install(paths);
-  const repo = linkHere(paths, process.cwd(), print);
+  readonly ask?: Ask;
+}
+
+const startDaemon = (paths: DevPaths, options: StartOptions, node: string) =>
+  Effect.gen(function* () {
+    const running = yield* runningPid(paths);
+    // Another mode, or a new version installed since the daemon started: restart it.
+    const otherMode = (yield* readMode(paths)).write !== options.write;
+    const otherBundle =
+      running !== undefined && (yield* readRunningHash(paths)) !== (yield* bundleHash(paths));
+    const modeChanged = otherMode || otherBundle;
+    yield* writeMode(paths, options.write);
+    if (options.agent) return yield* startAgent(paths, node, options.write, running, modeChanged);
+    yield* startWithoutAgent(paths, node, options.write, running, modeChanged);
+    return true;
+  });
+
+const reportNotReady = (paths: DevPaths, ready: "starting" | "dead") =>
+  Console.log(
+    ready === "starting"
+      ? "warmbuild: the cache server is still starting; it turns the cache on by itself when " +
+          `it is ready (warmbuild status shows it). See ${paths.log}`
+      : `warmbuild: the cache server did not start; builds run without it. See ${paths.log}`,
+  );
+
+const printAccount = Effect.gen(function* () {
+  const account = yield* readAccount();
+  const now = yield* Clock.currentTimeMillis;
+  if (!account || account.expiresAt < now) {
+    yield* Console.log("Not signed in: builds use only this Mac's cache. Run: warmbuild login");
+  } else {
+    yield* Console.log(`Account: ${account.tenant}`);
+  }
+});
+
+const NO_INCLUDE = { lines: [], included: false, packages: [] };
+
+export const devStart = Effect.fn("devStart")(function* (options: StartOptions) {
+  const paths = yield* currentDevPaths;
+  yield* makePrivateDirectory(paths.home);
+  const { node } = yield* install(paths);
+  const repo = yield* linkHere(paths, process.cwd());
   const checkout = repo?.checkout;
-  if (!checkout) {
-    const known = readRepos(paths).length;
-    print(
-      known
-        ? `Not in a git checkout: keeping the ${known} linked repositor${known === 1 ? "y" : "ies"} (warmbuild status lists them).`
-        : "Not in a git checkout, so no repository is linked yet: run warmbuild start (or warmbuild link) in your repository.",
-    );
-  }
+  if (!checkout) yield* Console.log(noCheckoutLine((yield* readRepos(paths)).length));
 
-  const running = runningPid(paths);
-  // Another mode, or a new version installed since the daemon started: restart it.
-  const modeChanged = readMode(paths).write !== options.write || (running !== undefined && readRunningHash(paths) !== bundleHash(paths));
-  writeMode(paths, options.write);
-  if (options.agent) {
-    const plist = launchAgentPlist(paths, node, options.write);
-    const path = agentPlistPath();
-    const current = existsSync(path) ? readFileSync(path, "utf8") : "";
-    if (!running || current !== plist || modeChanged) {
-      if (running || current) await stopRunning(paths);
-      mkdirSync(`${process.env.HOME}/Library/LaunchAgents`, { recursive: true });
-      writeFileSync(path, plist);
-      let ok = false;
-      for (let i = 0; i < 5 && !ok; i++) {
-        const r = launchctl(["bootstrap", guiDomain(), path]);
-        ok = r.status === 0;
-        if (!ok) await sleep(1000);
-      }
-      if (!ok) {
-        print(`warmbuild: launchctl could not load ${path}; try warmbuild start --no-agent`);
-        return 1;
-      }
-    }
-  } else if (!running || modeChanged) {
-    if (running) await stopRunning(paths);
-    const out = openSync(paths.log, "a");
-    const child = spawn(node, [paths.bundle, "daemon", ...(options.write ? ["--write"] : [])], { detached: true, stdio: ["ignore", out, out] });
-    child.unref();
-    closeSync(out);
-  }
-
-  const ready = await waitForDaemon(paths, print);
-  if (ready === "starting") {
-    print(`warmbuild: the cache server is still starting; it turns the cache on by itself when it is ready (warmbuild status shows it). See ${paths.log}`);
-    return 1;
-  }
-  if (ready === "dead") {
-    print(`warmbuild: the cache server did not start; builds run without it. See ${paths.log}`);
+  if (!(yield* startDaemon(paths, options, node))) return 1;
+  const ready = yield* waitForDaemon(paths);
+  if (ready !== "ready") {
+    yield* reportNotReady(paths, ready);
     return 1;
   }
   // A running daemon rescans every few seconds; this makes a new repository count right away.
-  const linked = scanLinked(paths);
-  writeXcconfig(paths, true, linked.projects, assignSlots(paths, linked.worktrees));
+  const linked = yield* scanLinked(paths);
+  const slots = yield* assignSlots(paths, linked.worktrees);
+  yield* writeXcconfig(paths, true, linked.projects, slots);
 
-  const account = readAccount();
-  print(`Warmbuild is on (${options.write ? "read-write" : "read-only"}).`);
-  if (!account || account.expiresAt < Date.now()) print("Not signed in: builds use only this Mac's cache. Run: warmbuild login");
-  else print(`Account: ${account.tenant}`);
-  if (checkout) {
-    const mine = linked.worktrees.filter((w) => worktreesShare(w, repo));
-    print(`Repository: ${checkout} and its ${mine.length - 1 > 0 ? `${mine.length - 1} other worktree${mine.length === 2 ? "" : "s"}` : "future worktrees"}, each as ${SOURCE_ROOT} like CI`);
-    print(`Projects: ${[...linked.projects].map(([n, d]) => `${n} (${d || "."})`).join(", ") || "none found yet (the daemon looks again every few seconds)"}`);
-    if (linked.conflicts.length) print(`Not mapped (one name at two places, as many worktrees each): ${linked.conflicts.join(", ")}`);
-  }
-  print(`xcconfig: ${paths.xcconfig}`);
+  yield* Console.log(`Warmbuild is on (${modeName(options.write)}).`);
+  yield* printAccount;
+  if (checkout && repo) yield* printRepository(checkout, repo, linked);
+  yield* Console.log(`xcconfig: ${paths.xcconfig}`);
   // Every other worktree gets its local include from the daemon's next scan; these at once.
-  syncLinkedIncludes(linked.worktrees, paths.xcconfig, new Map());
-  const include = checkout && repo ? await projectInclude(paths, checkout, repo.root, options.include ?? "suggest", options.ask) : { lines: [], included: false, packages: [] };
-  for (const l of include.lines) print(l);
-  print("");
-  if (include.included && include.packages.length === 0) {
-    print(`Xcode and xcodebuild read it through the project. Optional, for other projects: export XCODE_XCCONFIG_FILE="${paths.xcconfig}"`);
-  } else {
-    print(include.included ? "xcodebuild, for the Swift packages too: add this to ~/.zshrc (new shells pick it up):" : "xcodebuild: add this to ~/.zshrc (new shells pick it up):");
-    print(`  export XCODE_XCCONFIG_FILE="${paths.xcconfig}"`);
-    if (isMac) print("Xcode: quit and reopen it once; it reads XCODE_XCCONFIG_FILE from launchd, which Warmbuild set.");
+  yield* syncLinkedIncludes(linked.worktrees, paths.xcconfig, new Map());
+  const choice = options.include ?? "suggest";
+  const include =
+    checkout && repo
+      ? yield* projectInclude(paths, checkout, repo.root, choice, options.ask)
+      : NO_INCLUDE;
+  for (const line of include.lines) yield* Console.log(line);
+  yield* Console.log("");
+  yield* printXcconfigAdvice(paths, include);
+  const onPath = ((yield* searchPath) ?? "").split(":").includes(paths.bin);
+  if (!onPath) {
+    yield* Console.log(`The warmbuild command: add ${paths.bin} to PATH, or call ${paths.wrapper}`);
   }
-  if (!process.env.PATH?.split(":").includes(paths.bin)) print(`The warmbuild command: add ${paths.bin} to PATH, or call ${paths.wrapper}`);
   return 0;
-};
+});
 
-export const devStop = async (options: { readonly print: Print }) => {
-  const paths = devPaths();
-  await stopRunning(paths);
+export const devStop = Effect.fn("devStop")(function* () {
+  const paths = yield* currentDevPaths;
+  yield* stopRunning(paths);
   if (isMac) {
-    rmSync(agentPlistPath(), { force: true });
-    launchctl(["unsetenv", "XCODE_XCCONFIG_FILE"]);
+    yield* removeIfPresent(yield* agentPlistPath);
+    yield* launchctl(["unsetenv", "XCODE_XCCONFIG_FILE"]);
   }
-  writeXcconfig(paths, false);
-  rmSync(paths.pid, { force: true });
-  options.print("Warmbuild is off: builds run without the cache. warmbuild start turns it back on.");
-};
+  yield* writeXcconfig(paths, false);
+  yield* removeIfPresent(paths.pid);
+  yield* Console.log(
+    "Warmbuild is off: builds run without the cache. warmbuild start turns it back on.",
+  );
+});
 
-export const devLink = (options: { readonly dir: string; readonly print: Print }) => {
-  const paths = devPaths();
-  const repo = linkHere(paths, options.dir, options.print);
+export const devLink = Effect.fn("devLink")(function* (dir: string) {
+  const paths = yield* currentDevPaths;
+  const repo = yield* linkHere(paths, dir);
   if (!repo) {
-    options.print(`warmbuild: ${options.dir} is not in a git checkout`);
+    yield* Console.log(`warmbuild: ${dir} is not in a git checkout`);
     return 1;
   }
-  if (xcconfigEnabled(paths)) {
-    const linked = scanLinked(paths);
-    writeXcconfig(paths, true, linked.projects, assignSlots(paths, linked.worktrees));
+  if (yield* xcconfigEnabled(paths)) {
+    const linked = yield* scanLinked(paths);
+    const slots = yield* assignSlots(paths, linked.worktrees);
+    yield* writeXcconfig(paths, true, linked.projects, slots);
   }
-  options.print(`${SOURCE_ROOT} → ${repo.checkout}`);
+  yield* Console.log(`${SOURCE_ROOT} → ${repo.checkout}`);
   return 0;
-};
+});
+
+// ---- status, doctor, update
+
+const dateOf = (time: number) => new Date(time).toLocaleDateString();
 
 const ago = (ms: number) => {
-  const s = Math.round(ms / 1000);
-  if (s < 90) return `${s} s ago`;
-  if (s < 5400) return `${Math.round(s / 60)} min ago`;
-  return `${Math.round(s / 3600)} h ago`;
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 90) return `${seconds} s ago`;
+  if (seconds < 5400) return `${Math.round(seconds / 60)} min ago`;
+  return `${Math.round(seconds / 3600)} h ago`;
 };
 
-// Exit code 0 when the cache serves builds, 1 when it is off: `warmbuild status || warmbuild start`.
-export const devStatus = async (options: { readonly json: boolean; readonly print: Print; readonly diagnose?: (network: boolean) => Promise<ReadonlyArray<Check>> }) => {
-  const paths = devPaths();
-  const pid = runningPid(paths);
-  const serving = pid !== undefined && xcconfigEnabled(paths) && (await selftest(paths.socket, 2000));
-  const account = readAccount();
-  const signedIn = account !== undefined && account.expiresAt > Date.now();
-  let link: string | undefined;
-  try {
-    link = readlinkSync(SOURCE_ROOT);
-  } catch {
-    link = undefined;
-  }
-  const linked = scanLinked(paths);
-  const builds = readWorktreeBuilds(paths);
-  const slots = readSlots(paths);
-  const last = readLastBuild(paths);
+const sourceRootLink = Effect.gen(function* () {
+  const fileSystem = yield* FileSystem.FileSystem;
+  return Option.getOrUndefined(yield* Effect.option(fileSystem.readLink(SOURCE_ROOT)));
+});
+
+interface Judged {
+  readonly hits: number;
+  readonly misses: number;
+}
+
+export interface StatusOptions {
+  readonly json: boolean;
+  readonly diagnose?: (network: boolean) => Effect.Effect<ReadonlyArray<Check>>;
+}
+
+// The likely cause when the cache is off or the last build hit little.
+const diagnosisFor = (
+  paths: DevPaths,
+  options: StatusOptions,
+  serving: boolean,
+  judged: Judged | undefined,
+  httpFailures: number,
+) =>
+  Effect.gen(function* () {
+    const lowHits = judged !== undefined && lowHitRate(judged.hits, judged.misses);
+    if (serving && !lowHits && httpFailures === 0) return undefined;
+    const network = judged !== undefined && serving;
+    const run =
+      options.diagnose ??
+      ((online: boolean) => diagnose({ paths, cwd: process.cwd(), network: online }));
+    const checks = yield* run(network).pipe(Effect.option);
+    return checks._tag === "Some" ? firstProblem(checks.value) : undefined;
+  });
+
+const hitRateOf = (build: { readonly hits: number; readonly misses: number }) => {
+  const lookups = build.hits + build.misses;
+  return lookups === 0 ? 0 : build.hits / lookups;
+};
+
+// Exit code 0 when the cache serves builds, 1 when it is off:
+// `warmbuild status || warmbuild start`.
+export const devStatus = Effect.fn("devStatus")(function* (options: StatusOptions) {
+  const paths = yield* currentDevPaths;
+  const now = yield* Clock.currentTimeMillis;
+  const pid = yield* runningPid(paths);
+  const enabled = yield* xcconfigEnabled(paths);
+  const serving =
+    pid !== undefined && enabled && (yield* selftestFor(STATUS_SELFTEST_MS)(paths.socket));
+  const account = yield* readAccount();
+  const signedIn = account !== undefined && account.expiresAt > now;
+  const link = yield* sourceRootLink;
+  const linked = yield* scanLinked(paths);
+  const builds = yield* readWorktreeBuilds(paths);
+  const slots = yield* readSlots(paths);
+  const last = yield* readLastBuild(paths);
   const summary = last ? summarize(last.counters) : undefined;
-  const worktrees = linked.worktrees.map((w) => {
-    const b = builds[w];
-    const lookups = b ? b.hits + b.misses : 0;
+  const worktrees = linked.worktrees.map((worktree) => {
+    const build = builds[worktree];
     return {
-      path: w,
-      // Without a slot (more than 64 worktrees, or a path Xcode's identifiers cannot tell apart) a
-      // worktree's builds count only in the total.
-      counted: slots[w] !== undefined,
-      lastBuild: b ? { ...b, hitRate: lookups === 0 ? 0 : b.hits / lookups } : null,
+      path: worktree,
+      // Without a slot (more than 64 worktrees, or a path Xcode's identifiers cannot tell apart)
+      // a worktree's builds count only in the total.
+      counted: slots[worktree] !== undefined,
+      lastBuild: build ? { ...build, hitRate: hitRateOf(build) } : null,
     };
   });
   // The build to explain: this checkout's last one, else the last one overall.
-  const here = gitCheckout(process.cwd());
+  const here = yield* gitCheckout(process.cwd());
   const mine = here ? builds[here] : undefined;
-  const judged = mine ? { hits: mine.hits, misses: mine.misses } : summary ? { hits: summary.hits, misses: summary.misses } : undefined;
-  let diagnosis: Check | undefined;
-  if (!serving || (judged && lowHitRate(judged.hits, judged.misses)) || (summary?.httpFailures ?? 0) > 0) {
-    try {
-      diagnosis = firstProblem(await (options.diagnose ?? ((network: boolean) => diagnose({ paths, cwd: process.cwd(), network })))(judged !== undefined && serving));
-    } catch {
-      diagnosis = undefined;
-    }
-  }
+  const judged: Judged | undefined = mine ?? summary;
+  const httpFailures = summary?.httpFailures ?? 0;
+  const diagnosis = yield* diagnosisFor(paths, options, serving, judged, httpFailures);
+  const mode = modeName((yield* readMode(paths)).write);
   const status = {
     running: serving,
     version: VERSION,
-    mode: readMode(paths).write ? "read-write" : "read-only",
+    mode,
     xcconfig: paths.xcconfig,
     account: signedIn ? account.tenant : null,
     tokenExpiresAt: signedIn ? account.expiresAt : null,
     sourceRoot: link ?? null,
     // Every mapped worktree (before 1.8: the one mapped checkout).
-    checkouts: linked.worktrees.filter((w) => !linked.unmappable.includes(w)),
-    repositories: readRepos(paths),
+    checkouts: linked.worktrees.filter((worktree) => !linked.unmappable.includes(worktree)),
+    repositories: yield* readRepos(paths),
     projects: Object.fromEntries(linked.projects),
     conflicts: linked.conflicts,
     unmappable: linked.unmappable,
     worktrees,
-    lastBuild: last && summary ? { startedAt: last.startedAt, endedAt: last.endedAt, ...summary } : null,
+    lastBuild:
+      last && summary ? { startedAt: last.startedAt, endedAt: last.endedAt, ...summary } : null,
     // The likely cause when the cache is off or the last build hit little, with its fix.
-    diagnosis: diagnosis ? { id: diagnosis.id, detail: diagnosis.detail, fix: diagnosis.fix ?? null } : null,
+    diagnosis: diagnosis
+      ? { id: diagnosis.id, detail: diagnosis.detail, fix: diagnosis.fix ?? null }
+      : null,
   };
   if (options.json) {
-    options.print(JSON.stringify(status, null, 2));
+    yield* Console.log(JSON.stringify(status, null, 2));
     return serving ? 0 : 1;
   }
-  const p = options.print;
-  p(serving ? `Warmbuild ${VERSION}: on (${status.mode}), pid ${pid}` : "Warmbuild: off, builds run without the cache (warmbuild start)");
-  p(signedIn ? `Account: ${account.tenant} (token until ${new Date(account.expiresAt).toLocaleDateString()})` : "Account: not signed in, only this Mac's cache is used (warmbuild login)");
-  p(`Source root: ${SOURCE_ROOT} → ${link ?? "(no link)"} (for #filePath and the debugger; keys do not depend on it)`);
-  if (status.repositories.length === 0) p("Repositories: none (run warmbuild start in your repository)");
-  p(`Projects: ${[...linked.projects].map(([n, d]) => `${n} (${d || "."})`).join(", ") || "none"}`);
-  if (linked.conflicts.length) p(`  not mapped (one name at two places, as many worktrees each): ${linked.conflicts.join(", ")}`);
-  for (const s of linked.unmappable) p(`  not mapped (space in the path): ${s}`);
-  if (last && summary) {
-    const pct = Math.round(summary.hitRate * 100);
-    p(
-      `Last build (${ago(Date.now() - last.endedAt)}), all worktrees: hits ${summary.hits} (${summary.remoteHits} from Warmbuild, ${summary.localHits} local), misses ${summary.misses}, hit rate ${pct}%, down ${summary.mbDown.toFixed(1)} MB, up ${summary.mbUp.toFixed(1)} MB${summary.httpFailures ? `, failed requests ${summary.httpFailures}` : ""}`,
-    );
-  } else p("Last build: none seen yet");
-  const built = worktrees.filter((w) => w.lastBuild).sort((a, b) => b.lastBuild!.endedAt - a.lastBuild!.endedAt);
-  p(`Worktrees: ${linked.worktrees.length}, ${built.length} built since the cache started`);
-  const home = process.env.HOME ?? "";
-  for (const w of built) {
-    const b = w.lastBuild!;
-    const name = home && w.path.startsWith(`${home}/`) ? `~${w.path.slice(home.length)}` : w.path;
-    p(`  ${name}: ${ago(Date.now() - b.endedAt)}, hits ${b.hits}, misses ${b.misses}, hit rate ${b.hits + b.misses ? `${Math.round(b.hitRate * 100)}%` : "-"}`);
+  yield* Console.log(
+    serving
+      ? `Warmbuild ${VERSION}: on (${mode}), pid ${pid}`
+      : "Warmbuild: off, builds run without the cache (warmbuild start)",
+  );
+  yield* Console.log(
+    signedIn
+      ? `Account: ${account.tenant} (token until ${dateOf(account.expiresAt)})`
+      : "Account: not signed in, only this Mac's cache is used (warmbuild login)",
+  );
+  yield* Console.log(
+    `Source root: ${SOURCE_ROOT} → ${link ?? "(no link)"} (for #filePath and the debugger; ` +
+      "keys do not depend on it)",
+  );
+  if (status.repositories.length === 0) {
+    yield* Console.log("Repositories: none (run warmbuild start in your repository)");
   }
-  const uncounted = worktrees.filter((w) => !w.counted).length;
-  if (uncounted) p(`  ${uncounted} worktree${uncounted === 1 ? "" : "s"} without a socket of their own: their builds count only in the total`);
+  yield* Console.log(`Projects: ${projectList(linked.projects) || "none"}`);
+  if (linked.conflicts.length) {
+    yield* Console.log(
+      "  not mapped (one name at two places, as many worktrees each): " +
+        linked.conflicts.join(", "),
+    );
+  }
+  for (const path of linked.unmappable) {
+    yield* Console.log(`  not mapped (space in the path): ${path}`);
+  }
+  if (last && summary) {
+    const percent = Math.round(summary.hitRate * 100);
+    const failed = summary.httpFailures ? `, failed requests ${summary.httpFailures}` : "";
+    yield* Console.log(
+      `Last build (${ago(now - last.endedAt)}), all worktrees: hits ${summary.hits} ` +
+        `(${summary.remoteHits} from Warmbuild, ${summary.localHits} local), misses ` +
+        `${summary.misses}, hit rate ${percent}%, down ${summary.mbDown.toFixed(1)} MB, up ` +
+        `${summary.mbUp.toFixed(1)} MB${failed}`,
+    );
+  } else {
+    yield* Console.log("Last build: none seen yet");
+  }
+  const built = worktrees
+    .filter((worktree) => worktree.lastBuild)
+    .sort((a, b) => b.lastBuild!.endedAt - a.lastBuild!.endedAt);
+  yield* Console.log(
+    `Worktrees: ${linked.worktrees.length}, ${built.length} built since the cache started`,
+  );
+  const homeDir = (yield* home) ?? "";
+  for (const worktree of built) {
+    const build = worktree.lastBuild!;
+    const name =
+      homeDir && worktree.path.startsWith(`${homeDir}/`)
+        ? `~${worktree.path.slice(homeDir.length)}`
+        : worktree.path;
+    const rate = build.hits + build.misses ? `${Math.round(build.hitRate * 100)}%` : "-";
+    yield* Console.log(
+      `  ${name}: ${ago(now - build.endedAt)}, hits ${build.hits}, misses ${build.misses}, ` +
+        `hit rate ${rate}`,
+    );
+  }
+  const uncounted = worktrees.filter((worktree) => !worktree.counted).length;
+  if (uncounted) {
+    yield* Console.log(
+      `  ${uncounted} worktree${uncounted === 1 ? "" : "s"} without a socket of their own: ` +
+        "their builds count only in the total",
+    );
+  }
   if (diagnosis) {
-    p(`Why: ${diagnosis.detail}`);
-    if (diagnosis.fix) p(`  fix: ${diagnosis.fix}`);
-    p("  (warmbuild doctor runs every check)");
+    yield* Console.log(`Why: ${diagnosis.detail}`);
+    if (diagnosis.fix) yield* Console.log(`  fix: ${diagnosis.fix}`);
+    yield* Console.log("  (warmbuild doctor runs every check)");
   }
   return serving ? 0 : 1;
-};
+});
 
-export const devDoctor = async (options: { readonly json: boolean; readonly offline: boolean; readonly print: Print }) => {
-  const checks = await diagnose({ paths: devPaths(), cwd: process.cwd(), network: !options.offline });
-  if (options.json) options.print(JSON.stringify(checks, null, 2));
-  else for (const l of formatChecks(checks)) options.print(l);
-  return checks.some((c) => !c.ok && !c.skipped) ? 1 : 0;
-};
+export const devDoctor = Effect.fn("devDoctor")(function* (options: {
+  readonly json: boolean;
+  readonly offline: boolean;
+}) {
+  const paths = yield* currentDevPaths;
+  const checks = yield* diagnose({ paths, cwd: process.cwd(), network: !options.offline });
+  if (options.json) {
+    yield* Console.log(JSON.stringify(checks, null, 2));
+  } else {
+    for (const line of formatChecks(checks)) yield* Console.log(line);
+  }
+  return checks.some((check) => !check.ok && !check.skipped) ? 1 : 0;
+});
+
+// A running daemon switches between builds; `update` waits this long for it.
+const UPDATE_SWITCH_MS = 10 * 60_000;
 
 // Installs the latest release now; a running daemon restarts on it once no build runs.
-export const devUpdate = async (options: { readonly print: Print; readonly waitMs?: number }) => {
-  const paths = devPaths();
-  const result = await update(paths);
+export const devUpdate = Effect.fn("devUpdate")(function* (
+  options: { readonly waitMs?: number } = {},
+) {
+  const paths = yield* currentDevPaths;
+  const result = yield* update(paths);
   if (result.kind === "current") {
-    options.print(`Warmbuild ${result.version} is the latest release.`);
+    yield* Console.log(`Warmbuild ${result.version} is the latest release.`);
     return 0;
   }
-  options.print(`Installed warmbuild ${result.to} (was ${result.from}; sha256 ${result.sha256}).`);
-  const pid = runningPid(paths);
-  if (pid === undefined) {
-    options.print("The cache is not running; warmbuild start (in your repository) starts it on the new version.");
+  yield* Console.log(
+    `Installed warmbuild ${result.to} (was ${result.from}; sha256 ${result.sha256}).`,
+  );
+  if ((yield* runningPid(paths)) === undefined) {
+    yield* Console.log(
+      "The cache is not running; warmbuild start (in your repository) starts it on the new " +
+        "version.",
+    );
     return 0;
   }
-  options.print("The cache restarts on it as soon as no build is running…");
-  const hash = bundleHash(paths);
-  const ok = await waitUntil(options.waitMs ?? 10 * 60_000, () => readRunningHash(paths) === hash && daemonReady(paths, hash));
-  options.print(ok ? `The cache runs ${result.to}.` : "A build is still running; the cache switches when it ends (warmbuild status shows the version).");
+  yield* Console.log("The cache restarts on it as soon as no build is running…");
+  const hash = yield* bundleHash(paths);
+  const switched = Effect.gen(function* () {
+    if ((yield* readRunningHash(paths)) !== hash) return false;
+    return yield* daemonReady(paths, hash);
+  });
+  const ok = yield* waitUntil(options.waitMs ?? UPDATE_SWITCH_MS, switched);
+  yield* Console.log(
+    ok
+      ? `The cache runs ${result.to}.`
+      : "A build is still running; the cache switches when it ends (warmbuild status shows the " +
+          "version).",
+  );
   return 0;
-};
+});

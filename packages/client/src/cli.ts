@@ -16,10 +16,11 @@ import {
   Terminal,
 } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { FetchHttpClient } from "effect/http";
 import { analyticsCommands } from "./AnalyticsCommands.ts";
 import { crashLog, crashSummary, type Uploaded } from "./crash/Summary.ts";
-import { readAccount } from "./Credentials.ts";
-import { devPaths, gitCheckout, readRepos, SLOTS, slotSockets } from "./Dev.ts";
+import { readAccount, SecretStore } from "./Credentials.ts";
+import { currentDevPaths, gitCheckout, readRepos, SLOTS, slotSockets } from "./Dev.ts";
 import {
   devDoctor,
   devLink,
@@ -53,7 +54,7 @@ import { selftest } from "./Selftest.ts";
 import { serve } from "./Server.ts";
 import { DEFAULT_URL, DEFAULT_WEB } from "./service-urls.ts";
 import { supervise } from "./Supervisor.ts";
-import { devInit, teamMessage } from "./TeamCommands.ts";
+import { devInit, teamMessage, webUrl } from "./TeamCommands.ts";
 import { testCacheCommand } from "./testcache/command.ts";
 import { environmentTransport, Transport } from "./Transport.ts";
 import { typecheckCommand } from "./typecheck/command.ts";
@@ -109,14 +110,9 @@ const json = Flag.Boolean("json").pipe(Flag.withDefault(false), Flag.withDescrip
 
 // ---- Shared steps
 
-const printLine = (line: string) => console.log(line);
-
 // An error the user can act on: one line on stderr, exit code 1.
 const reportFailure = (message: string) =>
   Console.error(`warmbuild: ${message}`).pipe(Effect.andThen(setExitCode(1)));
-
-const failureMessage = (error: { readonly cause?: unknown }) =>
-  error.cause instanceof Error ? error.cause.message : String(error.cause);
 
 const exitWith = (code: number) => (code === 0 ? Effect.void : setExitCode(code));
 
@@ -209,9 +205,7 @@ const superviseCommand = Command.make(
 ).pipe(Command.withDescription("Run the cache server and restart it when it crashes"));
 
 const daemonCommand = Command.make("daemon", { url, write }, (flags) =>
-  Effect.promise(() => runDaemon({ url: flags.url, write: flags.write })).pipe(
-    Effect.uninterruptible,
-  ),
+  runDaemon({ url: flags.url, write: flags.write }).pipe(Effect.uninterruptible),
 ).pipe(
   Command.withDescription(
     "What the LaunchAgent runs: the supervised server and the xcconfig it keeps current",
@@ -254,17 +248,14 @@ const startOnThisMac = (flags: {
   Effect.gen(function* () {
     const interactive = process.stdin.isTTY === true && process.stdout.isTTY === true;
     const includeChoice = flags.addInclude ? "add" : interactive ? "ask" : "suggest";
-    const context = yield* Effect.context<Terminal.Terminal>();
-    const ask = (question: string) => Effect.runPromiseWith(context)(askYesNo(question));
-    const code = yield* Effect.promise(() =>
-      devStart({
-        write: flags.write,
-        agent: !flags.noAgent && process.platform === "darwin",
-        print: printLine,
-        include: includeChoice,
-        ask,
-      }),
-    );
+    const terminal = yield* Terminal.Terminal;
+    const code = yield* devStart({
+      write: flags.write,
+      agent: !flags.noAgent && process.platform === "darwin",
+      include: includeChoice,
+      ask: (question) =>
+        askYesNo(question).pipe(Effect.provideService(Terminal.Terminal, terminal)),
+    });
     yield* exitWith(code);
   });
 
@@ -343,8 +334,7 @@ const stopCommand = Command.make(
   },
   (flags) =>
     Effect.gen(function* () {
-      if (Option.isNone(flags.pid))
-        return yield* Effect.promise(() => devStop({ print: printLine }));
+      if (Option.isNone(flags.pid)) return yield* devStop();
       yield* stopCiServer(flags.pid.value);
     }),
 ).pipe(
@@ -360,7 +350,7 @@ const stopCommand = Command.make(
 // keeps its own path.
 const sourceRootFor = (workspacePath: string) =>
   Effect.gen(function* () {
-    const link = linkSourceRoot(workspacePath);
+    const link = yield* linkSourceRoot(workspacePath);
     if (link.linked) return SOURCE_ROOT;
     yield* Console.error(
       `warmbuild: could not link ${SOURCE_ROOT} (${link.reason}); cache keys will depend on ` +
@@ -408,7 +398,7 @@ const runWithSettings = (program: string, args: ReadonlyArray<string>) =>
 const cacheSettings = (flags: { readonly socket: string; readonly casPath: string }) =>
   Effect.gen(function* () {
     // CI maps the repository root, so map the checkout, not the directory the build starts in.
-    const checkout = gitCheckout(process.cwd()) ?? process.cwd();
+    const checkout = (yield* gitCheckout(process.cwd())) ?? process.cwd();
     const sourceRoot = yield* sourceRootFor(checkout);
     return xcodebuildSettings({
       socket: flags.socket,
@@ -465,18 +455,20 @@ const TOKEN_RENEWAL_MARGIN_MS = 7 * 86_400_000;
 
 // The GitHub repositories this Mac builds: this checkout's and every linked one's origin. Sent at
 // login so a collaborator who is no member of the account gets read access to them.
-const macRepositories = () => {
-  const checkouts = [gitCheckout(process.cwd()), ...readRepos(devPaths())];
-  const repositories = checkouts
+const macRepositories = Effect.gen(function* () {
+  const here = yield* gitCheckout(process.cwd());
+  const linked = yield* readRepos(yield* currentDevPaths);
+  const repositories = [here, ...linked]
     .filter((checkout): checkout is string => checkout !== undefined)
     .map((checkout) => githubRepository(checkout))
     .filter((repository): repository is string => repository !== undefined);
   return [...new Set(repositories)];
-};
+});
 
 const checkLogin = Effect.gen(function* () {
-  const account = readAccount();
-  const valid = account !== undefined && account.expiresAt > Date.now() + TOKEN_RENEWAL_MARGIN_MS;
+  const account = yield* readAccount();
+  const now = yield* Clock.currentTimeMillis;
+  const valid = account !== undefined && account.expiresAt > now + TOKEN_RENEWAL_MARGIN_MS;
   if (!valid) {
     yield* Console.log("Not signed in (or the token expires within a week).");
     return yield* setExitCode(1);
@@ -490,15 +482,14 @@ const signIn = (flags: {
   readonly tenant: Option.Option<string>;
   readonly write: boolean;
 }) =>
-  Effect.tryPromise(() =>
-    login({
+  Effect.gen(function* () {
+    yield* login({
       web: flags.web.replace(/\/$/, ""),
       tenant: Option.getOrUndefined(flags.tenant),
       write: flags.write,
-      repositories: macRepositories(),
-      print: printLine,
-    }),
-  ).pipe(Effect.catch((error) => reportFailure(failureMessage(error))));
+      repositories: yield* macRepositories,
+    });
+  }).pipe(Effect.catch((error) => reportFailure(error.message)));
 
 const loginCommand = Command.make(
   "login",
@@ -697,9 +688,7 @@ const collectCommand = Command.make(
 // ---- The developer's Mac: status, doctor, update, init, invite, link
 
 const statusCommand = Command.make("status", { json }, (flags) =>
-  Effect.promise(() => devStatus({ json: flags.json, print: printLine })).pipe(
-    Effect.flatMap(exitWith),
-  ),
+  devStatus({ json: flags.json }).pipe(Effect.flatMap(exitWith)),
 ).pipe(
   Command.withDescription(
     "Is the cache running, who is signed in, and hits, misses and MB of the last build",
@@ -717,10 +706,7 @@ const doctorCommand = Command.make(
       ),
     ),
   },
-  (flags) =>
-    Effect.promise(() =>
-      devDoctor({ json: flags.json, offline: flags.offline, print: printLine }),
-    ).pipe(Effect.flatMap(exitWith)),
+  (flags) => devDoctor({ json: flags.json, offline: flags.offline }).pipe(Effect.flatMap(exitWith)),
 ).pipe(
   Command.withDescription(
     "Why builds miss: the server, sign-in, the xcconfig, DerivedData under /tmp, Xcode and CI's " +
@@ -729,9 +715,7 @@ const doctorCommand = Command.make(
 );
 
 const updateCommand = Command.make("update", {}, () =>
-  Effect.tryPromise(() => devUpdate({ print: printLine })).pipe(
-    Effect.catch((error) => reportFailure(failureMessage(error))),
-  ),
+  devUpdate().pipe(Effect.catch((error) => reportFailure(error.message))),
 ).pipe(
   Command.withDescription(
     "Install the latest release now (checked against its SHA-256); the cache restarts on it " +
@@ -743,9 +727,10 @@ const updateCommand = Command.make("update", {}, () =>
 const directoryArgument = Argument.String("dir").pipe(Argument.withDefault("."));
 
 const initCommand = Command.make("init", { dir: directoryArgument }, (flags) =>
-  Effect.sync(() => devInit({ dir: flags.dir, paths: devPaths(), print: printLine })).pipe(
-    Effect.flatMap(exitWith),
-  ),
+  Effect.gen(function* () {
+    const paths = yield* currentDevPaths;
+    return yield* exitWith(yield* devInit({ dir: flags.dir, paths }));
+  }),
 ).pipe(
   Command.withDescription(
     "Once per repository, by its owner: commit an optional include (the cache on Macs with " +
@@ -754,12 +739,14 @@ const initCommand = Command.make("init", { dir: directoryArgument }, (flags) =>
   ),
 );
 
-const inviteCommand = Command.make("invite", {}, () => Console.log(teamMessage())).pipe(
+const inviteCommand = Command.make("invite", {}, () =>
+  Effect.flatMap(webUrl, (web) => Console.log(teamMessage(web))),
+).pipe(
   Command.withDescription("Print a message for the team chat: the install line and what it does"),
 );
 
 const linkCommand = Command.make("link", { dir: directoryArgument }, (flags) =>
-  Effect.sync(() => devLink({ dir: flags.dir, print: printLine })).pipe(Effect.flatMap(exitWith)),
+  devLink(flags.dir).pipe(Effect.flatMap(exitWith)),
 ).pipe(
   Command.withDescription(
     `Point ${SOURCE_ROOT} at this checkout (for #filePath and the debugger) and map its worktrees`,
@@ -794,6 +781,7 @@ const root = Command.make("warmbuild").pipe(
 
 root.pipe(
   Command.run({ version: VERSION }),
+  Effect.provide([SecretStore.layer, FetchHttpClient.layer]),
   Effect.provide(NodeServices.layer),
   NodeRuntime.runMain,
 );

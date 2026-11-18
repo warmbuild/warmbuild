@@ -1,81 +1,220 @@
-import { credentialsPath, defaultStore, saveCredentials, type SecretStore } from "./Credentials.ts";
-
-export { readCredentials } from "./Credentials.ts";
-
-const form = (values: Record<string, string>) => new URLSearchParams(values).toString();
-
-const postForm = async (url: string, values: Record<string, string>) => {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded", "user-agent": "warmbuild-cli" },
-    body: form(values),
-  });
-  return (await response.json()) as Record<string, string | number | undefined>;
-};
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+import { Clock, Console, Effect, Schema } from "effect";
+import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http";
+import { credentialsPath, saveCredentials, SecretStore } from "./Credentials.ts";
 
 // GitHub's device flow for the Warmbuild GitHub App, then a Warmbuild API token for one account,
 // read-only unless `write` is set. The GitHub token is used once and not kept.
-export const login = async (options: {
+
+export class LoginError extends Schema.TaggedError<LoginError>()("LoginError", {
+  message: Schema.String,
+}) {}
+
+export interface LoginOptions {
   readonly web: string;
   readonly tenant?: string | undefined;
-  readonly print: (line: string) => void;
   readonly github?: string;
+  // Tests poll faster than GitHub allows.
   readonly minIntervalMs?: number;
   // A token that may also write (account admins only). Off by default: laptops read what CI filled.
   readonly write?: boolean;
-  readonly store?: SecretStore;
   // GitHub repositories (owner/name) this Mac builds: a teammate who is no member of the account
   // gets read access to those GitHub lists them as a collaborator on.
   readonly repositories?: ReadonlyArray<string>;
-}) => {
-  const github = options.github ?? "https://github.com";
-  const config = (await (await fetch(`${options.web}/api/cli/config`)).json()) as { githubClientId: string | null; cacheUrl: string };
-  if (!config.githubClientId) throw new Error("this Warmbuild stage has no GitHub App configured yet");
-  const device = await postForm(`${github}/login/device/code`, { client_id: config.githubClientId });
-  if (!device.device_code) throw new Error(`GitHub refused the device flow: ${device.error ?? "unknown error"}`);
-  options.print(`Open ${device.verification_uri} and enter the code ${device.user_code}`);
-  let interval = Math.max(options.minIntervalMs ?? 1000, Number(device.interval ?? 5) * 1000);
-  const deadline = Date.now() + Number(device.expires_in ?? 900) * 1000;
-  let githubToken: string | undefined;
-  while (!githubToken) {
-    if (Date.now() > deadline) throw new Error("the code expired; run warmbuild login again");
-    await sleep(interval);
-    const r = await postForm(`${github}/login/oauth/access_token`, {
-      client_id: config.githubClientId,
-      device_code: String(device.device_code),
-      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-    });
-    if (typeof r.access_token === "string") githubToken = r.access_token;
-    else if (r.error === "slow_down") interval += 5000;
-    else if (r.error !== "authorization_pending") throw new Error(`GitHub sign-in failed: ${r.error_description ?? r.error}`);
-  }
-  const response = await fetch(`${options.web}/api/cli/login`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      githubToken,
-      ...(options.tenant ? { tenant: options.tenant } : {}),
-      ...(options.write ? { write: true } : {}),
-      ...(options.repositories?.length ? { repositories: options.repositories.slice(0, 50) } : {}),
-    }),
-  });
-  const body = (await response.json()) as {
-    token?: string;
-    tenant?: string;
-    expiresAt?: number;
-    tenants?: Array<string>;
-    repositories?: Array<string>;
-    message?: string;
-    _tag?: string;
-  };
-  if (body._tag === "ChooseTenant") throw new Error(`you have access to several accounts; pass --tenant with one of: ${body.tenants?.join(", ")}`);
-  if (!response.ok || !body.token) throw new Error(body.message ?? `login failed (${response.status})`);
-  const store = options.store ?? defaultStore();
-  saveCredentials({ token: body.token, tenant: body.tenant!, expiresAt: body.expiresAt!, cacheUrl: config.cacheUrl }, store);
-  const where = store.kind === "keychain" ? "the macOS Keychain (service warmbuild)" : credentialsPath();
-  const until = new Date(body.expiresAt!).toLocaleDateString();
-  const scope = body.repositories ? `, for ${body.repositories.map((r) => (r === "*" ? `all of ${body.tenant}'s repositories` : r)).join(", ")}` : "";
-  options.print(`Signed in to ${body.tenant}. The token is in ${where} (${options.write ? "read and write" : "read-only"}${scope}, until ${until}).`);
+}
+
+const GITHUB = "https://github.com";
+// GitHub's minimum polling interval for the device flow; polling faster gets `slow_down`.
+const MIN_POLL_INTERVAL_MS = 1000;
+// What GitHub's documentation gives when the answer names no interval or lifetime.
+const DEFAULT_POLL_INTERVAL_S = 5;
+const DEFAULT_CODE_LIFETIME_S = 900;
+// GitHub's `slow_down` answer asks for this much more time between polls from then on.
+const SLOW_DOWN_MS = 5000;
+// The server keeps at most this many repositories on a token.
+const MAX_REPOSITORIES = 50;
+const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+
+const CliConfig = Schema.Struct({
+  githubClientId: Schema.NullOr(Schema.String),
+  cacheUrl: Schema.String,
+});
+
+const DeviceCode = Schema.Struct({
+  device_code: Schema.optional(Schema.String),
+  user_code: Schema.optional(Schema.String),
+  verification_uri: Schema.optional(Schema.String),
+  interval: Schema.optional(Schema.Number),
+  expires_in: Schema.optional(Schema.Number),
+  error: Schema.optional(Schema.String),
+});
+type DeviceCode = typeof DeviceCode.Type;
+
+const AccessToken = Schema.Struct({
+  access_token: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
+  error_description: Schema.optional(Schema.String),
+});
+
+const LoginAnswer = Schema.Struct({
+  token: Schema.optional(Schema.String),
+  tenant: Schema.optional(Schema.String),
+  expiresAt: Schema.optional(Schema.Number),
+  tenants: Schema.optional(Schema.Array(Schema.String)),
+  repositories: Schema.optional(Schema.Array(Schema.String)),
+  message: Schema.optional(Schema.String),
+  _tag: Schema.optional(Schema.String),
+});
+type LoginAnswer = typeof LoginAnswer.Type;
+
+// Network, decoding and Keychain failures, as one line for the user.
+const loginFailure = (error: unknown) => {
+  if (error instanceof LoginError) return error;
+  const message = error instanceof Error ? error.message : String(error);
+  return new LoginError({ message });
 };
+
+const fail = (message: string) => Effect.fail(new LoginError({ message }));
+
+const decodeJson = <S extends Schema.Top & { readonly DecodingServices: never }>(
+  response: HttpClientResponse.HttpClientResponse,
+  schema: S,
+) => Effect.flatMap(response.json, Schema.decodeUnknownEffect(schema));
+
+const postForm = <S extends Schema.Top & { readonly DecodingServices: never }>(
+  url: string,
+  values: Record<string, string>,
+  schema: S,
+) =>
+  Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient;
+    const request = HttpClientRequest.post(url).pipe(
+      HttpClientRequest.acceptJson,
+      HttpClientRequest.setHeader("user-agent", "warmbuild-cli"),
+      HttpClientRequest.bodyUrlParams(values),
+    );
+    return yield* decodeJson(yield* client.execute(request), schema);
+  });
+
+const fetchCliConfig = (web: string) =>
+  Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient;
+    const response = yield* client.get(`${web}/api/cli/config`);
+    return yield* decodeJson(response, CliConfig);
+  });
+
+const requestDeviceCode = (github: string, clientId: string) =>
+  Effect.gen(function* () {
+    const device = yield* postForm(
+      `${github}/login/device/code`,
+      { client_id: clientId },
+      DeviceCode,
+    );
+    if (!device.device_code) {
+      return yield* fail(`GitHub refused the device flow: ${device.error ?? "unknown error"}`);
+    }
+    return { ...device, device_code: device.device_code };
+  });
+
+// Polls until the user entered the code, at the interval GitHub asks for.
+const waitForGithubToken = Effect.fnUntraced(function* (
+  github: string,
+  clientId: string,
+  device: DeviceCode & { readonly device_code: string },
+  minIntervalMs: number,
+) {
+  const requestedMs = (device.interval ?? DEFAULT_POLL_INTERVAL_S) * 1000;
+  let intervalMs = Math.max(minIntervalMs, requestedMs);
+  const lifetimeMs = (device.expires_in ?? DEFAULT_CODE_LIFETIME_S) * 1000;
+  const deadline = (yield* Clock.currentTimeMillis) + lifetimeMs;
+  const form = { client_id: clientId, device_code: device.device_code, grant_type: DEVICE_GRANT };
+  while (true) {
+    if ((yield* Clock.currentTimeMillis) > deadline) {
+      return yield* fail("the code expired; run warmbuild login again");
+    }
+    yield* Effect.sleep(intervalMs);
+    const answer = yield* postForm(`${github}/login/oauth/access_token`, form, AccessToken);
+    if (answer.access_token !== undefined) return answer.access_token;
+    if (answer.error === "slow_down") {
+      intervalMs += SLOW_DOWN_MS;
+    } else if (answer.error !== "authorization_pending") {
+      const reason = answer.error_description ?? answer.error;
+      return yield* fail(`GitHub sign-in failed: ${reason}`);
+    }
+  }
+});
+
+const loginPayload = (githubToken: string, options: LoginOptions) => ({
+  githubToken,
+  ...(options.tenant ? { tenant: options.tenant } : {}),
+  ...(options.write ? { write: true } : {}),
+  ...(options.repositories?.length
+    ? { repositories: options.repositories.slice(0, MAX_REPOSITORIES) }
+    : {}),
+});
+
+type IssuedToken = LoginAnswer & {
+  readonly token: string;
+  readonly tenant: string;
+  readonly expiresAt: number;
+};
+
+// The GitHub token for a Warmbuild API token.
+const requestApiToken = (web: string, githubToken: string, options: LoginOptions) =>
+  Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient;
+    const request = HttpClientRequest.post(`${web}/api/cli/login`).pipe(
+      HttpClientRequest.bodyJsonUnsafe(loginPayload(githubToken, options)),
+    );
+    const response = yield* client.execute(request);
+    const answer = yield* decodeJson(response, LoginAnswer);
+    if (answer._tag === "ChooseTenant") {
+      const tenants = answer.tenants?.join(", ");
+      return yield* fail(
+        `you have access to several accounts; pass --tenant with one of: ${tenants}`,
+      );
+    }
+    const ok = response.status >= 200 && response.status < 300;
+    if (!ok || !answer.token) {
+      return yield* fail(answer.message ?? `login failed (${response.status})`);
+    }
+    return answer as IssuedToken;
+  });
+
+const scopeOf = (issued: IssuedToken) => {
+  if (!issued.repositories) return "";
+  const names = issued.repositories.map((repository) =>
+    repository === "*" ? `all of ${issued.tenant}'s repositories` : repository,
+  );
+  return `, for ${names.join(", ")}`;
+};
+
+const signedInMessage = Effect.fnUntraced(function* (issued: IssuedToken, write: boolean) {
+  const store = yield* SecretStore;
+  const where =
+    store.kind === "keychain" ? "the macOS Keychain (service warmbuild)" : yield* credentialsPath;
+  const until = new Date(issued.expiresAt).toLocaleDateString();
+  const access = write ? "read and write" : "read-only";
+  return (
+    `Signed in to ${issued.tenant}. The token is in ${where} ` +
+    `(${access}${scopeOf(issued)}, until ${until}).`
+  );
+});
+
+export const login = Effect.fn("login")(function* (options: LoginOptions) {
+  const github = options.github ?? GITHUB;
+  const config = yield* fetchCliConfig(options.web);
+  const clientId = config.githubClientId;
+  if (!clientId) return yield* fail("this Warmbuild stage has no GitHub App configured yet");
+  const device = yield* requestDeviceCode(github, clientId);
+  yield* Console.log(`Open ${device.verification_uri} and enter the code ${device.user_code}`);
+  const minIntervalMs = options.minIntervalMs ?? MIN_POLL_INTERVAL_MS;
+  const githubToken = yield* waitForGithubToken(github, clientId, device, minIntervalMs);
+  const issued = yield* requestApiToken(options.web, githubToken, options);
+  yield* saveCredentials({
+    token: issued.token,
+    tenant: issued.tenant,
+    expiresAt: issued.expiresAt,
+    cacheUrl: config.cacheUrl,
+  });
+  yield* Console.log(yield* signedInMessage(issued, options.write ?? false));
+}, Effect.mapError(loginFailure));
