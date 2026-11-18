@@ -62,7 +62,7 @@ import { serve } from "./Server.ts";
 import { DEFAULT_URL, DEFAULT_WEB } from "./service-urls.ts";
 import { supervise } from "./Supervisor.ts";
 import { devInit, teamMessage, webUrl } from "./TeamCommands.ts";
-import { testCacheCommand } from "./testcache/command.ts";
+import { testCacheCommand } from "./testcache/test-cache-command.ts";
 import { environmentTransport, Transport } from "./Transport.ts";
 import { typecheckCommand } from "./typecheck/command.ts";
 import { DEFAULT_XCRUN_BUDGET, Xcrun } from "./xcrun.ts";

@@ -4,7 +4,7 @@ import {
   type TestCacheTarget,
   type TestRun,
 } from "@warmbuild/api/CiReport";
-import { Effect, Schema } from "effect";
+import { Array as Arr, Effect, FileSystem, Order, Path, Schema } from "effect";
 import {
   githubEventName,
   githubEventPath,
@@ -21,6 +21,7 @@ import {
 } from "./environment-variables.ts";
 import { readJsonIfPresent } from "./files.ts";
 import { Plan, PLAN_VERSION } from "./testcache/Plan.ts";
+import { STEP_CONFIGURATION, STEP_PLAN_VERSION, StepPlan } from "./testcache/step-plan.ts";
 
 // What a CI report says about its job beyond Xcode's files: the job itself (from GitHub's
 // environment), and what the Action's main step left for the post step: the test selection, the
@@ -155,6 +156,60 @@ export const testCacheOf = Effect.fn("testCacheOf")(function* (
   };
   return testCache;
 });
+
+// ---- Cached steps
+
+const stepStatus = (step: StepPlan): TestCacheTarget["status"] => {
+  if (step.status === "planned") return "unread";
+  return step.status;
+};
+
+// A cached step as a test-cache entry: reused with the run it came from, else how it ended.
+export const stepCacheTarget = (step: StepPlan): TestCacheTarget => {
+  const base: TargetBase = {
+    target: step.name.slice(0, FIELD_CHARS),
+    configuration: STEP_CONFIGURATION,
+    key: step.key,
+  };
+  if (step.reused) return reusedTarget(base, step.reused);
+  return { ...base, status: stepStatus(step), tests: 0, durationMs: step.durationMs, from: null };
+};
+
+const readStepPlan = (file: string) =>
+  Effect.map(readJsonIfPresent(file, StepPlan), (step) =>
+    step && step.version === STEP_PLAN_VERSION ? [step] : [],
+  );
+
+const byCreation = Order.mapInput(Order.Number, (step: StepPlan) => step.createdAt);
+
+// The plans the step-cache step left in its directory, oldest first.
+const stepPlansIn = (directory: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const paths = yield* Path.Path;
+    const names = yield* fileSystem.readDirectory(directory).pipe(Effect.orElseSucceed(() => []));
+    const files = names
+      .filter((name) => name.endsWith(".json"))
+      .map((name) => paths.join(directory, name));
+    const plans = yield* Effect.forEach(files, readStepPlan);
+    return Arr.sort(plans.flat(), byCreation);
+  });
+
+// What the step cache did with each cached step of the job (WARMBUILD_STEP_CACHE).
+export const stepCacheOf = Effect.fn("stepCacheOf")(function* (directory: string | undefined) {
+  if (!directory) return [];
+  return (yield* stepPlansIn(directory)).map(stepCacheTarget);
+});
+
+// The test targets and the cached steps in one entry; null when there is neither.
+export const withSteps = (
+  testCache: CiReport["testCache"] | null,
+  steps: ReadonlyArray<TestCacheTarget>,
+): CiReport["testCache"] | null => {
+  if (steps.length === 0) return testCache ?? null;
+  const targets = [...(testCache?.targets ?? []), ...steps].slice(0, MAX_TEST_CACHE_TARGETS);
+  return { off: testCache?.off ?? null, targets };
+};
 
 // ---- Pull requests a push merged
 

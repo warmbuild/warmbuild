@@ -37,7 +37,7 @@ import {
 // `warmbuild test-cache plan` and `keys`: the test-result cache's keys from a build-for-testing's
 // products, and which targets earlier passes let the job skip.
 
-const DEFAULT_URL = "https://cache.warmbuild.dev";
+export const DEFAULT_URL = "https://cache.warmbuild.dev";
 // plutil, simctl, sw_vers and xcodebuild -version answer in seconds; a minute means they hang.
 const TOOL_TIMEOUT = "60 seconds";
 // One request for every key; without an answer every target runs, so the job need not wait long.
@@ -219,13 +219,13 @@ const xctestrunFile = (options: TargetFlags) =>
   });
 
 // The checkout: --workspace, else $GITHUB_WORKSPACE, else the current directory.
-const workspaceOf = (option: Option.Option<string>) =>
+export const workspaceOf = (option: Option.Option<string>) =>
   Effect.gen(function* () {
     if (Option.isSome(option)) return option.value;
     return (yield* githubWorkspace) ?? process.cwd();
   });
 
-const xcodeVersion = Effect.gen(function* () {
+export const xcodeVersion = Effect.gen(function* () {
   const fromPlist = yield* xcodeFromPlist();
   if (fromPlist) return fromPlist;
   const printed = yield* tool("xcodebuild", ["-version"]);
@@ -279,7 +279,7 @@ const common = {
   ),
 };
 
-const failures = {
+export const failures = {
   TestCacheError: (error: TestCacheError) => reportFailure(error.message),
   PlatformError: (error: { readonly message: string }) => reportFailure(error.message),
 };
@@ -306,7 +306,7 @@ const printKeys = (options: TargetFlags & { readonly json: boolean }) =>
     }
   }).pipe(Effect.catchTags(failures));
 
-const keysCommand = Command.make(
+export const keysCommand = Command.make(
   "keys",
   { ...common, json: Flag.Boolean("json").pipe(Flag.withDefault(false)) },
   printKeys,
@@ -317,7 +317,7 @@ const keysCommand = Command.make(
 );
 
 // The workflow's event, for a full run asked for in a commit message or pull request.
-const workflowEvent = Effect.gen(function* () {
+export const workflowEvent = Effect.gen(function* () {
   const path = yield* githubEventPath;
   if (!path) return null;
   return (yield* readJsonIfPresent(path, Schema.Unknown)) ?? null;
@@ -329,7 +329,7 @@ const errorMessage = (error: unknown) =>
     : String(error);
 
 // Earlier passes with these keys; none when the server cannot say, and then every target runs.
-const earlierPasses = (keys: ReadonlyArray<string>, url: string) =>
+export const earlierPasses = (keys: ReadonlyArray<string>, url: string) =>
   Effect.gen(function* () {
     return yield* (yield* Transport).testResults(keys);
   }).pipe(
@@ -383,7 +383,7 @@ const runPlan = (options: PlanFlags) =>
     yield* Console.log(JSON.stringify({ tests: testPlan.tests, args: testPlan.args }));
   }).pipe(Effect.catchTags(failures));
 
-const planCommand = Command.make(
+export const planCommand = Command.make(
   "plan",
   {
     ...common,
@@ -411,9 +411,4 @@ const planCommand = Command.make(
     "Between build-for-testing and test-without-building: leave out the test targets that " +
       "passed before with the same products",
   ),
-);
-
-export const testCacheCommand = Command.make("test-cache").pipe(
-  Command.withDescription("The test-result cache: skip test targets whose products passed before"),
-  Command.withSubcommands([planCommand, keysCommand]),
 );
