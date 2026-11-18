@@ -15,6 +15,8 @@ export class FakeStore {
   readonly objects = new Map<string, Uint8Array>();
   readonly kv = new Map<string, Uint8Array>();
   readonly bundles = new Map<string, Uint8Array>();
+  // Objects as their writers packed them.
+  readonly packed = new Map<string, Uint8Array>();
   readonly batches: Array<ReadonlyArray<Protocol.BatchOp>> = [];
   readonly reports: Array<unknown> = [];
   failNext = 0;
@@ -62,6 +64,11 @@ export class FakeStore {
     return Protocol.result(Status.Ok, Protocol.encodeBundle({ kv, objects: [] }));
   }
 
+  private getPacked(hex: string) {
+    const found = this.packed.get(hex);
+    return found ? Protocol.result(Status.Ok, found) : Protocol.result(Status.NotFound);
+  }
+
   private keep(into: Map<string, Uint8Array>, hex: string, body: Uint8Array) {
     into.set(hex, body);
     return Protocol.result(Status.Ok);
@@ -83,6 +90,10 @@ export class FakeStore {
         return this.keep(this.kv, hex, body);
       case Op.PutBundle:
         return this.keep(this.bundles, hex, body);
+      case Op.GetPacked:
+        return this.getPacked(hex);
+      case Op.PutPacked:
+        return this.keep(this.packed, hex, body);
     }
   }
 
