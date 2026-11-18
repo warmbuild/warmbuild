@@ -1,10 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { changedPaths, commitTree, resolveBase, worktree } from "../src/selection/Git.ts";
+import { NodeServices } from "@effect/platform-node";
+import { ConfigProvider, Effect, Layer } from "effect";
+import {
+  changedPaths,
+  commitTree,
+  repoRoot,
+  resolveBase,
+  testWorkflows,
+  worktree,
+} from "../src/selection/Git.ts";
 import { defaultOptions, packageTargets, select, swiftFilter, targetOf, xcodebuildArgs, xcodebuildSelection } from "../src/selection/Select.ts";
 import { schemeTargets } from "../src/selection/Schemes.ts";
 import { scanSwift, stripSwift } from "../src/selection/SwiftSource.ts";
@@ -102,137 +110,177 @@ const repo = () => {
   return { dir, git, write, commit, base, done: () => rmSync(dir, { recursive: true, force: true }) };
 };
 
-const run = (r: ReturnType<typeof repo>, base: string) => {
-  const head = worktree(r.dir);
-  return select(commitTree(r.dir, base), head, changedPaths(r.dir, base, true), defaultOptions);
-};
+type Repo = ReturnType<typeof repo>;
+
+// Git and files through the platform services; the environment is only what a test gives.
+const services = (variables: Record<string, string> = {}) =>
+  Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnvRecord(variables)));
+
+// A test in a fresh repository, removed afterwards.
+const inRepo = <A, E>(
+  body: (r: Repo) => Effect.Effect<A, E, NodeServices.NodeServices>,
+  variables: Record<string, string> = {},
+) =>
+  Effect.acquireUseRelease(Effect.sync(repo), body, (r) => Effect.sync(r.done)).pipe(
+    Effect.provide(services(variables)),
+  );
+
+const trees = (r: Repo, base: string) =>
+  Effect.gen(function* () {
+    return {
+      head: yield* worktree(r.dir),
+      base: yield* commitTree(r.dir, base),
+      changed: yield* changedPaths(r.dir, base, true),
+    };
+  });
+
+const run = (r: Repo, base: string) =>
+  Effect.map(trees(r, base), (t) => select(t.base, t.head, t.changed, defaultOptions));
 
 describe("selection", () => {
-  it("runs the tests a change reaches within two references, and UI tests on any app change", () => {
-    const r = repo();
-    try {
-      r.write({ "app/App/Price.swift": "struct Price { let cents: Int; var euros: Int { cents / 100 } }\n" });
-      const s = run(r, r.base);
-      expect(s.all).toBe(false);
-      // PriceTests names Price; CheckoutTests reaches it through Cart (two edges); ProfileTests does not.
-      expect(s.ids).toEqual(["AppTests/CheckoutTests", "AppTests/PriceTests", "AppUITests/FlowTests"]);
-      expect(s.why.get("app/AppTests/CheckoutTests.swift")).toBe("app/App/Price.swift");
-      expect([s.selectedTests, s.totalTests]).toEqual([4, 6]);
-      expect(xcodebuildArgs(s)).toEqual(["-only-testing:AppTests/CheckoutTests", "-only-testing:AppTests/PriceTests", "-only-testing:AppUITests/FlowTests"]);
-    } finally {
-      r.done();
-    }
-  });
+  it.effect("runs the tests a change reaches within two references, and UI tests on any app change", () =>
+    inRepo((r) =>
+      Effect.gen(function* () {
+        r.write({ "app/App/Price.swift": "struct Price { let cents: Int; var euros: Int { cents / 100 } }\n" });
+        const s = yield* run(r, r.base);
+        expect(s.all).toBe(false);
+        // PriceTests names Price; CheckoutTests reaches it through Cart (two edges); ProfileTests does not.
+        expect(s.ids).toEqual(["AppTests/CheckoutTests", "AppTests/PriceTests", "AppUITests/FlowTests"]);
+        expect(s.why.get("app/AppTests/CheckoutTests.swift")).toBe("app/App/Price.swift");
+        expect([s.selectedTests, s.totalTests]).toEqual([4, 6]);
+        expect(xcodebuildArgs(s)).toEqual(["-only-testing:AppTests/CheckoutTests", "-only-testing:AppTests/PriceTests", "-only-testing:AppUITests/FlowTests"]);
+      }),
+    ),
+  );
 
-  it("stops at the reference limit", () => {
-    const r = repo();
-    try {
-      r.write({ "app/App/Price.swift": "struct Price { let cents: Int }\n// changed\n" });
-      const s = select(commitTree(r.dir, r.base), worktree(r.dir), changedPaths(r.dir, r.base, true), { ...defaultOptions, depth: 1 });
-      expect(s.ids).toEqual(["AppTests/PriceTests", "AppUITests/FlowTests"]);
-    } finally {
-      r.done();
-    }
-  });
+  it.effect("stops at the reference limit", () =>
+    inRepo((r) =>
+      Effect.gen(function* () {
+        r.write({ "app/App/Price.swift": "struct Price { let cents: Int }\n// changed\n" });
+        const t = yield* trees(r, r.base);
+        const s = select(t.base, t.head, t.changed, { ...defaultOptions, depth: 1 });
+        expect(s.ids).toEqual(["AppTests/PriceTests", "AppUITests/FlowTests"]);
+      }),
+    ),
+  );
 
-  it("selects changed tests, fixtures' directory, and nothing for unrelated files", () => {
-    const r = repo();
-    try {
-      r.write({ "pkg/Tests/CoreTests/ClockTests.swift": "import Testing\nimport Core\n@Suite struct ClockTests {\n  @Test func ticks() {}\n  @Test func tocks() {}\n}\n" });
-      const s = run(r, r.base);
-      expect(s.ids).toEqual(["CoreTests/ClockTests"]);
-      expect(swiftFilter(s)).toBe("^CoreTests\\.ClockTests/");
-      r.commit("tests");
-      r.write({ "app/AppTests/Fixtures/profile.json": '{"a":1}\n', "README.md": "# changed\n", ".github/workflows/site.yml": "jobs: {}\n" });
-      const fixtures = run(r, r.base);
-      expect(fixtures.all).toBe(false);
-      expect(fixtures.ids).toContain("AppTests/profileName()");
-      expect(swiftFilter({ ...fixtures, ids: ["AppTests/profileName()"] })).toBe("^AppTests\\.profileName\\(");
-    } finally {
-      r.done();
-    }
-  });
+  it.effect("selects changed tests, fixtures' directory, and nothing for unrelated files", () =>
+    inRepo((r) =>
+      Effect.gen(function* () {
+        r.write({ "pkg/Tests/CoreTests/ClockTests.swift": "import Testing\nimport Core\n@Suite struct ClockTests {\n  @Test func ticks() {}\n  @Test func tocks() {}\n}\n" });
+        const s = yield* run(r, r.base);
+        expect(s.ids).toEqual(["CoreTests/ClockTests"]);
+        expect(swiftFilter(s)).toBe("^CoreTests\\.ClockTests/");
+        r.commit("tests");
+        r.write({ "app/AppTests/Fixtures/profile.json": '{"a":1}\n', "README.md": "# changed\n", ".github/workflows/site.yml": "jobs: {}\n" });
+        const fixtures = yield* run(r, r.base);
+        expect(fixtures.all).toBe(false);
+        expect(fixtures.ids).toContain("AppTests/profileName()");
+        expect(swiftFilter({ ...fixtures, ids: ["AppTests/profileName()"] })).toBe("^AppTests\\.profileName\\(");
+      }),
+    ),
+  );
 
-  it("runs nothing but says so when no project file changed", () => {
-    const r = repo();
-    try {
-      r.write({ "README.md": "# changed\n" });
-      const s = run(r, r.base);
-      expect([s.all, s.ids, s.reason]).toEqual([false, [], "no project or test file changed"]);
-      expect(xcodebuildArgs(s)).toEqual(["-skip-testing:AppTests", "-skip-testing:AppUITests", "-skip-testing:CoreTests"]);
-    } finally {
-      r.done();
-    }
-  });
+  it.effect("runs nothing but says so when no project file changed", () =>
+    inRepo((r) =>
+      Effect.gen(function* () {
+        r.write({ "README.md": "# changed\n" });
+        const s = yield* run(r, r.base);
+        expect([s.all, s.ids, s.reason]).toEqual([false, [], "no project or test file changed"]);
+        expect(xcodebuildArgs(s)).toEqual(["-skip-testing:AppTests", "-skip-testing:AppUITests", "-skip-testing:CoreTests"]);
+      }),
+    ),
+  );
 
-  it("runs everything for manifests, test workflows, shared resources and large changes", () => {
-    const cases: Array<[Record<string, string>, RegExp]> = [
-      [{ "pkg/Package.swift": "// swift-tools-version: 6.1\n" }, /Package\.swift changed/],
-      [{ "app/project.yml": "name: App2\n" }, /project\.yml changed/],
-      [{ "app/App/Assets.xcassets/Contents.json": '{"info":{}}\n' }, /a resource/],
-      [Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`app/App/Gen${i}.swift`, `struct Gen${i} {}\n`])), /41 files changed/],
-    ];
-    for (const [files, reason] of cases) {
-      const r = repo();
-      try {
+  const runsEverything = (files: Record<string, string>, reason: RegExp) =>
+    inRepo((r) =>
+      Effect.gen(function* () {
         r.write(files);
-        const s = run(r, r.base);
+        const s = yield* run(r, r.base);
         expect(s.all).toBe(true);
         expect(s.reason).toMatch(reason);
         expect(xcodebuildArgs(s)).toEqual([]);
         expect(swiftFilter(s)).toBeNull();
-      } finally {
-        r.done();
-      }
-    }
-    const r = repo();
-    try {
-      r.write({ ".github/workflows/ios.yml": "jobs: { test: { steps: [ { run: xcodebuild test -quiet } ] } }\n" });
-      const head = worktree(r.dir);
-      const s = select(commitTree(r.dir, r.base), head, changedPaths(r.dir, r.base, true), {
-        ...defaultOptions,
-        testWorkflows: new Set([".github/workflows/ios.yml"]),
-      });
-      expect(s.all).toBe(true);
-    } finally {
-      r.done();
-    }
-  });
+      }),
+    );
 
-  it("adds always-run suites and a seeded sample", () => {
-    const r = repo();
-    try {
-      r.write({ "README.md": "# changed\n" });
-      const head = worktree(r.dir);
-      const base = commitTree(r.dir, r.base);
-      const changed = changedPaths(r.dir, r.base, true);
-      expect(select(base, head, changed, { ...defaultOptions, always: ["AppTests/CheckoutTests"] }).ids).toEqual(["AppTests/CheckoutTests"]);
-      const all = select(base, head, changed, { ...defaultOptions, sample: 1, seed: "x" });
-      expect(all.ids).toHaveLength(5);
-      const a = select(base, head, changed, { ...defaultOptions, sample: 0.5, seed: "abc" }).ids;
-      expect(select(base, head, changed, { ...defaultOptions, sample: 0.5, seed: "abc" }).ids).toEqual(a);
-    } finally {
-      r.done();
-    }
-  });
+  it.effect("runs everything for manifests, test workflows, shared resources and large changes", () =>
+    Effect.gen(function* () {
+      const cases: Array<[Record<string, string>, RegExp]> = [
+        [{ "pkg/Package.swift": "// swift-tools-version: 6.1\n" }, /Package\.swift changed/],
+        [{ "app/project.yml": "name: App2\n" }, /project\.yml changed/],
+        [{ "app/App/Assets.xcassets/Contents.json": '{"info":{}}\n' }, /a resource/],
+        [Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`app/App/Gen${i}.swift`, `struct Gen${i} {}\n`])), /41 files changed/],
+      ];
+      for (const [files, reason] of cases) yield* runsEverything(files, reason);
+      yield* inRepo((r) =>
+        Effect.gen(function* () {
+          r.write({ ".github/workflows/ios.yml": "jobs: { test: { steps: [ { run: xcodebuild test -quiet } ] } }\n" });
+          const t = yield* trees(r, r.base);
+          expect(yield* testWorkflows(r.dir, t.head)).toEqual(new Set([".github/workflows/ios.yml"]));
+          const s = select(t.base, t.head, t.changed, {
+            ...defaultOptions,
+            testWorkflows: new Set([".github/workflows/ios.yml"]),
+          });
+          expect(s.all).toBe(true);
+        }),
+      );
+    }),
+  );
 
-  it("compares a pull request's merge commit with its first parent", () => {
-    const r = repo();
-    try {
-      r.git("checkout", "-qb", "feature");
-      r.write({ "app/App/Profile.swift": "struct Profile { let name: String; let age: Int }\n" });
-      r.commit("feature");
-      r.git("checkout", "-q", "main");
-      r.write({ "app/App/Cart.swift": "struct Cart { var items: [Price] = []; var note = \"\" }\n" });
-      const mainTip = r.commit("main moves");
-      r.git("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "feature", "-m", "merge");
-      const base = resolveBase(r.dir, null, { GITHUB_EVENT_NAME: "pull_request" });
-      expect(base?.rev).toBe(mainTip);
-      expect(changedPaths(r.dir, base!.rev, false)).toEqual(["app/App/Profile.swift"]);
-    } finally {
-      r.done();
-    }
-  });
+  it.effect("adds always-run suites and a seeded sample", () =>
+    inRepo((r) =>
+      Effect.gen(function* () {
+        r.write({ "README.md": "# changed\n" });
+        const { head, base, changed } = yield* trees(r, r.base);
+        expect(select(base, head, changed, { ...defaultOptions, always: ["AppTests/CheckoutTests"] }).ids).toEqual(["AppTests/CheckoutTests"]);
+        const all = select(base, head, changed, { ...defaultOptions, sample: 1, seed: "x" });
+        expect(all.ids).toHaveLength(5);
+        const a = select(base, head, changed, { ...defaultOptions, sample: 0.5, seed: "abc" }).ids;
+        expect(select(base, head, changed, { ...defaultOptions, sample: 0.5, seed: "abc" }).ids).toEqual(a);
+      }),
+    ),
+  );
+
+  it.effect("compares a pull request's merge commit with its first parent", () =>
+    inRepo(
+      (r) =>
+        Effect.gen(function* () {
+          r.git("checkout", "-qb", "feature");
+          r.write({ "app/App/Profile.swift": "struct Profile { let name: String; let age: Int }\n" });
+          r.commit("feature");
+          r.git("checkout", "-q", "main");
+          r.write({ "app/App/Cart.swift": "struct Cart { var items: [Price] = []; var note = \"\" }\n" });
+          const mainTip = r.commit("main moves");
+          r.git("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "feature", "-m", "merge");
+          const base = yield* resolveBase(r.dir, null);
+          expect(base?.rev).toBe(mainTip);
+          expect(yield* changedPaths(r.dir, base!.rev, false)).toEqual(["app/App/Profile.swift"]);
+        }),
+      { GITHUB_EVENT_NAME: "pull_request" },
+    ),
+  );
+
+  it.effect("reads a commit's files byte for byte, whatever their encoding", () =>
+    inRepo((r) =>
+      Effect.gen(function* () {
+        r.write({ "app/App/Price.swift": "// Prix en €, ünïcødé\nstruct Price { let cents: Int }\n" });
+        const tip = r.commit("unicode");
+        const tree = yield* commitTree(r.dir, tip);
+        expect(tree.swift.get("app/App/Price.swift")?.declares).toEqual(["Price"]);
+        expect(tree.swift.get("app/App/Cart.swift")?.declares).toEqual(["Cart"]);
+      }),
+    ),
+  );
+
+  it.effect("names git's complaint when the directory is no repository", () =>
+    Effect.gen(function* () {
+      const dir = mkdtempSync(join(tmpdir(), "wb-norepo-"));
+      const error = yield* Effect.flip(repoRoot(dir));
+      expect(error._tag).toBe("GitError");
+      expect(error.message).toMatch(/^git rev-parse --show-toplevel: fatal: not a git repository/);
+    }).pipe(Effect.provide(services())),
+  );
 });
 
 describe("merged pull requests", () => {
@@ -384,21 +432,20 @@ targets:
     expect(projectChange(spec(), spec().replace("  Tool:\n    type: tool\n", ""))).toEqual({ all: false, changed: ["Tool"], tests: [] });
   });
 
-  it("selects those targets' tests in a pull request, and runs everything for anything else", () => {
-    const r = repo();
-    try {
-      r.write({ "app/project.yml": spec() });
-      const base = r.commit("spec");
-      r.write({ "app/project.yml": spec({ appTests: "complete" }) });
-      const s = run(r, base);
-      expect([s.all, s.ids]).toEqual([false, ["AppTests/CheckoutTests", "AppTests/PriceTests", "AppTests/profileName()"]]);
-      expect(s.why.get("app/AppTests/PriceTests.swift")).toBe("app/project.yml: AppTests changed");
-      r.write({ "app/project.yml": spec({ appTests: "complete", settings: "5.10" }) });
-      expect(run(r, base)).toMatchObject({ all: true, reason: "app/project.yml changed (its settings changed)" });
-      r.write({ "app/project.yml": spec({ widget: "3" }) });
-      expect(run(r, base).ids).toContain("AppUITests/FlowTests");
-    } finally {
-      r.done();
-    }
-  });
+  it.effect("selects those targets' tests in a pull request, and runs everything for anything else", () =>
+    inRepo((r) =>
+      Effect.gen(function* () {
+        r.write({ "app/project.yml": spec() });
+        const base = r.commit("spec");
+        r.write({ "app/project.yml": spec({ appTests: "complete" }) });
+        const s = yield* run(r, base);
+        expect([s.all, s.ids]).toEqual([false, ["AppTests/CheckoutTests", "AppTests/PriceTests", "AppTests/profileName()"]]);
+        expect(s.why.get("app/AppTests/PriceTests.swift")).toBe("app/project.yml: AppTests changed");
+        r.write({ "app/project.yml": spec({ appTests: "complete", settings: "5.10" }) });
+        expect(yield* run(r, base)).toMatchObject({ all: true, reason: "app/project.yml changed (its settings changed)" });
+        r.write({ "app/project.yml": spec({ widget: "3" }) });
+        expect((yield* run(r, base)).ids).toContain("AppUITests/FlowTests");
+      }),
+    ),
+  );
 });

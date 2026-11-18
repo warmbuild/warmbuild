@@ -65,6 +65,20 @@ const platformFailure = (
 const collectText = <E>(stream: Stream.Stream<Uint8Array, E>) =>
   Stream.mkString(Stream.decodeText(stream));
 
+const concatBytes = (chunks: ReadonlyArray<Uint8Array>): Uint8Array => {
+  const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return bytes;
+};
+
+const collectBytes = <E>(stream: Stream.Stream<Uint8Array, E>) =>
+  Effect.map(Stream.runCollect(stream), concatBytes);
+
 const childOptions = (options: RunOptions): ChildProcess.CommandOptions => ({
   cwd: options.cwd,
   env: options.env,
@@ -78,30 +92,34 @@ const childOptions = (options: RunOptions): ChildProcess.CommandOptions => ({
   stderr: options.stderr === "capture" ? "pipe" : "ignore",
 });
 
+export interface BytesResult {
+  readonly exitCode: number;
+  readonly stdout: Uint8Array;
+  readonly stderr: string;
+}
+
 const spawnAndCollect = (
   command: string,
   args: ReadonlyArray<string>,
   options: RunOptions,
-): Effect.Effect<CommandResult, CommandError, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<BytesResult, CommandError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.scoped(
     Effect.gen(function* () {
       const handle = yield* ChildProcess.make(command, args, childOptions(options));
       const [stdout, stderr, exitCode] = yield* Effect.all(
-        [collectText(handle.stdout), collectText(handle.stderr), handle.exitCode],
+        [collectBytes(handle.stdout), collectText(handle.stderr), handle.exitCode],
         { concurrency: "unbounded" },
       );
       return { exitCode, stdout, stderr };
     }),
   ).pipe(Effect.mapError((error) => platformFailure(command, args, error)));
 
-// Runs a command to its end and returns its exit code and output. Fails only when it could not
-// start, timed out or died of a signal: a non-zero exit is a result, not an error.
-export const runCommand = (
+const withTimeout = <A, R>(
+  run: Effect.Effect<A, CommandError, R>,
   command: string,
   args: ReadonlyArray<string>,
-  options: RunOptions = {},
-): Effect.Effect<CommandResult, CommandError, ChildProcessSpawner.ChildProcessSpawner> => {
-  const run = spawnAndCollect(command, args, options);
+  options: RunOptions,
+): Effect.Effect<A, CommandError, R> => {
   if (options.timeout === undefined) return run;
   const timeout = Duration.fromInputUnsafe(options.timeout);
   return run.pipe(
@@ -115,6 +133,33 @@ export const runCommand = (
   );
 };
 
+const textResult = (result: BytesResult): CommandResult => ({
+  exitCode: result.exitCode,
+  stdout: new TextDecoder().decode(result.stdout),
+  stderr: result.stderr,
+});
+
+const exitedError = (
+  command: string,
+  args: ReadonlyArray<string>,
+  result: { readonly exitCode: number; readonly stderr: string },
+) => {
+  const firstLine = result.stderr.trim().split("\n")[0] ?? "";
+  const detail = `exited ${result.exitCode}${firstLine ? `: ${firstLine}` : ""}`;
+  return commandError(command, args, "Exited", detail, result.exitCode);
+};
+
+// Runs a command to its end and returns its exit code and output. Fails only when it could not
+// start, timed out or died of a signal: a non-zero exit is a result, not an error.
+export const runCommand = (
+  command: string,
+  args: ReadonlyArray<string>,
+  options: RunOptions = {},
+): Effect.Effect<CommandResult, CommandError, ChildProcessSpawner.ChildProcessSpawner> =>
+  withTimeout(spawnAndCollect(command, args, options), command, args, options).pipe(
+    Effect.map(textResult),
+  );
+
 // The command's stdout when it exits 0.
 export const commandOutput = (
   command: string,
@@ -123,10 +168,17 @@ export const commandOutput = (
 ): Effect.Effect<string, CommandError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.flatMap(runCommand(command, args, options), (result) => {
     if (result.exitCode === 0) return Effect.succeed(result.stdout);
-    const firstLine = result.stderr.trim().split("\n")[0] ?? "";
-    const detail = `exited ${result.exitCode}${firstLine ? `: ${firstLine}` : ""}`;
-    return Effect.fail(commandError(command, args, "Exited", detail, result.exitCode));
+    return Effect.fail(exitedError(command, args, result));
   });
+
+// Like runCommand, with stdout as bytes: for output whose lengths count bytes (git's
+// `cat-file --batch`), which decoding to text first would break for anything but ASCII.
+export const runCommandBytes = (
+  command: string,
+  args: ReadonlyArray<string>,
+  options: RunOptions = {},
+): Effect.Effect<BytesResult, CommandError, ChildProcessSpawner.ChildProcessSpawner> =>
+  withTimeout(spawnAndCollect(command, args, options), command, args, options);
 
 // stdout when the command exits 0, else undefined: for probes whose failure only means "no".
 export const outputIfSucceeds = (

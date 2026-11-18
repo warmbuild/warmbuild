@@ -1,5 +1,6 @@
+import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, type FileSystem, Schema } from "effect";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -8,7 +9,8 @@ import type { TestRun } from "@warmbuild/api/CiReport";
 import { testCacheOf } from "../src/report-inputs.ts";
 import { inReport } from "./report-harness.ts";
 import { contentOf, normalized, treeHash } from "../src/testcache/Products.ts";
-import { forcedOff, keyOf, markdown, parseArgs, plan, scopeOf, testTargets, type KeyInputs } from "../src/testcache/Plan.ts";
+import { forcedOff, keyOf, markdown, parseArgs, Plan, plan, scopeOf, testTargets, type KeyInputs } from "../src/testcache/Plan.ts";
+import { matchDevice, parseDestination } from "../src/testcache/command.ts";
 import { summarizeTests } from "../src/TestSummary.ts";
 
 // A 64-bit Mach-O with a UUID, a symbol table holding one debug-map entry (N_OSO, whose value is
@@ -55,6 +57,10 @@ const fat = (slice: Buffer) => {
   return Buffer.concat([head, slice]);
 };
 
+// Runs a hashing step on the real file system.
+const onDisk = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem>) =>
+  Effect.runPromise(effect.pipe(Effect.provide(NodeServices.layer)));
+
 describe("product hashes", () => {
   it("ignore the UUID, the debug map's object times and the signature, nothing else", () => {
     const a = machO({ uuid: 1, osoTime: 1_700_000_000, fnAddress: 0x1000, signature: 7 });
@@ -69,7 +75,7 @@ describe("product hashes", () => {
     expect(normalized(text)).toBe(text);
   });
 
-  it("hash a tree by paths, executable bits and contents, leaving out the skipped directories", () => {
+  it("hash a tree by paths, executable bits and contents, leaving out the skipped directories", async () => {
     const root = mkdtempSync(join(tmpdir(), "wb-tree-"));
     const app = join(root, "App.app");
     mkdirSync(join(app, "PlugIns", "AppTests.xctest"), { recursive: true });
@@ -78,13 +84,13 @@ describe("product hashes", () => {
     writeFileSync(join(app, "PlugIns", "AppTests.xctest", "AppTests"), "own");
     writeFileSync(join(app, "PlugIns", "OtherTests.xctest", "OtherTests"), "other v1");
     const skip = (r: string) => r === "PlugIns/OtherTests.xctest";
-    const first = treeHash(app, { skip }).hash;
+    const first = (await onDisk(treeHash(app, { skip }))).hash;
     writeFileSync(join(app, "PlugIns", "OtherTests.xctest", "OtherTests"), "other v2");
     writeFileSync(join(app, "App"), machO({ uuid: 5, osoTime: 99, fnAddress: 1, signature: 3 }), { mode: 0o755 });
-    expect(treeHash(app, { skip }).hash).toBe(first);
+    expect((await onDisk(treeHash(app, { skip }))).hash).toBe(first);
     writeFileSync(join(app, "PlugIns", "AppTests.xctest", "AppTests"), "own v2");
-    expect(treeHash(app, { skip }).hash).not.toBe(first);
-    expect(treeHash(app, { skip }).files.map(([p]) => p)).toEqual(["App", "PlugIns/AppTests.xctest/AppTests"]);
+    expect((await onDisk(treeHash(app, { skip }))).hash).not.toBe(first);
+    expect((await onDisk(treeHash(app, { skip }))).files.map(([p]) => p)).toEqual(["App", "PlugIns/AppTests.xctest/AppTests"]);
   });
 });
 
@@ -142,8 +148,19 @@ const inputs: KeyInputs = {
   extra: "",
 };
 
-const keys = (p: ReturnType<typeof products>, i: KeyInputs = inputs) =>
-  Object.fromEntries(testTargets(p.xctestrun, p.xctestrunFile, p.dd).map((t) => [t.name, keyOf(t, i, p.root).key]));
+const keyedTargets = (p: ReturnType<typeof products>, i: KeyInputs = inputs) =>
+  onDisk(Effect.forEach(testTargets(p.xctestrun, p.xctestrunFile, p.dd), (t) => keyOf(t, i, p.root)));
+
+const keys = async (p: ReturnType<typeof products>, i: KeyInputs = inputs) =>
+  Object.fromEntries((await keyedTargets(p, i)).map((t) => [t.name, t.key]));
+
+// Products and their keyed targets, for the plan tests.
+const keyedFixture = async () => {
+  const p = products();
+  return { p, targets: await keyedTargets(p) };
+};
+const planFixture = await keyedFixture();
+const recordsFixture = await keyedFixture();
 
 const found = (key: string, target: string): TestResult => ({ key, target, runId: "77", runAttempt: 1, sha: "abcdef1234", ref: "refs/heads/main", at: 1, tests: 40, durationMs: 600_000 });
 
@@ -164,27 +181,26 @@ describe("test-result cache keys", () => {
     expect(JSON.stringify(targets[0]!.settings)).toContain("SimulatorRuntime-v24.2.8117.0/Library");
   });
 
-  it("change a target's key only when what it loads, the destination, Xcode or the test environment changes", () => {
+  it("change a target's key only when what it loads, the destination, Xcode or the test environment changes", async () => {
     const p = products();
-    const before = keys(p);
-    expect(keys(p)).toEqual(before);
+    const before = await keys(p);
+    expect(await keys(p)).toEqual(before);
     p.file("App.app/PlugIns/AppTests.xctest/AppTests", "unit tests v2");
-    const unitChanged = keys(p);
+    const unitChanged = await keys(p);
     expect(unitChanged.AppTests).not.toBe(before.AppTests);
     expect(unitChanged.AppUITests).toBe(before.AppUITests);
     p.file("App.app/App", "app v2");
-    const appChanged = keys(p);
+    const appChanged = await keys(p);
     expect(appChanged.AppTests).not.toBe(unitChanged.AppTests);
     expect(appChanged.AppUITests).not.toBe(unitChanged.AppUITests);
-    expect(keys(p, { ...inputs, destination: { description: "", key: "simulator:iOS-27-1:23F1:iPhone-17" } }).AppTests).not.toBe(appChanged.AppTests);
-    expect(keys(p, { ...inputs, xcode: "Xcode 27.3 Build version 27C1" }).AppTests).not.toBe(appChanged.AppTests);
-    expect(keys(p, { ...inputs, env: { TEST_RUNNER_FLAG: "1" } }).AppTests).not.toBe(appChanged.AppTests);
+    expect((await keys(p, { ...inputs, destination: { description: "", key: "simulator:iOS-27-1:23F1:iPhone-17" } })).AppTests).not.toBe(appChanged.AppTests);
+    expect((await keys(p, { ...inputs, xcode: "Xcode 27.3 Build version 27C1" })).AppTests).not.toBe(appChanged.AppTests);
+    expect((await keys(p, { ...inputs, env: { TEST_RUNNER_FLAG: "1" } })).AppTests).not.toBe(appChanged.AppTests);
   });
 });
 
 describe("test-result cache plan", () => {
-  const p = products();
-  const targets = testTargets(p.xctestrun, p.xctestrunFile, p.dd).map((t) => keyOf(t, inputs, p.root));
+  const { targets } = planFixture;
   const [unit, ui] = [targets[0]!, targets[1]!];
 
   it("reads -only-testing and -skip-testing in both spellings", () => {
@@ -266,8 +282,7 @@ const xcresult = (bundles: Array<{ name: string; cases: Array<{ name: string; re
 
 describe("test-result cache records", () => {
   const dir = mkdtempSync(join(tmpdir(), "wb-plan-"));
-  const p = products();
-  const targets = testTargets(p.xctestrun, p.xctestrunFile, p.dd).map((t) => keyOf(t, inputs, p.root));
+  const { targets } = recordsFixture;
   const write = (pl: ReturnType<typeof plan>) => {
     const f = join(dir, `plan-${Math.random()}.json`);
     writeFileSync(f, JSON.stringify(pl));
@@ -307,16 +322,17 @@ describe("test-result cache records", () => {
 });
 
 describe("tool outputs that differ between clean builds", () => {
-  it("App Intents metadata: the same sets in another order hash the same", () => {
+  it("App Intents metadata: the same sets in another order hash the same", async () => {
     const a = Buffer.from(JSON.stringify({ actions: { Set: { types: [{ primitive: 1 }, { array: 2 }] } } }));
     const b = Buffer.from(JSON.stringify({ actions: { Set: { types: [{ array: 2 }, { primitive: 1 }] } } }));
     const c = Buffer.from(JSON.stringify({ actions: { Set: { types: [{ array: 3 }, { primitive: 1 }] } } }));
     const path = "App.app/Metadata.appintents/extract.actionsdata";
-    expect(contentOf(path, a).equals(contentOf(path, b))).toBe(true);
-    expect(contentOf(path, a).equals(contentOf(path, c))).toBe(false);
+    const content = (data: Buffer) => onDisk(contentOf(path, data));
+    expect((await content(a)).equals(await content(b))).toBe(true);
+    expect((await content(a)).equals(await content(c))).toBe(false);
   });
 
-  it("a Metal library with debug info: keyed by its strings and sources, not the toolchain's mount", () => {
+  it("a Metal library with debug info: keyed by its strings and sources, not the toolchain's mount", async () => {
     const ws = mkdtempSync(join(tmpdir(), "wb-ws-"));
     mkdirSync(join(ws, "App"), { recursive: true });
     writeFileSync(join(ws, "App", "Splats.metal"), "kernel void splats() {}");
@@ -327,11 +343,49 @@ describe("tool outputs that differ between clean builds", () => {
           `BZh91AY&SY${noise.repeat(40)}ENDT`,
         "latin1",
       );
-    const a = contentOf("App.app/default.metallib", lib("OrqnTH", "x"), ws);
-    expect(a.equals(contentOf("App.app/default.metallib", lib("3XudXv", "y"), ws))).toBe(true);
+    const metal = (data: Buffer) => onDisk(contentOf("App.app/default.metallib", data, ws));
+    const a = await metal(lib("OrqnTH", "x"));
+    expect(a.equals(await metal(lib("3XudXv", "y")))).toBe(true);
     writeFileSync(join(ws, "App", "Splats.metal"), "kernel void splats() { /* v2 */ }");
-    expect(a.equals(contentOf("App.app/default.metallib", lib("OrqnTH", "x"), ws))).toBe(false);
+    expect(a.equals(await metal(lib("OrqnTH", "x")))).toBe(false);
     const release = Buffer.from("MTLB\0\0NAME\0splats\0bitcode", "latin1");
-    expect(contentOf("App.app/default.metallib", release, ws).equals(release)).toBe(true);
+    expect((await metal(release)).equals(release)).toBe(true);
+  });
+});
+
+describe("the test-result cache plan file", () => {
+  it("decodes the plan it writes", () => {
+    const written = plan(planFixture.targets, "", [found(planFixture.targets[1]!.key, "AppUITests")], null, 5);
+    const decoded = Schema.decodeUnknownSync(Plan)(JSON.parse(JSON.stringify(written)));
+    expect(decoded).toEqual(written);
+    expect(() => Schema.decodeUnknownSync(Plan)({ ...written, tests: "maybe" })).toThrow();
+  });
+});
+
+describe("test destinations", () => {
+  const runtimes = [
+    { identifier: "iOS-26-0", version: "26.0" },
+    { identifier: "iOS-27-2", version: "27.2" },
+  ];
+  const runtimeOf = (id: string) => runtimes.find((runtime) => runtime.identifier === id);
+  const device = (runtime: string, udid: string, name = "iPhone 17") => ({ runtime, device: { udid, name } });
+  const devices = [device("iOS-26-0", "OLD"), device("iOS-27-2", "NEW"), device("iOS-27-2", "PAD", "iPad")];
+
+  it("reads xcodebuild's key=value list, trimming each part", () => {
+    expect(parseDestination("platform=iOS Simulator, name=iPhone 17 ,OS=latest,")).toEqual({
+      platform: "iOS Simulator",
+      name: "iPhone 17",
+      OS: "latest",
+    });
+  });
+
+  it("matches by id first, else the newest runtime's device of that name and OS", () => {
+    const match = (destination: string) => matchDevice(parseDestination(destination), devices, runtimeOf)?.device.udid;
+    expect(match("id=OLD,name=iPad")).toBe("OLD");
+    expect(match("name=iPhone 17")).toBe("NEW");
+    expect(match("name=iPhone 17,OS=latest")).toBe("NEW");
+    expect(match("name=iPhone 17,OS=26.0")).toBe("OLD");
+    expect(match("name=iPhone 17,OS=25.0")).toBeUndefined();
+    expect(match("platform=iOS Simulator")).toBeUndefined();
   });
 });

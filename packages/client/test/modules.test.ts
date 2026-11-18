@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import type { CiReport } from "@warmbuild/api/CiReport";
 import { findings } from "@warmbuild/api/Findings";
 import { adviseSplits, modulesView, partFolders } from "@warmbuild/api/Modules";
-import { formatModules } from "../src/modules/Local.ts";
+import { formatModules, swiftFilesPerCommit } from "../src/modules/Local.ts";
 import { moduleStructure } from "../src/modules/Structure.ts";
 
 // An app shaped like billet's: a Server layer that uses only the Model, screens that use everything.
@@ -105,5 +105,13 @@ describe("modules over CI jobs", () => {
     expect(f.detail).toContain("about 50 s of build time per miss");
     expect(f.detail).toContain("it missed in 4 of 5 jobs, and AppTests recompiled with it");
     expect(f.saveMs).toBe(v.advice[0]!.splits[0]!.saveMs);
+  });
+});
+
+describe("local commits", () => {
+  it("lists each commit's Swift files, leaving out commits that changed none", () => {
+    const log = "\x01\n\nApp/A.swift\nREADME.md\n\x01\n\ndocs/x.md\n\x01\n\n  App/B.swift  \nApp/C.swift\n";
+    expect(swiftFilesPerCommit(log)).toEqual([["App/A.swift"], ["App/B.swift", "App/C.swift"]]);
+    expect(swiftFilesPerCommit("")).toEqual([]);
   });
 });
