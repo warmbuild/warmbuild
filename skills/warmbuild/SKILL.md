@@ -64,15 +64,19 @@ projects, the last build of all worktrees together and each worktree's own last 
 | `sourceRoot` | where `/tmp/warmbuild/src` points |
 | `checkouts`, `unmappable` | every mapped worktree; worktrees with a space in their path, which cannot be mapped |
 | `repositories`, `projects`, `conflicts` | linked repositories (git directories); project name → directory below the checkout root; names at two places in as many worktrees each, not mapped |
-| `worktrees` | each worktree: `path`, `counted` (has its own socket, so its builds are counted apart), `lastBuild` (`hits`, `misses`, `hitRate`, `startedAt`, `endedAt`) or `null` |
-| `lastBuild` | all worktrees together: `hits`, `misses`, `hitRate` (0–1), `remoteHits` (from Warmbuild), `localHits` (this Mac), `mbDown`, `mbUp`, `httpFailures`, `startedAt`, `endedAt` (ms) |
+| `worktrees` | each worktree: `path`, `counted` (has its own socket, so its builds are counted apart), `lastBuild` (`hits`, `misses`, `hitRate`, `startedAt`, `endedAt`) or `null`, `disk` (`bytes`, `derivedData[]`: its DerivedData folders, measured every 10 min) or `null` |
+| `lastBuild` | all worktrees together: `hits`, `misses`, `hitRate` (0–1), `remoteHits` (from Warmbuild), `localHits` (this Mac), `mbDown`, `mbUp`, `httpFailures`, `failedRequests` (by reason: `network`, `token`, `key`, `account`, `server`), `startedAt`, `endedAt` (ms) |
+| `localTier` | the server's store: `path`, `bytes`, `measuredAt` (`null` before the first measurement), `lastGcAt` (`null`: nothing sweeps it yet) |
 | `diagnosis` | when the cache is off or the last build hit little: `id`, `detail`, `fix`; else `null` |
 
 The last build is the last burst of cache traffic, split at 20 s without lookups. A miss is a
 compilation whose key is in neither this Mac's cache nor Warmbuild's. Keys differ when the Xcode
 version, SDK, configuration, destination, build settings or sources differ from what CI built, and
 for code CI has not built yet. `httpFailures` above 0 means Warmbuild could not be reached or
-refused (not signed in, account not approved); the build then used only this Mac's cache.
+refused; `failedRequests` says why (`token`: run `warmbuild login`; `account`: not approved or
+over quota; `network`: offline). The build then used only this Mac's cache. For a target that
+missed, `warmbuild why-miss <target>` compares it with the CI jobs that built it. Disk full: the
+largest `worktrees[].disk` are DerivedData folders of worktrees; deleting them is safe.
 
 ## Test selection
 

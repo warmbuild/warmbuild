@@ -15,7 +15,13 @@ import {
 import { SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
 import { isAlive } from "./process-signals.ts";
 import { outputIfSucceeds, runCommand } from "./run-command.ts";
-import { type StatName, statNames, type TagCounters, zeroCounters } from "./Stats.ts";
+import {
+  failedRequests,
+  type StatName,
+  statNames,
+  type TagCounters,
+  zeroCounters,
+} from "./Stats.ts";
 import { projectsOf, repoOf, repoRoot, worktreesOf } from "./Worktrees.ts";
 
 // The cache on a developer's Mac: one long-running server (a LaunchAgent), one xcconfig that every
@@ -483,8 +489,10 @@ export const IDLE_MS = 20_000;
 
 type Counters = Record<StatName, number>;
 
-const counterFields = Object.fromEntries(statNames.map((name) => [name, Schema.Number])) as {
-  readonly [K in StatName]: typeof Schema.Number;
+// A counter an older version did not write (a last-build.json from before an update) is 0.
+const Counter = Schema.Number.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0)));
+const counterFields = Object.fromEntries(statNames.map((name) => [name, Counter])) as {
+  readonly [K in StatName]: typeof Counter;
 };
 const CountersSchema = Schema.Struct(counterFields);
 const TagCountersSchema = Schema.Struct({ hits: Schema.Number, misses: Schema.Number });
@@ -547,6 +555,7 @@ export const summarize = (counters: Counters) => {
     mbDown: counters.bytesDown / 1e6,
     mbUp: counters.bytesUp / 1e6,
     httpFailures: counters.httpFailures,
+    failedRequests: failedRequests(counters),
   };
 };
 

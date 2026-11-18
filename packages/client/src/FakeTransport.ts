@@ -80,11 +80,16 @@ export class FakeStore {
     return Effect.gen(function* () {
       if (fake.latencyMs) yield* Effect.sleep(fake.latencyMs);
       if (fake.unavailable) {
-        return yield* new TransportError({ message: "not approved", unavailable: true });
+        return yield* new TransportError({
+          message: "not approved",
+          unavailable: true,
+          reason: "account",
+        });
       }
       if (fake.failNext > 0) {
         fake.failNext -= 1;
-        return yield* new TransportError({ message: "boom", unavailable: false });
+        const reason = "network";
+        return yield* new TransportError({ message: "boom", unavailable: false, reason });
       }
       fake.batches.push(ops);
       const capped = fake.responseCap();

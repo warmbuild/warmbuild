@@ -1,4 +1,4 @@
-import { Context, Layer } from "effect";
+import { Context, Layer, Schema } from "effect";
 
 export const statNames = [
   "casGets",
@@ -22,6 +22,12 @@ export const statNames = [
   "readBusyMs",
   "uploadRequests",
   "uploadMs",
+  // httpFailures by reason (Transport.ts's FailureReason).
+  "failedNetwork",
+  "failedToken",
+  "failedKey",
+  "failedAccount",
+  "failedServer",
   "bytesDown",
   "bytesUp",
   "verifyFailures",
@@ -33,6 +39,34 @@ export const statNames = [
   "errors",
 ] as const;
 export type StatName = (typeof statNames)[number];
+
+// Why a request to Warmbuild failed (TransportError's reason), as `status` counts them: the
+// network (offline, timed out), the token (none, expired, revoked), a key or body the server
+// rejected (BadBatch), the account (not approved, quota used up, Warmbuild switched off) or the
+// server (an error answer, or one this client cannot read).
+export const FailureReason = Schema.Literals(["network", "token", "key", "account", "server"]);
+export type FailureReason = typeof FailureReason.Type;
+
+const FAILURE_STATS = {
+  network: "failedNetwork",
+  token: "failedToken",
+  key: "failedKey",
+  account: "failedAccount",
+  server: "failedServer",
+} as const satisfies Record<FailureReason, StatName>;
+
+// The counter for a failed request. Every error Transport.ts makes on the batch path carries a
+// reason; one without (a transport that does not classify) counts as the server's.
+export const failureStat = (reason: FailureReason | undefined): StatName =>
+  FAILURE_STATS[reason ?? "server"];
+
+export const failedRequests = (counters: Readonly<Record<StatName, number>>) => ({
+  network: counters.failedNetwork,
+  token: counters.failedToken,
+  key: counters.failedKey,
+  account: counters.failedAccount,
+  server: counters.failedServer,
+});
 
 export const zeroCounters = (): Record<StatName, number> =>
   Object.fromEntries(statNames.map((name) => [name, 0])) as Record<StatName, number>;
