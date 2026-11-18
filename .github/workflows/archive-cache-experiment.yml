@@ -1,0 +1,153 @@
+name: Archive cache experiment (macOS)
+
+# Can the compilation cache serve `xcodebuild archive` (#80)? One runner, which writes, runs a
+# plain Release build of fixtures/ios for a generic iOS device (whole-module Swift at -O), then
+# archives it: does a default-branch Release build fill archives? A fresh runner at another
+# checkout path, which reads, archives again, and the job compares Xcode's hits and misses. The
+# fresh runner then edits one app file and archives again, to show what whole-module compilation
+# misses after a small change. Dispatch it from the default branch: other refs only read, so the
+# second runner would find nothing. By hand only: macOS minutes are expensive.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner image label (e.g. xcode-27); empty means macos-26
+        required: false
+      xcode:
+        description: Xcode version to select (e.g. 27.2); empty keeps the runner's default
+        required: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: archive-cache-experiment
+  cancel-in-progress: false
+
+env:
+  XCODEGEN_VERSION: 2.46.0
+  XCODEGEN_SHA256: 4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
+
+jobs:
+  fill:
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 40
+    outputs:
+      build-hits: ${{ steps.build.outputs.hits }}
+      build-misses: ${{ steps.build.outputs.misses }}
+      build-seconds: ${{ steps.build.outputs.seconds }}
+      hits: ${{ steps.cold.outputs.hits }}
+      misses: ${{ steps.cold.outputs.misses }}
+      seconds: ${{ steps.cold.outputs.seconds }}
+      again-hits: ${{ steps.again.outputs.hits }}
+      again-misses: ${{ steps.again.outputs.misses }}
+      again-seconds: ${{ steps.again.outputs.seconds }}
+    steps:
+      - uses: actions/checkout@v5
+      # New sources in this run, so the first archive cannot hit an earlier run's entries.
+      - name: Stamp the fixture with this run
+        run: echo "public enum BuildStamp { public static let value = \"archive ${{ github.run_id }}\" }" > fixtures/ios/Packages/FixtureKit/Sources/FixtureKit/BuildStamp.swift
+      - name: Install XcodeGen
+        run: .github/scripts/install-xcodegen.sh
+      - name: Select Xcode
+        if: inputs.xcode != ''
+        run: sudo xcode-select -s "/Applications/Xcode_${{ inputs.xcode }}.app"
+      - run: xcodebuild -version
+      - uses: ./
+        id: warmbuild
+      - name: Release build (writes)
+        id: build
+        run: .github/scripts/fixture-archive.sh build "$GITHUB_WORKSPACE" "$RUNNER_TEMP/dd-build" build
+      # Hits here are what the Release build filled; misses are what only archive compiles.
+      - name: Archive after the Release build
+        id: cold
+        run: .github/scripts/fixture-archive.sh cold "$GITHUB_WORKSPACE" "$RUNNER_TEMP/dd"
+      # Same runner and checkout, empty DerivedData: served by the client's local tier, so this
+      # shows whether archive keys depend on the DerivedData path.
+      - name: Archive again with a new DerivedData
+        id: again
+        run: .github/scripts/fixture-archive.sh again "$GITHUB_WORKSPACE" "$RUNNER_TEMP/dd-again"
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-fill
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/*-archive.log
+            ${{ runner.temp }}/*-settings.txt
+            ${{ runner.temp }}/dd*/Logs/Build/*.xcactivitylog
+      - name: Check the cache was used
+        if: steps.warmbuild.outputs.enabled != 'true'
+        run: |
+          echo "::error::the Warmbuild action did not enable the cache"
+          exit 1
+
+  read:
+    needs: fill
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 40
+    steps:
+      # A different checkout path than the fill job: hits must not depend on it.
+      - uses: actions/checkout@v5
+        with:
+          path: elsewhere/warmbuild
+      - name: Stamp the fixture with this run
+        run: echo "public enum BuildStamp { public static let value = \"archive ${{ github.run_id }}\" }" > elsewhere/warmbuild/fixtures/ios/Packages/FixtureKit/Sources/FixtureKit/BuildStamp.swift
+      - name: Install XcodeGen
+        run: elsewhere/warmbuild/.github/scripts/install-xcodegen.sh
+      - name: Select Xcode
+        if: inputs.xcode != ''
+        run: sudo xcode-select -s "/Applications/Xcode_${{ inputs.xcode }}.app"
+      - run: xcodebuild -version
+      - uses: ./elsewhere/warmbuild
+        id: warmbuild
+        with:
+          workspace: ${{ github.workspace }}/elsewhere/warmbuild
+      - name: Archive on a fresh runner
+        id: fresh
+        run: elsewhere/warmbuild/.github/scripts/fixture-archive.sh fresh "$GITHUB_WORKSPACE/elsewhere/warmbuild" "$RUNNER_TEMP/dd"
+      # One app file changes: whole-module compiles the app module as one task, so it misses as a
+      # whole, while FixtureKit and FixtureMath should still hit.
+      - name: Edit one app file
+        run: echo "func archiveExperimentEdit() -> Int { ${{ github.run_id }} }" >> elsewhere/warmbuild/fixtures/ios/App/ContentView.swift
+      - name: Archive after the edit
+        id: edited
+        run: elsewhere/warmbuild/.github/scripts/fixture-archive.sh edited "$GITHUB_WORKSPACE/elsewhere/warmbuild" "$RUNNER_TEMP/dd-edited"
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-read
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/*-archive.log
+            ${{ runner.temp }}/*-settings.txt
+            ${{ runner.temp }}/dd*/Logs/Build/*.xcactivitylog
+      - name: Compare
+        env:
+          ENABLED: ${{ steps.warmbuild.outputs.enabled }}
+          STATS: ${{ steps.warmbuild.outputs.stats }}
+          ROWS: |
+            build (Release build, writes)|${{ needs.fill.outputs.build-hits }}|${{ needs.fill.outputs.build-misses }}|${{ needs.fill.outputs.build-seconds }}
+            archive after the Release build|${{ needs.fill.outputs.hits }}|${{ needs.fill.outputs.misses }}|${{ needs.fill.outputs.seconds }}
+            again (same runner, new DerivedData)|${{ needs.fill.outputs.again-hits }}|${{ needs.fill.outputs.again-misses }}|${{ needs.fill.outputs.again-seconds }}
+            fresh (new runner, other checkout path)|${{ steps.fresh.outputs.hits }}|${{ steps.fresh.outputs.misses }}|${{ steps.fresh.outputs.seconds }}
+            edited (one app file changed)|${{ steps.edited.outputs.hits }}|${{ steps.edited.outputs.misses }}|${{ steps.edited.outputs.seconds }}
+          FRESH_MISSES: ${{ steps.fresh.outputs.misses }}
+        run: |
+          {
+            echo "### Archive cache experiment"
+            echo
+            echo "| Archive | Hits | Misses | Seconds |"
+            echo "| --- | ---: | ---: | ---: |"
+            while IFS='|' read -r label hits misses seconds; do
+              if [ -n "$label" ]; then echo "| $label | $hits | $misses | $seconds |"; fi
+            done <<< "$ROWS"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          kv_misses=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.env.STATS,"utf8")).kvMisses)')
+          echo "enabled=$ENABLED server kvMisses (both archives of this job)=$kv_misses"
+          [ "$ENABLED" = true ] || { echo "::error::cache not enabled"; exit 1; }
+          [ "$FRESH_MISSES" -eq 0 ] || echo "::warning::$FRESH_MISSES cache misses on a fresh runner: see the fresh archive's log for which tasks"

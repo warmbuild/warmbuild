@@ -405,6 +405,45 @@ The nightly e2e checks the report on the fixture: three build logs, both result 
 deliberately flaky test, the Simulator wait and the 12 vector-preserved images in
 `fixtures/ios/App/Assets.xcassets`.
 
+## Release and archive builds
+
+Issue #80: a TestFlight job's `xcodebuild archive` (Release, `generic/platform=iOS`) took 5–6 of
+its ~12 minutes. Nothing here has been measured on a Mac yet; what follows is what the client and
+the compiler imply, and what `.github/workflows/archive-cache-experiment.yml` measures.
+
+**No client change is needed for the key.** The server stores what Xcode asks it to: the compiler
+computes each key from the task's full command line and its inputs (Swift's `cache_key_compute`
+test: adding `-DTEST` changes the key; the output and CAS paths do not), so `-O`, `-wmo`,
+`-DDEBUG`, `-enable-testing` and `-g` already separate Debug from Release. Warmbuild adds nothing
+per configuration: `XCODE_XCCONFIG_FILE` applies to every configuration and action, archive
+included, and settings passed on the `xcodebuild` command line still win over it. On a Mac, the
+`#include?` line goes into the xcconfig of every configuration (`ProjectInclude.ts`).
+
+What follows from that:
+
+- A Release entry is written only by a Release build in a run that may write. Debug builds and
+  pull requests never fill an archive's entries. An archive on tags or `release/*` writes only
+  with a write rule for that ref; otherwise a Release build on the default branch has to fill it.
+- Whole-module compilation is one `SwiftCompile` per module and architecture, keyed on every file
+  of the module. A change anywhere misses the module. Its dependents should hit when the module's
+  interface did not change (with explicit modules they read its `.swiftmodule` by content), but
+  this is unverified. Unchanged packages and frameworks are where an archive can gain; a one-module
+  app gains on re-runs of the same commit only.
+- Linking, `dsymutil`, asset catalogs, storyboards, scripts, signing and copying into the
+  `.xcarchive` are not compile tasks and run every time.
+
+**Unknowns** (the experiment prints what is needed to settle them):
+
+| Question | Why it matters | How the experiment answers it |
+| --- | --- | --- |
+| Does a plain `xcodebuild build -configuration Release` give the same keys as `archive`? | Archive sets `ACTION=install` and `DEPLOYMENT_LOCATION=YES`; if any of it reaches a compile command line, a default-branch Release build does not fill archives | the archive after the Release build: its misses are what only archive compiles |
+| Do the prefix maps cover archive's paths? | Archive moves intermediates and products under `Intermediates.noindex/ArchiveIntermediates/<scheme>/`. The maps follow `PROJECT_TEMP_DIR`, `BUILT_PRODUCTS_DIR` and `MODULE_CACHE_DIR` by name, but `WARMBUILD_DERIVED_DATA` (`$(OBJROOT)/../..`) then likely names `ArchiveIntermediates`, not the DerivedData folder, so `SourcePackages` would keep its real path | `-showBuildSettings` of each archive, and a second archive with another DerivedData path and checkout path |
+| Is `-num-threads` part of a whole-module key? | Xcode passes it from the core count; machines of another size would not share entries | each log's `-num-threads` values; compare runner types |
+| How much of a real archive is compile? | bounds the saving | not the fixture: a customer's archive log, compile tasks against the rest |
+
+If the second row shows misses, the fix is a DerivedData root that does not depend on the action
+(for example a map for `SourcePackages` itself), with a test in `test/flags.test.ts`.
+
 ## Test selection
 
 `packages/client/src/selection` (design and measurements in [test-selection.md](test-selection.md)).
