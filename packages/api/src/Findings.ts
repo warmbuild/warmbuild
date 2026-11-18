@@ -415,12 +415,14 @@ const compilerCrashes = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
       title: `The Swift compiler crashed instead of printing ${plural(hidden, "diagnostic")}`,
       detail:
         "The compiler had an error, or only a warning, for these statements and crashed while " +
-        "recording it for the compilation cache, so the build failed without the message. Seen " +
-        "with Xcode 26; Xcode 27 prints it.",
+        "recording it for the compilation cache, so the build failed without the message. " +
+        "Xcode 26's compiler does this when a prefix map renames the source files; Xcode 27's " +
+        "does not.",
       fix:
-        "To read the message, run that xcodebuild once without Warmbuild's settings " +
+        "Update the Warmbuild Action: it no longer maps source paths for Xcode 26. To read the " +
+        "message now, run that xcodebuild once without Warmbuild's settings " +
         "(env -u XCODE_XCCONFIG_FILE xcodebuild …; a setting on the command line does not " +
-        "override them), then fix the statement. Building with Xcode 27 avoids the crash.",
+        "override them).",
       saveMs: null,
       items,
     },

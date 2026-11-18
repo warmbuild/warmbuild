@@ -136,6 +136,16 @@ is one R2 bucket, `warmbuild-store-<region>-<stage>`, bound as `STORE_<REGION>`.
   keys depend on the checkout path). Xcode's own project prefix mapping is off: it maps the project
   to a path that does not exist. One build per machine at a time: two concurrent checkouts on one
   Mac would fight over the link.
+- **Xcode 26 and Swift.** The Swift compiler of Xcode 26 (6.2 and 6.3) crashes while it records a
+  diagnostic for the cache when a map renames a source file: it looks the batch's files up by
+  their mapped names, and dies (`bad_optional_access`) when the batch's first file has a
+  diagnostic and another has none. The build fails without the message. Xcode 27's compiler is
+  fixed (`lib/Frontend/CachedDiagnostics.cpp`, `addInputsToSourceMgr`). So for Xcode 26
+  (`XCODE_VERSION_MAJOR` 2600) Swift gets only the maps that cover no source file (build products
+  and the module cache), and its keys depend on where the checkout and DerivedData are: a CI
+  runner, which always builds at the same paths, still hits; another worktree or another
+  developer's checkout does not, for Swift. Clang keeps every map. The choice is made by the
+  xcconfig itself (`Flags.ts`), so a Mac that switches Xcodes gets the right one per build.
 - **Developers' Macs** ([dev-cache.md](dev-cache.md)). `warmbuild start` without `--socket`
   installs a LaunchAgent that runs `daemon`: the supervised server (read-only unless `--write`),
   `~/.warmbuild/warmbuild.xcconfig` (enabled only while the server answers, emptied when it stops),
@@ -192,8 +202,8 @@ Where a CI job's minutes go, from files Xcode writes anyway. The Action's post s
   the diagnostics cache (`CachingDiagnosticsProcessor`) was on the stack. In that case the compiler
   found an ordinary error or warning and crashed while recording it, so the build failed without
   the message; the finding names the place and how to read it (run that `xcodebuild` once with
-  `XCODE_XCCONFIG_FILE` unset). Seen with Xcode 26.6 in one package target of Wikipedia iOS, with
-  any of Warmbuild's prefix maps that covers the task's inputs; Xcode 27 printed the same warning.
+  `XCODE_XCCONFIG_FILE` unset). The cause is the one under *Xcode 26 and Swift* above; the
+  finding stays for projects that set such maps themselves.
 - **Result bundles.** `xcresulttool get test-results summary|tests` and `get log --type
   action|build` per `.xcresult`: tests with their repetitions (failed then passed is flaky), the wait
   from the end of the build to the first test (Simulator boot, install, launch) and the time after
