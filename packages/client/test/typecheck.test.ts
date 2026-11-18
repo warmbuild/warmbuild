@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
 import type { CiReport } from "@warmbuild/api/CiReport";
 import { findings } from "@warmbuild/api/Findings";
 import { typecheckDiff, typecheckView } from "@warmbuild/api/Typecheck";
@@ -9,7 +10,8 @@ import { dirname, join } from "node:path";
 import { parseActivityLog } from "../src/ActivityLog.ts";
 import { slf } from "./slf.ts";
 import { activityLogFromXcresult, summarizeBuild } from "../src/BuildSummary.ts";
-import { markdown } from "../src/Report.ts";
+import { markdown } from "../src/report-summary.ts";
+import { inReport, parsedLog } from "./report-harness.ts";
 import { finishTypecheck } from "../src/typecheck/Collect.ts";
 import { typecheckNotes } from "../src/typecheck/Notes.ts";
 import { bodyRange, c99, changedRanges, nthDeclaration, planTypecheck, xcconfigLines } from "../src/typecheck/Plan.ts";
@@ -41,7 +43,7 @@ describe("type-check notes", () => {
   });
 
   it("finds them in Xcode's build log, once per place, with the target", () => {
-    const log = parseActivityLog(
+    const log = parsedLog(
       slf([
         { signature: "SwiftCompile normal arm64 Compiling\\ ListRow.swift,\\ ListScreen.swift /x/ListRow.swift (in target 'FeatureUs' from project 'Features')", text: ["Cache miss", ...TIMED, GAVE_UP].join("\r") },
         { signature: "SwiftCompile normal arm64 /x/ListScreen.swift (in target 'FeatureUs' from project 'Features')", text: GAVE_UP },
@@ -72,7 +74,7 @@ describe("cache results after diagnostics", () => {
   const WARNING = "/x/CatRoom.swift:274:64: warning: 'unowned' ownership of capture 'self' differs\r    cameraDirection: { [unowned self] in cameraDirection })\r                       ^";
   it("counts them in Xcode's build log", () => {
     const b = summarizeBuild(
-      parseActivityLog(
+      parsedLog(
         slf([
           { signature: "SwiftCompile normal arm64 Compiling\\ AppHeader.swift,\\ CatRoom.swift (in target 'Billet' from project 'Billet')", text: `${WARNING}\rCache miss` },
           { signature: "SwiftCompile normal arm64 Compiling\\ HomeView.swift (in target 'Billet' from project 'Billet')", text: `${WARNING}\rCache hit\r` },
@@ -318,63 +320,65 @@ describe("type-check report", () => {
     return repo;
   };
 
-  it("marks entries in changed code, and keeps paths inside the checkout only", () => {
-    const repo = ws();
-    const plan = join(repo, "plan.json");
-    writeFileSync(
-      plan,
-      JSON.stringify({
-        version: 1,
-        createdAt: 0,
-        base: "b",
-        thresholdMs: 100,
-        warnMs: 1000,
-        targets: ["FeatureUs"],
-        files: { "packages/ios/features/Sources/FeatureUs/ListScreen.swift": { ranges: [[11, 13], [18, 22]], added: false } },
-        off: null,
-        unmapped: [],
-      }),
-    );
-    const raw = summarizeBuild(
-      parseActivityLog(
-        slf([
-          {
-            signature: "SwiftCompile normal arm64 Compiling\\ ListScreen.swift /x (in target 'FeatureUs' from project 'Features')",
-            text: [
-              `/tmp/warmbuild/src/packages/ios/features/Sources/FeatureUs/ListScreen.swift:19:23: warning: getter for property 'body' took 1520ms to type-check (limit: 100ms)`,
-              `/tmp/warmbuild/src/packages/ios/features/Sources/FeatureUs/ListScreen.swift:4:23: warning: getter for property 'body' took 240ms to type-check (limit: 100ms)`,
-              `${repo}/packages/ios/features/Sources/FeatureUs/ListScreen.swift:12:21: warning: getter for property 'total' took 150ms to type-check (limit: 100ms)`,
-              "/Users/someone/elsewhere/Generated.swift:1:1: warning: global function 'g()' took 300ms to type-check (limit: 100ms)",
-            ].join("\r"),
-          },
-        ]),
-      ),
-    );
-    const { builds, run, changed } = finishTypecheck([raw], repo, plan);
-    expect(changed).toEqual(["packages/ios/features/Sources/FeatureUs/ListScreen.swift"]);
-    const byLine = Object.fromEntries(builds[0]!.typecheck!.map((e) => [`${e.file}:${e.line}`, e]));
-    expect(byLine["packages/ios/features/Sources/FeatureUs/ListScreen.swift:19"]).toMatchObject({ changed: true, added: false, nth: 1 });
-    expect(byLine["packages/ios/features/Sources/FeatureUs/ListScreen.swift:4"]).toMatchObject({ changed: false, nth: 0 });
-    expect(byLine["packages/ios/features/Sources/FeatureUs/ListScreen.swift:12"]).toMatchObject({ changed: true, added: true });
-    expect(byLine["Generated.swift:1"]).toMatchObject({ changed: false });
-    expect(run).toEqual({ thresholdMs: 100, warnMs: 1000, targets: ["FeatureUs"], off: null, base: "b" });
+  it.effect("marks entries in changed code, and keeps paths inside the checkout only", () =>
+    Effect.gen(function* () {
+      const repo = ws();
+      const plan = join(repo, "plan.json");
+      writeFileSync(
+        plan,
+        JSON.stringify({
+          version: 1,
+          createdAt: 0,
+          base: "b",
+          thresholdMs: 100,
+          warnMs: 1000,
+          targets: ["FeatureUs"],
+          files: { "packages/ios/features/Sources/FeatureUs/ListScreen.swift": { ranges: [[11, 13], [18, 22]], added: false } },
+          off: null,
+          unmapped: [],
+        }),
+      );
+      const raw = summarizeBuild(
+        parsedLog(
+          slf([
+            {
+              signature: "SwiftCompile normal arm64 Compiling\\ ListScreen.swift /x (in target 'FeatureUs' from project 'Features')",
+              text: [
+                `/tmp/warmbuild/src/packages/ios/features/Sources/FeatureUs/ListScreen.swift:19:23: warning: getter for property 'body' took 1520ms to type-check (limit: 100ms)`,
+                `/tmp/warmbuild/src/packages/ios/features/Sources/FeatureUs/ListScreen.swift:4:23: warning: getter for property 'body' took 240ms to type-check (limit: 100ms)`,
+                `${repo}/packages/ios/features/Sources/FeatureUs/ListScreen.swift:12:21: warning: getter for property 'total' took 150ms to type-check (limit: 100ms)`,
+                "/Users/someone/elsewhere/Generated.swift:1:1: warning: global function 'g()' took 300ms to type-check (limit: 100ms)",
+              ].join("\r"),
+            },
+          ]),
+        ),
+      );
+      const { builds, run, changed } = yield* inReport(finishTypecheck([raw], repo, plan));
+      expect(changed).toEqual(["packages/ios/features/Sources/FeatureUs/ListScreen.swift"]);
+      const byLine = Object.fromEntries(builds[0]!.typecheck!.map((e) => [`${e.file}:${e.line}`, e]));
+      expect(byLine["packages/ios/features/Sources/FeatureUs/ListScreen.swift:19"]).toMatchObject({ changed: true, added: false, nth: 1 });
+      expect(byLine["packages/ios/features/Sources/FeatureUs/ListScreen.swift:4"]).toMatchObject({ changed: false, nth: 0 });
+      expect(byLine["packages/ios/features/Sources/FeatureUs/ListScreen.swift:12"]).toMatchObject({ changed: true, added: true });
+      expect(byLine["Generated.swift:1"]).toMatchObject({ changed: false });
+      expect(run).toEqual({ thresholdMs: 100, warnMs: 1000, targets: ["FeatureUs"], off: null, base: "b" });
 
-    const report = reportWith(builds, { typecheck: run });
-    // An earlier pull request timed the same body unchanged at 300 ms.
-    const diff = typecheckDiff(report, [{ file: "packages/ios/features/Sources/FeatureUs/ListScreen.swift", name: "getter for property 'body'", nth: 1, ms: 300, jobs: 3 }]);
-    expect(diff.addedMs).toBe(1220 + 150);
-    expect(diff.unknown).toBe(0);
-    const md = typecheckMarkdown(report, [{ file: "packages/ios/features/Sources/FeatureUs/ListScreen.swift", name: "getter for property 'body'", nth: 1, ms: 300, jobs: 3 }]);
-    expect(md).toContain("This pull request added about **1.4 s** of type-checking");
-    expect(md).toContain("`packages/ios/features/Sources/FeatureUs/ListScreen.swift:19` getter for property 'body', 1.5 s (+1.2 s against the base branch)");
-    expect(md).toMatch(/\| `packages\/ios\/features\/Sources\/FeatureUs\/ListScreen.swift:19` \| getter for property 'body' \| 1.5 s \| 300 ms \| changed, :warning: slow \|/);
-    expect(markdown(report, [], { typecheckBaselines: [] })).toContain("#### Type-checking");
-    // Without any earlier time the body has nothing to compare with.
-    expect(typecheckMarkdown(report, null)).toContain("1 changed function has no earlier time");
-    expect(typecheckAnnotations(report)).toEqual([
-      "::warning file=packages/ios/features/Sources/FeatureUs/ListScreen.swift,line=19,title=Slow type-check::getter for property 'body' takes 1.5 s to type-check. Long expressions, literals without types and big result-builder bodies are the usual cause; add types or split it.",
-    ]);
-  });
+      const report = reportWith(builds, { typecheck: run });
+      // An earlier pull request timed the same body unchanged at 300 ms.
+      const diff = typecheckDiff(report, [{ file: "packages/ios/features/Sources/FeatureUs/ListScreen.swift", name: "getter for property 'body'", nth: 1, ms: 300, jobs: 3 }]);
+      expect(diff.addedMs).toBe(1220 + 150);
+      expect(diff.unknown).toBe(0);
+      const md = typecheckMarkdown(report, [{ file: "packages/ios/features/Sources/FeatureUs/ListScreen.swift", name: "getter for property 'body'", nth: 1, ms: 300, jobs: 3 }]);
+      expect(md).toContain("This pull request added about **1.4 s** of type-checking");
+      expect(md).toContain("`packages/ios/features/Sources/FeatureUs/ListScreen.swift:19` getter for property 'body', 1.5 s (+1.2 s against the base branch)");
+      expect(md).toMatch(/\| `packages\/ios\/features\/Sources\/FeatureUs\/ListScreen.swift:19` \| getter for property 'body' \| 1.5 s \| 300 ms \| changed, :warning: slow \|/);
+      expect(markdown(report, [], { typecheckBaselines: [] })).toContain("#### Type-checking");
+      // Without any earlier time the body has nothing to compare with.
+      expect(typecheckMarkdown(report, null)).toContain("1 changed function has no earlier time");
+      expect(typecheckAnnotations(report)).toEqual([
+        "::warning file=packages/ios/features/Sources/FeatureUs/ListScreen.swift,line=19,title=Slow type-check::getter for property 'body' takes 1.5 s to type-check. Long expressions, literals without types and big result-builder bodies are the usual cause; add types or split it.",
+      ]);
+    }),
+  );
 
   it("reports where the compiler gave up, without any timing", () => {
     const report = reportWith([build([{ file: "packages/ios/features/Sources/FeatureUs/ListScreen.swift", line: 104, column: 15, kind: "error", name: "", ms: 0, target: "FeatureUs" }])]);

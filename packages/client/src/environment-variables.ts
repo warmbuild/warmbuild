@@ -36,6 +36,29 @@ export const githubActionsSet = optionalVariable("GITHUB_ACTIONS").pipe(
 export const githubRepository = optionalVariable("GITHUB_REPOSITORY");
 export const githubEventPath = optionalVariable("GITHUB_EVENT_PATH");
 export const githubWorkspace = optionalVariable("GITHUB_WORKSPACE");
+// The job a CI report describes.
+export const githubWorkflow = optionalVariable("GITHUB_WORKFLOW");
+export const githubJob = optionalVariable("GITHUB_JOB");
+export const githubRunId = optionalVariable("GITHUB_RUN_ID");
+export const githubRunAttempt = optionalVariable("GITHUB_RUN_ATTEMPT");
+export const githubSha = optionalVariable("GITHUB_SHA");
+export const githubRef = optionalVariable("GITHUB_REF");
+// A pull request's base branch, empty outside pull requests.
+export const githubBaseRef = optionalVariable("GITHUB_BASE_REF");
+export const githubEventName = optionalVariable("GITHUB_EVENT_NAME");
+// The runner: where it runs, its OS and architecture, and the hosted image.
+export const runnerEnvironment = optionalVariable("RUNNER_ENVIRONMENT");
+export const runnerOs = optionalVariable("RUNNER_OS");
+export const runnerArch = optionalVariable("RUNNER_ARCH");
+export const runnerTemp = optionalVariable("RUNNER_TEMP");
+export const imageVersion = optionalVariable("ImageVersion");
+export const imageOs = optionalVariable("ImageOS");
+
+// Files the Action's main step wrote for its post step: the test selection, the test-cache plan
+// and the type-check plan.
+export const selectionFile = optionalVariable("WARMBUILD_SELECTION");
+export const testCachePlanFile = optionalVariable("WARMBUILD_TEST_CACHE");
+export const typecheckPlanFile = optionalVariable("WARMBUILD_TYPECHECK");
 
 // launchd sets it to the job's label, so the daemon knows launchd restarts it.
 export const launchdServiceName = optionalVariable("XPC_SERVICE_NAME");
@@ -43,3 +66,5 @@ export const searchPath = optionalVariable("PATH");
 // The xcconfig xcodebuild reads in this shell, beside the project's own.
 export const xcodeXcconfigFile = optionalVariable("XCODE_XCCONFIG_FILE");
 export const home = optionalVariable("HOME");
+// The Xcode xcrun and xcodebuild use, instead of the one xcode-select chose.
+export const developerDir = optionalVariable("DEVELOPER_DIR");

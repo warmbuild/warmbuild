@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
 import { classifyNote } from "@warmbuild/api/Cacheability";
 import type { CiReport } from "@warmbuild/api/CiReport";
 import { findings } from "@warmbuild/api/Findings";
@@ -8,7 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseActivityLog } from "../src/ActivityLog.ts";
 import { summarizeBuild } from "../src/BuildSummary.ts";
-import { markdown, packagesOf } from "../src/Report.ts";
+import { markdown } from "../src/report-summary.ts";
+import { packagesOf } from "../src/swift-packages.ts";
+import { inReport, parsedLog } from "./report-harness.ts";
 import { slf } from "./slf.ts";
 
 // What Xcode 27.2 printed for a package built with COMPILATION_CACHE_ENABLE_CACHING=YES,
@@ -30,7 +33,7 @@ describe("cacheability", () => {
 
   it("counts compile tasks without a cache result per target, with the reasons Xcode gave", () => {
     const b = summarizeBuild(
-      parseActivityLog(
+      parsedLog(
         slf(
           [
             task("SwiftCompile", "T", "/x/A.swift:1:1: warning: something"),
@@ -57,14 +60,14 @@ describe("cacheability", () => {
   });
 
   it("says when no task used the cache at all", () => {
-    const b = summarizeBuild(parseActivityLog(slf([task("SwiftCompile", "App", ""), task("CompileC", "App", "")])));
+    const b = summarizeBuild(parsedLog(slf([task("SwiftCompile", "App", ""), task("CompileC", "App", "")])));
     expect(b.cacheability!.reasons).toEqual([expect.objectContaining({ what: "COMPILATION_CACHE_ENABLE_CACHING", tasks: 2 })]);
   });
 
   it("points at a Run Script phase before a target that misses in a warm build", () => {
     const hits = Array.from({ length: 10 }, (_, i) => task("SwiftCompile", `Lib${i}`, "Cache hit"));
     const b = summarizeBuild(
-      parseActivityLog(
+      parsedLog(
         slf([
           ...hits,
           { signature: "PhaseScriptExecution Stamp\\ build\\ number /x/Script.sh (in target 'App' from project 'T')", text: "", start: 800_000_020 },
@@ -93,35 +96,37 @@ const report = (o: { packages?: CiReport["packages"]; builds?: CiReport["builds"
 });
 
 describe("package resolution", () => {
-  it("reads Logs/Package and counts remote pins", () => {
-    const root = mkdtempSync(join(tmpdir(), "warmbuild-pkg-"));
-    const dd = join(root, "DerivedData");
-    mkdirSync(join(dd, "Logs/Package"), { recursive: true });
-    // A cold `xcodebuild -resolvePackageDependencies` of Alamofire and swift-collections (Xcode 27.2).
-    copyFileSync(join(import.meta.dirname, "fixtures/package-resolve-cold.xcactivitylog"), join(dd, "Logs/Package/resolve.xcactivitylog"));
-    const ws = join(root, "app");
-    mkdirSync(join(ws, "App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm"), { recursive: true });
-    writeFileSync(
-      join(ws, "App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"),
-      JSON.stringify({
-        pins: [
-          { identity: "alamofire", kind: "remoteSourceControl", location: "https://github.com/Alamofire/Alamofire.git" },
-          { identity: "swift-collections", kind: "remoteSourceControl", location: "https://github.com/apple/swift-collections" },
-          { identity: "core", kind: "localSourceControl", location: "/x/core" },
-        ],
-        version: 3,
-      }),
-    );
-    execFileSync("git", ["init", "-q", ws]);
-    execFileSync("git", ["-C", ws, "add", "-A"]);
-    const p = packagesOf([dd], 0, ws, [])!;
-    expect(p.remotePins).toBe(2);
-    expect(p.resolveMs).toBe(10_355);
-    // Fetching both (side by side, 3.3 and 3.9 s), then the working copies and checkouts.
-    expect(p.fetchMs).toBeGreaterThan(4_000);
-    expect(p.fetchMs).toBeLessThan(5_500);
-    expect(markdown(report({ packages: p }), [])).toContain("Swift packages: resolved in 10 s, 4.");
-  });
+  it.effect("reads Logs/Package and counts remote pins", () =>
+    Effect.gen(function* () {
+      const root = mkdtempSync(join(tmpdir(), "warmbuild-pkg-"));
+      const dd = join(root, "DerivedData");
+      mkdirSync(join(dd, "Logs/Package"), { recursive: true });
+      // A cold `xcodebuild -resolvePackageDependencies` of Alamofire and swift-collections (Xcode 27.2).
+      copyFileSync(join(import.meta.dirname, "fixtures/package-resolve-cold.xcactivitylog"), join(dd, "Logs/Package/resolve.xcactivitylog"));
+      const ws = join(root, "app");
+      mkdirSync(join(ws, "App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm"), { recursive: true });
+      writeFileSync(
+        join(ws, "App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"),
+        JSON.stringify({
+          pins: [
+            { identity: "alamofire", kind: "remoteSourceControl", location: "https://github.com/Alamofire/Alamofire.git" },
+            { identity: "swift-collections", kind: "remoteSourceControl", location: "https://github.com/apple/swift-collections" },
+            { identity: "core", kind: "localSourceControl", location: "/x/core" },
+          ],
+          version: 3,
+        }),
+      );
+      execFileSync("git", ["init", "-q", ws]);
+      execFileSync("git", ["-C", ws, "add", "-A"]);
+      const p = (yield* inReport(packagesOf([dd], 0, ws))).packages!;
+      expect(p.remotePins).toBe(2);
+      expect(p.resolveMs).toBe(10_355);
+      // Fetching both (side by side, 3.3 and 3.9 s), then the working copies and checkouts.
+      expect(p.fetchMs).toBeGreaterThan(4_000);
+      expect(p.fetchMs).toBeLessThan(5_500);
+      expect(markdown(report({ packages: p }), [])).toContain("Swift packages: resolved in 10 s, 4.");
+    }),
+  );
 
   it("suggests a package cache only for remote packages that take 20 s or more", () => {
     const slow = report({ packages: { resolveMs: 40_000, fetchMs: 31_000, remotePins: 18 } });
@@ -139,7 +144,7 @@ describe("package resolution", () => {
 
   it("reports uncacheable tasks in the findings and the summary", () => {
     const build = summarizeBuild(
-      parseActivityLog(
+      parsedLog(
         slf(
           [
             ...Array.from({ length: 20 }, () => task("SwiftCompile", "RNPod", "")),

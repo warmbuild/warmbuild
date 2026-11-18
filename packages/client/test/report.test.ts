@@ -1,6 +1,7 @@
 import type { CiReport } from "@warmbuild/api/CiReport";
 import { findings, timeSplit } from "@warmbuild/api/Findings";
 import { describe, expect, it } from "@effect/vitest";
+import { Effect, Result } from "effect";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -8,8 +9,11 @@ import { join } from "node:path";
 import { parseActivityLog } from "../src/ActivityLog.ts";
 import { activityLogFromXcresult, categoryOf, ruleOf, summarizeBuild } from "../src/BuildSummary.ts";
 import { scanCatalogs } from "../src/Catalogs.ts";
-import { collect, fit, markdown } from "../src/Report.ts";
+import { collect } from "../src/Report.ts";
+import { fit } from "../src/report-fit.ts";
+import { markdown } from "../src/report-summary.ts";
 import { summarizeTests } from "../src/TestSummary.ts";
+import { inReport, parsedLog } from "./report-harness.ts";
 
 // Logs and xcresulttool output from runs of the fixture on GitHub macOS runners (Xcode 26.6 unless
 // named otherwise).
@@ -19,11 +23,11 @@ const xcresult = (name: string) => JSON.parse(readFileSync(join(fixtures, `xcres
 
 describe("build logs", () => {
   it("reads Xcode 26 logs and counts the same cache hits and misses xcodebuild printed", () => {
-    const macos = summarizeBuild(parseActivityLog(log("test-macos.xcactivitylog")));
+    const macos = summarizeBuild(parsedLog(log("test-macos.xcactivitylog")));
     expect(macos.title).toBe("Testing project Fixture with scheme FixtureTests");
     expect(macos.status).toBe("complete");
     expect([macos.cacheHits, macos.cacheMisses]).toEqual([108, 6]);
-    const ios = summarizeBuild(parseActivityLog(log("test-ios.xcactivitylog")));
+    const ios = summarizeBuild(parsedLog(log("test-ios.xcactivitylog")));
     expect([ios.cacheHits, ios.cacheMisses]).toEqual([7, 6]);
     expect(ios.targets.map((t) => t.name).sort()).toEqual(["FixtureAppTests", "FixtureKit", "FixtureMath"]);
   });
@@ -31,7 +35,7 @@ describe("build logs", () => {
   // build-ios-xcode27: the fixture app's first build with Xcode 27.2 (log format 13), every task a
   // miss. xcresulttool's build log of the same build has the same 12 SwiftCompile tasks.
   it("reads Xcode 27 logs to the end, with each target's compile tasks and cache results", () => {
-    const b = summarizeBuild(parseActivityLog(log("build-ios-xcode27.xcactivitylog")));
+    const b = summarizeBuild(parsedLog(log("build-ios-xcode27.xcactivitylog")));
     expect(b.status).toBe("complete");
     expect([b.cacheHits, b.cacheMisses]).toEqual([0, 218]);
     expect(b.rules.find((r) => r.rule === "SwiftCompile")?.tasks).toBe(12);
@@ -42,12 +46,13 @@ describe("build logs", () => {
 
   it("rejects a log it stops reading before the end", () => {
     const bytes = gunzipSync(log("build-ios-xcode27.xcactivitylog"));
-    expect(() => parseActivityLog(gzipSync(Buffer.concat([bytes, Buffer.from("0#0#")])))).toThrow(/continues after its end/);
+    const parsed = parseActivityLog(gzipSync(Buffer.concat([bytes, Buffer.from("0#0#")])));
+    expect(Result.isFailure(parsed) && parsed.failure.message).toMatch(/continues after its end/);
   });
 
   it("reads the same build from a result bundle's build log", () => {
     const fromBundle = summarizeBuild(activityLogFromXcresult(JSON.parse(readFileSync(join(fixtures, "xcresult-build-FixtureTests.json"), "utf8"))));
-    const fromLog = summarizeBuild(parseActivityLog(log("test-macos.xcactivitylog")));
+    const fromLog = summarizeBuild(parsedLog(log("test-macos.xcactivitylog")));
     expect([fromBundle.cacheHits, fromBundle.cacheMisses]).toEqual([108, 6]);
     expect(fromBundle.title).toBe(fromLog.title);
     expect(Math.abs(fromBundle.startedAt - fromLog.startedAt)).toBeLessThan(1000);
@@ -55,7 +60,7 @@ describe("build logs", () => {
   });
 
   it("splits the build's wall time between kinds of work so the shares add up", () => {
-    const b = summarizeBuild(parseActivityLog(log("test-macos.xcactivitylog")));
+    const b = summarizeBuild(parsedLog(log("test-macos.xcactivitylog")));
     const shares = Object.values(b.categories).reduce((a, c) => a + c.shareMs, 0);
     expect(Math.abs(shares - b.wallMs)).toBeLessThan(5);
     for (const c of Object.values(b.categories)) {
@@ -65,14 +70,14 @@ describe("build logs", () => {
   });
 
   it("keeps the complete tasks of a log Xcode had not finished writing", () => {
-    const parsed = parseActivityLog(log("truncated.xcactivitylog"));
+    const parsed = parsedLog(log("truncated.xcactivitylog"));
     expect(parsed.complete).toBe(false);
     expect(parsed.sections.length).toBeGreaterThan(50);
     expect(summarizeBuild(parsed).status).toBe("truncated");
   });
 
   it("keeps file names, not paths or cache keys", () => {
-    const b = summarizeBuild(parseActivityLog(log("test-macos.xcactivitylog")));
+    const b = summarizeBuild(parsedLog(log("test-macos.xcactivitylog")));
     const text = JSON.stringify(b);
     expect(text).not.toContain("/Users/");
     expect(text).not.toContain("/tmp/");
@@ -135,10 +140,12 @@ describe("result bundles", () => {
 });
 
 describe("asset catalogs", () => {
-  it("counts vector images with Preserve Vector Data", () => {
-    const [catalog] = scanCatalogs(join(import.meta.dirname, "../../../fixtures/ios"));
-    expect(catalog).toMatchObject({ path: "App/Assets.xcassets", images: 12, svg: 12, pdf: 0, vectorPreserved: 12 });
-  });
+  it.effect("counts vector images with Preserve Vector Data", () =>
+    Effect.gen(function* () {
+      const [catalog] = yield* inReport(scanCatalogs(join(import.meta.dirname, "../../../fixtures/ios")));
+      expect(catalog).toMatchObject({ path: "App/Assets.xcassets", images: 12, svg: 12, pdf: 0, vectorPreserved: 12 });
+    }),
+  );
 });
 
 const fakeXcrun = (args: ReadonlyArray<string>) => {
@@ -169,97 +176,111 @@ const collected = (budgetMs?: number) => {
   mkdirSync(join(temp, "Build-Only.xcresult"), { recursive: true });
   for (const name of ["Test-FixtureTests-1.xcresult", "Test-FixtureAppTests-2.xcresult"]) mkdirSync(join(dd, "Logs/Test", name), { recursive: true });
   const since = Date.now() - 60_000;
-  return collect({
-    since,
+  return inReport(collect({ since, workspace: join(import.meta.dirname, "../../../fixtures/ios"), roots: [temp] }), {
     now: since + 10 * 60_000,
-    workspace: join(import.meta.dirname, "../../../fixtures/ios"),
-    roots: [temp],
     env: { GITHUB_REF: "refs/pull/7/merge", GITHUB_JOB: "app", GITHUB_RUN_ID: "99", GITHUB_EVENT_NAME: "pull_request" },
     xcrun: fakeXcrun,
-    budgetMs,
+    ...(budgetMs === undefined ? {} : { budgetMs }),
   });
 };
 
 describe("collect", () => {
-  it("assembles a report from DerivedData below the roots", () => {
-    const r = collected();
-    // Two .xcactivitylogs and a build-only bundle (-resultBundlePath); the FixtureTests bundle's
-    // build log is the same build as its .xcactivitylog and counts once.
-    expect(r.builds.map((b) => b.title)).toEqual([
-      "Building project Fixture with scheme Fixture",
-      "Testing project Fixture with scheme FixtureTests",
-      "Testing project Fixture with scheme FixtureAppTests",
-    ]);
-    expect(r.tests.map((t) => t.title).sort()).toEqual(["Test - FixtureAppTests", "Test - FixtureTests"]);
-    expect(r.catalogs[0]!.vectorPreserved).toBe(12);
-    expect(r.job).toMatchObject({ pr: 7, job: "app", runId: "99", xcode: "Xcode 26.6 Build version 17F00" });
-    expect(r.problems).toEqual([]);
-  });
+  it.effect("assembles a report from DerivedData below the roots", () =>
+    Effect.gen(function* () {
+      const r = yield* collected();
+      // Two .xcactivitylogs and a build-only bundle (-resultBundlePath); the FixtureTests bundle's
+      // build log is the same build as its .xcactivitylog and counts once.
+      expect(r.builds.map((b) => b.title)).toEqual([
+        "Building project Fixture with scheme Fixture",
+        "Testing project Fixture with scheme FixtureTests",
+        "Testing project Fixture with scheme FixtureAppTests",
+      ]);
+      expect(r.tests.map((t) => t.title).sort()).toEqual(["Test - FixtureAppTests", "Test - FixtureTests"]);
+      expect(r.catalogs[0]!.vectorPreserved).toBe(12);
+      expect(r.job).toMatchObject({ pr: 7, job: "app", runId: "99", xcode: "Xcode 26.6 Build version 17F00" });
+      expect(r.problems).toEqual([]);
+    }),
+  );
 
-  it("skips the result bundles that do not fit the budget and says so", () => {
-    const r = collected(0);
-    expect(r.tests).toEqual([]);
-    expect(r.builds.map((b) => b.title)).toEqual(["Testing project Fixture with scheme FixtureTests", "Testing project Fixture with scheme FixtureAppTests"]);
-    expect(r.problems).toHaveLength(3);
-    for (const p of r.problems) expect(p).toMatch(/: test results skipped: xcresulttool slow \(budget 0 s; raise it with report-budget\)$/);
-  });
+  it.effect("skips the result bundles that do not fit the budget and says so", () =>
+    Effect.gen(function* () {
+      const r = yield* collected(0);
+      expect(r.tests).toEqual([]);
+      expect(r.builds.map((b) => b.title)).toEqual(["Testing project Fixture with scheme FixtureTests", "Testing project Fixture with scheme FixtureAppTests"]);
+      expect(r.problems).toHaveLength(3);
+      for (const p of r.problems) expect(p).toMatch(/: test results skipped: xcresulttool slow \(budget 0 s; raise it with report-budget\)$/);
+    }),
+  );
 
-  it("puts every minute of the job somewhere", () => {
-    const r = collected();
-    const split = timeSplit(r);
-    const total = Object.values(split).reduce((a, b) => a + b, 0);
-    expect(split.waiting).toBeGreaterThan(100_000);
-    expect(Math.abs(total - (r.finishedAt - r.startedAt))).toBeLessThan(1000);
-  });
+  it.effect("puts every minute of the job somewhere", () =>
+    Effect.gen(function* () {
+      const r = yield* collected();
+      const split = timeSplit(r);
+      const total = Object.values(split).reduce((a, b) => a + b, 0);
+      expect(split.waiting).toBeGreaterThan(100_000);
+      expect(Math.abs(total - (r.finishedAt - r.startedAt))).toBeLessThan(1000);
+    }),
+  );
 
-  it("writes a summary with findings", () => {
-    const text = markdown(collected());
-    expect(text).toContain("Where this job's minutes went");
-    expect(text).toContain("Tests wait");
-    expect(text).toContain("flaky test");
-    expect(text).toContain("FixtureAppTests/CatalogTests/testPassesOnRetry");
-  });
+  it.effect("writes a summary with findings", () =>
+    Effect.gen(function* () {
+      const text = markdown(yield* collected());
+      expect(text).toContain("Where this job's minutes went");
+      expect(text).toContain("Tests wait");
+      expect(text).toContain("flaky test");
+      expect(text).toContain("FixtureAppTests/CatalogTests/testPassesOnRetry");
+    }),
+  );
 
-  it("drops detail until a report fits the upload limit", () => {
-    const r = collected();
-    const huge: CiReport = { ...r, tests: r.tests.map((t) => ({ ...t, cases: Array.from({ length: 60 }, (_, i) => ({ ...t.cases[0]!, id: `${"x".repeat(250)}${i}` })) })) };
-    const many: CiReport = { ...huge, builds: Array.from({ length: 20 }, () => r.builds[0]!), tests: Array.from({ length: 20 }, () => huge.tests[0]!) };
-    expect(Buffer.byteLength(JSON.stringify(fit(many)))).toBeLessThanOrEqual(256 * 1024);
-  });
+  it.effect("drops detail until a report fits the upload limit", () =>
+    Effect.gen(function* () {
+      const r = yield* collected();
+      const huge: CiReport = { ...r, tests: r.tests.map((t) => ({ ...t, cases: Array.from({ length: 60 }, (_, i) => ({ ...t.cases[0]!, id: `${"x".repeat(250)}${i}` })) })) };
+      const many: CiReport = { ...huge, builds: Array.from({ length: 20 }, () => r.builds[0]!), tests: Array.from({ length: 20 }, () => huge.tests[0]!) };
+      expect(Buffer.byteLength(JSON.stringify(fit(many)))).toBeLessThanOrEqual(256 * 1024);
+    }),
+  );
 });
 
-const report = (overrides: Partial<CiReport> = {}): CiReport => ({ ...collected(), ...overrides });
+const report = (overrides: Partial<CiReport> = {}) =>
+  Effect.map(collected(), (r): CiReport => ({ ...r, ...overrides }));
 
 describe("findings", () => {
-  it("estimates the saving from vector images by their share of the catalog", () => {
-    const base = report();
-    const withAssets: CiReport = {
-      ...base,
-      builds: base.builds.map((b) => ({ ...b, categories: { ...b.categories, assets: { tasks: 2, taskMs: 300_000, wallMs: 120_000, soleMs: 100_000, shareMs: 110_000 } } })),
-      catalogs: [{ path: "App/Assets.xcassets", images: 250, svg: 195, pdf: 0, vectorPreserved: 195, bytes: 4e6 }],
-      cars: [{ product: "App.app", bytes: 31.6e6 }],
-    };
-    const f = findings([withAssets]).find((x) => x.kind === "assets")!;
-    expect(f.title).toContain("195 vector images");
-    // 100 s per build where only asset tasks ran, 195 of 250 images.
-    expect(f.saveMs).toBe(Math.round(base.builds.length * 100_000 * (195 / 250)));
-    expect(f.detail).toContain("31.6 MB");
-  });
+  it.effect("estimates the saving from vector images by their share of the catalog", () =>
+    Effect.gen(function* () {
+      const base = yield* report();
+      const withAssets: CiReport = {
+        ...base,
+        builds: base.builds.map((b) => ({ ...b, categories: { ...b.categories, assets: { tasks: 2, taskMs: 300_000, wallMs: 120_000, soleMs: 100_000, shareMs: 110_000 } } })),
+        catalogs: [{ path: "App/Assets.xcassets", images: 250, svg: 195, pdf: 0, vectorPreserved: 195, bytes: 4e6 }],
+        cars: [{ product: "App.app", bytes: 31.6e6 }],
+      };
+      const f = findings([withAssets]).find((x) => x.kind === "assets")!;
+      expect(f.title).toContain("195 vector images");
+      // 100 s per build where only asset tasks ran, 195 of 250 images.
+      expect(f.saveMs).toBe(Math.round(base.builds.length * 100_000 * (195 / 250)));
+      expect(f.detail).toContain("31.6 MB");
+    }),
+  );
 
-  it("flags targets that keep missing in otherwise warm builds", () => {
-    const base = report();
-    const b = base.builds[0]!;
-    const missing: CiReport = {
-      ...base,
-      builds: [{ ...b, cacheHits: 500, cacheMisses: 40, targets: [...b.targets, { name: "Generated", tasks: 40, taskMs: 90_000, compileMs: 90_000, cacheHits: 0, cacheMisses: 40 }] }],
-    };
-    const f = findings([missing, missing, missing]).find((x) => x.kind === "cache-misses")!;
-    expect(f.items[0]!.name).toBe("Generated");
-    expect(f.saveMs).toBeGreaterThan(10_000);
-  });
+  it.effect("flags targets that keep missing in otherwise warm builds", () =>
+    Effect.gen(function* () {
+      const base = yield* report();
+      const b = base.builds[0]!;
+      const missing: CiReport = {
+        ...base,
+        builds: [{ ...b, cacheHits: 500, cacheMisses: 40, targets: [...b.targets, { name: "Generated", tasks: 40, taskMs: 90_000, compileMs: 90_000, cacheHits: 0, cacheMisses: 40 }] }],
+      };
+      const f = findings([missing, missing, missing]).find((x) => x.kind === "cache-misses")!;
+      expect(f.items[0]!.name).toBe("Generated");
+      expect(f.saveMs).toBeGreaterThan(10_000);
+    }),
+  );
 
-  it("finds nothing to fix in a fast, clean job", () => {
-    const clean: CiReport = { ...report(), tests: [], catalogs: [], cars: [], builds: [] };
-    expect(findings([clean])).toEqual([]);
-  });
+  it.effect("finds nothing to fix in a fast, clean job", () =>
+    Effect.gen(function* () {
+      const clean: CiReport = { ...(yield* report()), tests: [], catalogs: [], cars: [], builds: [] };
+      expect(findings([clean])).toEqual([]);
+    }),
+  );
 });

@@ -39,14 +39,9 @@ import { exists, readTextIfPresent, removeIfPresent } from "./files.ts";
 import { linkSourceRoot, SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
 import { login } from "./Login.ts";
 import { exitProcess, isAlive, sendSignal, setExitCode } from "./process-signals.ts";
-import {
-  collect,
-  DEFAULT_BUDGET_MS,
-  defaultRoots,
-  environmentNotice,
-  type History,
-  markdown,
-} from "./Report.ts";
+import { defaultRoots } from "./derived-data.ts";
+import { collect } from "./Report.ts";
+import { environmentNotice, type History, markdown } from "./report-summary.ts";
 import { runInTerminal, spawnDetached } from "./run-command.ts";
 import { testsCommand } from "./selection/command.ts";
 import { githubRepository } from "./selection/Git.ts";
@@ -58,6 +53,7 @@ import { devInit, teamMessage, webUrl } from "./TeamCommands.ts";
 import { testCacheCommand } from "./testcache/command.ts";
 import { environmentTransport, Transport } from "./Transport.ts";
 import { typecheckCommand } from "./typecheck/command.ts";
+import { DEFAULT_XCRUN_BUDGET, Xcrun } from "./xcrun.ts";
 import { typecheckAnnotations } from "./typecheck/Summary.ts";
 import { VERSION } from "./Version.ts";
 
@@ -599,24 +595,21 @@ interface CiReportFlags {
 const collectCiReport = Effect.fn("collectCiReport")(function* (flags: CiReportFlags) {
   const fileSystem = yield* FileSystem.FileSystem;
   const workspacePath = resolve(flags.workspace);
-  const report = collect({
+  const report = yield* collect({
     since: flags.since,
     workspace: workspacePath,
-    roots: defaultRoots(process.env, workspacePath),
+    roots: yield* defaultRoots(workspacePath),
     statsFile: Option.getOrUndefined(flags.stats),
-    budgetMs: Math.max(0, flags.budget) * 1000,
-  });
-  const builds = report.builds.length;
-  const tests = report.tests.length;
-  yield* Console.log(
-    `warmbuild: CI report from ${plural(builds, "build log")} and ${plural(tests, "result bundle")}`,
-  );
+  }).pipe(Effect.provide(Xcrun.layer(Duration.seconds(Math.max(0, flags.budget)))));
+  const builds = plural(report.builds.length, "build log");
+  const tests = plural(report.tests.length, "result bundle");
+  yield* Console.log(`warmbuild: CI report from ${builds} and ${tests}`);
   for (const problem of report.problems) yield* Console.log(`warmbuild: not read: ${problem}`);
   if (Option.isSome(flags.out))
     yield* fileSystem.writeFileString(flags.out.value, JSON.stringify(report));
 
   const transport = environmentTransport(flags.url);
-  const shouldUpload = flags.upload && builds + tests > 0;
+  const shouldUpload = flags.upload && report.builds.length + report.tests.length > 0;
   const history = shouldUpload
     ? yield* readHistory.pipe(
         Effect.provide(transport),
@@ -677,7 +670,7 @@ const collectCommand = Command.make(
         "Seconds the result bundles may take to read in total (xcresulttool); what does not fit " +
           "is skipped and named",
       ),
-      Flag.withDefault(DEFAULT_BUDGET_MS / 1000),
+      Flag.withDefault(Duration.toSeconds(DEFAULT_XCRUN_BUDGET)),
     ),
   },
   collectCiReport,

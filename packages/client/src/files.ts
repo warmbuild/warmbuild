@@ -102,3 +102,21 @@ export const realPathIfPresent = (
     const real = yield* Effect.option(fileSystem.realPath(path));
     return Option.getOrUndefined(real);
   });
+
+// The modification time in ms since the epoch; 0 when the file is missing or has none.
+export const modifiedAt = (path: string): Effect.Effect<number, never, FileSystem.FileSystem> =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const info = yield* Effect.option(fileSystem.stat(path));
+    if (Option.isNone(info)) return 0;
+    return Option.match(info.value.mtime, { onNone: () => 0, onSome: (date) => date.getTime() });
+  });
+
+// A directory's entry names; none when it is missing or cannot be read.
+export const namesIn = (
+  dir: string,
+): Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem> =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    return yield* fileSystem.readDirectory(dir).pipe(Effect.orElseSucceed(() => []));
+  });

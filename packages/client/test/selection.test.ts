@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +10,8 @@ import { schemeTargets } from "../src/selection/Schemes.ts";
 import { scanSwift, stripSwift } from "../src/selection/SwiftSource.ts";
 import { projectChange } from "../src/selection/XcodeGen.ts";
 import { formatTestStats } from "../src/selection/TestStats.ts";
-import { mergedOf } from "../src/Report.ts";
+import { mergedOf } from "../src/report-inputs.ts";
+import { inReport } from "./report-harness.ts";
 
 describe("Swift scanner", () => {
   it("blanks comments and strings, nested comments and raw strings included", () => {
@@ -234,17 +236,19 @@ describe("selection", () => {
 });
 
 describe("merged pull requests", () => {
-  it("reads squash and merge commit titles from a push event", () => {
-    const dir = mkdtempSync(join(tmpdir(), "wb-ev-"));
-    try {
-      const path = join(dir, "event.json");
-      writeFileSync(path, JSON.stringify({ commits: [{ message: "feat: x (#12)\n\nbody (#99)" }, { message: "Merge pull request #13 from a/b" }, { message: "chore: no number" }] }));
-      expect(mergedOf({ GITHUB_EVENT_NAME: "push", GITHUB_EVENT_PATH: path })).toEqual([12, 13]);
-      expect(mergedOf({ GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: path })).toEqual([]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
+  it.effect("reads squash and merge commit titles from a push event", () =>
+    Effect.gen(function* () {
+      const dir = mkdtempSync(join(tmpdir(), "wb-ev-"));
+      try {
+        const path = join(dir, "event.json");
+        writeFileSync(path, JSON.stringify({ commits: [{ message: "feat: x (#12)\n\nbody (#99)" }, { message: "Merge pull request #13 from a/b" }, { message: "chore: no number" }] }));
+        expect(yield* inReport(mergedOf(), { env: { GITHUB_EVENT_NAME: "push", GITHUB_EVENT_PATH: path } })).toEqual([12, 13]);
+        expect(yield* inReport(mergedOf(), { env: { GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: path } })).toEqual([]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }),
+  );
 });
 
 describe("tests --slow / --flaky / --failing", () => {
