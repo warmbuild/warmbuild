@@ -1,6 +1,7 @@
 import { Array as Arr, Console, Effect } from "effect";
 import { type DevPaths, gitCheckout } from "./Dev.ts";
 import { warmbuildWeb } from "./environment-variables.ts";
+import { EXIT_ERROR, EXIT_OK } from "./exit-codes.ts";
 import {
   describePlan,
   ensureProjectInclude,
@@ -135,10 +136,10 @@ export const devInit = Effect.fn("devInit")(function* (options: {
   const checkout = yield* gitCheckout(options.dir);
   if (!checkout) {
     yield* Console.log("warmbuild: run init inside the repository (a git checkout).");
-    return 1;
+    return EXIT_ERROR;
   }
   const setup = yield* addProjectSetup(checkout, options.paths, options.web);
   const lines = initReport(setup.include, setup.reminders, setup.stepFiles);
   yield* Effect.forEach(lines, (line) => Console.log(line));
-  return 0;
+  return EXIT_OK;
 });

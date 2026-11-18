@@ -30,6 +30,7 @@ import {
   devStatus,
   devStop,
   devUpdate,
+  devWait,
   runDaemon,
 } from "./DevCommands.ts";
 import {
@@ -37,6 +38,14 @@ import {
   githubRepository as githubRepositoryVariable,
   inGitHubActions,
 } from "./environment-variables.ts";
+import {
+  EXIT_ERROR,
+  EXIT_OK,
+  EXIT_TIMEOUT,
+  EXIT_USAGE,
+  helpExitCode,
+  isShowHelp,
+} from "./exit-codes.ts";
 import { exists, readTextIfPresent, removeIfPresent } from "./files.ts";
 import { linkSourceRoot, SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
 import { login } from "./Login.ts";
@@ -105,10 +114,14 @@ const write = Flag.Boolean("write").pipe(
 const casPath = Flag.String("cas-path").pipe(Flag.withDefault(join(ciHome, "cas")));
 const workspace = Flag.String("workspace").pipe(Flag.withDefault(process.cwd()));
 const json = Flag.Boolean("json").pipe(Flag.withDefault(false), Flag.withDescription("Print JSON"));
+const quiet = Flag.Boolean("quiet").pipe(
+  Flag.withDefault(false),
+  Flag.withDescription("Print only the one-line result"),
+);
 
 // ---- Shared steps
 
-const exitWith = (code: number) => (code === 0 ? Effect.void : setExitCode(code));
+const exitWith = (code: number) => (code === EXIT_OK ? Effect.void : setExitCode(code));
 
 const taggedSockets = (slotsDirectory: Option.Option<string>) =>
   Option.isSome(slotsDirectory) ? slotSockets(slotsDirectory.value) : undefined;
@@ -209,7 +222,7 @@ const daemonCommand = Command.make("daemon", { url, write }, (flags) =>
 const selftestCommand = Command.make("selftest", { socket }, (flags) =>
   Effect.gen(function* () {
     if (yield* selftest(flags.socket)) return yield* Console.log("ok");
-    yield* setExitCode(1);
+    yield* setExitCode(EXIT_ERROR);
   }),
 );
 
@@ -230,14 +243,15 @@ const startCiServer = Effect.fn("startCiServer")(function* (flags: CiServerFlags
   const args = [...process.execArgv, process.argv[1]!, "supervise", ...serveArgs(flags)];
   yield* spawnDetached(process.execPath, [...args, "--pid", flags.pid], flags.log);
   if (yield* waitForServer(flags.socket, CI_SERVER_START_TIMEOUT)) return;
-  yield* Console.error(`warmbuild: the server did not start; see ${flags.log}`);
-  yield* setExitCode(1);
+  yield* Console.error(`warmbuild: the server did not start in time; see ${flags.log}`);
+  yield* setExitCode(EXIT_TIMEOUT);
 });
 
 const startOnThisMac = (flags: {
   readonly write: boolean;
   readonly addInclude: boolean;
   readonly noAgent: boolean;
+  readonly quiet: boolean;
 }) =>
   Effect.gen(function* () {
     const interactive = process.stdin.isTTY === true && process.stdout.isTTY === true;
@@ -246,6 +260,7 @@ const startOnThisMac = (flags: {
     const code = yield* devStart({
       write: flags.write,
       agent: !flags.noAgent && process.platform === "darwin",
+      quiet: flags.quiet,
       include: includeChoice,
       ask: (question) =>
         askYesNo(question).pipe(Effect.provideService(Terminal.Terminal, terminal)),
@@ -285,6 +300,7 @@ const startCommand = Command.make(
     write,
     addInclude: addIncludeFlag,
     noAgent: noAgentFlag,
+    quiet,
   },
   (flags) =>
     Effect.gen(function* () {
@@ -316,6 +332,9 @@ const stopCiServer = Effect.fn("stopCiServer")(function* (pidPath: string) {
     if (!(yield* isAlive(pid))) return;
     yield* Effect.sleep(STOP_POLL);
   }
+  if (!(yield* exists(pidPath))) return;
+  yield* Console.error("warmbuild: the server has not finished its uploads; it is left running");
+  yield* setExitCode(EXIT_TIMEOUT);
 });
 
 const stopCommand = Command.make(
@@ -325,10 +344,11 @@ const stopCommand = Command.make(
       Flag.withDescription("The server's pid file (the Action's mode)"),
       Flag.optional,
     ),
+    quiet,
   },
   (flags) =>
     Effect.gen(function* () {
-      if (Option.isNone(flags.pid)) return yield* devStop();
+      if (Option.isNone(flags.pid)) return yield* devStop({ quiet: flags.quiet });
       yield* stopCiServer(flags.pid.value);
     }),
 ).pipe(
@@ -418,7 +438,10 @@ const runCommand = Command.make(
   (flags) =>
     Effect.gen(function* () {
       const [program, ...args] = flags.command;
-      if (!program) return yield* Console.error("usage: warmbuild run -- xcodebuild …");
+      if (!program) {
+        yield* Console.error("usage: warmbuild run -- xcodebuild …");
+        return yield* setExitCode(EXIT_USAGE);
+      }
       const buildFinished = yield* Deferred.make<void>();
       const buildExitCode = yield* Ref.make(0);
       const exitWithBuild = Ref.get(buildExitCode).pipe(Effect.flatMap(exitProcess));
@@ -463,7 +486,7 @@ const checkLogin = Effect.gen(function* () {
   const valid = account !== undefined && account.expiresAt > now + TOKEN_RENEWAL_MARGIN_MS;
   if (!valid) {
     yield* Console.log("Not signed in (or the token expires within a week).");
-    return yield* setExitCode(1);
+    return yield* setExitCode(EXIT_ERROR);
   }
   const until = new Date(account.expiresAt).toLocaleDateString();
   yield* Console.log(`Signed in to ${account.tenant} (token until ${until}).`);
@@ -684,6 +707,28 @@ const statusCommand = Command.make("status", { json }, (flags) =>
   ),
 );
 
+// A busy Mac can take minutes to start node, the server and the first scan (as for start).
+const DEFAULT_WAIT_SECONDS = 15 * 60;
+
+const waitCommand = Command.make(
+  "wait",
+  {
+    timeout: Flag.Int("timeout").pipe(
+      Flag.withDescription(
+        `Seconds to wait at most (default ${DEFAULT_WAIT_SECONDS}); then exit ${EXIT_TIMEOUT}`,
+      ),
+      Flag.withDefault(DEFAULT_WAIT_SECONDS),
+    ),
+  },
+  (flags) =>
+    devWait(Math.max(0, flags.timeout) * 1000).pipe(Effect.flatMap(exitWith)),
+).pipe(
+  Command.withDescription(
+    `Block until the cache serves builds: exit 0 when it does, ${EXIT_TIMEOUT} on --timeout, 1 ` +
+      "when it is off (warmbuild wait && xcodebuild …)",
+  ),
+);
+
 const doctorCommand = Command.make(
   "doctor",
   {
@@ -749,6 +794,7 @@ const root = Command.make("warmbuild").pipe(
     startCommand,
     stopCommand,
     statusCommand,
+    waitCommand,
     doctorCommand,
     updateCommand,
     initCommand,
@@ -770,6 +816,7 @@ const root = Command.make("warmbuild").pipe(
 
 root.pipe(
   Command.run({ version: VERSION }),
+  Effect.catchIf(isShowHelp, (help) => exitWith(helpExitCode(help))),
   Effect.provide([SecretStore.layer, FetchHttpClient.layer]),
   Effect.provide(NodeServices.layer),
   NodeRuntime.runMain,

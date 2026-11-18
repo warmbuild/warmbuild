@@ -254,7 +254,46 @@ Worktrees: 13, 2 built since the cache started
   ~/src/your-app-feature: 6 min ago, hits 1702, misses 169, hit rate 91%
 ```
 
-`warmbuild status --json` prints the same for scripts; the exit code is 0 when the cache is on.
+`warmbuild status --json` prints the same for scripts and coding agents; the exit code is 0 when
+the cache is on, 1 when it is off. The JSON is a stable interface: `schemaVersion` (now `1`) is
+raised only when a field is renamed, removed or changes meaning; new fields can appear in any
+release. Fields (times in Unix ms):
+
+| Field | |
+| --- | --- |
+| `schemaVersion` | `1` |
+| `generatedAt` | when the report was made; every "… ago" in the text is relative to it |
+| `running`, `pid` | the cache serves builds (daemon running, xcconfig pointing at it, server answering); the daemon's pid, or `null` when off |
+| `version`, `mode`, `xcconfig` | the CLI version, `read-only` or `read-write`, the xcconfig's path |
+| `account`, `tokenExpiresAt` | the signed-in account and its token's expiry, or `null` |
+| `sourceRoot` | where `/tmp/warmbuild/src` points, or `null` |
+| `checkouts`, `unmappable` | every mapped worktree; worktrees with a space in their path (not mapped) |
+| `repositories`, `projects`, `conflicts` | linked repositories; project name → folder below the checkout root (`""` for the root); names at two places in as many worktrees each (not mapped) |
+| `worktrees[]` | `path`, `counted` (has its own socket), `lastBuild` (`startedAt`, `endedAt`, `hits`, `misses`, `hitRate`) or `null` |
+| `lastBuild` | all worktrees together: `startedAt`, `endedAt`, `hits`, `misses`, `hitRate` (0–1), `remoteHits`, `localHits`, `mbDown`, `mbUp`, `httpFailures`; or `null` |
+| `diagnosis` | `{id, detail, fix}` (see below) or `null` |
+
+### Scripts and coding agents
+
+- `warmbuild wait [--timeout 900]` blocks until the cache serves builds, so
+  `warmbuild wait && xcodebuild …` builds with it. It prints one line and exits 0 when ready, 124
+  when it is still not ready after `--timeout` seconds, and 1 at once when the cache is off (no
+  daemon runs and no LaunchAgent will start one: `warmbuild start`).
+- `warmbuild start --quiet` and `warmbuild stop --quiet` print one line: `Warmbuild: on
+  (read-only)`, `Warmbuild: starting, not ready yet (see …)`, `Warmbuild: off, the cache server did
+  not start (see …)`, or `Warmbuild: off`. A quiet `start` never asks; it adds the include line only
+  with `--add-include`.
+
+Exit codes, the same for every command:
+
+| Code | |
+| --- | --- |
+| 0 | done; for `status` and `wait`: the cache serves builds |
+| 1 | failed; for `status`: the cache is off |
+| 2 | wrong command line: unknown command or flag, missing argument, flags that clash |
+| 124 | gave up waiting: `wait --timeout`, a `start` whose server is still starting after 15 minutes, a CI job's server that did not answer or finish its uploads in time |
+
+`warmbuild run -- …` exits with the build's own code.
 
 When the cache is off, or this checkout's last build (else the last one overall) had at least 20
 lookups and fewer than half hit, `status` adds the likely cause and its fix (`diagnosis` in the
@@ -330,12 +369,13 @@ the same keys. Misses come from keys that differ from CI's:
 | Command | |
 | --- | --- |
 | `warmbuild status` | on or off, version, account, linked repositories and projects, the last build's hits, misses and MB, each worktree's last build, and why a build hit little |
+| `warmbuild wait [--timeout 900]` | block until the cache serves builds (exit 0; 124 on timeout; 1 when it is off) |
 | `warmbuild doctor` | every check for a low hit rate, each with its fix |
 | `warmbuild update` | install the latest release now; the cache restarts on it between builds |
 | `warmbuild start --add-include` | add `#include? "warmbuild.local.xcconfig"` to this project without asking (its own targets; packages need `XCODE_XCCONFIG_FILE`) |
 | `warmbuild link` | link this repository too (all its worktrees) and point `/tmp/warmbuild/src` here |
-| `warmbuild stop` | turn it off: unloads the LaunchAgent, empties the xcconfig; builds run plain |
-| `warmbuild start` | turn it on again (also after updating) |
+| `warmbuild stop [--quiet]` | turn it off: unloads the LaunchAgent, empties the xcconfig; builds run plain |
+| `warmbuild start [--quiet]` | turn it on again (also after updating) |
 | `warmbuild run -- xcodebuild …` | one build with its own short-lived server, no LaunchAgent |
 | `warmbuild login --write` | account admins only: a token that may upload; then `warmbuild start --write` |
 | `warmbuild init` | once per repository: the include line and the *Warmbuild* build step, to commit |
@@ -383,7 +423,7 @@ Every command takes `--json`. Shapes (fields may be added, never renamed or remo
 
 Cache keys are hashes, so `why-miss` cannot name the input that changed inside a key; it shows
 which recorded circumstances of the jobs differ. A failed request prints `warmbuild: <reason>` on
-stderr and exits 1.
+stderr and exits 1; a wrong command line exits 2.
 
 ## Never fails a build
 
