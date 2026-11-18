@@ -1,6 +1,7 @@
 import { Deferred, Effect, FileSystem, Layer } from "effect";
 import { Cas } from "./Cas.ts";
 import { GrpcServer } from "./GrpcServer.ts";
+import { DEFAULT_MAX_BYTES, sweepLocalTier } from "./local-tier-gc.ts";
 import { LocalStore } from "./LocalStore.ts";
 import { preloadLastBuild, preloadListedKeys, rememberBuild } from "./preload.ts";
 import { stopRequested } from "./process-signals.ts";
@@ -18,6 +19,8 @@ export interface ServeOptions {
   // Extra sockets whose key lookups are counted on their own (socket → tag): one per worktree on a
   // developer's Mac.
   readonly tagged?: ReadonlyMap<string, string> | undefined;
+  // The local tier's size cap; the background sweep evicts above it.
+  readonly maxBytes?: number | undefined;
 }
 
 export const serverLayer = (options: ServeOptions, transport?: Layer.Layer<Transport>) => {
@@ -86,6 +89,7 @@ export const serve = (
     const cas = yield* Cas;
     const writeStats = yield* statsWriter(options.statsFile, (options.tagged?.size ?? 0) > 0);
     yield* writeStats.pipe(Effect.delay(STATS_INTERVAL), Effect.forever, Effect.forkDetach);
+    yield* Effect.forkDetach(sweepLocalTier(options.maxBytes ?? DEFAULT_MAX_BYTES));
     yield* Effect.logInfo(`warmbuild: listening on ${address}, writer=${yield* cas.writer}`);
     yield* Effect.forkDetach(preloadLastBuild);
     yield* Effect.forkDetach(preloadListedKeys);
