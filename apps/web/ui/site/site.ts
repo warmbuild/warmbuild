@@ -38,25 +38,57 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
   sync();
 }
 
-// Copy buttons: the text is in data-copy.
-for (const b of $$<HTMLButtonElement>("[data-copy]")) {
-  const label = b.getAttribute("aria-label") ?? "Copy";
-  b.addEventListener("click", async () => {
-    let ok = true;
-    try {
-      await navigator.clipboard.writeText(b.dataset.copy ?? "");
-    } catch {
-      ok = false;
-    }
-    if (ok && b.dataset.copy?.includes("/install.sh")) track("install_copy");
-    b.setAttribute("aria-label", ok ? "Copied" : "Copy failed: select the text and press ⌘C");
-    b.dataset.done = ok ? "ok" : "fail";
-    setTimeout(() => {
-      b.setAttribute("aria-label", label);
-      delete b.dataset.done;
-    }, 1600);
-  });
-}
+// Copy buttons: the text is in data-copy. A copy swaps the icon for a drawn check and shows
+// "Copied" beside the button (site.css); a failure says how to copy by hand.
+// Long enough to read "Copied", short enough that a second copy finds the button at rest.
+const COPY_FEEDBACK_MS = 1600;
+const CHECK_ICON =
+  '<svg class="copy-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" ' +
+  'stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path pathLength="1" d="M3.5 8.5l3 3 6-7"/></svg>';
+const copyTimers = new WeakMap<HTMLButtonElement, number>();
+
+const writeClipboard = async (text: string) => {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// Clears the last state and reads layout once, so a second click replays the animation.
+const restartFeedback = (button: HTMLButtonElement) => {
+  clearTimeout(copyTimers.get(button));
+  delete button.dataset.done;
+  button.getBoundingClientRect();
+};
+
+const showCopyResult = (button: HTMLButtonElement, ok: boolean, label: string) => {
+  restartFeedback(button);
+  button.setAttribute("aria-label", ok ? "Copied" : "Copy failed: select the text and press ⌘C");
+  button.dataset.done = ok ? "ok" : "fail";
+  const reset = () => {
+    button.setAttribute("aria-label", label);
+    delete button.dataset.done;
+  };
+  copyTimers.set(button, window.setTimeout(reset, COPY_FEEDBACK_MS));
+};
+
+const copyFrom = async (button: HTMLButtonElement, label: string) => {
+  const text = button.dataset.copy ?? "";
+  const ok = await writeClipboard(text);
+  if (ok && text.includes("/install.sh")) track("install_copy");
+  showCopyResult(button, ok, label);
+};
+
+const wireCopyButton = (button: HTMLButtonElement) => {
+  const label = button.getAttribute("aria-label") ?? "Copy";
+  button.insertAdjacentHTML("beforeend", CHECK_ICON);
+  button.addEventListener("click", () => void copyFrom(button, label));
+};
+
+for (const button of $$<HTMLButtonElement>("[data-copy]")) wireCopyButton(button);
 
 // Menus close on Escape and on a click outside.
 const wireMenus = () => {

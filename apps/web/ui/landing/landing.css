@@ -338,6 +338,28 @@ h2.display {
   font: 400 clamp(11px, (100cqi - 72px) / 32.7, 12.5px) / 1.5 var(--mono);
 }
 
+/* Beside the button "Copied" would cover the end of the command, so here it sits above, and the
+   command itself flashes the way a selection does. */
+.install-copy[data-done]::after {
+  right: 50%;
+  top: auto;
+  bottom: calc(100% + 4px);
+  translate: 50% 0;
+}
+
+.install-line:has([data-done="ok"]) .install-cmd {
+  animation: install-copied 900ms var(--ease) both;
+}
+
+@keyframes install-copied {
+  0% { background: color-mix(in srgb, var(--success) 22%, transparent); }
+  100% { background: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .install-line:has([data-done="ok"]) .install-cmd { animation: none; }
+}
+
 .install-prompt {
   color: var(--ember-text);
 }
