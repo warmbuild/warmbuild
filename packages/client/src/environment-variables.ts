@@ -25,6 +25,13 @@ export const secretStoreKind = optionalVariable("WARMBUILD_SECRET_STORE");
 // A stand-in for /usr/bin/security, for tests.
 export const securityBinary = optionalVariable("WARMBUILD_SECURITY_BIN");
 
+// The name of this build among the builds of one workflow (the Action's `build` input): a matrix
+// runs several under one job name, and each preloads what its own last build used.
+export const buildName = optionalVariable("WARMBUILD_BUILD");
+// A file of hashed entry keys (hex, one per line) the server preloads when it starts, to measure
+// how fast a runner fills its local tier.
+export const preloadKeysFile = optionalVariable("WARMBUILD_PRELOAD_KEYS");
+
 // GitHub Actions: the job's OIDC token endpoint (with `id-token: write`) and the job itself.
 export const oidcRequestUrl = optionalVariable("ACTIONS_ID_TOKEN_REQUEST_URL");
 export const oidcRequestToken = optionalVariable("ACTIONS_ID_TOKEN_REQUEST_TOKEN");

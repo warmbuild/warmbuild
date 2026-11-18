@@ -5,10 +5,12 @@ import { describe, expect, it } from "@effect/vitest";
 import { Protocol } from "@warmbuild/api";
 import { NodeServices } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
-import { Cas, sha256 } from "../src/Cas.ts";
+import { Cas, namedObjectIds, sha256 } from "../src/Cas.ts";
 import { FakeStore } from "../src/FakeTransport.ts";
 import { LocalStore } from "../src/LocalStore.ts";
 import { defaultRemoteOptions, Remote } from "../src/Remote.ts";
+import { pack, unpack } from "../src/packing.ts";
+import { decodeList, encodeList } from "../src/preload.ts";
 import { Stats } from "../src/Stats.ts";
 
 const text = (s: string) => new TextEncoder().encode(s);
@@ -24,7 +26,7 @@ const client = (
   const remote = Remote.layer({ ...defaultRemoteOptions, cooldown: "1 minute" }).pipe(
     Layer.provide(base),
   );
-  return Cas.layer(undefined, { readOnly: options.readOnly === true }).pipe(
+  return Cas.layer({ readOnly: options.readOnly === true }).pipe(
     Layer.provideMerge(Layer.mergeAll(base, remote)),
   );
 };
@@ -48,7 +50,63 @@ const fill = (cas: Cas["Service"], name: string) =>
     return { leaf, root };
   });
 
+// An entry's value as Xcode writes it: a protobuf message that names each object by Xcode's own
+// 65-byte digest (field 1) and by the id the server gave it (field 2).
+const xcodeValue = (ids: ReadonlyArray<Uint8Array>) => {
+  const outputs = ids.flatMap((id) => {
+    const digest = [0x0a, 65, 0, ...sha256(id), ...sha256(sha256(id))];
+    const named = [...digest, 0x12, 32, ...id];
+    const inner = [0x12, named.length, ...named];
+    return [0x12, inner.length, ...inner];
+  });
+  return new Uint8Array([0x0a, 4, 0x0a, 2, 2, 0, ...outputs]);
+};
+
+// What a compile by Xcode leaves: an entry whose value names two roots, each naming a leaf.
+const fillLikeXcode = (cas: Cas["Service"], name: string) =>
+  Effect.gen(function* () {
+    const leaves = [yield* cas.put([], text(`${name} a`)), yield* cas.put([], text(`${name} b`))];
+    const roots = [
+      yield* cas.put([leaves[0]!], text(`${name} root a`)),
+      yield* cas.put([leaves[1]!], text(`${name} root b`)),
+    ];
+    yield* cas.putKv(text(`${name} key`), new Map([["value", xcodeValue(roots)]]));
+    return { leaves, roots };
+  });
+
+const isObjectRead = (op: Protocol.BatchOp) => op.op === Protocol.Op.GetPacked;
+
 describe("client store", () => {
+  it("finds the object ids inside the value Xcode stores", () => {
+    const ids = [sha256("one"), sha256("two")];
+    expect(namedObjectIds(xcodeValue(ids))).toEqual(ids);
+    expect(namedObjectIds(ids[0]!)).toEqual([ids[0]]);
+    expect(namedObjectIds(text("not an id"))).toEqual([]);
+  });
+
+  it("fetches an entry's objects before Xcode asks", async () => {
+    const store = new FakeStore();
+    const ids = await run(client(store, { canWrite: true }), (cas) =>
+      Effect.gen(function* () {
+        const ids = yield* fillLikeXcode(cas, "a");
+        yield* cas.flush("5 seconds");
+        return ids;
+      }),
+    );
+    store.batches.length = 0;
+    await run(client(store, { canWrite: false }), (cas, stats) =>
+      Effect.gen(function* () {
+        expect(yield* cas.getKv(text("a key"))).toBeDefined();
+        yield* Effect.sleep("200 millis");
+        expect(store.batches.flat().filter(isObjectRead)).toHaveLength(4);
+        for (const id of [...ids.roots, ...ids.leaves]) expect(yield* cas.get(id)).toBeDefined();
+        expect(stats.snapshot().casLocalHits).toBe(4);
+      }),
+    );
+    // The roots in one request, then the leaves they name in another.
+    expect(store.batches.filter((batch) => batch.some(isObjectRead))).toHaveLength(2);
+  });
+
   it("lets a read-only build read back what it wrote, without writing remotely", async () => {
     const store = new FakeStore();
     const ids = await run(client(store, { canWrite: false }), (cas) =>
@@ -63,7 +121,7 @@ describe("client store", () => {
       }),
     );
     expect(ids.root).toHaveLength(32);
-    expect(store.objects.size + store.kv.size + store.bundles.size).toBe(0);
+    expect(store.objects.size + store.kv.size).toBe(0);
   });
 
   it("does not upload with --read-only even when the credential may write", async () => {
@@ -76,36 +134,10 @@ describe("client store", () => {
       }),
     );
     expect(writer).toBe(false);
-    expect(store.objects.size + store.kv.size + store.bundles.size).toBe(0);
+    expect(store.objects.size + store.kv.size).toBe(0);
   });
 
-  it("serves a fresh build from one bundle read per entry", async () => {
-    const store = new FakeStore();
-    const ids = await run(client(store, { canWrite: true }), (cas) =>
-      Effect.gen(function* () {
-        const ids = yield* fill(cas, "b");
-        yield* cas.flush("5 seconds");
-        return ids;
-      }),
-    );
-    expect(store.objects.size).toBe(2);
-    expect(store.kv.size).toBe(1);
-    expect(store.bundles.size).toBe(1);
-
-    const before = store.reads;
-    await run(client(store, { canWrite: false }), (cas, stats) =>
-      Effect.gen(function* () {
-        const kv = yield* cas.getKv(text("b key"));
-        expect(kv?.get("output")).toEqual(ids.root);
-        expect((yield* cas.get(ids.root))?.blob).toEqual(text("b root"));
-        expect((yield* cas.get(ids.leaf))?.blob).toEqual(text("b leaf"));
-        expect(stats.snapshot().kvBundleHits).toBe(1);
-      }),
-    );
-    expect(store.reads - before).toBe(1);
-  });
-
-  it("falls back to single objects when the bundle is missing", async () => {
+  it("reads an entry and then its objects from the remote tier", async () => {
     const store = new FakeStore();
     const ids = await run(client(store, { canWrite: true }), (cas) =>
       Effect.gen(function* () {
@@ -114,7 +146,6 @@ describe("client store", () => {
         return ids;
       }),
     );
-    store.bundles.clear();
     await run(client(store, { canWrite: false }), (cas, stats) =>
       Effect.gen(function* () {
         expect((yield* cas.getKv(text("c key")))?.get("output")).toEqual(ids.root);
@@ -143,25 +174,7 @@ describe("client store", () => {
     );
   });
 
-  it("drops a bundled object that does not match its id", async () => {
-    const store = new FakeStore();
-    const leaf = Protocol.encodeObject({ refs: [], blob: text("real") });
-    const id = sha256(leaf);
-    const kv = Protocol.encodeKv(new Map([["output", id]]));
-    store.bundles.set(
-      Protocol.toHex(sha256(text("e key"))),
-      Protocol.encodeBundle({ kv, objects: [{ id, bytes: text("forged") }] }),
-    );
-    await run(client(store, { canWrite: false }), (cas, stats) =>
-      Effect.gen(function* () {
-        expect((yield* cas.getKv(text("e key")))?.get("output")).toEqual(id);
-        expect(yield* cas.get(id)).toBeUndefined();
-        expect(stats.snapshot().verifyFailures).toBe(1);
-      }),
-    );
-  });
-
-  it("batches concurrent reads into few HTTP requests", async () => {
+  it("batches concurrent reads into HTTP requests", async () => {
     const store = new FakeStore();
     store.latencyMs = 20;
     await run(client(store, { canWrite: false }), (cas) =>
@@ -172,8 +185,84 @@ describe("client store", () => {
       ),
     );
     expect(store.reads).toBe(500);
-    expect(store.batches.length).toBeLessThanOrEqual(8);
-    expect(Math.max(...store.batches.map((b) => b.length))).toBeLessThanOrEqual(128);
+    // Six reads to a request (what a Worker serves at once), many requests at a time.
+    expect(store.batches.length).toBeLessThanOrEqual(100);
+    expect(Math.max(...store.batches.map((b) => b.length))).toBeLessThanOrEqual(6);
+  });
+
+  it("preloads the entries a list names, with their objects, before anything asks", async () => {
+    const store = new FakeStore();
+    const filled = await run(client(store, { canWrite: true }), (cas) =>
+      Effect.gen(function* () {
+        const ids = yield* fillLikeXcode(cas, "a");
+        yield* cas.flush("5 seconds");
+        const listKey = sha256("the job's list");
+        expect(yield* cas.writeRemoteEntry(listKey, encodeList(cas.usedKeys()))).toBe(true);
+        return { ids, listKey };
+      }),
+    );
+    store.batches.length = 0;
+    await run(client(store, { canWrite: false }), (cas, stats) =>
+      Effect.gen(function* () {
+        const list = yield* cas.readRemoteEntry(filled.listKey);
+        yield* cas.preload(decodeList(list!));
+        const readsOfThePreload = store.reads;
+        expect(yield* cas.getKv(text("a key"))).toBeDefined();
+        const ids = [...filled.ids.roots, ...filled.ids.leaves];
+        for (const id of ids) expect(yield* cas.get(id)).toBeDefined();
+        expect(store.reads).toBe(readsOfThePreload);
+        expect(stats.snapshot().preloadedEntries).toBe(1);
+        expect(stats.snapshot().kvLocalHits).toBe(1);
+        expect(stats.snapshot().casLocalHits).toBe(4);
+      }),
+    );
+  });
+
+  it("uploads an object compressed and reads it back whole", async () => {
+    const store = new FakeStore();
+    const blob = text("the same line of a compiler's output\n".repeat(2000));
+    const id = await run(client(store, { canWrite: true }), (cas) =>
+      Effect.gen(function* () {
+        const id = yield* cas.put([], blob);
+        yield* cas.flush("5 seconds");
+        return id;
+      }),
+    );
+    const stored = store.objects.get(Protocol.toHex(id))!;
+    expect(stored[0]).toBe(Protocol.Packing.Zstd);
+    expect(stored.length).toBeLessThan(blob.length / 10);
+    await run(client(store, { canWrite: false }), (cas, stats) =>
+      Effect.gen(function* () {
+        expect((yield* cas.get(id))?.blob).toEqual(blob);
+        expect(stats.snapshot().bytesDown).toBe(stored.length);
+      }),
+    );
+  });
+
+  it("stores an object too small to shrink as it is", async () => {
+    const packed = await Effect.runPromise(pack(text("tiny")));
+    expect(packed[0]).toBe(Protocol.Packing.Plain);
+    expect(await Effect.runPromise(unpack(packed))).toEqual(text("tiny"));
+    expect(await Effect.runPromise(unpack(new Uint8Array([9, 1, 2])))).toBeUndefined();
+  });
+
+  it("never sends a read in the same request as an upload", async () => {
+    const store = new FakeStore();
+    store.latencyMs = 5;
+    await run(client(store, { canWrite: true }), (cas) =>
+      Effect.gen(function* () {
+        const indexes = Array.from({ length: 20 }, (_, index) => index);
+        const uploads = indexes.map((index) => cas.put([], text(`object ${index}`)));
+        const reads = indexes.map((index) => cas.get(sha256(`missing ${index}`)));
+        yield* Effect.all([...uploads, ...reads], { concurrency: "unbounded" });
+        yield* cas.flush("5 seconds");
+      }),
+    );
+    const isUpload = (op: Protocol.BatchOp) => op.body.length > 0;
+    const mixed = store.batches.filter((batch) => batch.some(isUpload) && !batch.every(isUpload));
+    expect(store.objects.size).toBe(20);
+    expect(store.reads).toBe(20);
+    expect(mixed).toEqual([]);
   });
 
   it("retries a failed request, then answers misses when the service is down", async () => {
@@ -216,7 +305,8 @@ describe("client store", () => {
         { concurrency: "unbounded" },
       ).pipe(Effect.tap(() => cas.flush("5 seconds"))),
     );
-    store.maxResponseBytes = 3000;
+    // The objects compress to a few bytes each; this lets two or three into one response.
+    store.maxResponseBytes = 50;
     const batches = store.batches.length;
     const [found, stats] = await run(client(store, { canWrite: false }), (cas, stats) =>
       Effect.forEach(ids, (id) => cas.get(id), { concurrency: "unbounded" }).pipe(

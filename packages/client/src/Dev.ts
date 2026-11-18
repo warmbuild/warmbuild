@@ -536,13 +536,13 @@ export const track = (tracker: Tracker, snapshot: Counters, now: number): boolea
 };
 
 export const summarize = (counters: Counters) => {
-  const hits = counters.kvLocalHits + counters.kvRemoteHits + counters.kvBundleHits;
+  const hits = counters.kvLocalHits + counters.kvRemoteHits;
   const lookups = hits + counters.kvMisses;
   return {
     hits,
     misses: counters.kvMisses,
     hitRate: lookups === 0 ? 0 : hits / lookups,
-    remoteHits: counters.kvRemoteHits + counters.kvBundleHits,
+    remoteHits: counters.kvRemoteHits,
     localHits: counters.kvLocalHits,
     mbDown: counters.bytesDown / 1e6,
     mbUp: counters.bytesUp / 1e6,

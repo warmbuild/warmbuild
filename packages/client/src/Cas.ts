@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Protocol } from "@warmbuild/api";
 import { Context, Deferred, type Duration, Effect, Layer } from "effect";
 import { LocalStore } from "./LocalStore.ts";
+import { pack, unpack } from "./packing.ts";
 import { Remote } from "./Remote.ts";
 import { Stats } from "./Stats.ts";
 import { Transport } from "./Transport.ts";
@@ -12,23 +13,16 @@ const EMPTY = new Uint8Array(0);
 export const sha256 = (bytes: Uint8Array | string): Uint8Array =>
   new Uint8Array(createHash("sha256").update(bytes).digest());
 
-export interface BundleLimits {
-  readonly maxBytes: number;
-  readonly maxObjects: number;
-}
+// Entries are stored under the hash of this and Xcode's key. A client that packs its objects
+// must not share entries with one that does not: neither finds the objects the other's name.
+const ENTRY_GENERATION = "warmbuild entries 2\n";
 
-// A bundle answers a key lookup with the objects it names in one read; these keep one response
-// within what the Worker sends at once.
-export const defaultBundleLimits: BundleLimits = { maxBytes: 24 * 1024 * 1024, maxObjects: 4096 };
+export const entryKey = (key: Uint8Array): Uint8Array =>
+  new Uint8Array(createHash("sha256").update(ENTRY_GENERATION).update(key).digest());
 
 export interface CasOptions {
   // Keeps a session that may write from uploading: developers' Macs read what CI filled.
   readonly readOnly?: boolean;
-}
-
-interface StoredObject {
-  readonly id: Uint8Array;
-  readonly bytes: Uint8Array;
 }
 
 // Xcode's two stores over two tiers: the local directory first, then the remote cache. Writes
@@ -40,15 +34,21 @@ export class Cas extends Context.Service<
     readonly get: (id: Uint8Array) => Effect.Effect<Protocol.CasObject | undefined>;
     readonly getKv: (key: Uint8Array) => Effect.Effect<Protocol.KvValue | undefined>;
     readonly putKv: (key: Uint8Array, value: Protocol.KvValue) => Effect.Effect<void>;
+    // Brings the entries under these hashed keys, and every object they name, into the local
+    // tier, without anything waiting for them.
+    readonly preload: (hashedKeys: ReadonlyArray<Uint8Array>) => Effect.Effect<void>;
+    // The hashed keys of the entries this build found or wrote.
+    readonly usedKeys: () => ReadonlyArray<Uint8Array>;
+    // One entry of the remote tier as it is stored, past the local tier: the preload's own list.
+    readonly readRemoteEntry: (hashedKey: Uint8Array) => Effect.Effect<Uint8Array | undefined>;
+    // False when the session may not write or the write was lost.
+    readonly writeRemoteEntry: (hashedKey: Uint8Array, kv: Uint8Array) => Effect.Effect<boolean>;
     // Waits for the background uploads, at most `timeout`.
     readonly flush: (timeout: Duration.Input) => Effect.Effect<void>;
     readonly writer: Effect.Effect<boolean>;
   }
 >()("warmbuild/Cas") {
-  static readonly layer = (
-    bundleLimits: BundleLimits = defaultBundleLimits,
-    options: CasOptions = {},
-  ) => Layer.effect(Cas, makeCas(bundleLimits, options));
+  static readonly layer = (options: CasOptions = {}) => Layer.effect(Cas, makeCas(options));
 }
 
 const decodeObject = (bytes: Uint8Array) => {
@@ -59,10 +59,9 @@ const decodeObject = (bytes: Uint8Array) => {
   }
 };
 
-const decodeBundle = (bytes: Uint8Array) => {
+const decodeEntry = (kv: Uint8Array) => {
   try {
-    const bundle = Protocol.decodeBundle(bytes);
-    return { bundle, kv: Protocol.decodeKv(bundle.kv) };
+    return Protocol.decodeKv(kv);
   } catch {
     return undefined;
   }
@@ -73,8 +72,30 @@ const isHealthCheck = (id: Uint8Array) => id.every((byte) => byte === 0);
 
 const isObjectId = (bytes: Uint8Array) => bytes.length === Protocol.KEY_BYTES;
 
+// How a 32-byte bytes field with number 2 starts in a protobuf message: its tag, then its length.
+const ID_FIELD_TAG = 0x12;
+const ID_FIELD_BYTES = 2 + Protocol.KEY_BYTES;
+
+// The objects an entry's value may name. Xcode stores one protobuf message per action that names
+// each output twice: by the digest of Xcode's own store (65 bytes) and by the id this server gave
+// the object (field 2, 32 bytes). Its schema is not public, so every place that reads as such a
+// field is a candidate; callers drop the ones that name no stored object. A value that is an id
+// and nothing else names that object.
+export const namedObjectIds = (value: Uint8Array): ReadonlyArray<Uint8Array> => {
+  if (isObjectId(value)) return [value];
+  const ids: Array<Uint8Array> = [];
+  for (let at = 0; at + ID_FIELD_BYTES <= value.length; at++) {
+    if (value[at] === ID_FIELD_TAG && value[at + 1] === Protocol.KEY_BYTES) {
+      ids.push(value.subarray(at + 2, at + ID_FIELD_BYTES));
+    }
+  }
+  return ids;
+};
+
+const idsNamedBy = (value: Protocol.KvValue) => [...value.values()].flatMap(namedObjectIds);
+
 // Every function below runs once or more per compile request: no spans.
-const makeCas = (bundleLimits: BundleLimits, options: CasOptions) =>
+const makeCas = (options: CasOptions) =>
   Effect.gen(function* () {
     const local = yield* LocalStore;
     const remote = yield* Remote;
@@ -88,10 +109,14 @@ const makeCas = (bundleLimits: BundleLimits, options: CasOptions) =>
 
     // Object uploads by hex id, so an entry can wait for the objects it names.
     const uploads = new Map<string, Deferred.Deferred<boolean>>();
+    // The entries this build found or wrote, by the hex of their hashed keys.
+    const used = new Set<string>();
     // Everything still uploading, for `flush`.
     const background = new Set<Deferred.Deferred<boolean>>();
     // Remote object reads in flight by hex id: concurrent requests for one object share a read.
     const fetching = new Map<string, Deferred.Deferred<Protocol.CasObject | undefined>>();
+    // Those of them nothing waited for when they started: they queue behind the whole preload.
+    const fetchingInBulk = new Set<string>();
 
     // Runs `work` detached from the request that started it; the result says whether it uploaded.
     const inBackground = (work: Effect.Effect<boolean>) =>
@@ -127,37 +152,79 @@ const makeCas = (bundleLimits: BundleLimits, options: CasOptions) =>
         if (result.status === Status.Ok) stats.add("bytesDown", result.body.length);
       });
 
-    const read = (op: Protocol.Op, key: Uint8Array) =>
-      remote.run({ op, key, body: EMPTY }).pipe(Effect.tap(countRead));
+    const read = (op: Protocol.Op, key: Uint8Array, bulk = false) =>
+      remote.run({ op, key, body: EMPTY }, bulk).pipe(Effect.tap(countRead));
 
+    // The API cannot check a packed object against its id, so every one read is checked here.
     const verified = (id: Uint8Array, bytes: Uint8Array) => {
       if (Protocol.equalBytes(sha256(bytes), id)) return true;
       stats.add("verifyFailures");
       return false;
     };
 
-    const fetchObject = (id: Uint8Array, hex: string) =>
+    const uploadObject = (id: Uint8Array, bytes: Uint8Array) =>
+      pack(bytes).pipe(Effect.flatMap((packed) => write(Op.PutPacked, id, packed)));
+
+    const fetchObject = (id: Uint8Array, hex: string, bulk: boolean) =>
       Effect.gen(function* () {
-        const result = yield* read(Op.GetObject, id);
-        if (result.status !== Status.Ok || !verified(id, result.body)) return undefined;
-        yield* local.putObject(hex, result.body);
-        return decodeObject(result.body);
+        const result = yield* read(Op.GetPacked, id, bulk);
+        if (result.status !== Status.Ok) return undefined;
+        const bytes = yield* unpack(result.body);
+        if (!bytes) stats.add("verifyFailures");
+        if (!bytes || !verified(id, bytes)) return undefined;
+        yield* local.putObject(hex, bytes);
+        return decodeObject(bytes);
       });
 
     // The read runs detached, so a request that gives up does not fail the others waiting on it.
-    const fetchShared = (id: Uint8Array, hex: string) =>
+    const fetchShared = (id: Uint8Array, hex: string, bulk = false) =>
       Effect.suspend(() => {
         const inflight = fetching.get(hex);
+        // A compile that needs an object the preload has only queued reads it itself.
+        if (inflight && !bulk && fetchingInBulk.has(hex)) {
+          return Effect.raceFirst(Deferred.await(inflight), fetchObject(id, hex, false));
+        }
         if (inflight) return Deferred.await(inflight);
         const done = Deferred.makeUnsafe<Protocol.CasObject | undefined>();
         fetching.set(hex, done);
-        const settle = fetchObject(id, hex).pipe(
+        if (bulk) fetchingInBulk.add(hex);
+        const forget = Effect.sync(() => {
+          fetching.delete(hex);
+          fetchingInBulk.delete(hex);
+        });
+        const settle = fetchObject(id, hex, bulk).pipe(
           Effect.exit,
           Effect.flatMap((exit) => Deferred.done(done, exit)),
-          Effect.ensuring(Effect.sync(() => fetching.delete(hex))),
+          Effect.ensuring(forget),
         );
         return Effect.forkDetach(settle).pipe(Effect.andThen(Deferred.await(done)));
       });
+
+    // Fetches an object and everything it references that is not in the local tier.
+    const fetchTree = (id: Uint8Array, bulk: boolean): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        const hex = toHex(id);
+        if (yield* local.hasObject(hex)) return;
+        const object = yield* fetchShared(id, hex, bulk);
+        if (!object) return;
+        const refs = object.refs.filter(isObjectId);
+        yield* Effect.forEach(refs, (ref) => fetchTree(ref, bulk), {
+          concurrency: "unbounded",
+          discard: true,
+        });
+      });
+
+    // Xcode asks for an entry's objects one after another, each a round trip; fetching them as
+    // soon as the entry is known puts them in the local tier, or on their way, before it asks.
+    // It asks at once, so these reads go with the compiles' own, not with the preload's.
+    const prefetch = (value: Protocol.KvValue) =>
+      Effect.forEach(idsNamedBy(value), (id) => fetchTree(id, false), {
+        concurrency: "unbounded",
+        discard: true,
+      }).pipe(
+        Effect.catchCause(() => Effect.void),
+        Effect.forkDetach,
+      );
 
     const get = (id: Uint8Array) =>
       Effect.gen(function* () {
@@ -182,71 +249,89 @@ const makeCas = (bundleLimits: BundleLimits, options: CasOptions) =>
         const hex = toHex(id);
         yield* local.putObject(hex, bytes);
         if ((yield* writer) && !uploads.has(hex)) {
-          uploads.set(hex, yield* inBackground(write(Op.PutObject, id, bytes)));
+          uploads.set(hex, yield* inBackground(uploadObject(id, bytes)));
         }
         return id;
-      });
-
-    // Keeps a bundle's objects (those that hash right) and its entry in the local tier.
-    const storeBundle = (khex: string, bundle: Protocol.Bundle) =>
-      Effect.gen(function* () {
-        for (const object of bundle.objects) {
-          if (verified(object.id, object.bytes)) {
-            yield* local.putObject(toHex(object.id), object.bytes);
-          }
-        }
-        yield* local.putKv(khex, bundle.kv);
       });
 
     const getKv = (key: Uint8Array) =>
       Effect.gen(function* () {
         stats.add("kvGets");
-        const hashedKey = sha256(key);
+        const hashedKey = entryKey(key);
         const khex = toHex(hashedKey);
         const cached = yield* local.getKv(khex);
         if (cached) {
           stats.add("kvLocalHits");
+          used.add(khex);
           return Protocol.decodeKv(cached);
         }
-        // One read answers with the bundle, or with the bare entry when there is none.
-        const result = yield* read(Op.GetBundle, hashedKey);
-        const decoded = result.status === Status.Ok ? decodeBundle(result.body) : undefined;
-        if (!decoded) {
+        const result = yield* read(Op.GetKv, hashedKey);
+        const value = result.status === Status.Ok ? decodeEntry(result.body) : undefined;
+        if (!value) {
           stats.add("kvMisses");
           return undefined;
         }
-        yield* storeBundle(khex, decoded.bundle);
-        stats.add(decoded.bundle.objects.length > 0 ? "kvBundleHits" : "kvRemoteHits");
-        return decoded.kv;
+        yield* local.putKv(khex, result.body);
+        stats.add("kvRemoteHits");
+        used.add(khex);
+        yield* prefetch(value);
+        return value;
       });
 
-    const fitsInBundle = (objects: ReadonlyArray<StoredObject>, size: number, next: number) =>
-      objects.length < bundleLimits.maxObjects && size + next <= bundleLimits.maxBytes;
-
-    // The objects an entry names, and what they reference, while they fit; `named` lists every
-    // object found locally, bundled or not, so the entry waits for all of their uploads.
-    const collect = (value: Protocol.KvValue) =>
+    const preloadEntry = (hashedKey: Uint8Array) =>
       Effect.gen(function* () {
-        const queue = [...value.values()].filter(isObjectId);
-        const seen = new Set<string>();
-        const objects: Array<StoredObject> = [];
-        const named: Array<string> = [];
-        let size = 0;
+        const khex = toHex(hashedKey);
+        if (yield* local.getKv(khex)) return;
+        const result = yield* read(Op.GetKv, hashedKey, true);
+        const value = result.status === Status.Ok ? decodeEntry(result.body) : undefined;
+        if (!value) return;
+        yield* Effect.forEach(idsNamedBy(value), (id) => fetchTree(id, true), {
+          concurrency: "unbounded",
+          discard: true,
+        });
+        // The entry last: a lookup that finds it finds its objects too.
+        yield* local.putKv(khex, result.body);
+        stats.add("preloadedEntries");
+      });
+
+    const preload = (hashedKeys: ReadonlyArray<Uint8Array>) =>
+      Effect.suspend(() => {
+        const started = Date.now();
+        return Effect.forEach(hashedKeys, preloadEntry, {
+          concurrency: "unbounded",
+          discard: true,
+        }).pipe(
+          Effect.catchCause(() => Effect.void),
+          Effect.ensuring(Effect.sync(() => stats.add("preloadMs", Date.now() - started))),
+        );
+      });
+
+    const readRemoteEntry = (hashedKey: Uint8Array) =>
+      read(Op.GetKv, hashedKey).pipe(
+        Effect.map((result) => (result.status === Status.Ok ? result.body : undefined)),
+      );
+
+    const writeRemoteEntry = (hashedKey: Uint8Array, kv: Uint8Array) =>
+      Effect.gen(function* () {
+        if (!(yield* writer)) return false;
+        return yield* write(Op.PutKv, hashedKey, kv);
+      });
+
+    // Every object an entry names, and what those reference, that is in the local tier: the
+    // objects this build may be uploading.
+    const namedLocally = (value: Protocol.KvValue) =>
+      Effect.gen(function* () {
+        const queue = idsNamedBy(value);
+        const named = new Set<string>();
         while (queue.length > 0) {
-          const id = queue.shift()!;
-          const hex = toHex(id);
-          if (seen.has(hex)) continue;
-          seen.add(hex);
+          const hex = toHex(queue.shift()!);
+          if (named.has(hex)) continue;
           const bytes = yield* local.getObject(hex);
           if (!bytes) continue;
-          named.push(hex);
-          if (!fitsInBundle(objects, size, bytes.length)) continue;
-          objects.push({ id, bytes });
-          size += bytes.length;
-          const object = decodeObject(bytes);
-          if (object) queue.push(...object.refs.filter(isObjectId));
+          named.add(hex);
+          queue.push(...(decodeObject(bytes)?.refs.filter(isObjectId) ?? []));
         }
-        return { objects, named };
+        return [...named];
       });
 
     // False when an object upload the entry needs was lost.
@@ -263,25 +348,20 @@ const makeCas = (bundleLimits: BundleLimits, options: CasOptions) =>
     // objects are missing.
     const uploadEntry = (hashedKey: Uint8Array, kv: Uint8Array, value: Protocol.KvValue) =>
       Effect.gen(function* () {
-        const { objects, named } = yield* collect(value);
+        const named = yield* namedLocally(value);
         if (!(yield* objectsUploaded(named))) {
           stats.add("lostWrites");
           return false;
         }
-        const bundle = Protocol.encodeBundle({ kv, objects });
-        const [kvOk, bundleOk] = yield* Effect.all(
-          [write(Op.PutKv, hashedKey, kv), write(Op.PutBundle, hashedKey, bundle)],
-          { concurrency: 2 },
-        );
-        if (bundleOk) stats.add("bundlesWritten");
-        return kvOk && bundleOk;
+        return yield* write(Op.PutKv, hashedKey, kv);
       });
 
     const putKv = (key: Uint8Array, value: Protocol.KvValue) =>
       Effect.gen(function* () {
         stats.add("kvPuts");
         const kv = Protocol.encodeKv(value);
-        const hashedKey = sha256(key);
+        const hashedKey = entryKey(key);
+        used.add(toHex(hashedKey));
         yield* local.putKv(toHex(hashedKey), kv);
         if (!(yield* writer)) return;
         yield* inBackground(uploadEntry(hashedKey, kv, value));
@@ -298,5 +378,18 @@ const makeCas = (bundleLimits: BundleLimits, options: CasOptions) =>
         }
       }).pipe(Effect.timeoutOrElse({ duration: timeout, orElse: () => Effect.void }));
 
-    return { put, get, getKv, putKv, flush, writer };
+    const usedKeys = () => [...used].map(Protocol.fromHex);
+
+    return {
+      put,
+      get,
+      getKv,
+      putKv,
+      preload,
+      usedKeys,
+      readRemoteEntry,
+      writeRemoteEntry,
+      flush,
+      writer,
+    };
   });

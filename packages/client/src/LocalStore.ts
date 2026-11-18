@@ -8,6 +8,7 @@ export class LocalStore extends Context.Service<
   {
     readonly dir: string;
     readonly getObject: (hex: string) => Effect.Effect<Uint8Array | undefined>;
+    readonly hasObject: (hex: string) => Effect.Effect<boolean>;
     readonly putObject: (hex: string, bytes: Uint8Array) => Effect.Effect<void>;
     readonly getKv: (hex: string) => Effect.Effect<Uint8Array | undefined>;
     readonly putKv: (hex: string, bytes: Uint8Array) => Effect.Effect<void>;
@@ -62,6 +63,11 @@ const makeLocalStore = (dir: string) =>
       );
     };
 
+    const hasObject = (hex: string) => {
+      if (knownObjects.has(hex)) return Effect.succeed(true);
+      return fileSystem.exists(paths.join(dir, "obj", hex)).pipe(Effect.orElseSucceed(() => false));
+    };
+
     const writeOut = (blob: Uint8Array) => {
       const path = paths.join(dir, "out", createHash("sha256").update(blob).digest("hex"));
       return writeAtomically(path, blob).pipe(Effect.as(path));
@@ -70,6 +76,7 @@ const makeLocalStore = (dir: string) =>
     return {
       dir,
       getObject: (hex: string) => read(paths.join(dir, "obj", hex)),
+      hasObject,
       putObject,
       getKv: (hex: string) => read(paths.join(dir, "kv", hex)),
       putKv: (hex: string, bytes: Uint8Array) => writeAtomically(paths.join(dir, "kv", hex), bytes),

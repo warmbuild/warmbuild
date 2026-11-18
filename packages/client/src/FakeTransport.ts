@@ -5,18 +5,16 @@ import { Transport, TransportError } from "./Transport.ts";
 const { Op, Status, toHex } = Protocol;
 
 const isRead = (op: Protocol.BatchOp) =>
-  op.op === Op.GetObject || op.op === Op.GetKv || op.op === Op.GetBundle;
+  op.op === Op.GetPacked || op.op === Op.GetKv;
 
 const isWrite = (op: Protocol.Op) =>
-  op === Op.PutObject || op === Op.PutKv || op === Op.PutBundle;
+  op === Op.PutPacked || op === Op.PutKv;
 
 // An in-memory cache API for tests: the same answers as the Worker, with knobs for failure.
 export class FakeStore {
+  // Objects as their writers packed them.
   readonly objects = new Map<string, Uint8Array>();
   readonly kv = new Map<string, Uint8Array>();
-  readonly bundles = new Map<string, Uint8Array>();
-  // Objects as their writers packed them.
-  readonly packed = new Map<string, Uint8Array>();
   readonly batches: Array<ReadonlyArray<Protocol.BatchOp>> = [];
   readonly reports: Array<unknown> = [];
   failNext = 0;
@@ -55,20 +53,6 @@ export class FakeStore {
     return found ? Protocol.result(Status.Ok, found) : Protocol.result(Status.NotFound);
   }
 
-  // Without a bundle, the bare entry comes back as a bundle of no objects.
-  private getBundle(hex: string) {
-    const bundle = this.bundles.get(hex);
-    if (bundle) return Protocol.result(Status.Ok, bundle);
-    const kv = this.kv.get(hex);
-    if (!kv) return Protocol.result(Status.NotFound);
-    return Protocol.result(Status.Ok, Protocol.encodeBundle({ kv, objects: [] }));
-  }
-
-  private getPacked(hex: string) {
-    const found = this.packed.get(hex);
-    return found ? Protocol.result(Status.Ok, found) : Protocol.result(Status.NotFound);
-  }
-
   private keep(into: Map<string, Uint8Array>, hex: string, body: Uint8Array) {
     into.set(hex, body);
     return Protocol.result(Status.Ok);
@@ -78,22 +62,16 @@ export class FakeStore {
     const hex = toHex(key);
     if (isWrite(op) && !canWrite) return Protocol.result(Status.Denied);
     switch (op) {
-      case Op.GetObject:
+      case Op.GetPacked:
         return this.getObject(hex);
       case Op.GetKv:
         return this.getKv(hex);
-      case Op.GetBundle:
-        return this.getBundle(hex);
-      case Op.PutObject:
+      case Op.PutPacked:
         return this.keep(this.objects, hex, body);
       case Op.PutKv:
         return this.keep(this.kv, hex, body);
-      case Op.PutBundle:
-        return this.keep(this.bundles, hex, body);
-      case Op.GetPacked:
-        return this.getPacked(hex);
-      case Op.PutPacked:
-        return this.keep(this.packed, hex, body);
+      default:
+        return Protocol.result(Status.Invalid);
     }
   }
 
