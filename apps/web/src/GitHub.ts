@@ -24,6 +24,9 @@ export class GitHub extends Context.Service<
     // Installations of this app the user can access.
     readonly installations: (token: string) => Effect.Effect<ReadonlyArray<GitHubInstallation>, GitHubError>;
     readonly orgRole: (token: string, org: string) => Effect.Effect<"admin" | "member" | undefined, GitHubError>;
+    // Whether GitHub issued the token to this App. A token of another app lists that app's
+    // installations, so it must never sign anyone in here.
+    readonly ownsToken: (token: string) => Effect.Effect<boolean, GitHubError>;
   }
 >()("warmbuild/GitHub") {
   static readonly live = (options: { readonly clientId: string; readonly clientSecret: string }) =>
@@ -61,6 +64,23 @@ export class GitHub extends Context.Service<
           }
           return out;
         }),
+      ownsToken: (token) =>
+        call(async () => {
+          const response = await fetch(`https://api.github.com/applications/${encodeURIComponent(options.clientId)}/token`, {
+            method: "POST",
+            headers: {
+              authorization: `Basic ${btoa(`${options.clientId}:${options.clientSecret}`)}`,
+              accept: "application/vnd.github+json",
+              "content-type": "application/json",
+              "user-agent": "warmbuild",
+              "x-github-api-version": "2022-11-28",
+            },
+            body: JSON.stringify({ access_token: token }),
+          });
+          if (response.status === 404 || response.status === 422) return false;
+          if (!response.ok) throw new Error(`token check ${response.status}`);
+          return true;
+        }),
       orgRole: (token, org) =>
         call(async () => {
           const response = await fetch(`https://api.github.com/user/memberships/orgs/${encodeURIComponent(org)}`, { headers: githubHeaders(token) });
@@ -77,6 +97,7 @@ export class GitHub extends Context.Service<
     user: () => Effect.fail(new GitHubError({ message: "the GitHub App is not configured" })),
     installations: () => Effect.succeed([]),
     orgRole: () => Effect.succeed(undefined),
+    ownsToken: () => Effect.succeed(false),
   });
 }
 

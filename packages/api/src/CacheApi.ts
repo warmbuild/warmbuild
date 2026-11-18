@@ -77,6 +77,9 @@ export interface SessionClaims {
   readonly build: string;
   readonly canWrite: boolean;
   readonly expiresAt: number;
+  // The GitHub event of a CI session (push, pull_request, …), from the OIDC token. Absent on
+  // developers' tokens and on sessions signed before this field existed.
+  readonly event?: string;
   // The session's usage pool: "open-source" when GitHub's OIDC token says the repository is
   // public, so its traffic can be counted apart from the account's private repositories.
   // Absent: "standard" (developers' tokens, and sessions signed before this field existed).

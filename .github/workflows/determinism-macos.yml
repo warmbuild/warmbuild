@@ -45,6 +45,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           path: warmbuild
+          persist-credentials: false
       - uses: actions/checkout@v5
         with:
           repository: ${{ inputs.repository }}

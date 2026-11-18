@@ -149,7 +149,8 @@ export class Store extends Context.Service<
             SqlSchema.findAll({
               Request: Schema.String,
               Result: TenantWithRole,
-              execute: (id) => sql`SELECT t.*, m.role FROM tenants t JOIN memberships m ON m.tenant_id = t.id WHERE m.user_id = ${id} ORDER BY t.login`,
+              execute: (id) => sql`SELECT t.*, m.role FROM tenants t JOIN memberships m ON m.tenant_id = t.id WHERE m.user_id = ${id}
+                AND (m.role = 'admin' OR NOT EXISTS (SELECT 1 FROM access_blocks b WHERE b.tenant_id = t.id AND b.user_id = m.user_id)) ORDER BY t.login`,
             })(userId).pipe(
               Effect.map((rows) => rows.map((r) => ({ id: r.id, login: r.login, accountType: r.account_type, status: r.status, role: r.role }))),
             ),
@@ -162,6 +163,11 @@ export class Store extends Context.Service<
               if (user.isAdmin) return Option.some({ tenant: tenant.value, role: "admin" as const });
               const rows = yield* sql<{ role: Role }>`SELECT role FROM memberships WHERE user_id = ${user.userId} AND tenant_id = ${tenantId}`;
               const role = rows[0]?.role;
+              // A member an admin revoked on the team page has no access; admins cannot be revoked there.
+              if (role === "member") {
+                const blocked = yield* sql<{ n: number }>`SELECT COUNT(*) AS n FROM access_blocks WHERE tenant_id = ${tenantId} AND user_id = ${user.userId}`;
+                if ((blocked[0]?.n ?? 0) > 0) return Option.none();
+              }
               return role ? Option.some({ tenant: tenant.value, role }) : Option.none();
             }),
           ),

@@ -406,6 +406,10 @@ const CliLive = HttpApiBuilder.group(
       .handle("config", () => Effect.succeed({ githubClientId: env.GITHUB_CLIENT_ID || null, cacheUrl: env.CACHE_URL, actionRef: actionRef(env) }))
       .handle("login", ({ payload }) =>
         Effect.gen(function* () {
+          // Only a token GitHub issued to this App: another app's token lists that app's
+          // installations, and would sign its holder in to accounts that never installed Warmbuild.
+          const own = yield* github.ownsToken(payload.githubToken).pipe(Effect.mapError(() => new SignedOut()));
+          if (!own) return yield* new SignedOut();
           const user = yield* github.user(payload.githubToken).pipe(Effect.mapError(() => new SignedOut()));
           const memberships = yield* membershipsOf(payload.githubToken).pipe(Effect.provideService(GitHub, github), Effect.mapError(() => new SignedOut()));
           const signedIn = yield* store.signIn(user, memberships).pipe(Effect.catch(storeDown));

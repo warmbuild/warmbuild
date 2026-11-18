@@ -28,6 +28,9 @@ fail() {
 }
 
 path_choice=ask
+# Everything from here runs inside main, called on the last line: a download cut short
+# (`curl | sh`) then runs nothing instead of half the script.
+main() {
 for arg in "$@"; do
   case "$arg" in
     --add-to-path) path_choice=yes ;;
@@ -107,6 +110,8 @@ if [ -f "$home/warmbuild.pid" ] || [ -f "$home/repos.json" ] || [ -f "$HOME/Libr
 fi
 
 mkdir -p "$bin"
+# The home holds the compiled results of private source: this user's only.
+chmod 700 "$home" 2> /dev/null || true
 # Replace atomically: a running server keeps its open file until `warmbuild start` restarts it.
 cp "$tmp/warmbuild.mjs" "$bin/warmbuild.mjs.new"
 mv -f "$bin/warmbuild.mjs.new" "$bin/warmbuild.mjs"
@@ -179,3 +184,6 @@ fi
 if [ "$new_shell" = "1" ]; then
   printf '\nOpen a new terminal (or run: exec %s) to call it as warmbuild.\n' "$(basename "${SHELL:-zsh}")"
 fi
+}
+
+main "$@"

@@ -31,17 +31,43 @@ import { Overview } from "./overview.tsx";
 import { Rules, Tokens } from "./settings.tsx";
 import { RedeemInvite, Team } from "./team.tsx";
 
+const PENDING_HASH = "warmbuild-pending-hash";
+
+// After the sign-in: back to the invite the visitor came for.
+const restorePendingHash = () => {
+  try {
+    const hash = window.sessionStorage.getItem(PENDING_HASH);
+    if (!hash) return;
+    window.sessionStorage.removeItem(PENDING_HASH);
+    if (hash.startsWith("#/invite/") && !window.location.hash) window.location.hash = hash;
+  } catch {
+    // No storage: nothing was kept.
+  }
+};
+
 function App() {
   const route = useHash();
   const me = useLoad(() => call((c) => c.account.me()), []);
 
   if (me.error?.tag === "SignedOut") {
-    window.location.href = `/auth/github/login?next=${encodeURIComponent("/app/" + window.location.hash)}`;
+    // An invite code stays in this tab (sessionStorage) across the sign-in: in `next` it would
+    // reach the server's request log, which the fragment keeps it out of.
+    let hash = window.location.hash;
+    if (hash.startsWith("#/invite/")) {
+      try {
+        window.sessionStorage.setItem(PENDING_HASH, hash);
+        hash = "";
+      } catch {
+        // No storage (a private window): the code travels in `next` as before.
+      }
+    }
+    window.location.href = `/auth/github/login?next=${encodeURIComponent("/app/" + hash)}`;
     return null;
   }
   if (me.error) return <Shell><Problem error={me.error} onRetry={me.reload} /></Shell>;
   if (!me.data) return <Shell><SkeletonCard rows={4} label="Loading your account" /></Shell>;
 
+  restorePendingHash();
   const data = me.data;
   const installed = new URLSearchParams(window.location.search).get("installed");
   const [section, id, tab, ...rest] = route;

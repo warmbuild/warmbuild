@@ -45,9 +45,11 @@ jobs:
         run: .github/scripts/install-xcodegen.sh
       - name: Select Xcode
         if: inputs.xcode != ''
+        env:
+          XCODE_VERSION: ${{ inputs.xcode }}
         run: |
           ls -d /Applications/Xcode*.app
-          sudo xcode-select -s "/Applications/Xcode_${{ inputs.xcode }}.app"
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
       - run: xcodebuild -version
       - uses: ./
         id: warmbuild
@@ -126,9 +128,11 @@ jobs:
         run: elsewhere/warmbuild/.github/scripts/install-xcodegen.sh
       - name: Select Xcode
         if: inputs.xcode != ''
+        env:
+          XCODE_VERSION: ${{ inputs.xcode }}
         run: |
           ls -d /Applications/Xcode*.app
-          sudo xcode-select -s "/Applications/Xcode_${{ inputs.xcode }}.app"
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
       - run: xcodebuild -version
       - uses: ./elsewhere/warmbuild
         id: warmbuild
@@ -201,7 +205,9 @@ jobs:
         run: .github/scripts/install-xcodegen.sh
       - name: Select Xcode
         if: inputs.xcode != ''
-        run: sudo xcode-select -s "/Applications/Xcode_${{ inputs.xcode }}.app"
+        env:
+          XCODE_VERSION: ${{ inputs.xcode }}
+        run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
       - run: xcodebuild -version
       - name: The client on main, for CI builds of the previous version
         run: |
@@ -229,7 +235,9 @@ jobs:
         run: .github/scripts/install-xcodegen.sh
       - name: Select Xcode
         if: inputs.xcode != ''
-        run: sudo xcode-select -s "/Applications/Xcode_${{ inputs.xcode }}.app"
+        env:
+          XCODE_VERSION: ${{ inputs.xcode }}
+        run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
       - run: echo "STARTED_MS=$(($(date +%s) * 1000))" >> "$GITHUB_ENV"
       - uses: ./
       - name: Tests that crash

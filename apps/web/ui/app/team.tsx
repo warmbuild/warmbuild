@@ -240,6 +240,21 @@ function Invites({ tenantId, tenantLogin, role }: { readonly tenantId: string; r
 
 /** /app/#/invite/<code>: the signed-in user takes up an invite, then installs. */
 export function RedeemInvite({ code }: { readonly code: string }) {
+  // Opening the link changes nothing: the invite is taken up on a click, so a link someone sends
+  // cannot attach this GitHub account to their account unseen.
+  const [accepted, setAccepted] = useState(false);
+  if (!accepted) {
+    return (
+      <Stack gap={4}>
+        <PageHeader title="Invite link" description="Accepting gives you read-only access to an account’s build cache. Its admins then see your GitHub login on their team page." />
+        <div><Button variant="primary" onClick={() => setAccepted(true)}>Accept the invite</Button></div>
+      </Stack>
+    );
+  }
+  return <RedeemedInvite code={code} />;
+}
+
+function RedeemedInvite({ code }: { readonly code: string }) {
   const result = useLoad(() => call((c) => c.account.redeemInvite({ payload: { code } })), [code]);
   if (result.error) {
     return (

@@ -12,8 +12,10 @@ repo="${ACTION_REPO:-warmbuild/action}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 source_sha="$(git -C "$root" rev-parse --short HEAD)"
 
-if [ -n "$(git -C "$root" status --porcelain -- action action.yml test-cache packages/client)" ]; then
-  echo "commit the Action and client changes first" >&2
+# Everything published comes from a commit: the installer, the skills and the Action repository's
+# own files are copied from the tree too, not only the Action and the client.
+if [ -n "$(git -C "$root" status --porcelain)" ]; then
+  echo "commit or stash your changes first: the release is made from a clean tree" >&2
   exit 1
 fi
 
@@ -33,6 +35,12 @@ if [ "$bundled" != "$version" ]; then
 fi
 
 pnpm --dir "$root" --filter @warmbuild/client build:action
+# The bundle that ships is the one CI checked: a rebuild that differs from the committed
+# action/client (other dependencies on this machine, a local change) stops here.
+if [ -n "$(git -C "$root" status --porcelain -- action/client)" ]; then
+  echo "the rebuilt action/client differs from the committed one; commit it through a pull request first" >&2
+  exit 1
+fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -99,7 +107,8 @@ cp action/client/warmbuild.mjs "$assets/warmbuild.mjs"
 awk '{print $1 "  warmbuild.mjs"}' "$assets/warmbuild.mjs.sha256.tmp" > "$assets/warmbuild.mjs.sha256"
 rm "$assets/warmbuild.mjs.sha256.tmp"
 if gh release view "v$version" --repo "$repo" > /dev/null 2>&1; then
-  gh release upload "v$version" --repo "$repo" --clobber "$assets/warmbuild.mjs" "$assets/warmbuild.mjs.sha256"
+  # Never replaces a published file: installed clients checked their copy against it.
+  gh release upload "v$version" --repo "$repo" "$assets/warmbuild.mjs" "$assets/warmbuild.mjs.sha256"
 else
   gh release create "v$version" --repo "$repo" --verify-tag --title "v$version" \
     --notes "Warmbuild v$version (warmbuild $source_sha). Install the CLI on a Mac: see install.sh; the Action: warmbuild/action@$major." \

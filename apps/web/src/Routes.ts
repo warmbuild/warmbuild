@@ -27,7 +27,18 @@ export const DASHBOARD = "/app/";
 
 type Run = <A, E>(effect: Effect.Effect<A, E, GitHub | Store | InviteLinks | WebEnv>) => Promise<A>;
 
-const safeNext = (next: string | null) => (next && next.startsWith("/") && !next.startsWith("//") ? next : DASHBOARD);
+// A path on this site only. Browsers read `/\host` and `/<tab>/host` as `//host`, so the value is
+// parsed the way they parse it and must stay on the origin it was resolved against.
+const NEXT_BASE = "https://next.invalid";
+export const safeNext = (next: string | null) => {
+  if (!next || !next.startsWith("/") || /[\\\u0000-\u001f\u007f]/.test(next)) return DASHBOARD;
+  try {
+    const url = new URL(next, NEXT_BASE);
+    return url.origin === NEXT_BASE ? url.pathname + url.search + url.hash : DASHBOARD;
+  } catch {
+    return DASHBOARD;
+  }
+};
 
 const redirect = (location: string, cookies: Array<string> = []) => {
   const headers = new Headers({ location, "cache-control": "no-store" });
@@ -39,7 +50,17 @@ const page = (status: number, title: string, text: string, headers: Record<strin
   new Response(
     `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title>` +
       `<body style="font:16px system-ui;max-width:36rem;margin:4rem auto;padding:0 1rem"><h1>${title}</h1><p>${text}</p><p><a href="/">Warmbuild</a></p>`,
-    { status, headers: { "content-type": "text/html; charset=utf-8", ...headers } },
+    {
+      status,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        "x-frame-options": "DENY",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        ...headers,
+      },
+    },
   );
 
 const auditNew = (env: Env, created: ReadonlyArray<NewTenant>) =>

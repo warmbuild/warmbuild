@@ -137,6 +137,7 @@ const SessionLive = HttpApiBuilder.group(
             subject: claims.sub,
             repository: claims.repository,
             ref: claims.ref,
+            event: claims.event_name,
             build: `${claims.repository}/${claims.run_id}/${claims.run_attempt}`,
             canWrite,
             pool: claims.repository_visibility === "public" ? "open-source" : "standard",
@@ -156,6 +157,9 @@ const SessionLive = HttpApiBuilder.group(
         const { tenant } = yield* approved(record, token.value.tenant_id);
         // A developer's token reads while GitHub (checked daily) or an invite still grants a
         // repository and no admin revoked them; it never writes.
+        if (yield* tenants.isBlocked(tenant.id, token.value.user_id).pipe(Effect.mapError(storeFailure))) {
+          return yield* new Unauthorized({ message: `an admin of ${tenant.login} revoked your access` });
+        }
         let repositories: ReadonlyArray<string> | undefined;
         if (token.value.scope === "repositories") {
           const live = yield* tenants.repositoriesOf(tenant.id, token.value.user_id).pipe(Effect.mapError(storeFailure));
@@ -253,11 +257,22 @@ const CacheLive = HttpApiBuilder.group(
           // Reports belong to a repository, which only a CI session names.
           if (!session.repository) return yield* new BadBatch({ message: "CI reports come from GitHub Actions jobs" });
           if (JSON.stringify(payload).length > MAX_REPORT_BYTES) return yield* new BadBatch({ message: "report too large" });
+          // The run and the event are what GitHub signed, not what the job says: a pull request's
+          // job cannot pass for a push, which the selection hints and summaries read.
+          const [runId, runAttempt] = session.build.split("/").slice(-2);
+          const report = {
+            ...payload,
+            job: {
+              ...payload.job,
+              ...(runId && /^\d+$/.test(runId) ? { runId, runAttempt: Number(runAttempt) || payload.job.runAttempt } : {}),
+              ...(session.event ? { event: session.event } : {}),
+            },
+          };
           yield* reports
-            .save({ tenantId: session.tenantId, repository: session.repository, ref: session.ref, build: session.build, report: payload })
+            .save({ tenantId: session.tenantId, repository: session.repository, ref: session.ref, build: session.build, report })
             .pipe(Effect.mapError(() => new BadBatch({ message: "could not store the report, try again" })));
           yield* testResults
-            .record({ tenantId: session.tenantId, repository: session.repository, ref: session.ref, trusted: session.canWrite }, payload)
+            .record({ tenantId: session.tenantId, repository: session.repository, ref: session.ref, trusted: session.canWrite }, report)
             .pipe(Effect.mapError(() => new BadBatch({ message: "could not record the passed test targets, try again" })));
         }),
       )
@@ -266,7 +281,7 @@ const CacheLive = HttpApiBuilder.group(
           const session = yield* CurrentSession;
           if (!session.repository) return yield* new BadBatch({ message: "test results belong to GitHub Actions jobs" });
           const results = yield* testResults
-            .lookup({ tenantId: session.tenantId, repository: session.repository, ref: session.ref }, payload.keys)
+            .lookup({ tenantId: session.tenantId, repository: session.repository, ref: session.ref, trusted: session.canWrite }, payload.keys)
             .pipe(Effect.mapError(readFailed));
           return { results };
         }),

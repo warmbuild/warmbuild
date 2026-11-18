@@ -22,6 +22,8 @@ export const fakeGitHub = (accounts: Record<string, FakeAccount>, codes: Record<
     user: (token) => (accounts[token] ? Effect.succeed(accounts[token].user) : Effect.fail(new GitHubError({ message: "401" }))),
     installations: (token) => Effect.succeed(accounts[token]?.installations ?? []),
     orgRole: (token, org) => Effect.succeed(accounts[token]?.orgRoles?.[org]),
+    // Tokens of another GitHub App start with `ghu_other_`.
+    ownsToken: (token) => Effect.succeed(!token.startsWith("ghu_other_")),
   });
 
 export const admin: FakeAccount = { user: { id: "1", login: "boss", name: "Boss", avatarUrl: null }, installations: [] };

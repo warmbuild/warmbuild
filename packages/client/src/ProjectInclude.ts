@@ -77,7 +77,9 @@ const xcodegenPlan = (checkout: string, rel: string): Plan => {
   }
   const configFiles = spec.configFiles;
   if (configFiles && typeof configFiles === "object" && !Array.isArray(configFiles)) {
-    const files = [...new Set(Object.values(configFiles).filter((v): v is string => typeof v === "string").map(at))];
+    const files = [...new Set(Object.values(configFiles).filter((v): v is string => typeof v === "string").map(at))]
+      // Only files inside the checkout: a project.yml must not get another file of the user's rewritten.
+      .filter((f) => !posix.isAbsolute(f) && f !== ".." && !f.startsWith("../"));
     if (files.length) {
       const missing = files.filter((f) => !includesWarmbuild(read(join(checkout, f))));
       return { kind: "xcconfigs", project: rel, files, missing };
