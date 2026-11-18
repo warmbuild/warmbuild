@@ -322,6 +322,42 @@ describe("findings", () => {
     }),
   );
 
+  it.effect("adds up small targets that miss build after build, and ignores one build", () =>
+    Effect.gen(function* () {
+      const base = yield* report();
+      const b = base.builds[0]!;
+      // Compile time as wall time, so a target's misses cost its compile time.
+      const compile = { tasks: 100, taskMs: 60_000, wallMs: 60_000, soleMs: 60_000, shareMs: 60_000 };
+      const small = ["Secrets", "Account", "Images", "NewsBlur"].map((name) => ({
+        name,
+        tasks: 12,
+        taskMs: 4_000,
+        compileMs: 4_000,
+        cacheHits: 0,
+        cacheMisses: 12,
+      }));
+      const missing: CiReport = {
+        ...base,
+        builds: [
+          {
+            ...b,
+            categories: { ...b.categories, compile },
+            cacheHits: 500,
+            cacheMisses: 48,
+            targets: small,
+          },
+        ],
+      };
+      expect(findings([missing]).find((x) => x.kind === "cache-misses")).toBeUndefined();
+      const f = findings([missing, missing, missing]).find((x) => x.kind === "cache-misses")!;
+      expect(f.items.map((item) => item.name).sort()).toEqual(
+        [...small.map((t) => t.name)].sort(),
+      );
+      expect(f.saveMs).toBe(16_000);
+      expect(f.fix).toContain("scheme pre-action");
+    }),
+  );
+
   it.effect("finds nothing to fix in a fast, clean job", () =>
     Effect.gen(function* () {
       const clean: CiReport = { ...(yield* report()), tests: [], catalogs: [], cars: [], builds: [] };

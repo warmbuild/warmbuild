@@ -95,37 +95,95 @@ const assets = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
   ];
 };
 
-const targetMisses = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
-  const warmReports = reports.filter(warm);
-  if (warmReports.length === 0) return [];
-  const byTarget = new Map<string, { perBuild: Array<number>; misses: number; tasks: number }>();
+// A target that recompiles is worth naming alone from this much time per build.
+const TARGET_MISS_SAVE_MS = 10_000;
+// A smaller one counts from this much, when it keeps missing: several of them add up.
+const SMALL_TARGET_MISS_SAVE_MS = 1_000;
+// "Keeps missing" is this many warm builds, and this share of them.
+const MIN_REPEATED_MISS_BUILDS = 3;
+const MIN_REPEATED_MISS_SHARE = 0.6;
+// Below this share of misses a target mostly hits, and its misses are ordinary changes.
+const MIN_TARGET_MISS_RATE = 0.3;
+const MAX_MISSING_TARGETS = 8;
+
+interface TargetMisses {
+  readonly name: string;
+  // Median time per build its misses cost.
+  readonly save: number;
+  readonly rate: number;
+  // Warm builds in which it missed at all.
+  readonly missedBuilds: number;
+}
+
+const targetMissStats = (warmReports: ReadonlyArray<CiReport>): Array<TargetMisses> => {
+  const byTarget = new Map<
+    string,
+    { perBuild: Array<number>; misses: number; tasks: number; missedBuilds: number }
+  >();
   for (const r of warmReports) {
     const factor = compileParallelism(r);
-    const seen = new Map<string, number>();
+    const cost = new Map<string, number>();
+    const missed = new Set<string>();
     for (const b of r.builds) {
       for (const t of b.targets) {
-        const entry = byTarget.get(t.name) ?? { perBuild: [], misses: 0, tasks: 0 };
+        const entry =
+          byTarget.get(t.name) ?? { perBuild: [], misses: 0, tasks: 0, missedBuilds: 0 };
         entry.misses += t.cacheMisses;
         entry.tasks += t.cacheHits + t.cacheMisses;
         byTarget.set(t.name, entry);
         const cached = t.cacheHits + t.cacheMisses;
-        if (cached > 0) seen.set(t.name, (seen.get(t.name) ?? 0) + t.compileMs * (t.cacheMisses / cached) * factor);
+        if (cached === 0) continue;
+        const targetCost = t.compileMs * (t.cacheMisses / cached) * factor;
+        cost.set(t.name, (cost.get(t.name) ?? 0) + targetCost);
+        if (t.cacheMisses > 0) missed.add(t.name);
       }
     }
-    for (const [name, entry] of byTarget) entry.perBuild.push(seen.get(name) ?? 0);
+    for (const [name, entry] of byTarget) {
+      entry.perBuild.push(cost.get(name) ?? 0);
+      if (missed.has(name)) entry.missedBuilds++;
+    }
   }
-  const worst = [...byTarget]
-    .map(([name, e]) => ({ name, save: median(e.perBuild), rate: e.tasks > 0 ? e.misses / e.tasks : 0, misses: e.misses }))
-    .filter((t) => t.rate >= 0.3 && t.save >= 10_000)
-    .sort((a, b) => b.save - a.save)
-    .slice(0, 5);
+  return [...byTarget].map(([name, entry]) => ({
+    name,
+    save: median(entry.perBuild),
+    rate: entry.tasks > 0 ? entry.misses / entry.tasks : 0,
+    missedBuilds: entry.missedBuilds,
+  }));
+};
+
+// The targets to name: each one that costs enough alone, and the smaller ones that miss build
+// after build, once together they cost as much as one large target.
+const targetsThatKeepMissing = (stats: ReadonlyArray<TargetMisses>, warmBuilds: number) => {
+  const missing = stats.filter((target) => target.rate >= MIN_TARGET_MISS_RATE);
+  const large = missing.filter((target) => target.save >= TARGET_MISS_SAVE_MS);
+  const repeated = missing.filter(
+    (target) =>
+      target.save >= SMALL_TARGET_MISS_SAVE_MS &&
+      target.save < TARGET_MISS_SAVE_MS &&
+      target.missedBuilds >= MIN_REPEATED_MISS_BUILDS &&
+      target.missedBuilds >= warmBuilds * MIN_REPEATED_MISS_SHARE,
+  );
+  const repeatedAddUp = sum(repeated.map((target) => target.save)) >= TARGET_MISS_SAVE_MS;
+  const named = large.length > 0 || repeatedAddUp ? [...large, ...repeated] : [];
+  return named.sort((a, b) => b.save - a.save).slice(0, MAX_MISSING_TARGETS);
+};
+
+const targetMisses = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  const warmReports = reports.filter(warm);
+  if (warmReports.length === 0) return [];
+  const worst = targetsThatKeepMissing(targetMissStats(warmReports), warmReports.length);
   if (worst.length === 0) return [];
   return [
     {
       kind: "cache-misses",
       title: `${plural(worst.length, "target")} miss the cache in builds that otherwise hit`,
       detail: `Across ${plural(warmReports.length, "warm build")}, these targets recompile while the rest come from the cache.`,
-      fix: "Something these targets compile changes on every build: a generated source, a build number or date stamped into code, or a build setting with a per-run value. Keep generated inputs stable, or move them into a small target of their own.",
+      fix:
+        "Something these targets compile changes on every build: a source generated by a Run " +
+        "Script phase, a scheme pre-action or a build plugin, a build number or date stamped " +
+        "into code, or a build setting with a per-run value. A target that imports one of them " +
+        "recompiles with it, so start with the one the others depend on. Keep generated inputs " +
+        "stable (no timestamps, no random values), or move them into a small target of their own.",
       saveMs: Math.round(sum(worst.map((w) => w.save))),
       items: worst.map((w) => ({ name: w.name, value: `${Math.round(w.rate * 100)}% misses, about ${seconds(w.save)} per build` })),
     },
