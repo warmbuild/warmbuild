@@ -312,8 +312,10 @@ const makeCas = (options: CasOptions) =>
         );
       });
 
+    // On the bulk lane, apart from the compile's reads: an API that does not know lists yet
+    // refuses the whole request a list read is in.
     const readList = (key: Uint8Array) =>
-      read(Op.GetList, key).pipe(
+      read(Op.GetList, key, true).pipe(
         Effect.map((result) => (result.status === Status.Ok ? result.body : undefined)),
       );
 
