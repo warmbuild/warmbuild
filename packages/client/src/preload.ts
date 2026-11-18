@@ -17,12 +17,14 @@ import {
 // leaves their list in the remote tier, and the next one fetches the whole list, with every object
 // it names, as soon as the server starts and while Xcode is still planning.
 //
-// The list is one more entry of the tenant, under a key made of the build's name and its ref. The
+// The list is kept by the API for the session's repository alone (Op.GetList, Op.PutList): its
+// key is made of names anyone can guess, so the API, not the key, decides who reads it. The key
+// names the build and its ref. The
 // name is the job's, or the Action's `build` input where one job name covers several builds (a
 // matrix). A build that may not write (a pull request) leaves none and reads its base branch's.
 
 const LIST_FIELD = "keys";
-const LIST_VERSION = "warmbuild preload 1";
+const LIST_VERSION = "warmbuild preload 2";
 // The API takes entries far larger; a list past this is a job no preload should fetch whole.
 const MAX_LISTED_KEYS = 200_000;
 
@@ -33,7 +35,8 @@ interface Build {
 }
 
 export const listKey = (build: Build, ref: string) =>
-  sha256([LIST_VERSION, build.repository, build.workflow, build.name, ref].join("\n"));
+  // As JSON, so no name can run into the next one.
+  sha256(JSON.stringify([LIST_VERSION, build.repository, build.workflow, build.name, ref]));
 
 export const encodeList = (hashedKeys: ReadonlyArray<Uint8Array>) => {
   const joined = new Uint8Array(hashedKeys.length * Protocol.KEY_BYTES);
@@ -82,7 +85,7 @@ const firstList = (build: Build, refs: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const cas = yield* Cas;
     for (const ref of refs) {
-      const entry = yield* cas.readRemoteEntry(listKey(build, ref));
+      const entry = yield* cas.readList(listKey(build, ref));
       if (entry) return { ref, keys: decodeList(entry) };
     }
     return undefined;
@@ -121,5 +124,5 @@ export const rememberBuild = Effect.gen(function* () {
   const found = yield* buildAndRefs;
   const keys = cas.usedKeys();
   if (!found || keys.length === 0) return;
-  yield* cas.writeRemoteEntry(listKey(found.build, found.ref), encodeList(keys));
+  yield* cas.writeList(listKey(found.build, found.ref), encodeList(keys));
 }).pipe(Effect.catchCause((cause) => Effect.logDebug(cause)));

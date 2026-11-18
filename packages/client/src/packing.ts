@@ -44,12 +44,24 @@ const packedZstd = (length: number, compressed: Uint8Array) => {
 const plainBytes = (buffer: Buffer) =>
   new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
 
+// node:zlib throws at once for options it rejects, and reports everything else to the callback;
+// either way the answer here is "no bytes", never a defect that takes its caller's siblings down.
+const orNothing = (start: () => void, resume: (nothing: Effect.Effect<undefined>) => void) => {
+  try {
+    start();
+  } catch {
+    resume(Effect.succeed(undefined));
+  }
+};
+
 const compress = (bytes: Uint8Array) =>
   Effect.callback<Uint8Array | undefined>((resume) => {
     const options = { params: { [zlib.constants.ZSTD_c_compressionLevel]: ZSTD_LEVEL } };
-    zlib.zstdCompress(bytes, options, (error, compressed) =>
-      resume(Effect.succeed(error ? undefined : compressed)),
-    );
+    const start = () =>
+      zlib.zstdCompress(bytes, options, (error, compressed) =>
+        resume(Effect.succeed(error ? undefined : compressed)),
+      );
+    orNothing(start, resume);
   });
 
 // node collects the output in chunks and joins them; one chunk of the object's length saves the
@@ -58,9 +70,11 @@ const decompress = (payload: Uint8Array, length: number) =>
   Effect.callback<Uint8Array | undefined>((resume) => {
     const chunkSize = Math.max(length, zlib.constants.Z_MIN_CHUNK);
     const options = { maxOutputLength: length, chunkSize };
-    zlib.zstdDecompress(payload, options, (error, bytes) =>
-      resume(Effect.succeed(error ? undefined : plainBytes(bytes))),
-    );
+    const start = () =>
+      zlib.zstdDecompress(payload, options, (error, bytes) =>
+        resume(Effect.succeed(error ? undefined : plainBytes(bytes))),
+      );
+    orNothing(start, resume);
   });
 
 export const pack = (bytes: Uint8Array): Effect.Effect<Uint8Array> =>
@@ -78,7 +92,8 @@ export const unpack = (packed: Uint8Array): Effect.Effect<Uint8Array | undefined
   if (!hasZstd) return Effect.succeed(undefined);
   const view = new DataView(packed.buffer, packed.byteOffset, packed.byteLength);
   const length = view.getUint32(1, true);
-  if (length > Limits.maxObjectBytes) return Effect.succeed(undefined);
+  // No object is empty: its encoding always holds at least a field.
+  if (length === 0 || length > Limits.maxObjectBytes) return Effect.succeed(undefined);
   const unpacked = turns.withPermits(1)(decompress(packed.subarray(ZSTD_HEADER_BYTES), length));
   return unpacked.pipe(Effect.map((bytes) => (bytes?.length === length ? bytes : undefined)));
 };

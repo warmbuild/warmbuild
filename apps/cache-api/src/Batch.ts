@@ -18,7 +18,26 @@ const WRITES: ReadonlySet<Protocol.Op> = new Set([
   Op.PutKv,
   Op.PutBundle,
   Op.PutPacked,
+  Op.PutList,
 ]);
+const LISTS: ReadonlySet<Protocol.Op> = new Set([Op.GetList, Op.PutList]);
+
+// Where a repository's list lives: under the session's repository and the client's key. The
+// repository comes from the signed session, so no session can name another repository's list,
+// and a list is a kind of its own, out of reach of GetKv.
+const LIST_VERSION = "warmbuild list 1";
+const listHex = (repository: string, key: Uint8Array) =>
+  Effect.map(
+    sha256(new TextEncoder().encode(`${LIST_VERSION}\0${repository}\0${Protocol.toHex(key)}`)),
+    Protocol.toHex,
+  );
+
+// A plain packed object can be checked against its id here; a compressed one only by its reader.
+const plainMatchesId = (key: Uint8Array, body: Uint8Array) =>
+  Effect.gen(function* () {
+    if (body[0] !== Protocol.Packing.Plain) return true;
+    return Protocol.equalBytes(yield* sha256(body.subarray(1)), key);
+  });
 const isWrite = (op: Protocol.Op) => WRITES.has(op);
 
 export const runBatch = (
@@ -54,13 +73,22 @@ export const runBatch = (
         responseBytes += found.value.bytes.length;
         counters.bytesOut += found.value.bytes.length;
         if (kind === "o" || kind === "z") counters.objectHits++;
-        else if (kind === "k") counters.kvHits++;
+        else if (kind === "k" || kind === "l") counters.kvHits++;
         else counters.bundleHits++;
         return Protocol.result(Status.Ok, found.value.bytes);
       });
 
+    // The stored key of the session's repository's list, as bytes like every other key.
+    const listKey = (key: Uint8Array) =>
+      Effect.map(listHex(session.repository, key), Protocol.fromHex);
+
     const one = ({ op, key, body }: Protocol.BatchOp) =>
       Effect.gen(function* () {
+        // Lists belong to a repository: a developer's token, which names none, has no lists.
+        if (LISTS.has(op) && !session.repository) {
+          counters.denied++;
+          return Protocol.result(Status.Denied);
+        }
         if (isWrite(op)) {
           if (!session.canWrite || options.storageFull) {
             counters.denied++;
@@ -77,7 +105,7 @@ export const runBatch = (
             return yield* read("z", key);
           case Op.PutPacked: {
             counters.objectPuts++;
-            if (!Protocol.isPacked(body)) {
+            if (!Protocol.isPacked(body) || !(yield* plainMatchesId(key, body))) {
               counters.invalid++;
               return Protocol.result(Status.Invalid);
             }
@@ -88,6 +116,23 @@ export const runBatch = (
           case Op.GetKv:
             counters.kvGets++;
             return yield* read("k", key);
+          case Op.GetList:
+            counters.kvGets++;
+            return yield* read("l", yield* listKey(key));
+          case Op.PutList: {
+            const valid = yield* Effect.try(() => Protocol.decodeKv(body)).pipe(
+              Effect.as(true),
+              Effect.orElseSucceed(() => false),
+            );
+            if (!valid) {
+              counters.invalid++;
+              return Protocol.result(Status.Invalid);
+            }
+            counters.kvPuts++;
+            counters.r2Writes++;
+            yield* store.put(scope, "l", Protocol.toHex(yield* listKey(key)), body);
+            return Protocol.result(Status.Ok);
+          }
           case Op.GetBundle: {
             // Without a bundle the bare entry answers, wrapped as a bundle with no objects.
             counters.bundleGets++;

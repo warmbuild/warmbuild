@@ -27,10 +27,14 @@ export interface Lookup {
   readonly reads: number;
 }
 
-// Objects (`o`, and `z` as their writer packed them), entries (`k`) and bundles (`b`).
-export type Kind = "o" | "z" | "k" | "b";
+// Objects (`o`, and `z` as their writer packed them), entries (`k`), bundles (`b`) and a
+// repository's lists (`l`).
+export type Kind = "o" | "z" | "k" | "b" | "l";
 export type ObjectKind = "o" | "z";
+// What a writer may replace: never in the edge cache, never copied between regions.
+export type MutableKind = "k" | "l";
 const isObjectKind = (kind: Kind): kind is ObjectKind => kind === "o" || kind === "z";
+const isMutableKind = (kind: Kind): kind is MutableKind => kind === "k" || kind === "l";
 
 export const storeKey = (tenantId: string, kind: Kind, hex: string) => `t/${tenantId}/${kind}/${hex}`;
 
@@ -68,7 +72,12 @@ export class ObjectStore extends Context.Service<
       hex: string,
       bytes: Uint8Array,
     ) => Effect.Effect<boolean, StoreError>;
-    readonly put: (scope: Scope, kind: "k" | "b", hex: string, bytes: Uint8Array) => Effect.Effect<void, StoreError>;
+    readonly put: (
+      scope: Scope,
+      kind: MutableKind | "b",
+      hex: string,
+      bytes: Uint8Array,
+    ) => Effect.Effect<void, StoreError>;
   }
 >()("warmbuild/ObjectStore") {
   static readonly layer = Layer.effect(
@@ -133,7 +142,7 @@ export class ObjectStore extends Context.Service<
         get: (scope, kind, hex) =>
           Effect.gen(function* () {
             const key = storeKey(scope.tenantId, kind, hex);
-            if (kind !== "k") {
+            if (!isMutableKind(kind)) {
               const cached = yield* edgeGet(key);
               if (cached) return { found: Option.some<Found>({ bytes: cached, source: "edge" }), reads: 0 };
             }
@@ -143,10 +152,10 @@ export class ObjectStore extends Context.Service<
               reads++;
               const bytes = yield* readFrom(bucket, key, kind);
               if (!bytes) continue;
-              if (kind !== "k") yield* edgePut(key, bytes, isObjectKind(kind) ? EDGE_OBJECT_SECONDS : EDGE_BUNDLE_SECONDS);
+              if (!isMutableKind(kind)) yield* edgePut(key, bytes, isObjectKind(kind) ? EDGE_OBJECT_SECONDS : EDGE_BUNDLE_SECONDS);
               // Lazy replication: an object or bundle found elsewhere is copied to the nearest
               // region. A bare KV entry is not: it may name objects that region lacks.
-              if (i > 0 && kind !== "k") yield* later(all[0]!.bucket.put(key, bytes).catch(() => undefined));
+              if (i > 0 && !isMutableKind(kind)) yield* later(all[0]!.bucket.put(key, bytes).catch(() => undefined));
               return { found: Option.some<Found>({ bytes, source: i === 0 ? "r2" : "r2-remote" }), reads };
             }
             return { found: Option.none(), reads };
