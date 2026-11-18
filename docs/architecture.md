@@ -44,8 +44,11 @@ dashboard / admin ──▶ web Worker ──▶ D1 (tenants, tokens, rules, aud
   clients are stored under a hash of their own (`entryKey` in `Cas.ts`), so a client that does
   not pack never finds an entry whose objects it cannot read.
 - **Preload.** When a CI build stops, a session that may write stores the list of the entries the
-  build found or wrote, as one more entry under a key made of the repository, the workflow, the
-  build's name (the job's id, or the Action's `build` input for a matrix) and the ref. The next
+  build found or wrote, as a list (`GetList`/`PutList`, kind `l`) under a key made of the
+  repository, the workflow, the build's name (the job's id, or the Action's `build` input for a
+  matrix) and the ref. Those names can be guessed, so the API, not the key, guards a list: it
+  stores it under the session's own repository and the key, serves it to sessions of that
+  repository only, and denies sessions without one (developers' tokens). The next
   build of that name reads the list when the server starts (its own ref's, else the pull
   request's base branch's, else the default branch's) and fetches every listed entry with its
   objects while Xcode is still planning, so lookups are answered from the runner's disk
@@ -123,7 +126,8 @@ is one R2 bucket, `warmbuild-store-<region>-<stage>`, bound as `STORE_<REGION>`.
   then needs a live `repo_access` row of its user on the tenant and no `access_blocks` row, never
   grants write, and puts the repositories in the session (`repositories`), which limits the
   reports routes to them. Cache objects stay per tenant: keys are content hashes, so a
-  repository token fetches only results for inputs it already has.
+  repository token fetches only results for inputs it already has. The one thing stored under
+  guessable names, a build's preload list, is kept per repository by the API (above).
 
 ## Client
 

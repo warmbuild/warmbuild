@@ -39,10 +39,11 @@ export class Cas extends Context.Service<
     readonly preload: (hashedKeys: ReadonlyArray<Uint8Array>) => Effect.Effect<void>;
     // The hashed keys of the entries this build found or wrote.
     readonly usedKeys: () => ReadonlyArray<Uint8Array>;
-    // One entry of the remote tier as it is stored, past the local tier: the preload's own list.
-    readonly readRemoteEntry: (hashedKey: Uint8Array) => Effect.Effect<Uint8Array | undefined>;
+    // One of the lists the remote tier keeps for this session's repository, and no other's: the
+    // preload's own. A session without a repository (a developer's token) has none.
+    readonly readList: (key: Uint8Array) => Effect.Effect<Uint8Array | undefined>;
     // False when the session may not write or the write was lost.
-    readonly writeRemoteEntry: (hashedKey: Uint8Array, kv: Uint8Array) => Effect.Effect<boolean>;
+    readonly writeList: (key: Uint8Array, list: Uint8Array) => Effect.Effect<boolean>;
     // Waits for the background uploads, at most `timeout`.
     readonly flush: (timeout: Duration.Input) => Effect.Effect<void>;
     readonly writer: Effect.Effect<boolean>;
@@ -75,6 +76,9 @@ const isObjectId = (bytes: Uint8Array) => bytes.length === Protocol.KEY_BYTES;
 // How a 32-byte bytes field with number 2 starts in a protobuf message: its tag, then its length.
 const ID_FIELD_TAG = 0x12;
 const ID_FIELD_BYTES = 2 + Protocol.KEY_BYTES;
+// A compile leaves a handful of outputs. A value that reads as naming more is not Xcode's, and
+// must not make a build fetch whatever its writer chose.
+const MAX_IDS_PER_VALUE = 256;
 
 // The objects an entry's value may name. Xcode stores one protobuf message per action that names
 // each output twice: by the digest of Xcode's own store (65 bytes) and by the id this server gave
@@ -85,6 +89,7 @@ export const namedObjectIds = (value: Uint8Array): ReadonlyArray<Uint8Array> => 
   if (isObjectId(value)) return [value];
   const ids: Array<Uint8Array> = [];
   for (let at = 0; at + ID_FIELD_BYTES <= value.length; at++) {
+    if (ids.length === MAX_IDS_PER_VALUE) break;
     if (value[at] === ID_FIELD_TAG && value[at + 1] === Protocol.KEY_BYTES) {
       ids.push(value.subarray(at + 2, at + ID_FIELD_BYTES));
     }
@@ -292,7 +297,8 @@ const makeCas = (options: CasOptions) =>
         // The entry last: a lookup that finds it finds its objects too.
         yield* local.putKv(khex, result.body);
         stats.add("preloadedEntries");
-      });
+        // One entry that cannot be fetched or stored must not stop the others.
+      }).pipe(Effect.catchCause(() => Effect.void));
 
     const preload = (hashedKeys: ReadonlyArray<Uint8Array>) =>
       Effect.suspend(() => {
@@ -306,15 +312,15 @@ const makeCas = (options: CasOptions) =>
         );
       });
 
-    const readRemoteEntry = (hashedKey: Uint8Array) =>
-      read(Op.GetKv, hashedKey).pipe(
+    const readList = (key: Uint8Array) =>
+      read(Op.GetList, key).pipe(
         Effect.map((result) => (result.status === Status.Ok ? result.body : undefined)),
       );
 
-    const writeRemoteEntry = (hashedKey: Uint8Array, kv: Uint8Array) =>
+    const writeList = (key: Uint8Array, list: Uint8Array) =>
       Effect.gen(function* () {
         if (!(yield* writer)) return false;
-        return yield* write(Op.PutKv, hashedKey, kv);
+        return yield* write(Op.PutList, key, list);
       });
 
     // Every object an entry names, and what those reference, that is in the local tier: the
@@ -387,8 +393,8 @@ const makeCas = (options: CasOptions) =>
       putKv,
       preload,
       usedKeys,
-      readRemoteEntry,
-      writeRemoteEntry,
+      readList,
+      writeList,
       flush,
       writer,
     };

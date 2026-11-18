@@ -5,16 +5,18 @@ import { Transport, TransportError } from "./Transport.ts";
 const { Op, Status, toHex } = Protocol;
 
 const isRead = (op: Protocol.BatchOp) =>
-  op.op === Op.GetPacked || op.op === Op.GetKv;
+  op.op === Op.GetPacked || op.op === Op.GetKv || op.op === Op.GetList;
 
 const isWrite = (op: Protocol.Op) =>
-  op === Op.PutPacked || op === Op.PutKv;
+  op === Op.PutPacked || op === Op.PutKv || op === Op.PutList;
 
 // An in-memory cache API for tests: the same answers as the Worker, with knobs for failure.
 export class FakeStore {
   // Objects as their writers packed them.
   readonly objects = new Map<string, Uint8Array>();
   readonly kv = new Map<string, Uint8Array>();
+  // One repository's lists: every session of a FakeStore is of the same repository.
+  readonly lists = new Map<string, Uint8Array>();
   readonly batches: Array<ReadonlyArray<Protocol.BatchOp>> = [];
   readonly reports: Array<unknown> = [];
   failNext = 0;
@@ -53,6 +55,11 @@ export class FakeStore {
     return found ? Protocol.result(Status.Ok, found) : Protocol.result(Status.NotFound);
   }
 
+  private getList(hex: string) {
+    const found = this.lists.get(hex);
+    return found ? Protocol.result(Status.Ok, found) : Protocol.result(Status.NotFound);
+  }
+
   private keep(into: Map<string, Uint8Array>, hex: string, body: Uint8Array) {
     into.set(hex, body);
     return Protocol.result(Status.Ok);
@@ -70,6 +77,10 @@ export class FakeStore {
         return this.keep(this.objects, hex, body);
       case Op.PutKv:
         return this.keep(this.kv, hex, body);
+      case Op.GetList:
+        return this.getList(hex);
+      case Op.PutList:
+        return this.keep(this.lists, hex, body);
       default:
         return Protocol.result(Status.Invalid);
     }

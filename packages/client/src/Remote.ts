@@ -62,7 +62,7 @@ type Entry = Request.Entry<RemoteOp>;
 
 const sizeOf = (entry: Entry) => entry.request.op.body.length + OP_OVERHEAD_BYTES;
 
-const UPLOADS: ReadonlySet<Protocol.Op> = new Set([Op.PutPacked, Op.PutKv]);
+const UPLOADS: ReadonlySet<Protocol.Op> = new Set([Op.PutPacked, Op.PutKv, Op.PutList]);
 const isUpload = (entry: Entry) => UPLOADS.has(entry.request.op.op);
 
 // A Worker waits for at most six stores at once (Cloudflare's limit on connections waiting for

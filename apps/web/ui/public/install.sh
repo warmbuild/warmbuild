@@ -63,11 +63,15 @@ if [ "$(uname -s)" != "Darwin" ] && [ "${WARMBUILD_ANY_OS:-}" != "1" ]; then
 fi
 
 if ! command -v node > /dev/null 2>&1; then
-  fail "Node.js 20 or newer is required and was not found. Install it (https://nodejs.org, or: brew install node) and run this again."
+  fail "Node.js 22.15 or newer is required and was not found. Install it (https://nodejs.org, or: brew install node) and run this again."
 fi
-node_major="$(node -p 'process.versions.node.split(".")[0]' 2> /dev/null || echo 0)"
-if [ "$node_major" -lt 20 ] 2> /dev/null; then
-  fail "Node.js 20 or newer is required; found $(node --version). Update it (https://nodejs.org, or: brew upgrade node) and run this again."
+# Objects travel compressed with zstd, which node:zlib has from 22.15: an older Node could not
+# read what CI wrote.
+node_new_enough="$(node -p '
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  major > 22 || (major === 22 && minor >= 15) ? 1 : 0' 2> /dev/null || echo 0)"
+if [ "$node_new_enough" != "1" ]; then
+  fail "Node.js 22.15 or newer is required; found $(node --version). Update it (https://nodejs.org, or: brew upgrade node) and run this again."
 fi
 # The real path, so a version manager's per-shell shim does not end up in the wrapper.
 node_path="$(node -p 'require("fs").realpathSync(process.execPath)')"

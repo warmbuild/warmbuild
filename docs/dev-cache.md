@@ -3,7 +3,7 @@
 Local Xcode builds read the compiled modules CI wrote on the default branch: a compilation whose key
 CI already produced is fetched instead of compiled. Laptops only read; CI writes.
 
-Needs: Xcode 26+, Node 20+, git, and GitHub access to a repository of an approved Warmbuild account
+Needs: Xcode 26+, Node 22.15+, git, and GitHub access to a repository of an approved Warmbuild account
 (the user or organisation that installed the Warmbuild GitHub App), or an invite link from its
 admin. See [For a team](#for-a-team).
 
@@ -21,7 +21,7 @@ That one command:
 1. downloads `warmbuild.mjs` from a pinned release of
    [warmbuild/action](https://github.com/warmbuild/action/releases), checks
    it against the `warmbuild.mjs.sha256` published beside it, and writes `~/.warmbuild/bin/warmbuild`
-   (no sudo; needs macOS and Node 20+, otherwise it stops with a message and installs nothing);
+   (no sudo; needs macOS and Node 22.15+, otherwise it stops with a message and installs nothing);
 2. offers to add `~/.warmbuild/bin` to PATH in `~/.zshrc` (`~/.bash_profile` for bash). Without a
    terminal (an agent, a script) it only prints the line; `| sh -s -- --add-to-path` adds it without
    asking, `--no-modify-path` never does;

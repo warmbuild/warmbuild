@@ -184,6 +184,49 @@ describe("batch", () => {
     expect(get.results[1]!.status).toBe(Status.NotFound);
   });
 
+  it("refuses a plain packed object whose bytes do not hash to its id", async () => {
+    const { app } = makeTestApp();
+    const { token } = await session(app);
+    const a = await object("plain");
+    const packed = new Uint8Array([Protocol.Packing.Plain, ...a.bytes]);
+    const put = await batch(app, token, [
+      { op: Op.PutPacked, key: a.id, body: packed },
+      { op: Op.PutPacked, key: new Uint8Array(32).fill(11), body: packed },
+    ]);
+    expect(put.results.map((result) => result.status)).toEqual([Status.Ok, Status.Invalid]);
+  });
+
+  it("keeps a repository's list for that repository alone", async () => {
+    const { app } = makeTestApp();
+    const writer = await session(app);
+    const key = await kvKey("the job's list");
+    const list = Protocol.encodeKv(new Map([["keys", new Uint8Array(32).fill(1)]]));
+    const put = await batch(app, writer.token, [{ op: Op.PutList, key, body: list }]);
+    expect(put.results[0]!.status).toBe(Status.Ok);
+
+    const pullRequest = await session(app, { ref: "refs/pull/1/merge", event_name: "pull_request" });
+    const own = await batch(app, pullRequest.token, [
+      { op: Op.GetList, key, body: EMPTY },
+      { op: Op.PutList, key, body: list },
+      // A list is not an entry: no key reaches it through the entries.
+      { op: Op.GetKv, key, body: EMPTY },
+    ]);
+    expect(own.results[0]!.body).toEqual(list);
+    expect(own.results.slice(1).map((r) => r.status)).toEqual([Status.Denied, Status.NotFound]);
+
+    const neighbour = await session(app, { repository: "acme/other" });
+    const other = await batch(app, neighbour.token, [{ op: Op.GetList, key, body: EMPTY }]);
+    expect(other.results[0]!.status).toBe(Status.NotFound);
+
+    await seedToken("1001", "wbt_lists", { canWrite: true });
+    const developer = (await exchange(app, { kind: "apiToken", token: "wbt_lists" })).body;
+    const none = await batch(app, developer.token, [
+      { op: Op.GetList, key, body: EMPTY },
+      { op: Op.PutList, key, body: list },
+    ]);
+    expect(none.results.map((r) => r.status)).toEqual([Status.Denied, Status.Denied]);
+  });
+
   it("denies writes to read-only sessions but serves their reads", async () => {
     const { app } = makeTestApp();
     const writer = await session(app);

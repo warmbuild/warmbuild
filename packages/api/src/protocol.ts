@@ -16,6 +16,11 @@ export const Op = {
   // against the id; the reader does, after unpacking.
   GetPacked: 7,
   PutPacked: 8,
+  // A list a repository's builds keep for each other (what to preload). The API stores it under
+  // the session's repository and the key, so a session reaches only its own repository's lists;
+  // a session without a repository gets Denied.
+  GetList: 9,
+  PutList: 10,
 } as const;
 export type Op = (typeof Op)[keyof typeof Op];
 
@@ -139,7 +144,7 @@ export const decodeBatch = (bytes: Uint8Array): Array<BatchOp> => {
   const ops: Array<BatchOp> = [];
   for (let n = r.u32(); n > 0; n--) {
     const op = r.u8();
-    if (op < Op.GetObject || op > Op.PutPacked) throw new ProtocolError(`unknown op ${op}`);
+    if (op < Op.GetObject || op > Op.PutList) throw new ProtocolError(`unknown op ${op}`);
     const key = r.take(KEY_BYTES);
     const body = r.take(r.u32());
     ops.push({ op: op as Op, key, body });
