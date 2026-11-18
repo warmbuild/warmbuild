@@ -36,6 +36,7 @@
             <li><b>Trend:</b> one column per job, so a regression shows up as a step.</li>
             <li><b>Findings:</b> patterns across recent jobs (Simulator boot before tests, vector images rendered at every scale, dSYMs nobody uploads) with an estimate of what each would save and what the estimate assumes.</li>
             <li><b>Latest job:</b> targets by compile time, the slowest tasks and the slowest tests.</li>
+            <li><b>Failed and flaky tests:</b> the job summary says for each whether it also failed on the default branch lately, so a pull request that is red for a reason already red there needs no digging, and gives the <code>-only-testing</code> arguments that run only the failed ones again.</li>
           </ul>
           <p>What is uploaded: task names, target names, file names of slow tasks, test identifiers, durations, counts and sizes. Never source code, command lines or logs. Set <code>report: false</code> on the Action to turn it off.</p>
         </section>

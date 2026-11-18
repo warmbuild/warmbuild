@@ -49,6 +49,7 @@ jobs:
       "`id-token: write` lets the Action sign in with the job's GitHub OIDC token; there is no secret to paste.",
       "Optional: `select-tests: true` selects the tests a pull request can reach; pushes and other events run everything. Pass `$WARMBUILD_ONLY_TESTING` to `xcodebuild test`.",
       "After the job, the summary shows hits, misses and where the job's time went; the dashboard keeps the history per repository.",
+      "On a fresh runner, the cache fetches what the last build of the same job used before Xcode asks for it. This needs GitHub OIDC: a job that signs in with the `token` input gets entries only as Xcode asks. A matrix names each build with the `build` input.",
       "Reading the test results takes at most `report-budget` seconds (90); run `xcrun simctl shutdown all` after the tests so a busy Simulator does not slow it down.",
       "Optional: the `warmbuild/action/test-cache` step between `build-for-testing` and `test-without-building` skips test targets whose built products passed before (see the Action's README).",
     ],
@@ -61,9 +62,10 @@ jobs:
     code: `cd your-app
 curl -fsSL ${SITE}/install.sh | sh`,
     notes: [
-      "Needs macOS and Node 20 or newer. The installer checks the download against its published SHA-256 and installs to `~/.warmbuild/bin` without sudo, offers to add it to PATH, signs you in with a GitHub code, and starts the cache for this repository (also after every reboot). Run it again to update.",
+      "Needs macOS and Node 22.15 or newer. The installer checks the download against its published SHA-256 and installs to `~/.warmbuild/bin` without sudo, offers to add it to PATH, signs you in with a GitHub code, and starts the cache for this repository (also after every reboot). Run it again to update.",
       'The Xcode app gets the settings from launchd, which `warmbuild start` sets. For xcodebuild, export `XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"`: it reaches every target. `warmbuild start` also offers `#include? "warmbuild.local.xcconfig"` for the project\'s xcconfig, which covers the project\'s own targets but not its Swift packages (Macs without Warmbuild build as before).',
       "`warmbuild doctor` explains a low hit rate, with the fix. The cache updates itself daily (`warmbuild update` now).",
+      "The Mac's own store in `~/.warmbuild/store` is capped at 10 GiB and drops the least recently used files first; `warmbuild gc` sweeps it now. On APFS, large outputs reach each worktree's DerivedData as clones of one kept copy, so worktrees share those disk blocks.",
       "`warmbuild stop` turns it off.",
       `[More detail on the Mac setup](${MAC_DOCS}).`,
     ],

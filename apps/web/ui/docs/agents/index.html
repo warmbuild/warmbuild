@@ -25,6 +25,102 @@
           <h1 id="page-title">Coding agents and MCP</h1>
         </header>
         <div class="setup"><!--setup:docs:agents--></div>
+        <section id="agent-setup" aria-labelledby="agent-setup-title">
+          <h2 id="agent-setup-title">Set it up from an agent</h2>
+          <p>
+            Everything after one step is a command an agent can run. The step that needs a person: installing the
+            Warmbuild GitHub App on the account that owns the repository (<a href="/docs/">before you start</a>).
+          </p>
+          <ol>
+            <li>
+              <p>Install the CLI in the repository root. It needs macOS, Xcode 26 or 27 and Node 22.15 or newer, and installs to <code>~/.warmbuild/bin</code> without sudo.</p>
+<pre data-code="Terminal">
+curl -fsSL {{SITE}}/install.sh | sh -s -- --add-to-path
+# or: brew install warmbuild/tap/warmbuild
+</pre>
+            </li>
+            <li>
+              <p>
+                Sign in. <code>warmbuild login</code> prints a GitHub URL and a code and waits up to 15 minutes for a person
+                to enter it. Without a person, set <code>WARMBUILD_TOKEN</code> to an API token created in the dashboard’s
+                settings; tokens only read unless an account admin gives them write access.
+              </p>
+            </li>
+            <li>
+              <p>Start the cache once in any checkout; it covers every worktree of the repository, including later ones.</p>
+<pre data-code="Terminal">
+warmbuild start
+XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig" xcodebuild build -scheme App
+warmbuild status
+</pre>
+              <p>
+                <code>XCODE_XCCONFIG_FILE</code> reaches every target, Swift packages included. <code>warmbuild status</code>
+                shows the hit rate of the last build; if it is low, <code>warmbuild doctor</code> says why.
+              </p>
+            </li>
+            <li>
+              <p>On CI, add the step before <code>xcodebuild</code>. The job signs in with its GitHub OIDC token, so there is no secret.</p>
+<pre data-code=".github/workflows/build.yml">
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - uses: warmbuild/action@{{ACTION_VERSION}}
+      - run: xcodebuild build -scheme App -destination &#39;generic/platform=iOS Simulator&#39;
+</pre>
+            </li>
+            <li><p>If a <code>warmbuild</code> command fails, <code>warmbuild stop</code> turns it off and builds run as before.</p></li>
+          </ol>
+        </section>
+        <section id="scripting" aria-labelledby="scripting-title">
+          <h2 id="scripting-title">For scripts: wait, exit codes and status --json</h2>
+          <p>
+            Every command exits with the same codes, so an agent can tell a failure from a wrong command line or a wait
+            that ran out. <code>warmbuild run</code> is the exception: it exits with the build’s own code.
+          </p>
+          <div class="card"><div class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>0</code></td><td>Done; for <code>status</code>, the cache serves builds.</td></tr>
+              <tr><td><code>1</code></td><td>Failed; for <code>status</code>, the cache is off.</td></tr>
+              <tr><td><code>2</code></td><td>Wrong command line: unknown command or flag, a missing argument.</td></tr>
+              <tr><td><code>124</code></td><td>Gave up waiting (<code>wait</code>, <code>start</code>), as <code>timeout(1)</code> does.</td></tr>
+            </tbody>
+          </table></div></div>
+<pre data-code="Terminal">
+warmbuild start --quiet          # one line: Warmbuild: on (read-only)
+warmbuild wait --timeout 120 &amp;&amp; xcodebuild build -scheme App
+warmbuild status --json          # exit 0 on, 1 off
+</pre>
+          <p>
+            <code>warmbuild wait [--timeout &lt;s&gt;]</code> blocks until the cache serves builds: <code>0</code> when ready,
+            <code>124</code> when it is still not ready after the timeout (15 minutes by default), <code>1</code> at once when the cache
+            is off. <code>start --quiet</code> and <code>stop --quiet</code> print a one-line result.
+          </p>
+          <p>
+            <code>warmbuild status --json</code> has <code>schemaVersion: 1</code>. Fields may be added within a version; a field
+            renamed, removed or given another meaning raises it. Times are Unix milliseconds.
+          </p>
+          <div class="card"><div class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>Field</th><th>What it holds</th></tr></thead>
+            <tbody>
+              <tr><td><code>schemaVersion</code>, <code>generatedAt</code></td><td><code>1</code>; when the report was made</td></tr>
+              <tr><td><code>running</code>, <code>pid</code></td><td>the cache serves builds; the daemon’s pid or <code>null</code></td></tr>
+              <tr><td><code>version</code>, <code>mode</code>, <code>xcconfig</code></td><td>the CLI version; <code>read-only</code> or <code>read-write</code>; the xcconfig’s path</td></tr>
+              <tr><td><code>account</code>, <code>tokenExpiresAt</code></td><td>the signed-in account, or <code>null</code></td></tr>
+              <tr><td><code>checkouts</code>, <code>unmappable</code></td><td>every mapped worktree; worktrees whose path has a space and cannot be mapped</td></tr>
+              <tr><td><code>repositories</code>, <code>projects</code>, <code>conflicts</code></td><td>linked repositories; project name → folder below the checkout; names found at two places, not mapped</td></tr>
+              <tr><td><code>worktrees[]</code></td><td><code>path</code>, <code>counted</code>, <code>lastBuild</code> (<code>hits</code>, <code>misses</code>, <code>hitRate</code>, <code>startedAt</code>, <code>endedAt</code>) and <code>disk</code> (<code>bytes</code>, <code>derivedData[]</code>), each or <code>null</code></td></tr>
+              <tr><td><code>lastBuild</code></td><td>all worktrees together: <code>hits</code>, <code>misses</code>, <code>hitRate</code> (0–1), <code>remoteHits</code>, <code>localHits</code>, <code>mbDown</code>, <code>mbUp</code>, <code>httpFailures</code>, <code>failedRequests</code> by reason (<code>network</code>, <code>token</code>, <code>key</code>, <code>account</code>, <code>server</code>)</td></tr>
+              <tr><td><code>localTier</code></td><td>the Mac’s store: <code>path</code>, <code>bytes</code>, <code>measuredAt</code>, <code>lastGcAt</code>, <code>maxBytes</code>, <code>freeBytes</code>, <code>lowDisk</code></td></tr>
+              <tr><td><code>diagnosis</code></td><td>when the cache is off or the last build hit little: <code>id</code>, <code>detail</code>, <code>fix</code>; else <code>null</code></td></tr>
+            </tbody>
+          </table></div></div>
+        </section>
         <section id="mcp" aria-labelledby="mcp-title">
           <h2 id="mcp-title">MCP server: agents without a shell</h2>
           <p>

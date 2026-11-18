@@ -3,26 +3,24 @@
 import { buildGraphSvg, HIT_COUNT, JOB_COUNT, MISS_COUNT } from "./diagrams/build-graph.ts";
 import { testGraphCounts, testGraphSvg } from "./diagrams/test-graph.ts";
 import { worktreesHtml } from "./diagrams/worktrees.ts";
-import { DOCS_PAGES, docsPath } from "./docs-pages.ts";
+import { benchmarksHtml, benchmarksText } from "./benchmarks.ts";
+import { AGENT_DOCS_PAGES, DOCS_PAGES, docsPath } from "./docs-pages.ts";
 import { FAQ, plain } from "./faq.ts";
+import { GUIDE_PAGES, guidePath } from "./guides.ts";
 import { ENTERPRISE, PLANS, PRICING, PRICING_STATUS } from "./pricing.ts";
 import { esc, inline } from "./render.ts";
+import { ldScript } from "./seo.ts";
 import { ACTION_VERSION, MCP_URL, SETUP, SITE, SUPPORT_EMAIL } from "./setup.ts";
 
 export const TITLE = "Warmbuild · Shared compilation cache for Xcode";
 export const DESCRIPTION =
   "Warmbuild shares Xcode 26's compilation cache between GitHub Actions and every Mac on your team, so builds reuse what earlier builds compiled. Plus test selection, cached test results and CI reports.";
 
-/** The billet case note on /docs/case-billet/: one measured pull request, build step only. */
-export const CASE = { app: "billet", coldS: 521, warmS: 212, hitRate: 97, testsRun: 34, testsTotal: 505 } as const;
-
-/** Guides under /guides/ (written separately); keep in step with the slugs that ship. */
-export const GUIDES: ReadonlyArray<readonly [title: string, slug: string]> = [
-  ["Xcode 26 compilation caching on GitHub Actions", "xcode-26-compilation-caching"],
-  ["Why caching DerivedData with actions/cache doesn't speed up Xcode builds", "deriveddata-actions-cache"],
-  ["What macOS runner minutes cost on GitHub Actions", "macos-runner-cost"],
-  ["Warm Xcode builds for coding agents", "xcode-builds-for-coding-agents"],
-];
+/**
+ * The billet case note on /docs/case-billet/: the hit rate of a pull request reading main, and
+ * the median tests run per commit with test selection (docs/test-selection.md).
+ */
+export const CASE = { app: "billet", hitRate: 97, testsRun: 34, testsTotal: 505 } as const;
 
 const planCard = (p: (typeof PLANS)[number]) =>
   `<li class="plan"${p.featured ? " data-featured" : ""} id="plan-${p.id}">` +
@@ -58,7 +56,8 @@ export const jsonLd = () => {
     description: DESCRIPTION,
     applicationCategory: "DeveloperApplication",
     operatingSystem: "macOS",
-    softwareRequirements: "Xcode 26 or later",
+    softwareRequirements: "Xcode 26 or 27; GitHub Actions or macOS",
+    publisher: { "@id": `${SITE}/#organization` },
     offers: PLANS.filter((p) => p.ldPrice !== undefined).map((p) => ({ "@type": "Offer", name: p.name, price: p.ldPrice, priceCurrency: "USD" })),
   };
   const faq = {
@@ -66,9 +65,16 @@ export const jsonLd = () => {
     "@type": "FAQPage",
     mainEntity: FAQ.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: plain(f.a) } })),
   };
-  // "<" is escaped so no string in the data can close the script element.
-  const json = (o: unknown) => JSON.stringify(o).replace(/</g, "\\u003c");
-  return `<script type="application/ld+json">${json(app)}</script><script type="application/ld+json">${json(faq)}</script>`;
+  const organization = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": `${SITE}/#organization`,
+    name: "Warmbuild",
+    url: `${SITE}/`,
+    email: SUPPORT_EMAIL,
+    sameAs: ["https://github.com/warmbuild"],
+  };
+  return ldScript(organization) + ldScript(app) + ldScript(faq);
 };
 
 const abs = (s: string) => plain(s.replace(/\]\(\//g, `](${SITE}/`));
@@ -78,7 +84,7 @@ const priceText = () =>
   [
     `${PRICING.headline}${PRICING_STATUS === "final" ? "" : " (Proposed rates, not final.)"}`,
     "",
-    ...PLANS.map((p) => `- ${p.name}: ${p.price} ${p.unit}. ${p.summary} ${p.points.join("; ")}.`),
+    ...PLANS.map((p) => `- ${p.name}: ${p.price} ${p.unit}. ${p.summary} ${p.points.join("; ").replace(/\.$/, "")}.`),
     `- ${ENTERPRISE.name}: ${ENTERPRISE.text}`,
     `- On every plan, unlimited: ${PRICING.included.join(", ")}.`,
     `- ${PRICING.beta}`,
@@ -86,25 +92,40 @@ const priceText = () =>
     ...(PRICING.inviteCredit ? [`- An invite link adds ${PRICING.inviteCredit} in credit.`] : []),
   ].join("\n");
 
-// One line per docs page, from the same list as the sidebar.
-const DOCS_LINKS = DOCS_PAGES.map((page) => `- [${page.title}](${SITE}${docsPath(page)}): ${page.description}`);
+// One line per page, from the same lists as the sidebar and the build inputs.
+const DOCS_LINKS = AGENT_DOCS_PAGES.map(
+  (page) => `- [${page.title}](${SITE}${docsPath(page)}): ${page.description}`,
+);
+const GUIDE_LINKS = GUIDE_PAGES.map(
+  (guide) => `- [${guide.title}](${SITE}${guidePath(guide)}): ${guide.description}`,
+);
 
 const LINKS = `## Docs
 
 ${DOCS_LINKS.join("\n")}
-- [Guides](${SITE}/guides/): ${GUIDES.map(([t, slug]) => `[${t}](${SITE}/guides/${slug}/)`).join(", ")}
-- [GitHub Action repository](https://github.com/warmbuild/action)
-- [Full text for agents](${SITE}/llms-full.txt)
+
+## Guides
+
+${GUIDE_LINKS.join("\n")}
+
+## More
+
+- [GitHub Action repository](https://github.com/warmbuild/action): the Action, its inputs and the skill for agents.
+- [Full text for agents](${SITE}/llms-full.txt): every docs page and guide in one Markdown file.
+- Markdown: every page under /docs/ and /guides/ is also served as Markdown at its address plus \`index.md\` (for example ${SITE}/docs/ci/index.md).
 `;
 
-const SUMMARY = `> Warmbuild is a shared remote compilation cache for Xcode 26 and later. It plugs into Apple's built-in compilation caching, so GitHub Actions runners and every developer's Mac reuse what earlier builds already compiled. The same GitHub Action also selects the tests a change can reach, reuses test results that already passed, and reports where CI time goes (slow type-checking, warnings, symbolicated crashes). Coding agents use it through a CLI skill or a remote MCP server.`;
+const SUMMARY = `> Warmbuild is a shared remote compilation cache for Xcode 26 and 27, for teams that build iOS and macOS apps on GitHub Actions and on their Macs. It plugs into Apple's built-in compilation caching, so GitHub Actions runners and every developer's Mac reuse what earlier builds already compiled. The same GitHub Action also selects the tests a change can reach, reuses test results that already passed, and reports where CI time goes (slow type-checking, warnings, symbolicated crashes). Coding agents use it through a CLI skill or a remote MCP server.`;
 
 export const llmsTxt = () => `# Warmbuild
 
 ${SUMMARY}
 
+To start: install the Warmbuild GitHub App from ${SITE}/app/, then add one step to the workflow. Every step is in the docs below.
+
 - Setup on CI: install the Warmbuild GitHub App, then add \`- uses: warmbuild/action@v1\` before \`xcodebuild\` (with \`permissions: id-token: write\`).
 - Setup on a Mac: \`curl -fsSL ${SITE}/install.sh | sh\` in the repository, or \`brew install warmbuild/tap/warmbuild\` then \`warmbuild login && warmbuild start\`.
+- For agents and scripts: \`warmbuild wait\` blocks until the cache serves builds; every command exits 0 done, 1 failed (\`status\`: off), 2 wrong command line, 124 a wait ran out; \`warmbuild status --json\` is versioned (\`schemaVersion: 1\`). Details: ${SITE}/docs/agents/#scripting
 - \`xcodebuild\` commands stay unchanged. If the cache is unreachable, Xcode compiles as usual; a build never fails because of Warmbuild.
 - Dashboard: ${SITE}/app/ · MCP server: ${MCP_URL}
 - Support: ${SUPPORT_EMAIL}
@@ -115,7 +136,40 @@ ${priceText()}
 
 ${LINKS}`;
 
-export const llmsFullTxt = () => `# Warmbuild
+const setupText = () =>
+  `## Setup\n\n${SETUP.map(
+    (b) =>
+      `### ${b.title}\n\n${abs(b.intro)}\n\n\`\`\`\n${b.code}\n\`\`\`\n\n` +
+      b.notes.map((n) => `- ${abs(n)}`).join("\n"),
+  ).join("\n\n")}`;
+
+/** One level deeper for every heading outside code fences, so a page's "#" sits under "##". */
+const demoteHeadings = (markdown: string) => {
+  let inFence = false;
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (/^(```|~~~)/.test(line)) inFence = !inFence;
+      return !inFence && /^#{1,5} /.test(line) ? `#${line}` : line;
+    })
+    .join("\n");
+};
+
+/** A built page as Markdown, from its twin (see markdown.ts). */
+export interface PageText {
+  readonly path: string;
+  readonly markdown: string;
+}
+
+/** The docs, then the guides, in sidebar order: the same pages a reader of the site has. */
+const pagesText = (pages: ReadonlyArray<PageText>) =>
+  `## Docs and guides\n\n${pages.map((page) => demoteHeadings(page.markdown.trim())).join("\n\n")}`;
+
+/**
+ * Everything an agent needs in one file. The build passes every docs page and guide as Markdown;
+ * the dev server has no built pages and shows the setup steps instead.
+ */
+export const llmsFullTxt = (pages: ReadonlyArray<PageText> = []) => `# Warmbuild
 
 ${SUMMARY}
 
@@ -124,15 +178,11 @@ ${SUMMARY}
 - Xcode 26's compilation caching talks to a local service through \`COMPILATION_CACHE_REMOTE_SERVICE_PATH\`. Warmbuild's client is that service: it keeps a local tier on the build machine and shares results with Warmbuild's cache over HTTPS.
 - On CI, the GitHub Action starts the client and exports \`XCODE_XCCONFIG_FILE\`, so every later \`xcodebuild\` in the job uses the cache with no change to its command line.
 - Pushes to each repository's default branch write. Pull requests, other branches and developers' Macs only read (configurable with write rules).
-- On a Mac, \`warmbuild start\` runs the cache as a LaunchAgent, gives the Xcode app the settings through launchd, and maps every git worktree of the repository, so any worktree reads what CI compiled for files it has not changed.
-- Objects are addressed by the SHA-256 of their contents and checked when read; a mismatch is a miss. Each account has its own keys; nothing is shared across accounts. Entries expire after 14 days.
+- On a Mac, \`warmbuild start\` runs the cache as a LaunchAgent, gives the Xcode app the settings through launchd, and maps every git worktree of the repository, so any worktree reads what CI compiled for files it has not changed. On Xcode 26, whose Swift compiler crashes on remapped source paths, Swift files hit only at the checkout path the cache was filled from (fixed on CI runners); Xcode 27 has no such limit.
+- Objects are addressed by the SHA-256 of their contents and checked when read; a mismatch is a miss. Each account has its own keys; nothing is shared across accounts. An entry is served for 7 days after it was written, and stored data is deleted after 14 days.
 - If the cache is slow, unreachable, not approved or switched off, builds run as they did before.
 
-## Measured example (one app)
-
-billet, an iOS app with about 100k lines of Swift on GitHub-hosted runners (November 2026): the \`xcodebuild build\` step of one pull request took ${CASE.coldS} s without the cache and ${CASE.warmS} s with it, with ${CASE.hitRate}% cache hits. Test selection ran a median of ${CASE.testsRun} of ${CASE.testsTotal} unit tests per commit. One data point; other apps and runners differ. Details: ${SITE}/docs/case-billet/
-
-## Features
+${benchmarksText()}## Features
 
 - Shared compilation cache: CI and every Mac reuse compiler results from earlier builds.
 - Test selection (\`select-tests: true\`): on a pull request, the Action follows the changed files to the test suites that can reach them and exports \`$WARMBUILD_ONLY_TESTING\` for \`xcodebuild test\`. Changes to the project, a package manifest or resources run everything; the default branch always runs everything, and the dashboard counts what selection missed. On a Mac: \`warmbuild tests --changed\`.
@@ -148,11 +198,10 @@ Agents and fresh worktrees usually start cold; with Warmbuild they read the same
 - Skill (Claude Code): \`mkdir -p ~/.claude/skills/warmbuild && curl -fsSL https://raw.githubusercontent.com/warmbuild/action/${ACTION_VERSION}/skills/warmbuild/SKILL.md -o ~/.claude/skills/warmbuild/SKILL.md\`
 - Other agents (Codex, Cursor): paste https://github.com/warmbuild/action/blob/${ACTION_VERSION}/skills/warmbuild/AGENTS-snippet.md into AGENTS.md.
 - CLI commands for agents: \`warmbuild status\`, \`warmbuild builds\`, \`warmbuild report\`, \`warmbuild findings\`, \`warmbuild why-miss <target>\`, \`warmbuild tests --slow|--flaky|--failing\`, \`warmbuild insights\`; every command takes \`--json\`.
+- Scripting: \`warmbuild wait [--timeout <s>]\` (0 ready, 124 not ready after the timeout, 15 minutes by default, 1 at once when off); \`start --quiet\` and \`stop --quiet\` print one line; exit codes for every command: 0 ok, 1 error (\`status\`: off), 2 wrong command line, 124 gave up waiting; \`warmbuild run\` exits with the build's code. \`warmbuild status --json\` has \`schemaVersion: 1\`: fields may be added, and a renamed, removed or changed field raises it.
 - MCP server (agents without a shell): ${MCP_URL}. Read-only tools: list_repositories, latest_ci_report, why_cache_miss, tests, pr_test_selection, build_insights. Sign-in with GitHub on first call.
 
-## Setup
-
-${SETUP.map((b) => `### ${b.title}\n\n${abs(b.intro)}\n\n\`\`\`\n${b.code}\n\`\`\`\n\n${b.notes.map((n) => `- ${abs(n)}`).join("\n")}`).join("\n\n")}
+${pages.length > 0 ? pagesText(pages) : setupText()}
 
 ## Pricing
 
@@ -169,7 +218,7 @@ export const sitemapXml = () => `<?xml version="1.0" encoding="UTF-8"?>
   <url><loc>${SITE}/</loc></url>
 ${DOCS_PAGES.map((page) => `  <url><loc>${SITE}${docsPath(page)}</loc></url>`).join("\n")}
   <url><loc>${SITE}/guides/</loc></url>
-${GUIDES.map(([, slug]) => `  <url><loc>${SITE}/guides/${slug}/</loc></url>`).join("\n")}
+${GUIDE_PAGES.map((guide) => `  <url><loc>${SITE}${guidePath(guide)}</loc></url>`).join("\n")}
 </urlset>
 `;
 
@@ -189,23 +238,19 @@ const renderDiagrams = (html: string) => {
     .replaceAll("{{TG_SELECTED}}", String(tests.selected[0]));
 };
 
-/** The measured case's figures, so the proof strip, the FAQ and llms.txt quote the same numbers. */
-const renderCase = (html: string) => {
-  const warmShare = (CASE.warmS / CASE.coldS).toFixed(3);
-  return html
-    .replaceAll("{{CASE_COLD_S}}", String(CASE.coldS))
-    .replaceAll("{{CASE_WARM_S}}", String(CASE.warmS))
-    .replaceAll("{{CASE_WARM_SHARE}}", warmShare)
+/** The case note's figures, so the proof strip and the test-selection figure quote the same numbers. */
+const renderCase = (html: string) =>
+  html
     .replaceAll("{{CASE_HIT_RATE}}", String(CASE.hitRate))
     .replaceAll("{{CASE_TESTS_RUN}}", String(CASE.testsRun))
     .replaceAll("{{CASE_TESTS_TOTAL}}", String(CASE.testsTotal));
-};
 
 /** Replaces the landing page's data placeholders. */
 export const renderLanding = (html: string) =>
   renderCase(renderDiagrams(html))
     .replace("<!--pricing-->", pricingHtml())
     .replace("<!--faq-->", faqHtml())
+    .replace("<!--benchmarks-->", benchmarksHtml())
     .replace("<!--jsonld-->", jsonLd())
     .replaceAll("{{PRICING_HEADLINE}}", esc(PRICING.headline))
     .replaceAll("{{PRICING_SUMMARY}}", esc(PRICING.summary))

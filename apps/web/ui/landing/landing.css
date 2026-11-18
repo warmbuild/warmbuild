@@ -620,7 +620,7 @@ h2.display {
 
 .stats {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   margin: 0;
   border-bottom: 1px solid var(--border);
 }
@@ -669,61 +669,6 @@ h2.display {
 .stat-note {
   font-size: var(--t-small);
   color: var(--text-2);
-}
-
-.race {
-  display: grid;
-  gap: var(--s-3);
-}
-
-.race-row {
-  display: grid;
-  grid-template-columns: 136px minmax(0, 1fr) 92px;
-  align-items: center;
-  gap: var(--s-4);
-}
-
-.race-name {
-  font-size: var(--t-small);
-  color: var(--text-2);
-}
-
-.race-bar {
-  height: 14px;
-  border-radius: 3px;
-  background: var(--surface-2);
-  overflow: hidden;
-}
-
-/* The bar's length is the measured time against the cold build; --p plays it in (script). */
-.race-bar i {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 3px;
-  transform: scaleX(calc(var(--to) * var(--p, 1)));
-  transform-origin: left;
-  background: var(--cold);
-}
-
-.race-row[data-k="warm"] .race-bar i {
-  background: linear-gradient(90deg, var(--ember), var(--amber));
-}
-
-.race-time {
-  font: 400 var(--t-small) / 1 var(--mono);
-  color: var(--text-3);
-  text-align: right;
-}
-
-.race-time b {
-  font: 500 32px / 1 var(--display);
-  letter-spacing: -0.03em;
-  color: var(--text);
-}
-
-.race-row[data-k="warm"] .race-time b {
-  color: var(--ember-text);
 }
 
 .proof-note {
@@ -1922,21 +1867,6 @@ h2.display {
 }
 
 @media (max-width: 860px) {
-  .stats {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .stat-build {
-    grid-column: 1 / -1;
-    padding-left: 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .stat:nth-child(2) {
-    border-left: 0;
-    padding-left: 0;
-  }
-
   .steps,
   .tiles,
   .facts,
@@ -2028,19 +1958,6 @@ h2.display {
     font-size: 48px;
   }
 
-  .race-row {
-    grid-template-columns: minmax(0, 1fr) 76px;
-    gap: var(--s-2) var(--s-3);
-  }
-
-  .race-name {
-    grid-column: 1 / -1;
-  }
-
-  .race-time b {
-    font-size: 26px;
-  }
-
   .flow-meter div {
     padding: var(--s-3) var(--s-4);
   }
@@ -2124,4 +2041,84 @@ h2.display {
 
 :root[data-theme="dark"] .shot-light {
   display: none !important;
+}
+
+/* Measured builds of public apps (content/benchmarks.ts); rendered only once a run backs them. */
+.bench {
+  border-bottom: 1px solid var(--border);
+}
+
+.bench .frame {
+  display: grid;
+  gap: var(--s-6);
+  padding-block: var(--s-12);
+}
+
+.bench-title {
+  margin: 0;
+  font: 500 clamp(28px, 4vw, 40px) / 1.05 var(--display);
+  letter-spacing: -0.03em;
+}
+
+.bench-lead {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--text-2);
+}
+
+.bench-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--s-4);
+}
+
+.bench-card {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.bench-card figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border-bottom: 1px solid var(--border);
+  font-weight: 500;
+}
+
+.bench-card figcaption span {
+  font: 400 var(--t-small) / 1.5 var(--mono);
+  color: var(--text-3);
+}
+
+.bench-card table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-small);
+}
+
+.bench-card th,
+.bench-card td {
+  padding: var(--s-2) var(--s-4);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.bench-card th {
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.bench-card td {
+  font-family: var(--mono);
+  text-align: right;
+}
+
+.bench-method {
+  margin: 0;
+  padding: var(--s-3) var(--s-4) var(--s-4);
+  font-size: var(--t-small);
+  color: var(--text-3);
 }

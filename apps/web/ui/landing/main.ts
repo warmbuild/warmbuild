@@ -3,7 +3,6 @@ import "./landing.css";
 import "../site/site.ts";
 import { track } from "../site/track.ts";
 import { playBuildGraph } from "./build-graph.ts";
-import { playMeasuredRace } from "./measured-race.ts";
 import { prefersReducedMotion } from "./motion.ts";
 import { playRequestFlow } from "./request-flow.ts";
 import { bindAllTabs } from "./tabs.ts";
@@ -17,7 +16,6 @@ import { playWorktrees } from "./worktrees.ts";
 const playDiagrams = () => {
   const diagrams: ReadonlyArray<readonly [string, (root: HTMLElement) => void]> = [
     ["[data-graph]", playBuildGraph],
-    ["[data-race]", playMeasuredRace],
     ["[data-flow]", playRequestFlow],
     ["[data-tg]", playTestGraph],
     ["[data-trees]", playWorktrees],

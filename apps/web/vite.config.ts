@@ -1,8 +1,14 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { llmsFullTxt, llmsTxt, renderLanding, sitemapXml } from "./ui/content/landing.ts";
-import { docsInputs } from "./ui/content/docs-pages.ts";
+import { AGENT_DOCS_PAGES, DOCS_PAGES, docsInputs, docsPath } from "./ui/content/docs-pages.ts";
+import { GUIDE_PAGES, guidePath } from "./ui/content/guides.ts";
+import { pageMarkdown } from "./ui/content/markdown.ts";
+import { seoHead } from "./ui/content/seo.ts";
+import { SITE } from "./ui/content/setup.ts";
 import { renderSetup } from "./ui/content/render.ts";
 import { guideInputs, renderGuide } from "./ui/guides/render.ts";
 
@@ -29,6 +35,50 @@ const landing = (): Plugin => ({
       res.setHeader("content-type", req.url!.endsWith(".xml") ? "application/xml" : "text/plain; charset=utf-8");
       res.end(text());
     });
+  },
+});
+
+// Open Graph, Twitter cards, the Markdown alternate and the docs' JSON-LD, filled in from each
+// page's own title, description and address (ui/content/seo.ts). After the other transforms, so
+// the landing page's placeholders are already its text.
+const seo = (): Plugin => ({
+  name: "warmbuild-seo",
+  transformIndexHtml: {
+    order: "post",
+    handler: (html, ctx) => html.replace("</head>", `${seoHead(html, ctx.filename)}</head>`),
+  },
+});
+
+const outDir = fileURLToPath(new URL("./dist", import.meta.url));
+
+/** The built page at an address, as Markdown; undefined when the bundle has no such page. */
+const builtMarkdown = (bundle: Record<string, { type: string; source?: unknown }>, path: string) => {
+  const file = bundle[`${path.slice(1)}index.html`];
+  if (file?.type !== "asset" || typeof file.source !== "string") return undefined;
+  return pageMarkdown(file.source, SITE);
+};
+
+const writeOut = (fileName: string, text: string) => {
+  const target = join(outDir, fileName);
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, text);
+};
+
+// Every docs page and guide also as Markdown at <address>index.md, for agents, and all of them in
+// /llms-full.txt. Written once the HTML is final, because the twins are made from it.
+const GUIDE_PATHS = ["/guides/", ...GUIDE_PAGES.map(guidePath)];
+const TWIN_PAGES = [...DOCS_PAGES.map(docsPath), ...GUIDE_PATHS];
+const AGENT_PAGES = new Set([...AGENT_DOCS_PAGES.map(docsPath), ...GUIDE_PATHS]);
+const markdownTwins = (): Plugin => ({
+  name: "warmbuild-markdown-twins",
+  apply: "build",
+  writeBundle(_options, bundle) {
+    const pages = TWIN_PAGES.flatMap((path) => {
+      const markdown = builtMarkdown(bundle, path);
+      return markdown === undefined ? [] : [{ path, markdown }];
+    });
+    for (const page of pages) writeOut(`${page.path.slice(1)}index.md`, page.markdown);
+    writeOut("llms-full.txt", llmsFullTxt(pages.filter((page) => AGENT_PAGES.has(page.path))));
   },
 });
 
@@ -68,9 +118,9 @@ const preloadFont = (): Plugin => ({
 
 export default defineConfig({
   root: ui(""),
-  plugins: [react(), landing(), setup(), guides(), preloadFont()],
+  plugins: [react(), landing(), setup(), guides(), preloadFont(), seo(), markdownTwins()],
   build: {
-    outDir: fileURLToPath(new URL("./dist", import.meta.url)),
+    outDir,
     emptyOutDir: true,
     rollupOptions: { input: { landing: ui("index.html"), ...docsInputs(ui), app: ui("app/index.html"), ...guideInputs(ui) } },
   },
