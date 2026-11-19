@@ -2088,11 +2088,6 @@ h2.display {
   font-weight: 500;
 }
 
-.bench-card figcaption span {
-  font: 400 var(--t-small) / 1.5 var(--mono);
-  color: var(--text-3);
-}
-
 .bench-card table {
   width: 100%;
   border-collapse: collapse;
@@ -2114,11 +2109,46 @@ h2.display {
 .bench-card td {
   font-family: var(--mono);
   text-align: right;
+  white-space: nowrap;
+}
+
+.bench-card figcaption .bench-commit {
+  font: 400 var(--t-small) / 1.5 var(--mono);
+  color: var(--text-3);
+}
+
+.bench-fig {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  padding: var(--s-5) var(--s-4) var(--s-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.bench-fig b {
+  font: 500 56px / 0.9 var(--display);
+  letter-spacing: -0.04em;
+}
+
+.bench-fig span,
+.bench-note {
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.bench-note {
+  margin: 0;
+  padding: var(--s-3) var(--s-4) var(--s-4);
+}
+
+.bench-caveat,
+.bench-method {
+  max-width: 72ch;
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--text-2);
 }
 
 .bench-method {
-  margin: 0;
-  padding: var(--s-3) var(--s-4) var(--s-4);
-  font-size: var(--t-small);
   color: var(--text-3);
 }
