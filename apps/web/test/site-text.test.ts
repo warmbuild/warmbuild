@@ -98,9 +98,17 @@ describe("agent files", () => {
     expect(full).toContain("## CI\n\n```\n# not a heading\n```");
   });
 
-  it("publishes no benchmark until a run is in the list", () => {
-    if (BENCHMARKS.length > 0) return;
-    expect(benchmarksHtml()).toBe("");
-    expect(benchmarksText()).toBe("");
+  it("publishes benchmarks as medians with their range, and says what they leave out", () => {
+    const html = benchmarksHtml();
+    const text = benchmarksText();
+    for (const bench of BENCHMARKS) {
+      const cold = `${bench.coldS.median} s (${bench.coldS.min}–${bench.coldS.max})`;
+      expect(html).toContain(cold);
+      expect(text).toContain(cold);
+    }
+    expect(html).toContain("different runners of the same type");
+    expect(html).toContain("the best case for a cache");
+    expect(html).toContain("https://github.com/warmbuild/bench");
+    expect(`${html}${text}`.toLowerCase()).not.toContain("up to");
   });
 });
