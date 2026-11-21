@@ -189,3 +189,17 @@ export const benchmarksSummary = () =>
       `${bench.project}: ${bench.withoutS.median} s without Warmbuild, ${bench.cachedS.median} s ` +
       `on a fresh runner from the cache (${times(bench.speedup.median)})`,
   ).join("; ");
+
+/** Under the hero's lead: the measured figures in one line, linked to the section. */
+export const heroProofHtml = () => {
+  if (BENCHMARKS.length === 0) return "";
+  const figures = BENCHMARKS.map(
+    (bench, index) =>
+      `<b>${times(bench.speedup.median)}</b>${index === 0 ? " faster" : ""} on ` +
+      escapeHtml(bench.project),
+  ).join(", ");
+  return (
+    `<p class="hero-proof"><a href="#benchmarks">Fresh CI runners: ${figures}</a>` +
+    `<span>measured against the same build without Warmbuild; every run is public</span></p>`
+  );
+};

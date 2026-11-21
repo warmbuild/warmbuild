@@ -6,6 +6,7 @@ import { worktreesHtml } from "./diagrams/worktrees.ts";
 import {
   BENCH_REPO,
   benchmarksHtml,
+  heroProofHtml,
   benchmarksScope,
   benchmarksSummary,
   benchmarksText,
@@ -260,6 +261,7 @@ export const renderLanding = (html: string) =>
     .replace("<!--pricing-->", pricingHtml())
     .replace("<!--faq-->", faqHtml())
     .replace("<!--benchmarks-->", benchmarksHtml())
+    .replace("<!--hero-proof-->", heroProofHtml())
     .replace("<!--jsonld-->", jsonLd())
     .replaceAll("{{PRICING_HEADLINE}}", esc(PRICING.headline))
     .replaceAll("{{PRICING_SUMMARY}}", esc(PRICING.summary))
