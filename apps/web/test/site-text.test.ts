@@ -1,6 +1,11 @@
 // The text that agents and crawlers read: Markdown twins, head tags, robots and llms.txt.
 import { describe, expect, it } from "vitest";
-import { BENCHMARKS, benchmarksHtml, benchmarksText } from "../ui/content/benchmarks.ts";
+import {
+  BENCHMARKS,
+  benchmarksHtml,
+  benchmarksText,
+  heroProofHtml,
+} from "../ui/content/benchmarks.ts";
 import { llmsFullTxt, llmsTxt, sitemapXml } from "../ui/content/landing.ts";
 import { pageMarkdown } from "../ui/content/markdown.ts";
 import { seoHead } from "../ui/content/seo.ts";
@@ -133,5 +138,11 @@ describe("the benchmarks guide", () => {
     const quoted = guide.match(/\d+\.\d+×/g) ?? [];
     expect(quoted.filter((figure) => !known.includes(figure))).toEqual([]);
     expect(guide.toLowerCase()).not.toContain("up to");
+  });
+
+  it("quotes the measured medians under the hero, linked to the section", () => {
+    const proof = heroProofHtml();
+    for (const bench of BENCHMARKS) expect(proof).toContain(`${bench.speedup.median.toFixed(1)}×`);
+    expect(proof).toContain('href="#benchmarks"');
   });
 });

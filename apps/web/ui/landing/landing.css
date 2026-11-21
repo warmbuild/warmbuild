@@ -186,6 +186,35 @@ h2.display {
 
 /* Hero ------------------------------------------------------------------------------------- */
 
+/* The measured result under the lead: the figures link to the benchmarks section. */
+.hero-proof {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: var(--s-3);
+  border-left: 2px solid var(--ember-text);
+  font-size: var(--t-small);
+  line-height: 1.45;
+}
+
+.hero-proof a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.hero-proof a:hover {
+  text-decoration: underline;
+}
+
+.hero-proof b {
+  color: var(--ember-text);
+  font-weight: 600;
+}
+
+.hero-proof span {
+  color: var(--text-3);
+}
+
 /* The first screen is exactly the window below the top bar (and its 1px border) on every screen:
    the next section starts at the fold instead of showing a different slice of itself on each
    one. svh, the height with the browser's bars shown, doesn't change as a phone's bars hide on
