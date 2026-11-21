@@ -3,7 +3,13 @@
 import { buildGraphSvg, HIT_COUNT, JOB_COUNT, MISS_COUNT } from "./diagrams/build-graph.ts";
 import { testGraphCounts, testGraphSvg } from "./diagrams/test-graph.ts";
 import { worktreesHtml } from "./diagrams/worktrees.ts";
-import { BENCH_REPO, benchmarksHtml, benchmarksSummary, benchmarksText } from "./benchmarks.ts";
+import {
+  BENCH_REPO,
+  benchmarksHtml,
+  benchmarksScope,
+  benchmarksSummary,
+  benchmarksText,
+} from "./benchmarks.ts";
 import { AGENT_DOCS_PAGES, DOCS_PAGES, docsPath } from "./docs-pages.ts";
 import { FAQ, plain } from "./faq.ts";
 import { GUIDE_PAGES, guidePath } from "./guides.ts";
@@ -127,7 +133,7 @@ To start: install the Warmbuild GitHub App from ${SITE}/app/, then add one step 
 - Setup on a Mac: \`curl -fsSL ${SITE}/install.sh | sh\` in the repository, or \`brew install warmbuild/tap/warmbuild\` then \`warmbuild login && warmbuild start\`.
 - For agents and scripts: \`warmbuild wait\` blocks until the cache serves builds; every command exits 0 done, 1 failed (\`status\`: off), 2 wrong command line, 124 a wait ran out; \`warmbuild status --json\` is versioned (\`schemaVersion: 1\`). Details: ${SITE}/docs/agents/#scripting
 - \`xcodebuild\` commands stay unchanged. If the cache is unreachable, Xcode compiles as usual; a build never fails because of Warmbuild.
-- Measured on public apps (medians of six rounds, full builds where nothing changed, GitHub-hosted runners, Xcode 27.2): ${benchmarksSummary()}. Method and runs: ${BENCH_REPO} and ${SITE}/#benchmarks
+- Measured on public apps (${benchmarksScope()}; full builds where nothing changed): ${benchmarksSummary()}. Method and runs: ${BENCH_REPO} and ${SITE}/#benchmarks
 - Dashboard: ${SITE}/app/ · MCP server: ${MCP_URL}
 - Support: ${SUPPORT_EMAIL}
 
