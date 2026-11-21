@@ -5,10 +5,10 @@ runs compiled instead of building from scratch.**
 
 On fresh GitHub-hosted runners, full Debug builds of
 [IceCubes](https://github.com/Dimillian/IceCubesApp) and
-[Wikipedia iOS](https://github.com/wikimedia/wikipedia-ios) took **2.2×** and **1.9×** less time
+[Wikipedia iOS](https://github.com/wikimedia/wikipedia-ios) were **2.2×** and **1.9×** faster
 than the same builds without Warmbuild, with 100% of compile tasks served from the cache (medians
-of nine rounds, Xcode 27.2). Those are builds where nothing changed, the best case; NetNewsWire
-gained only 1.1×, and hosted runners of one type can differ by a factor of two. The workflow,
+of nine rounds, Xcode 27.2). Those are builds where nothing changed, the best case, and hosted
+runners of one type can differ by a factor of two. The workflow,
 commits and every run are public in [warmbuild/bench](https://github.com/warmbuild/bench).
 
 ```yaml

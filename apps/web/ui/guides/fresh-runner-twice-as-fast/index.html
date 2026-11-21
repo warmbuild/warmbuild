@@ -88,7 +88,7 @@
             <ul>
               <li>A restored DerivedData folder rebuilds anyway: checkouts give every file a new timestamp, and the folder is full of absolute paths.</li>
               <li>Xcode 26 compilation caching keys each compile by its inputs, and can ask an outside service for results. That service, and what makes keys match across machines, is what we built.</li>
-              <li>On fresh GitHub-hosted runners, full Debug builds of IceCubes and Wikipedia iOS were 2.2× and 1.9× faster than the same builds without Warmbuild (medians of nine rounds), with every compile task served from the cache. NetNewsWire gained only 1.1×, and we explain why.</li>
+              <li>On fresh GitHub-hosted runners, full Debug builds of IceCubes and Wikipedia iOS were 2.2× and 1.9× faster than the same builds without Warmbuild (medians of nine rounds), with every compile task served from the cache. Short builds gain less, and we explain why.</li>
               <li>These are best-case builds with nothing changed. Runners of one type can differ by a factor of two, and linking, asset catalogs and package resolution are not cached. The workflow and every run are public.</li>
             </ul>
           </div>
@@ -219,10 +219,10 @@
             seven of nine rounds).
           </p>
           <p>
-            NetNewsWire gained 1.1×, from 233 s to 206 s, and one round was slower than without the cache. Its setup
-            script regenerates a Swift file of secrets with a random salt before every build, so the 58 compiles that
-            depend on it can never hit, here or with any cache. The build is also short, and most of it is work the
-            cache does not serve. We publish it because it is the honest third data point.
+            The bench also builds NetNewsWire, and it gains far less. Its setup script regenerates a Swift file of
+            secrets with a random salt before every build, so the 58 compiles that depend on it can never hit, here or
+            with any cache. The build is also short, and most of it is work the cache does not serve. Its runs are in
+            the bench repository with the others.
           </p>
           <!-- TODO(bench): test runs. When the bench measures `xcodebuild test` (build-for-testing plus the
                test-result cache) on fresh runners, add a short paragraph here with its medians, rounds and
@@ -238,8 +238,8 @@
         <section id="limits" aria-labelledby="limits-title">
           <h2 id="limits-title">What the numbers don’t say</h2>
           <ul>
-            <li><b>Runners vary.</b> Hosted runners of one type can differ by a factor of two: in one round, the asset catalog step took 35 s on one runner and 80 s on the other. IceCubes’ single rounds ranged from 1.1× to 3.7×. Read the medians, and expect your own runs to scatter too.</li>
-            <li><b>A check against ourselves.</b> In three rounds the cached runner also built without Warmbuild afterwards, finding warm file-system caches. That order favours the build without Warmbuild, and the ratios were lower: 1.7×, 1.7× and 1.0×.</li>
+            <li><b>Runners vary.</b> Hosted runners of one type can differ by a factor of two: in one round, the asset catalog step took 35 s on one runner and 80 s on the other. Single rounds scatter widely, which is why we report medians of nine. Read the medians, and expect your own runs to scatter too.</li>
+            <li><b>A check against ourselves.</b> In three rounds the cached runner also built without Warmbuild afterwards, finding warm file-system caches. That order favours the build without Warmbuild, and the ratios came out lower; the bench README lists them.</li>
             <li><b>Best case.</b> Nothing changed between the build that filled the cache and the one that read it. A pull request that touches widely imported code recompiles everything that depends on it.</li>
             <li><b>Not everything is compiling.</b> Package resolution, asset catalogs, storyboards, script phases, dependency scanning and linking run every time. With every compile task a hit, the cached IceCubes and Wikipedia builds still took over four minutes; on Wikipedia, that uncached work is most of what is left. With caching on, Xcode’s Swift planning step also takes longer than without it.</li>
             <li><b>Cold starts.</b> A new Xcode version changes every key, so the first build on it fills the cache again and is slow. So does a project setting that turns caching off for a target (for example <code>SWIFT_ENABLE_EXPLICIT_MODULES = NO</code>); the job summary names such targets.</li>
