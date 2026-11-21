@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How a fresh CI runner builds an iOS app twice as fast · Warmbuild</title>
+    <meta name="description" content="Why a fresh GitHub Actions runner compiles an iOS app from scratch, what Xcode 26 compilation caching changes, what a remote cache needs on top, and how IceCubes and Wikipedia built about twice as fast, measured over nine rounds." />
+    <link rel="canonical" href="https://warmbuild.dev/guides/fresh-runner-twice-as-fast/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Warmbuild" />
+    <meta property="og:title" content="How a fresh CI runner builds an iOS app twice as fast" />
+    <meta property="og:description" content="DerivedData caching fails on fresh runners. Xcode 26 compilation caching plus a remote cache, path maps, preload and restored Swift packages: what we built, what we measured, and its limits." />
+    <meta property="og:url" content="https://warmbuild.dev/guides/fresh-runner-twice-as-fast/" />
+    <meta property="article:published_time" content="2026-11-22" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ea580c' d='M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z'/%3E%3C/svg%3E" />
+    <script>try{var t=localStorage.getItem("warmbuild-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "TechArticle",
+            "headline": "How a fresh CI runner builds an iOS app twice as fast",
+            "description": "Why a fresh GitHub Actions runner compiles an iOS app from scratch, what Xcode 26 compilation caching changes, what a remote cache needs on top, and how IceCubes and Wikipedia built about twice as fast, measured over nine rounds.",
+            "datePublished": "2026-11-22",
+            "dateModified": "2026-11-22",
+            "author": { "@type": "Organization", "name": "Warmbuild", "url": "https://warmbuild.dev/" },
+            "publisher": { "@type": "Organization", "name": "Warmbuild", "url": "https://warmbuild.dev/" },
+            "mainEntityOfPage": "https://warmbuild.dev/guides/fresh-runner-twice-as-fast/",
+            "url": "https://warmbuild.dev/guides/fresh-runner-twice-as-fast/",
+            "about": ["Xcode", "Compilation caching", "GitHub Actions", "Benchmarks"]
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Warmbuild", "item": "https://warmbuild.dev/" },
+              { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://warmbuild.dev/guides/" },
+              { "@type": "ListItem", "position": 3, "name": "How a fresh CI runner builds an iOS app twice as fast" }
+            ]
+          }
+        ]
+      }
+    </script>
+    <script type="module" src="../main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <!--topbar:/guides/-->
+
+    <div class="frame docs">
+      <nav class="toc" aria-label="On this page">
+        <div class="toc-group">
+          <p class="label">On this page</p>
+          <a href="#fresh">A fresh runner starts empty</a>
+          <a href="#deriveddata">Why DerivedData doesn’t help</a>
+          <a href="#xcode-26">What Xcode 26 changed</a>
+          <a href="#built">What we built on top</a>
+          <a href="#results">What we measured</a>
+          <a href="#limits">What the numbers don’t say</a>
+          <a href="#try">Try it</a>
+          <a href="#sources">Sources</a>
+        </div>
+        <div class="toc-group">
+          <p class="label">Guides</p>
+          <a href="/guides/xcode-26-compilation-caching/">Xcode 26 compilation caching</a>
+          <a href="/guides/deriveddata-actions-cache/">DerivedData and actions/cache</a>
+          <a href="/guides/macos-runner-cost/">macOS runner minutes</a>
+          <a href="/guides/xcode-builds-for-coding-agents/">Coding agents</a>
+        </div>
+      </nav>
+
+      <main id="main" class="prose guide">
+        <section class="docs-intro" aria-labelledby="title">
+          <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Warmbuild</a><span aria-hidden="true">/</span><a href="/guides/">Guides</a></nav>
+          <h1 id="title">How a fresh CI runner builds an iOS app twice as fast</h1>
+          <p class="lead">
+            Every GitHub-hosted macOS job starts on a new virtual machine and compiles the app from nothing, even when
+            the last job compiled exactly the same code minutes ago. This is the story of how we got a fresh runner to
+            reuse that work: why the usual fix doesn’t, what Xcode 26 made possible, what it still took on top, and
+            what it bought on public apps, including where it bought little.
+          </p>
+          <p class="byline">22 November 2026 · Xcode 26 and later · Measured with Xcode 27.2</p>
+          <div class="tldr">
+            <p class="label">TL;DR</p>
+            <ul>
+              <li>A restored DerivedData folder rebuilds anyway: checkouts give every file a new timestamp, and the folder is full of absolute paths.</li>
+              <li>Xcode 26 compilation caching keys each compile by its inputs, and can ask an outside service for results. That service, and what makes keys match across machines, is what we built.</li>
+              <li>On fresh GitHub-hosted runners, full Debug builds of IceCubes and Wikipedia iOS were 2.2× and 1.9× faster than the same builds without Warmbuild (medians of nine rounds), with every compile task served from the cache. Short builds gain less, and we explain why.</li>
+              <li>These are best-case builds with nothing changed. Runners of one type can differ by a factor of two, and linking, asset catalogs and package resolution are not cached. The workflow and every run are public.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section id="fresh" aria-labelledby="fresh-title">
+          <h2 id="fresh-title">A fresh runner starts empty</h2>
+          <p>
+            On a <code>macos-26</code> runner, <code>actions/checkout</code> writes the repository onto a disk that has
+            never seen it. There is no DerivedData, no module cache and no resolved Swift packages. So a pull request that
+            changes one line compiles every target, every Swift package and every Clang module the SDK needs, then throws
+            it all away when the VM goes. The next job does it again.
+          </p>
+          <p>
+            Most of that work has been done before. The default branch compiled the same sources an hour ago; the pull
+            request changed a handful of files. What we wanted was for the runner to compile only those, and get the rest
+            from somewhere.
+          </p>
+        </section>
+
+        <section id="deriveddata" aria-labelledby="deriveddata-title">
+          <h2 id="deriveddata-title">Why caching DerivedData doesn’t help</h2>
+          <p>
+            The obvious first try is <code>actions/cache</code> on <code>~/Library/Developer/Xcode/DerivedData</code>. The
+            step reports a hit, the folder is there, and Xcode compiles everything anyway. We measured why on a small
+            fixture app (details in <a href="/guides/deriveddata-actions-cache/">the DerivedData guide</a>):
+          </p>
+          <ul>
+            <li><b>Timestamps.</b> Xcode’s incremental build redoes a task when an input’s modification time changes. Git stores no times, so a checkout makes every file new: 28 of 28 Swift compiles re-ran after we only touched the files.</li>
+            <li><b>Absolute paths.</b> The folder is named after where the project is, and full of paths inside. Move the checkout or DerivedData and nothing matches.</li>
+            <li><b>Size.</b> 196 MB for an 8-file app, most of it precompiled SDK modules, packed and unpacked on every job, under a 10 GB repository limit with branch-scoped, immutable entries.</li>
+          </ul>
+          <p>
+            Incremental builds answer “has this file changed since last time on this disk?”. A fresh runner has no last
+            time. The question that works across machines is “have these exact inputs been compiled before, anywhere?”.
+          </p>
+        </section>
+
+        <section id="xcode-26" aria-labelledby="xcode-26-title">
+          <h2 id="xcode-26-title">What Xcode 26 changed</h2>
+          <p>
+            Xcode 26 asks exactly that question. With <code>COMPILATION_CACHE_ENABLE_CACHING=YES</code>, each Swift and
+            C-family compile task gets a key computed from its inputs, and its outputs are stored under that key in a
+            content-addressed store. Timestamps and incremental state play no part, so a deleted DerivedData or a branch
+            switched there and back still hits. Each cacheable task prints <code>Cache hit</code> or
+            <code>Cache miss</code> in the build log.
+          </p>
+          <p>
+            On its own the store lives on the local disk, so a fresh runner still has nothing. But Xcode can also ask a
+            cache service over gRPC on a Unix socket (<code>COMPILATION_CACHE_ENABLE_PLUGIN</code>,
+            <code>COMPILATION_CACHE_REMOTE_SERVICE_PATH</code>), and the protocol is open in Apple’s fork of LLVM. Apple
+            ships no shared service. <a href="/guides/xcode-26-compilation-caching/">The compilation caching guide</a>
+            covers the settings and what running such a service yourself takes.
+          </p>
+        </section>
+
+        <section id="built" aria-labelledby="built-title">
+          <h2 id="built-title">What we built on top</h2>
+          <p>
+            Warmbuild is that service, started by one Action step before <code>xcodebuild</code>. The step exports
+            <code>XCODE_XCCONFIG_FILE</code>, so the build command does not change. Getting hits on a fresh runner took
+            more than answering the protocol.
+          </p>
+
+          <h3>A local server and a remote store</h3>
+          <p>
+            A small server on the runner listens on the socket. Xcode makes thousands of lookups per build, so the server
+            answers what it can from its local tier and gathers the rest for 5 ms into one HTTPS batch to the cache, an
+            edge cache in front of Cloudflare R2. Every entry is stored with the objects it names, so a hit is usually one
+            read. Objects travel compressed with zstd, and the client checks each against its SHA-256; a mismatch is a
+            miss. If the service is slow or down, Xcode compiles as it would without a cache, and the build passes.
+          </p>
+
+          <h3>Who writes</h3>
+          <p>
+            Anyone who can write can put a wrong object in everyone’s build, so by default only pushes to a repository’s
+            default branch write. Pull requests and developers’ Macs only read; account admins can change the rules. Runners sign in with the job’s
+            short-lived GitHub OIDC token, so there is no long-lived secret to store.
+          </p>
+
+          <h3>Path maps, so keys match across machines</h3>
+          <p>
+            Keys include paths unless they are mapped. The server writes prefix maps that send the checkout and
+            DerivedData to fixed names, and Xcode’s own maps cover the SDK and toolchain. A pull request, another runner
+            at another checkout path, and a developer’s Mac then compute the same keys the default branch wrote. One
+            limit: Xcode 26’s Swift compiler crashes on remapped source paths, so there Swift files hit only at the
+            checkout path the cache was filled from, which is fixed on hosted runners. Xcode 27 hits from any path.
+          </p>
+
+          <h3>Preload, because lookups wait on each other</h3>
+          <p>
+            A cold runner asks for its entries one after another, as Xcode reaches each task, and waits for every answer.
+            Over the network those waits add up. So each build leaves a list of the entries it used, kept under its
+            repository, and the next fresh runner with the same build name fetches the whole list, with the objects,
+            while Xcode is still planning. A pull request reads its base branch’s list. This needs GitHub OIDC, because
+            the list belongs to a repository; a matrix names each build with the <code>build</code> input.
+          </p>
+
+          <h3>Swift packages come back</h3>
+          <p>
+            A compilation cache serves compiles, not <code>git clone</code>. On a fresh runner, resolving remote Swift
+            packages can take a large share of the job before the first compile starts. Since 1.13.0 the Action saves
+            the <code>SourcePackages</code> folder Xcode resolved into (checkouts and binary artifacts), once per set of
+            pins in the checkout’s <code>Package.resolved</code> files, and restores it before <code>xcodebuild</code>
+            runs. When fetching packages still takes 20 s or more, the job summary says so.
+          </p>
+        </section>
+
+        <section id="results" aria-labelledby="results-title">
+          <h2 id="results-title">What we measured</h2>
+          <p>
+            We wanted a number that answers “what does my CI job get?”, so the benchmark compares two fresh runners. In
+            each round, one fresh runner builds the commit without Warmbuild, as the project does today. A second fills
+            the cache. A third, another job at another checkout path, builds the commit from the remote cache alone, with
+            its Swift packages restored by the Action. Every build starts once the runner has settled after boot. We ran
+            nine rounds on 19 and 21 November 2026:
+          </p>
+          <!--benchmarks:table-->
+          <p class="note">
+            Medians of nine rounds, with the slowest and fastest round in brackets. The speedup is the median of the
+            rounds’ ratios. <code>xcodebuild build</code>, Debug, iOS Simulator, generic destination, code signing off;
+            Xcode 27.2; GitHub-hosted macOS arm64 runners, standard size. Hits count the <code>Cache hit</code> and
+            <code>Cache miss</code> lines, the cacheable Swift and Clang compile tasks.
+          </p>
+          <p>
+            IceCubes went from a median of 484 s to 252 s, and Wikipedia iOS from 517 s to 276 s: 2.2× and 1.9×. Every
+            compile task hit (IceCubes about 2,600 hits per round with at most one miss; Wikipedia 1,938 of 1,938 in
+            seven of nine rounds).
+          </p>
+          <p>
+            The bench also builds NetNewsWire, and it gains far less. Its setup script regenerates a Swift file of
+            secrets with a random salt before every build, so the 58 compiles that depend on it can never hit, here or
+            with any cache. The build is also short, and most of it is work the cache does not serve. Its runs are in
+            the bench repository with the others.
+          </p>
+          <!-- TODO(bench): test runs. When the bench measures `xcodebuild test` (build-for-testing plus the
+               test-result cache) on fresh runners, add a short paragraph here with its medians, rounds and
+               range, and extend ui/content/benchmarks.ts rather than writing figures in this file. -->
+          <!-- TODO(bench): archive builds. When the bench measures `xcodebuild archive` (Release) on fresh
+               runners, add its medians, rounds and range here, from ui/content/benchmarks.ts. -->
+          <p>
+            Test runs and Release archive builds are being measured the same way. We will add them here when the runs
+            are public, not before.
+          </p>
+        </section>
+
+        <section id="limits" aria-labelledby="limits-title">
+          <h2 id="limits-title">What the numbers don’t say</h2>
+          <ul>
+            <li><b>Runners vary.</b> Hosted runners of one type can differ by a factor of two: in one round, the asset catalog step took 35 s on one runner and 80 s on the other. Single rounds scatter widely, which is why we report medians of nine. Read the medians, and expect your own runs to scatter too.</li>
+            <li><b>A check against ourselves.</b> In three rounds the cached runner also built without Warmbuild afterwards, finding warm file-system caches. That order favours the build without Warmbuild, and the ratios came out lower; the bench README lists them.</li>
+            <li><b>Best case.</b> Nothing changed between the build that filled the cache and the one that read it. A pull request that touches widely imported code recompiles everything that depends on it.</li>
+            <li><b>Not everything is compiling.</b> Package resolution, asset catalogs, storyboards, script phases, dependency scanning and linking run every time. With every compile task a hit, the cached IceCubes and Wikipedia builds still took over four minutes; on Wikipedia, that uncached work is most of what is left. With caching on, Xcode’s Swift planning step also takes longer than without it.</li>
+            <li><b>Cold starts.</b> A new Xcode version changes every key, so the first build on it fills the cache again and is slow. So does a project setting that turns caching off for a target (for example <code>SWIFT_ENABLE_EXPLICIT_MODULES = NO</code>); the job summary names such targets.</li>
+          </ul>
+        </section>
+
+        <section id="try" aria-labelledby="try-title">
+          <h2 id="try-title">Try it</h2>
+          <p>Sign in at <a href="/">warmbuild.dev</a>, install the GitHub App on the account that owns the repository, and add one step:</p>
+<pre data-code=".github/workflows/build.yml">
+permissions:
+  id-token: write   # the Action signs in with GitHub&#39;s OIDC token
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - uses: warmbuild/action@v1
+      - run: xcodebuild build -scheme App -destination &#39;generic/platform=iOS Simulator&#39;
+</pre>
+          <p>
+            The first push to the default branch fills the cache; the job summary shows hits, misses and where the
+            minutes went. On a Mac, <code>curl -fsSL https://warmbuild.dev/install.sh | sh</code> sets up the same cache,
+            read-only, for Xcode, <code>xcodebuild</code> and every git worktree. To check our numbers instead,
+            <a href="https://github.com/warmbuild/bench" rel="noopener">the bench repository</a> holds the workflow, the
+            pinned commits and the run IDs, and anyone can run it again.
+          </p>
+          <div class="aside">
+            <p class="label">Set it up</p>
+            <p>Free during the beta. <a href="/docs/ci/">The GitHub Action</a> · <a href="/docs/security/">Security and write rules</a> · <a href="/#pricing">Pricing</a></p>
+          </div>
+        </section>
+
+        <section id="sources" class="sources" aria-labelledby="sources-title">
+          <h2 id="sources-title">Sources</h2>
+          <ol>
+            <li>Warmbuild, <a href="https://github.com/warmbuild/bench" rel="noopener">warmbuild/bench</a>: the workflow, the pinned commits, the results of 19 and 21 November 2026 and their run IDs.</li>
+            <li>Apple, <a href="https://developer.apple.com/documentation/xcode-release-notes/xcode-26-release-notes" rel="noopener">Xcode 26 release notes</a>, “Compilation caching”.</li>
+            <li>swiftlang/llvm-project, <a href="https://github.com/swiftlang/llvm-project/tree/stable/20240723/llvm/lib/RemoteCachingService" rel="noopener">llvm/lib/RemoteCachingService</a>: the cache service protocol.</li>
+            <li>GitHub Docs, <a href="https://docs.github.com/en/actions/reference/runners/github-hosted-runners" rel="noopener">GitHub-hosted runners</a>: each job gets a new VM.</li>
+            <li>The apps: <a href="https://github.com/Dimillian/IceCubesApp" rel="noopener">IceCubes</a>, <a href="https://github.com/wikimedia/wikipedia-ios" rel="noopener">Wikipedia iOS</a>, <a href="https://github.com/Ranchero-Software/NetNewsWire" rel="noopener">NetNewsWire</a>, at the commits in the table.</li>
+            <li>DerivedData measurements: Warmbuild’s <code>fixtures/ios</code> app, Xcode 27.2, 15 November 2026 (<a href="/guides/deriveddata-actions-cache/">the DerivedData guide</a>).</li>
+          </ol>
+        </section>
+
+        <nav class="next" aria-label="More guides">
+          <a href="/guides/xcode-26-compilation-caching/"><b>Xcode 26 compilation caching on GitHub Actions</b><span>Turn it on, and what sharing it takes.</span></a>
+          <a href="/guides/macos-runner-cost/"><b>What macOS runner minutes cost</b><span>GitHub’s rates, worked examples and the levers.</span></a>
+        </nav>
+      </main>
+    </div>
+
+    <!--footer-->
+    <!--icons-->
+  </body>
+</html>

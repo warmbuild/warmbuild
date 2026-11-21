@@ -4,6 +4,8 @@ import { BENCHMARKS, benchmarksHtml, benchmarksText } from "../ui/content/benchm
 import { llmsFullTxt, llmsTxt, sitemapXml } from "../ui/content/landing.ts";
 import { pageMarkdown } from "../ui/content/markdown.ts";
 import { seoHead } from "../ui/content/seo.ts";
+import guide from "../ui/guides/fresh-runner-twice-as-fast/index.html?raw";
+import { renderGuide } from "../ui/guides/render.ts";
 
 const SITE = "https://warmbuild.dev";
 
@@ -110,5 +112,26 @@ describe("agent files", () => {
     expect(html).toContain("the best case for a cache");
     expect(html).toContain("https://github.com/warmbuild/bench");
     expect(`${html}${text}`.toLowerCase()).not.toContain("up to");
+  });
+});
+
+describe("the benchmarks guide", () => {
+  // The bench's same-runner check (three rounds), which the list does not hold.
+  const SAME_RUNNER_CHECK = ["1.7×", "1.0×"];
+
+  it("draws its table from the measured list", () => {
+    expect(guide).toContain("<!--benchmarks:table-->");
+    const table = renderGuide("<!--benchmarks:table-->");
+    for (const bench of BENCHMARKS) expect(table).toContain(bench.commit);
+  });
+
+  it("quotes in its prose only speedups the bench measured", () => {
+    const measured = BENCHMARKS.flatMap(({ speedup }) =>
+      [speedup.median, speedup.min, speedup.max].map((ratio) => `${ratio.toFixed(1)}×`),
+    );
+    const known = [...measured, ...SAME_RUNNER_CHECK];
+    const quoted = guide.match(/\d+\.\d+×/g) ?? [];
+    expect(quoted.filter((figure) => !known.includes(figure))).toEqual([]);
+    expect(guide.toLowerCase()).not.toContain("up to");
   });
 });

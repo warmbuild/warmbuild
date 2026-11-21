@@ -10,6 +10,14 @@ export interface GuidePage {
 
 export const GUIDE_PAGES: ReadonlyArray<GuidePage> = [
   {
+    slug: "fresh-runner-twice-as-fast",
+    title: "How a fresh CI runner builds an iOS app twice as fast",
+    description:
+      "Why fresh runners compile from scratch, what Xcode 26 compilation caching and a remote " +
+      "cache add (path maps, preload, Swift packages), and fresh-runner benchmarks with their " +
+      "method and limits.",
+  },
+  {
     slug: "xcode-26-compilation-caching",
     title: "Xcode 26 compilation caching on GitHub Actions",
     description:
