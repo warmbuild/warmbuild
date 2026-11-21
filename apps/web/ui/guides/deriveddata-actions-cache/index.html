@@ -214,6 +214,12 @@
     xcodebuild build -scheme App -destination &#39;generic/platform=iOS Simulator&#39; \
       -clonedSourcePackagesDirPath SourcePackages
 </pre>
+          <p>
+            Warmbuild’s Action does this on its own: a job that signs in with GitHub OIDC saves the
+            <code>SourcePackages</code> folder Xcode resolved into, once per set of pins, and the next fresh runner gets it
+            back before <code>xcodebuild</code> runs. In a Wikipedia iOS experiment on fresh runners, that cut the work before
+            the first compile from 62–106 s to 40–50 s.
+          </p>
           <h3>Cache compile results by content: Xcode 26 compilation caching</h3>
           <p>
             Compilation caching (<code>COMPILATION_CACHE_ENABLE_CACHING=YES</code>, Xcode 26 and later) keys each compile by the

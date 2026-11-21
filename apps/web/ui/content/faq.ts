@@ -1,6 +1,6 @@
 // The landing page's FAQ. Rendered into the static HTML, into the FAQPage JSON-LD and into
 // /llms-full.txt, so the three always agree. Answers take inline `code` and [text](url).
-import { BENCH_REPO, benchmarksSummary } from "./benchmarks.ts";
+import { BENCH_REPO, benchmarksScope, benchmarksSummary } from "./benchmarks.ts";
 import { COMPARISON, PRICING } from "./pricing.ts";
 import { MCP_URL, SITE, SUPPORT_EMAIL } from "./setup.ts";
 
@@ -59,7 +59,7 @@ export const FAQ: ReadonlyArray<Faq> = [
   {
     id: "faq-self-hosted",
     q: "Does it work on self-hosted runners?",
-    a: "The Action supports them: with `permissions: id-token: write` it signs in with the job's GitHub OIDC token as on hosted runners, and where OIDC is not available it takes a Warmbuild API token in its `token` input (create one in the dashboard's settings). With a token, a fresh runner fetches entries as Xcode asks for them; fetching the last build's entries ahead of Xcode needs OIDC. The runner needs Xcode 26 or later and must run Node 24 actions.",
+    a: "The Action supports them: with `permissions: id-token: write` it signs in with the job's GitHub OIDC token as on hosted runners, and where OIDC is not available it takes a Warmbuild API token in its `token` input (create one in the dashboard's settings). With a token, a fresh runner fetches entries as Xcode asks for them; fetching the last build's entries ahead of Xcode, and restoring its Swift packages, need OIDC. The runner needs Xcode 26 or later and must run Node 24 actions.",
   },
   {
     id: "faq-cocoapods",
@@ -79,7 +79,7 @@ export const FAQ: ReadonlyArray<Faq> = [
   {
     id: "faq-fast",
     q: "How much faster will my builds be?",
-    a: `It depends on how much of a build is compiling and how much a change touches. Measured on public apps, medians of six rounds on GitHub-hosted runners with Xcode 27.2, full builds where nothing changed: ${benchmarksSummary()}. Every compile task hit; the rest of those builds is work the cache does not serve (package resolution, asset catalogs, linking). A pull request that changes widely imported code recompiles what depends on it. [The figures and how they were measured](/#benchmarks), [the bench repository](${BENCH_REPO}).`,
+    a: `It depends on how much of a build is compiling and how much a change touches. Measured on public apps, ${benchmarksScope()}, full builds where nothing changed: ${benchmarksSummary()}. Every compile task hit; the rest of those builds is work the cache does not serve (package resolution, asset catalogs, linking). A pull request that changes widely imported code recompiles what depends on it. [The figures and how they were measured](/#benchmarks), [the bench repository](${BENCH_REPO}).`,
   },
   {
     id: "faq-remove",
