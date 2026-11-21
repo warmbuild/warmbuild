@@ -1,5 +1,10 @@
-/* Warmth: a colour between --cold (compiled) and --warm (from the cache), set by --heat (0-100%). */
-.heat-bar, .hit-rate, .rank-bar[data-heat] { --tint: color-mix(in oklab, var(--warm) var(--heat, 0%), var(--cold)); }
+/* Warmth: one hue from --warm-low (few hits) to --warm (all from the cache), set by --heat
+   (0-100%). A grey low end made the middle of the scale a muddy brown; a single hue that only
+   gains lightness and chroma reads as "more" at a glance. */
+.heat-bar, .hit-rate, .rank-bar[data-heat] {
+  --warm-low: color-mix(in oklab, var(--warm) 28%, var(--surface));
+  --tint: color-mix(in oklab, var(--warm) var(--heat, 0%), var(--warm-low));
+}
 
 /* Figure: the page's one big number. */
 .figure { display: grid; gap: var(--s-2); align-content: start; min-width: 0; }
@@ -32,7 +37,11 @@
 .heat-bar[data-none] { background: var(--cold); }
 .heat-bars .tip-trigger:hover .heat-bar { outline: 1px solid var(--text); outline-offset: 1px; }
 .heat-legend { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); margin-top: var(--s-2); font-size: var(--t-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
-.heat-scale { width: 72px; height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--cold), var(--warm)); }
+.heat-scale {
+  --warm-low: color-mix(in oklab, var(--warm) 28%, var(--surface));
+  width: 72px; height: 6px; border-radius: 3px;
+  background: linear-gradient(to right in oklab, var(--warm-low), var(--warm));
+}
 @media (prefers-reduced-motion: no-preference) {
   .heat-bar { animation: heat-rise 700ms var(--ease) both; }
   .heat-bars > .tip-trigger:nth-child(n + 10) .heat-bar { animation-delay: 60ms; }

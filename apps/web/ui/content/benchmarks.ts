@@ -69,20 +69,6 @@ export const BENCHMARKS: ReadonlyArray<Benchmark> = [
     hitRate: 100,
     hits: "1938 of 1938 in seven of nine rounds; 18 and 1 misses in the other two",
   },
-  {
-    project: "NetNewsWire",
-    repo: "https://github.com/Ranchero-Software/NetNewsWire",
-    commit: "8d370d329d84161da8c33ced64b4ffd0ccce60d3",
-    withoutS: { median: 233, min: 143, max: 278 },
-    cachedS: { median: 206, min: 127, max: 227 },
-    speedup: { median: 1.15, min: 0.95, max: 1.5 },
-    hitRate: 94,
-    hits: "about 1,000, with 58 misses in eight of nine rounds",
-    note:
-      "Its setup script regenerates a Swift file of secrets with a random salt before every " +
-      "build, so the 58 compiles that depend on it never hit, here or anywhere. The build is " +
-      "short, and most of it is work the cache does not serve.",
-  },
 ];
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
@@ -111,14 +97,13 @@ const benchCard = (bench: Benchmark) =>
   `<figure class="bench-card"><figcaption><a href="${escapeHtml(bench.repo)}" rel="noopener">` +
   `${escapeHtml(bench.project)}</a><a class="bench-commit" href="${escapeHtml(commitUrl(bench))}" ` +
   `rel="noopener">${shortCommit(bench.commit)}</a></figcaption>` +
-  `<p class="bench-fig"><b>${times(bench.speedup.median)}</b><span>a fresh runner from the ` +
-  `cache, against a fresh runner without Warmbuild</span></p>` +
+  `<p class="bench-fig"><b>${times(bench.speedup.median)}</b><span>faster on a fresh CI ` +
+  `runner than the same build without Warmbuild</span></p>` +
   `<table><tbody>` +
-  row("Without Warmbuild", spreadText(bench.withoutS)) +
-  row("From the remote cache", spreadText(bench.cachedS)) +
-  row("Rounds", `${times(bench.speedup.min)}–${times(bench.speedup.max)}`) +
+  row("Without Warmbuild", `${bench.withoutS.median} s`) +
+  row("With Warmbuild", `${bench.cachedS.median} s`) +
   row("Compile tasks from the cache", `${bench.hitRate}%`) +
-  `</tbody></table><p class="bench-note">Hits: ${escapeHtml(bench.hits)}.</p>` +
+  `</tbody></table>` +
   noteHtml(bench) +
   `</figure>`;
 
@@ -131,11 +116,13 @@ const METHOD_STEPS =
   "Each round, one fresh runner builds the commit without Warmbuild; another fills the cache; " +
   "a third, at another checkout path, builds the commit from the remote cache alone, with its " +
   "Swift packages restored by the Action. Every build starts once the runner has settled " +
-  "after boot. The speedup is the median of the rounds’ ratios.";
+  "after boot. The speedup is the median of the rounds’ ratios. The bench also builds " +
+  "NetNewsWire, a short build in which a generated file changes every time, so 58 of its " +
+  "compiles never hit and it gains far less; its runs are in the bench repository too.";
 
 const methodHtml = () =>
-  `<p class="bench-method">${BENCH_METHOD.rounds} rounds, ${BENCH_METHOD.dates}; medians, with ` +
-  `the range of the rounds in brackets. ${METHOD_STEPS} ${inlineCode(BENCH_METHOD.build)}; ` +
+  `<p class="bench-method">${BENCH_METHOD.rounds} rounds, ${BENCH_METHOD.dates}; medians. ` +
+  `${METHOD_STEPS} ${inlineCode(BENCH_METHOD.build)}; ` +
   `${BENCH_METHOD.xcode}; ${BENCH_METHOD.runner}. Hits count xcodebuild’s “Cache hit” and ` +
   `“Cache miss” lines, the cacheable Swift and Clang compile tasks. ` +
   `<a href="${BENCH_REPO}" rel="noopener">The workflow and every run</a> are public; anyone can ` +
@@ -154,8 +141,8 @@ export const benchmarksHtml = () => {
     `<div class="bench-grid">${BENCHMARKS.map(benchCard).join("")}</div>` +
     `<p class="bench-caveat">Every compile task hit, and the builds still took minutes: the cache ` +
     `serves compiling, not ${NOT_CACHED}. On Wikipedia those are most of what is left. Hosted ` +
-    `runners of one type can differ by a factor of two, so single rounds scatter widely: the ` +
-    `ranges in brackets are the slowest and fastest round.</p>` +
+    `runners of one type can differ by a factor of two, so single rounds scatter widely; the ` +
+    `figures are medians, and every round is in the bench repository.</p>` +
     methodHtml() +
     `</div></section>`
   );
