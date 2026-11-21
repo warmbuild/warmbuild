@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Changelog · Warmbuild docs</title>
+    <meta name="description" content="What each release of the Action and the CLI changed, and what to do when upgrading." />
+    <link rel="canonical" href="{{SITE}}/docs/changelog/" />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ea580c' d='M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z'/%3E%3C/svg%3E" />
+    <script>try{var t=localStorage.getItem("warmbuild-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+    <script type="module" src="../main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <!--topbar:/docs/-->
+
+    <div class="frame docs">
+      <!--docs-toc:changelog-->
+
+      <main id="main" class="prose">
+        <header class="docs-head">
+          <p class="label">Reference</p>
+          <h1 id="page-title">Changelog</h1>
+        </header>
+        <section id="changelog" aria-labelledby="page-title">
+          <p>
+            The Action (<code>warmbuild/action@v1</code>) and the CLI share one version. <code>@v1</code> moves to each
+            release; <code>warmbuild doctor</code> on a Mac says whether a newer one is out.
+          </p>
+
+          <h2 id="v1-13-0">1.13.0</h2>
+          <p><b>Upgrading:</b> the first build after the upgrade starts with a cold cache. 1.13.0 stores objects
+            compressed, which older clients cannot read, so it keeps them under new keys. The Mac installer now needs
+            Node 22.15 or later.</p>
+          <h3>Fresh runners</h3>
+          <ul>
+            <li><b>Swift packages come back.</b> A job that signs in with GitHub OIDC saves the <code>SourcePackages</code>
+              folder Xcode resolved into, once per set of pins, and the next fresh runner gets it back before
+              <code>xcodebuild</code> runs. New input <code>packages</code>; <code>false</code> turns it off.</li>
+            <li><b>Preload.</b> A fresh runner fetches what the last build of the same name used before Xcode asks for
+              it. A matrix names each build with the new <code>build</code> input. GitHub OIDC only.</li>
+            <li><b>Compressed transfers.</b> Objects travel and are stored compressed with zstd.</li>
+          </ul>
+          <h3>Macs and agents</h3>
+          <ul>
+            <li><code>warmbuild status --json</code>, <code>warmbuild wait</code>, stable exit codes and
+              <code>--quiet</code>, for scripts and coding agents. See <a href="/docs/agents/#scripting">Scripting</a>.</li>
+            <li><code>status</code> shows disk use per worktree and why remote requests failed.</li>
+            <li>The local store is capped at 10 GiB and drops the least recently used files first;
+              <code>warmbuild gc</code> sweeps it now.</li>
+            <li>On APFS, worktrees get clones of one cached copy instead of each keeping its own.</li>
+          </ul>
+          <h3>Tests and the report</h3>
+          <ul>
+            <li>Swift package tests and package builds that already passed are skipped, with their result.</li>
+            <li>The job summary lists failed tests and tests that only passed on retry, says when one also failed on the
+              default branch recently, and gives <code>-only-testing:</code> arguments to rerun them.</li>
+            <li>The job summary’s heading shows the share of compile tasks served from the cache and links the dashboard.</li>
+          </ul>
+          <h3>Fixes</h3>
+          <ul>
+            <li>On Xcode 26, Swift gets no source prefix maps, because its compiler crashes on them. Swift hits on Xcode 26
+              then need the same checkout path; Xcode 27 has no such limit.</li>
+            <li>The preload list belongs to its repository, so one repository’s builds never decide what another’s runners
+              fetch.</li>
+          </ul>
+
+          <h2 id="v1-12">1.12</h2>
+          <p>1.12.0 to 1.12.4, 12–15 November 2026: symbolicated crashes in the CI report; its cacheability audit, package fetch time, environment
+            changes and module advice; slow type-checking in pull requests; the Action moved to
+            <code>warmbuild/action</code>.</p>
+        </section>
+
+        <!--docs-pager:changelog-->
+      </main>
+    </div>
+
+    <!--footer-->
+    <!--icons-->
+  </body>
+</html>

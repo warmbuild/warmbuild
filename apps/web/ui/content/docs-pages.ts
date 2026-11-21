@@ -91,6 +91,13 @@ export const DOCS_PAGES: ReadonlyArray<DocsPage> = [
     sections: ["trouble"],
   },
   {
+    slug: "changelog",
+    title: "Changelog",
+    description: "What each release of the Action and the CLI changed, and what to do when upgrading.",
+    group: "Reference",
+    sections: ["changelog"],
+  },
+  {
     slug: "case-billet",
     title: "Case note: billet",
     description: "One measured iOS app: the build step with and without the cache, hits and tests.",
