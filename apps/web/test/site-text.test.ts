@@ -102,11 +102,11 @@ describe("agent files", () => {
     const html = benchmarksHtml();
     const text = benchmarksText();
     for (const bench of BENCHMARKS) {
-      const cold = `${bench.coldS.median} s (${bench.coldS.min}–${bench.coldS.max})`;
-      expect(html).toContain(cold);
-      expect(text).toContain(cold);
+      const without = `${bench.withoutS.median} s (${bench.withoutS.min}–${bench.withoutS.max})`;
+      expect(html).toContain(without);
+      expect(text).toContain(without);
     }
-    expect(html).toContain("different runners of the same type");
+    expect(html).toContain("can differ by a factor of two");
     expect(html).toContain("the best case for a cache");
     expect(html).toContain("https://github.com/warmbuild/bench");
     expect(`${html}${text}`.toLowerCase()).not.toContain("up to");

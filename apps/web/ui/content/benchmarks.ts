@@ -1,8 +1,10 @@
-// Measured builds of public apps, from the public repository github.com/warmbuild/bench: a cold
-// build on one fresh runner against a second fresh runner served only by the remote cache. The
-// landing page's section, the FAQ and the agent files are rendered from this list; it is left
-// out while the list is empty, so nothing is published before a run backs it. Every figure here
-// is a median over the rounds, with its range: add a project only with its runs.
+// Measured builds of public apps, from the public repository github.com/warmbuild/bench. In each
+// round one fresh runner builds the commit without Warmbuild, and another fresh runner builds it
+// from the remote cache that a third runner filled. Hosted runners of one type differ by up to a
+// factor of two, so single rounds scatter widely; the figures are medians over the rounds, with
+// their range. The landing page's section, the FAQ and the agent files are rendered from this
+// list, and the section is left out while it is empty, so nothing is published before a run backs
+// it: add a project only with its runs.
 
 /** A median over the rounds, with the lowest and highest round. */
 export interface Spread {
@@ -17,29 +19,26 @@ export interface Benchmark {
   readonly repo: string;
   /** The commit that was built, so anyone can build the same thing. */
   readonly commit: string;
-  /** Wall time of `xcodebuild build` on a fresh runner with nothing cached, in seconds. */
-  readonly coldS: Spread;
+  /** `xcodebuild build` without Warmbuild on a fresh runner, in seconds: what it has today. */
+  readonly withoutS: Spread;
   /** The same build on another fresh runner, at another checkout path, from the remote cache. */
-  readonly warmS: Spread;
-  /** The median of the rounds' cold ÷ warm, as the bench reports it. */
-  readonly speedup: number;
-  /** Hits among xcodebuild's "Cache hit" / "Cache miss" lines on the fresh runner, in percent. */
+  readonly cachedS: Spread;
+  /** Each round's without ÷ cached: its median and range. */
+  readonly speedup: Spread;
+  /** Hits among xcodebuild's "Cache hit" / "Cache miss" lines in the cached build, in percent. */
   readonly hitRate: number;
   /** The counts behind the hit rate, as the bench reports them. */
   readonly hits: string;
-  /**
-   * The same build again on the runner that built it cold, DerivedData wiped, served from the
-   * runner's own disk: what the cache gives without the network.
-   */
-  readonly sameRunner: { readonly warmS: number; readonly speedup: number };
+  /** Why this project gains less than the others, when it does. */
+  readonly note?: string;
 }
 
 export const BENCH_REPO = "https://github.com/warmbuild/bench";
 
 /** One method for every project (the bench repository's bench.yml). */
 export const BENCH_METHOD = {
-  rounds: 6,
-  dates: "18–19 November 2026",
+  rounds: 9,
+  dates: "19 and 21 November 2026",
   xcode: "Xcode 27.2",
   runner: "GitHub-hosted macOS arm64 runners, standard size",
   build: "`xcodebuild build`, Debug, iOS Simulator, generic destination, code signing off",
@@ -51,26 +50,38 @@ const NOT_CACHED =
 
 export const BENCHMARKS: ReadonlyArray<Benchmark> = [
   {
-    project: "Wikipedia iOS",
-    repo: "https://github.com/wikimedia/wikipedia-ios",
-    commit: "7fda4f243532999f4919a6c79b6571ce5d4f7fa5",
-    coldS: { median: 578, min: 457, max: 683 },
-    warmS: { median: 388, min: 214, max: 454 },
-    speedup: 1.5,
-    hitRate: 100,
-    hits: "1938 of 1938",
-    sameRunner: { warmS: 228, speedup: 2.5 },
-  },
-  {
     project: "IceCubes",
     repo: "https://github.com/Dimillian/IceCubesApp",
     commit: "98098b9c4b5928f89f338203193c2bf40ab7f38c",
-    coldS: { median: 647, min: 550, max: 759 },
-    warmS: { median: 317, min: 281, max: 370 },
-    speedup: 2,
+    withoutS: { median: 484, min: 312, max: 674 },
+    cachedS: { median: 252, min: 183, max: 301 },
+    speedup: { median: 2.16, min: 1.14, max: 3.68 },
     hitRate: 100,
-    hits: "2609 of 2609 in the last round; the count moves by a few between rounds",
-    sameRunner: { warmS: 254, speedup: 2.5 },
+    hits: "about 2,600 in every round, with at most one miss",
+  },
+  {
+    project: "Wikipedia iOS",
+    repo: "https://github.com/wikimedia/wikipedia-ios",
+    commit: "7fda4f243532999f4919a6c79b6571ce5d4f7fa5",
+    withoutS: { median: 517, min: 330, max: 582 },
+    cachedS: { median: 276, min: 190, max: 326 },
+    speedup: { median: 1.93, min: 1.14, max: 2.77 },
+    hitRate: 100,
+    hits: "1938 of 1938 in seven of nine rounds; 18 and 1 misses in the other two",
+  },
+  {
+    project: "NetNewsWire",
+    repo: "https://github.com/Ranchero-Software/NetNewsWire",
+    commit: "8d370d329d84161da8c33ced64b4ffd0ccce60d3",
+    withoutS: { median: 233, min: 143, max: 278 },
+    cachedS: { median: 206, min: 127, max: 227 },
+    speedup: { median: 1.15, min: 0.95, max: 1.5 },
+    hitRate: 94,
+    hits: "about 1,000, with 58 misses in eight of nine rounds",
+    note:
+      "Its setup script regenerates a Swift file of secrets with a random salt before every " +
+      "build, so the 58 compiles that depend on it never hit, here or anywhere. The build is " +
+      "short, and most of it is work the cache does not serve.",
   },
 ];
 
@@ -83,6 +94,9 @@ const times = (speedup: number) => `${speedup.toFixed(1)}×`;
 
 const spreadText = (spread: Spread) => `${spread.median} s (${spread.min}–${spread.max})`;
 
+const speedupText = (spread: Spread) =>
+  `${times(spread.median)} (${times(spread.min)}–${times(spread.max)})`;
+
 const shortCommit = (commit: string) => commit.slice(0, 7);
 
 const commitUrl = (bench: Benchmark) => `${bench.repo}/commit/${bench.commit}`;
@@ -90,30 +104,42 @@ const commitUrl = (bench: Benchmark) => `${bench.repo}/commit/${bench.commit}`;
 const row = (label: string, value: string) =>
   `<tr><th scope="row">${label}</th><td>${value}</td></tr>`;
 
+const noteHtml = (bench: Benchmark) =>
+  bench.note ? `<p class="bench-note">${inlineCode(bench.note)}</p>` : "";
+
 const benchCard = (bench: Benchmark) =>
   `<figure class="bench-card"><figcaption><a href="${escapeHtml(bench.repo)}" rel="noopener">` +
   `${escapeHtml(bench.project)}</a><a class="bench-commit" href="${escapeHtml(commitUrl(bench))}" ` +
   `rel="noopener">${shortCommit(bench.commit)}</a></figcaption>` +
-  `<p class="bench-fig"><b>${times(bench.speedup)}</b><span>fresh runner from the cache, ` +
-  `against a cold build</span></p>` +
+  `<p class="bench-fig"><b>${times(bench.speedup.median)}</b><span>a fresh runner from the ` +
+  `cache, against a fresh runner without Warmbuild</span></p>` +
   `<table><tbody>` +
-  row("Cold build", spreadText(bench.coldS)) +
-  row("Fresh runner, remote cache", spreadText(bench.warmS)) +
+  row("Without Warmbuild", spreadText(bench.withoutS)) +
+  row("From the remote cache", spreadText(bench.cachedS)) +
+  row("Rounds", `${times(bench.speedup.min)}–${times(bench.speedup.max)}`) +
   row("Compile tasks from the cache", `${bench.hitRate}%`) +
-  row(
-    "Same runner, DerivedData wiped",
-    `${bench.sameRunner.warmS} s · ${times(bench.sameRunner.speedup)}`,
-  ) +
-  `</tbody></table><p class="bench-note">Hits: ${escapeHtml(bench.hits)}.</p></figure>`;
+  `</tbody></table><p class="bench-note">Hits: ${escapeHtml(bench.hits)}.</p>` +
+  noteHtml(bench) +
+  `</figure>`;
+
+/** Rounds, dates and Xcode, for the sentences that quote the figures. */
+export const benchmarksScope = () =>
+  `medians of ${BENCH_METHOD.rounds} rounds, ${BENCH_METHOD.dates}, on GitHub-hosted runners ` +
+  `with ${BENCH_METHOD.xcode}`;
+
+const METHOD_STEPS =
+  "Each round, one fresh runner builds the commit without Warmbuild; another fills the cache; " +
+  "a third, at another checkout path, builds the commit from the remote cache alone, with its " +
+  "Swift packages restored by the Action. Every build starts once the runner has settled " +
+  "after boot. The speedup is the median of the rounds’ ratios.";
 
 const methodHtml = () =>
-  `<p class="bench-method">${BENCH_METHOD.rounds} rounds, ${BENCH_METHOD.dates}; medians, with the ` +
-  `range of the rounds in brackets. Each round builds the commit cold on one runner, then on a ` +
-  `fresh runner at another checkout path from the remote cache alone. ${inlineCode(BENCH_METHOD.build)}; ` +
+  `<p class="bench-method">${BENCH_METHOD.rounds} rounds, ${BENCH_METHOD.dates}; medians, with ` +
+  `the range of the rounds in brackets. ${METHOD_STEPS} ${inlineCode(BENCH_METHOD.build)}; ` +
   `${BENCH_METHOD.xcode}; ${BENCH_METHOD.runner}. Hits count xcodebuild’s “Cache hit” and ` +
   `“Cache miss” lines, the cacheable Swift and Clang compile tasks. ` +
-  `<a href="${BENCH_REPO}" rel="noopener">The workflow and every run</a> are public; anyone can run ` +
-  `it again.</p>`;
+  `<a href="${BENCH_REPO}" rel="noopener">The workflow and every run</a> are public; anyone can ` +
+  `run it again.</p>`;
 
 /** The landing page's section: nothing at all until a measured run is in the list. */
 export const benchmarksHtml = () => {
@@ -121,44 +147,43 @@ export const benchmarksHtml = () => {
   return (
     `<section class="bench" id="benchmarks" aria-labelledby="bench-title"><div class="frame">` +
     `<h2 id="bench-title" class="bench-title">Measured on public apps</h2>` +
-    `<p class="bench-lead">A CI job starts on a fresh runner. Here, one fresh runner built each app ` +
-    `cold and a second one built the same commit from the cache the first had filled. These are ` +
-    `full builds where nothing changed: the best case for a cache. A pull request that touches ` +
-    `widely imported code recompiles what depends on it.</p>` +
+    `<p class="bench-lead">A CI job starts on a fresh runner. Here, one fresh runner built each ` +
+    `app without Warmbuild, and another built the same commit from the cache an earlier runner ` +
+    `had filled. These are full builds where nothing changed: the best case for a cache. A pull ` +
+    `request that touches widely imported code recompiles what depends on it.</p>` +
     `<div class="bench-grid">${BENCHMARKS.map(benchCard).join("")}</div>` +
     `<p class="bench-caveat">Every compile task hit, and the builds still took minutes: the cache ` +
-    `serves compiling, not ${NOT_CACHED}. On Wikipedia those are most of what is left. The two ` +
-    `builds of a round ran on different runners of the same type, and hosted runners differ a lot: ` +
-    `the cold Wikipedia build alone took between 457 and 683 s.</p>` +
+    `serves compiling, not ${NOT_CACHED}. On Wikipedia those are most of what is left. Hosted ` +
+    `runners of one type can differ by a factor of two, so single rounds scatter widely: the ` +
+    `ranges in brackets are the slowest and fastest round.</p>` +
     methodHtml() +
     `</div></section>`
   );
 };
 
 const benchLine = (bench: Benchmark) =>
-  `- ${bench.project} (${bench.repo}, commit ${shortCommit(bench.commit)}): cold build ` +
-  `${spreadText(bench.coldS)}; fresh runner from the remote cache ${spreadText(bench.warmS)}; ` +
-  `${times(bench.speedup)}; ${bench.hitRate}% of compile tasks hit (${bench.hits}). Same runner ` +
-  `with DerivedData wiped: ${bench.sameRunner.warmS} s, ${times(bench.sameRunner.speedup)}.`;
+  `- ${bench.project} (${bench.repo}, commit ${shortCommit(bench.commit)}): without Warmbuild ` +
+  `${spreadText(bench.withoutS)}; a fresh runner from the remote cache ` +
+  `${spreadText(bench.cachedS)}; ${speedupText(bench.speedup)}; ${bench.hitRate}% of compile ` +
+  `tasks hit (${bench.hits}).${bench.note ? ` ${bench.note}` : ""}`;
 
 const methodText = () =>
   `${BENCH_METHOD.rounds} rounds, ${BENCH_METHOD.dates}; medians with the range of the rounds. ` +
-  `A cold build on one fresh runner, then a fresh runner at another checkout path building the ` +
-  `same commit from the remote cache alone; the two are different runners of the same type, and ` +
-  `hosted runners vary a lot. ${BENCH_METHOD.build}; ${BENCH_METHOD.xcode}; ${BENCH_METHOD.runner}. ` +
-  `Full builds where nothing changed, the best case for a cache. The cache does not serve ` +
+  `${METHOD_STEPS} ${BENCH_METHOD.build}; ${BENCH_METHOD.xcode}; ${BENCH_METHOD.runner}. Full ` +
+  `builds where nothing changed, the best case for a cache. The cache does not serve ` +
   `${NOT_CACHED}, so 100% hits is not a tenfold build. Workflow and runs: ${BENCH_REPO}`;
 
 /** The same figures for llms-full.txt; empty while there are none. */
 export const benchmarksText = () => {
   if (BENCHMARKS.length === 0) return "";
-  return `## Measured on public apps\n\n${BENCHMARKS.map(benchLine).join("\n")}\n\n${methodText()}\n\n`;
+  const lines = BENCHMARKS.map(benchLine).join("\n");
+  return `## Measured on public apps\n\n${lines}\n\n${methodText()}\n\n`;
 };
 
 /** One sentence for the FAQ and llms.txt. */
 export const benchmarksSummary = () =>
   BENCHMARKS.map(
     (bench) =>
-      `${bench.project}: ${bench.coldS.median} s cold, ${bench.warmS.median} s on a fresh runner ` +
-      `from the cache (${times(bench.speedup)})`,
+      `${bench.project}: ${bench.withoutS.median} s without Warmbuild, ${bench.cachedS.median} s ` +
+      `on a fresh runner from the cache (${times(bench.speedup.median)})`,
   ).join("; ");
