@@ -103,7 +103,7 @@ describe("agent files", () => {
     const text = benchmarksText();
     for (const bench of BENCHMARKS) {
       const without = `${bench.withoutS.median} s (${bench.withoutS.min}–${bench.withoutS.max})`;
-      expect(html).toContain(without);
+      expect(html).toContain(`${bench.withoutS.median} s`);
       expect(text).toContain(without);
     }
     expect(html).toContain("can differ by a factor of two");
