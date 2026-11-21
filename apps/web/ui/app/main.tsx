@@ -25,6 +25,7 @@ import { Admin } from "./admin.tsx";
 import { call } from "./api.ts";
 import { Problem, useHash, useLoad } from "./hooks.tsx";
 import { CiInsights } from "./ci.tsx";
+import { CiSetup } from "./ci-setup.tsx";
 import { CrashPage } from "./crashes.tsx";
 import { InviteOffer, InviteWaiting } from "./invites.tsx";
 import { Overview } from "./overview.tsx";
@@ -87,6 +88,7 @@ function App() {
         {installed !== null && (
           <Callout tone="success">
             The GitHub App is installed.{current?.status === "pending" && " New accounts wait for approval; you can set everything up meanwhile."}
+            {current && <> Next: <a href={`#/t/${current.id}/setup`}>set up CI</a>, and Warmbuild shows the change for your workflow.</>}
           </Callout>
         )}
         {body}
@@ -162,6 +164,7 @@ function NoTenants({ me }: { readonly me: Me }) {
 
 const TABS = [
   ["overview", "Overview"],
+  ["setup", "Set up CI"],
   ["ci", "CI report"],
   ["team", "Team"],
   ["tokens", "API tokens"],
@@ -208,6 +211,8 @@ function TenantView({ me, tenantId, tab, rest }: { readonly me: Me; readonly ten
         ) : (
           <CiTab tenantId={tenantId} repository={rest.length >= 2 ? rest.slice(0, 2).map(decodeURIComponent).join("/") : undefined} />
         )
+      ) : tab === "setup" ? (
+        <CiSetup tenantId={tenantId} role={role} actionRef={me.actionRef} repository={rest.length >= 2 ? rest.slice(0, 2).map(decodeURIComponent).join("/") : undefined} />
       ) : tab === "team" ? (
         <Team tenantId={tenantId} tenantLogin={t.login} role={role} />
       ) : tab === "tokens" ? (

@@ -1,0 +1,13 @@
+on: push
+permissions: read-all
+jobs:
+  build:
+    runs-on:
+      group: mac-runners
+      labels: macos-15-xlarge
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: warmbuild/action@v1
+      - run: xcodebuild build -scheme App

@@ -1,0 +1,17 @@
+on: [push]
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [macos-14, macos-15, ubuntu-latest]
+        include:
+          - os: macos-15
+            scheme: Widgets
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - run: xcodebuild test -scheme "${{ matrix.scheme || 'App' }}"

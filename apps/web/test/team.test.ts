@@ -24,8 +24,8 @@ const codes = { "code-mona": "gho_mona", "code-erin": "gho_erin", "code-carl": "
 // GitHub as the App sees it through mona's installation.
 const github = {
   repos: new Map([
-    ["mona/app", { fullName: "mona/App", ownerId: "700", private: true }],
-    ["mona/public", { fullName: "mona/public", ownerId: "700", private: false }],
+    ["mona/app", { fullName: "mona/App", ownerId: "700", private: true, defaultBranch: "main" }],
+    ["mona/public", { fullName: "mona/public", ownerId: "700", private: false, defaultBranch: "main" }],
   ]),
   collaborators: new Set(["mona/app:carl", "mona/app:mona"]),
   logins: new Map([["700", "mona"], ["701", "carl"], ["702", "dave"], ["703", "erin"]]),
@@ -37,6 +37,8 @@ const fakeApp = Layer.succeed(GitHubApp, {
   isCollaborator: (_installationId, repository, login) =>
     github.down ? Effect.fail(new GitHubError({ message: "503" })) : Effect.succeed(github.collaborators.has(`${repository.toLowerCase()}:${login}`)),
   loginOf: (_installationId, userId) => (github.down ? Effect.fail(new GitHubError({ message: "503" })) : Effect.succeed(github.logins.get(userId))),
+  repositories: () => Effect.succeed([...github.repos.values()]),
+  workflowFiles: () => Effect.succeed([]),
 });
 const subjects: Array<SubjectStats> = [];
 const stats = Layer.succeed(UsageStats, {

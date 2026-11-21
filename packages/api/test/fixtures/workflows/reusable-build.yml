@@ -1,0 +1,12 @@
+on:
+  workflow_call:
+    inputs:
+      scheme:
+        type: string
+        required: true
+jobs:
+  build:
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild build -scheme ${{ inputs.scheme }}

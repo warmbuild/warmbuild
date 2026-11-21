@@ -1,0 +1,16 @@
+on:
+  workflow_call:
+    inputs:
+      scheme:
+        type: string
+        required: true
+jobs:
+  build:
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: warmbuild/action@v1
+      - run: xcodebuild build -scheme ${{ inputs.scheme }}

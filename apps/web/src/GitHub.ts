@@ -114,7 +114,53 @@ export interface AppRepository {
   readonly fullName: string;
   readonly ownerId: string;
   readonly private: boolean;
+  readonly defaultBranch: string;
 }
+
+export interface WorkflowFile {
+  // From the repository root: `.github/workflows/ios.yml`.
+  readonly path: string;
+  readonly text: string;
+}
+
+// The installation's repositories are listed up to this many pages of 100: more than any account
+// sets up from one screen, and few enough requests for one dashboard load.
+const MAX_REPOSITORY_PAGES = 5;
+// Workflow files read per repository; a repository with more gets the first ones by name.
+const MAX_WORKFLOW_FILES = 30;
+// Larger files are skipped: hand-written workflows are a few KiB, and the plan diffs whole files.
+const MAX_WORKFLOW_BYTES = 256 * 1024;
+const WORKFLOWS_DIRECTORY = ".github/workflows";
+
+const RepositoryJson = Schema.Struct({
+  full_name: Schema.String,
+  private: Schema.Boolean,
+  default_branch: Schema.String,
+  owner: Schema.Struct({ id: Schema.Number }),
+});
+const InstallationRepositoriesJson = Schema.Struct({ repositories: Schema.Array(RepositoryJson) });
+const DirectoryEntryJson = Schema.Struct({
+  type: Schema.String,
+  name: Schema.String,
+  path: Schema.String,
+  size: Schema.Number,
+});
+const DirectoryJson = Schema.Array(DirectoryEntryJson);
+
+const repositoryView = (json: typeof RepositoryJson.Type): AppRepository => ({
+  fullName: json.full_name,
+  ownerId: String(json.owner.id),
+  private: json.private,
+  defaultBranch: json.default_branch,
+});
+
+const isWorkflowEntry = (entry: typeof DirectoryEntryJson.Type) =>
+  entry.type === "file" && /\.ya?ml$/.test(entry.name) && entry.size <= MAX_WORKFLOW_BYTES;
+
+const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
+
+const contentsPath = (repository: string, path: string, ref: string) =>
+  `/repos/${encodePath(repository)}/contents/${encodePath(path)}?ref=${encodeURIComponent(ref)}`;
 
 // What the web Worker asks GitHub as the App, through an account's installation: whether a user
 // may read one of its repositories. Used at `warmbuild login` and by the daily re-check, so no user
@@ -129,6 +175,15 @@ export class GitHubApp extends Context.Service<
     readonly isCollaborator: (installationId: string, repository: string, login: string) => Effect.Effect<boolean, GitHubError>;
     // The user's current login (logins can change; ids do not). Undefined when the user is gone.
     readonly loginOf: (installationId: string, userId: string) => Effect.Effect<string | undefined, GitHubError>;
+    // The repositories the installation can see.
+    readonly repositories: (installationId: string) => Effect.Effect<ReadonlyArray<AppRepository>, GitHubError>;
+    // The files in `.github/workflows` at a ref. Undefined when the App may not read the
+    // repository's contents: a private repository while the App has no Contents permission.
+    readonly workflowFiles: (
+      installationId: string,
+      repository: string,
+      ref: string,
+    ) => Effect.Effect<ReadonlyArray<WorkflowFile> | undefined, GitHubError>;
   }
 >()("warmbuild/GitHubApp") {
   static readonly live = (options: { readonly appId: string; readonly privateKey: string }) => {
@@ -144,19 +199,28 @@ export class GitHubApp extends Context.Service<
       return token;
     };
     const request = async (installationId: string, path: string) => fetch(`https://api.github.com${path}`, { headers: githubHeaders(await tokenFor(installationId)) });
-    const repoPath = (repository: string) => repository.split("/").map(encodeURIComponent).join("/");
+    const readRaw = async (installationId: string, path: string) => {
+      const token = await tokenFor(installationId);
+      const headers = { ...githubHeaders(token), accept: "application/vnd.github.raw+json" };
+      const response = await fetch(`https://api.github.com${path}`, { headers });
+      if (!response.ok) throw new Error(`GitHub contents ${response.status}`);
+      return response.text();
+    };
+    const readWorkflow = async (installationId: string, repository: string, path: string, ref: string) => ({
+      path,
+      text: await readRaw(installationId, contentsPath(repository, path, ref)),
+    });
     return Layer.succeed(GitHubApp, {
       repository: (installationId, repository) =>
         call(async () => {
-          const response = await request(installationId, `/repos/${repoPath(repository)}`);
+          const response = await request(installationId, `/repos/${encodePath(repository)}`);
           if (response.status === 404 || response.status === 403) return undefined;
           if (!response.ok) throw new Error(`GitHub /repos ${response.status}`);
-          const r = (await response.json()) as { full_name: string; private: boolean; owner: { id: number } };
-          return { fullName: r.full_name, ownerId: String(r.owner.id), private: r.private };
+          return repositoryView(Schema.decodeUnknownSync(RepositoryJson)(await response.json()));
         }),
       isCollaborator: (installationId, repository, login) =>
         call(async () => {
-          const response = await request(installationId, `/repos/${repoPath(repository)}/collaborators/${encodeURIComponent(login)}`);
+          const response = await request(installationId, `/repos/${encodePath(repository)}/collaborators/${encodeURIComponent(login)}`);
           if (response.status === 204) return true;
           if (response.status === 404) return false;
           throw new Error(`GitHub collaborator check ${response.status}`);
@@ -168,6 +232,30 @@ export class GitHubApp extends Context.Service<
           if (!response.ok) throw new Error(`GitHub /user ${response.status}`);
           return ((await response.json()) as { login: string }).login;
         }),
+      repositories: (installationId) =>
+        call(async () => {
+          const out: Array<AppRepository> = [];
+          for (let page = 1; page <= MAX_REPOSITORY_PAGES; page++) {
+            const path = `/installation/repositories?per_page=100&page=${page}`;
+            const response = await request(installationId, path);
+            if (!response.ok) throw new Error(`GitHub /installation/repositories ${response.status}`);
+            const body = Schema.decodeUnknownSync(InstallationRepositoriesJson)(await response.json());
+            out.push(...body.repositories.map(repositoryView));
+            if (body.repositories.length < 100) break;
+          }
+          return out;
+        }),
+      workflowFiles: (installationId, repository, ref) =>
+        call(async () => {
+          const response = await request(installationId, contentsPath(repository, WORKFLOWS_DIRECTORY, ref));
+          // 403: no Contents permission on a private repository. 404: no workflows directory.
+          if (response.status === 403) return undefined;
+          if (response.status === 404) return [];
+          if (!response.ok) throw new Error(`GitHub contents ${response.status}`);
+          const entries = Schema.decodeUnknownSync(DirectoryJson)(await response.json());
+          const wanted = entries.filter(isWorkflowEntry).slice(0, MAX_WORKFLOW_FILES);
+          return Promise.all(wanted.map((entry) => readWorkflow(installationId, repository, entry.path, ref)));
+        }),
     });
   };
 
@@ -175,5 +263,7 @@ export class GitHubApp extends Context.Service<
     repository: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
     isCollaborator: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
     loginOf: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
+    repositories: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
+    workflowFiles: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
   });
 }

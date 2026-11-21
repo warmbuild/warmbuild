@@ -12,7 +12,7 @@ export { CopyButton } from "./CopyButton.tsx";
 export { Dialog, useConfirm } from "./Dialog.tsx";
 export { EmptyState } from "./EmptyState.tsx";
 export { GitHubIcon, Icon } from "./Icon.tsx";
-export { Input } from "./Input.tsx";
+export { Input, Textarea } from "./Input.tsx";
 export { Avatar, Menu } from "./Menu.tsx";
 export { Meter, MiniMeter } from "./Meter.tsx";
 export { Figure, FigureRow, HeatBars, HitRate, MiniFigure, RankList, Steps, heat, type HeatBar, type Ranked, type Step } from "./Pulse.tsx";

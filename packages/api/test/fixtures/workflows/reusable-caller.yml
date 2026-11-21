@@ -1,0 +1,10 @@
+on:
+  pull_request:
+jobs:
+  ios:
+    uses: ./.github/workflows/reusable-build.yml
+    with:
+      scheme: App
+    secrets: inherit
+  shared:
+    uses: acme/ci/.github/workflows/swift.yml@main
