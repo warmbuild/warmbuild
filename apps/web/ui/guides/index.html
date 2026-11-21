@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Guides: faster Xcode builds on CI · Warmbuild</title>
-    <meta name="description" content="Guides to Xcode build times and cost on GitHub Actions: Xcode 26 compilation caching, why DerivedData caching fails, macOS runner pricing, and warm builds for coding agents." />
+    <meta name="description" content="Guides to Xcode build times and cost on GitHub Actions: fresh-runner benchmarks, Xcode 26 compilation caching, why DerivedData caching fails, macOS runner pricing, and warm builds for coding agents." />
     <link rel="canonical" href="https://warmbuild.dev/guides/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Warmbuild" />
@@ -23,6 +23,7 @@
         "name": "Warmbuild guides",
         "url": "https://warmbuild.dev/guides/",
         "hasPart": [
+          { "@type": "TechArticle", "headline": "How a fresh CI runner builds an iOS app twice as fast", "url": "https://warmbuild.dev/guides/fresh-runner-twice-as-fast/" },
           { "@type": "TechArticle", "headline": "Xcode 26 compilation caching on GitHub Actions", "url": "https://warmbuild.dev/guides/xcode-26-compilation-caching/" },
           { "@type": "TechArticle", "headline": "Why caching DerivedData with actions/cache doesn’t speed up Xcode builds", "url": "https://warmbuild.dev/guides/deriveddata-actions-cache/" },
           { "@type": "TechArticle", "headline": "What macOS runner minutes cost on GitHub Actions, and how to cut them", "url": "https://warmbuild.dev/guides/macos-runner-cost/" },
@@ -58,6 +59,11 @@
         </section>
 
         <nav class="guides" aria-label="Guides">
+          <a href="/guides/fresh-runner-twice-as-fast/">
+            <small>Benchmarks</small>
+            <b>How a fresh CI runner builds an iOS app twice as fast</b>
+            <span>Why DerivedData caching fails, what Xcode 26 and a remote cache add, and nine measured rounds on public apps, limits included.</span>
+          </a>
           <a href="/guides/xcode-26-compilation-caching/">
             <small>Caching</small>
             <b>Xcode 26 compilation caching on GitHub Actions</b>

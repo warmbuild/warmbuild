@@ -122,6 +122,21 @@ const benchCard = (bench: Benchmark) =>
   noteHtml(bench) +
   `</figure>`;
 
+const tableRow = (bench: Benchmark) =>
+  `<tr><td><a href="${escapeHtml(bench.repo)}" rel="noopener">${escapeHtml(bench.project)}</a> ` +
+  `<a href="${escapeHtml(commitUrl(bench))}" rel="noopener"><code>${shortCommit(bench.commit)}` +
+  `</code></a></td><td>${spreadText(bench.withoutS)}</td><td>${spreadText(bench.cachedS)}</td>` +
+  `<td>${speedupText(bench.speedup)}</td><td>${bench.hitRate}%</td></tr>`;
+
+/** The figures as one table, for the guides that tell how they were measured. */
+export const benchmarksTableHtml = () =>
+  `<div class="card"><div class="tbl-wrap"><table class="tbl">` +
+  `<caption class="sr-only">Fresh-runner builds with and without Warmbuild</caption>` +
+  `<thead><tr><th scope="col">App and commit</th><th scope="col">Without Warmbuild</th>` +
+  `<th scope="col">Fresh runner, remote cache</th><th scope="col">Speedup</th>` +
+  `<th scope="col">Compile tasks hit</th></tr></thead>` +
+  `<tbody>${BENCHMARKS.map(tableRow).join("")}</tbody></table></div></div>`;
+
 /** Rounds, dates and Xcode, for the sentences that quote the figures. */
 export const benchmarksScope = () =>
   `medians of ${BENCH_METHOD.rounds} rounds, ${BENCH_METHOD.dates}, on GitHub-hosted runners ` +
