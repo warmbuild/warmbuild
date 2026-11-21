@@ -146,6 +146,7 @@ describe("package resolution", () => {
     const f = findings([slow, slow]).find((x) => x.kind === "package-fetch")!;
     expect(f.title).toBe("Swift packages take 31 s to fetch in every job");
     expect(f.fix).toContain("actions/cache");
+    expect(f.fix).toContain("Action 1.13");
     expect(f.fix).toContain("-clonedSourcePackagesDirPath SourcePackages");
     // Local packages only (billet: 14 s resolving, most of it Simulator discovery), or fast fetches.
     const local = report({ packages: { resolveMs: 14_000, fetchMs: 0, remotePins: 0 } });

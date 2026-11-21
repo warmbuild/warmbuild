@@ -38,8 +38,13 @@ results run again. The dashboard marks the job on its trend with the hit rate be
 
 The summary also counts compile tasks that could not use the cache (for example,
 `SWIFT_ENABLE_EXPLICIT_MODULES = NO`, which React Native below 0.87 sets on every pod target), with
-the target, the setting or flag and the fix. The dashboard shows the share per job. When fetching
-remote Swift packages takes 20 s or more, it suggests caching `SourcePackages` with `actions/cache`.
+the target, the setting or flag and the fix. The dashboard shows the share per job.
+
+On a fresh runner the Action also brings back the `SourcePackages` folder Xcode resolved into
+(package checkouts and binary artifacts) before `xcodebuild` runs, so packages are not cloned
+again. A job that may write saves it once per set of pins, the checkout's `Package.resolved`
+files. It needs GitHub OIDC; set `packages: false` to turn it off. When fetching remote Swift
+packages still takes 20 s or more, the summary says so and what to do.
 
 Reading result bundles may take `report-budget` seconds (90) in total; what does not fit is skipped
 and named in the summary. A Simulator that is still running keeps the runner's CPUs busy and makes
