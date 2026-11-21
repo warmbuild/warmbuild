@@ -229,7 +229,7 @@ describe("client against the cache API Worker", () => {
     const state = Object.fromEntries(Object.entries(lines("GITHUB_STATE")).map(([k, v]) => [`STATE_${k}`, v]));
     const post = spawnSync(process.execPath, [join(root, "action/post.mjs")], { env: { ...env, ...state }, encoding: "utf8" });
     expect(post.status).toBe(0);
-    expect(readFileSync(files.GITHUB_STEP_SUMMARY!, "utf8")).toContain("### Warmbuild");
+    expect(readFileSync(files.GITHUB_STEP_SUMMARY!, "utf8")).toContain("### [Warmbuild](https://warmbuild.dev/)");
     expect(JSON.parse(readFileSync(lines("GITHUB_OUTPUT").stats!, "utf8")).remoteWrites).toBe(2);
   });
 
