@@ -70,6 +70,7 @@ import { DEFAULT_URL, DEFAULT_WEB } from "./service-urls.ts";
 import { supervise } from "./Supervisor.ts";
 import { devInit, teamMessage, webUrl } from "./TeamCommands.ts";
 import { testCacheCommand } from "./testcache/test-cache-command.ts";
+import { restorePackages, savePackages } from "./package-cache.ts";
 import { environmentTransport, Transport } from "./Transport.ts";
 import { typecheckCommand } from "./typecheck/command.ts";
 import { DEFAULT_XCRUN_BUDGET, Xcrun } from "./xcrun.ts";
@@ -780,6 +781,19 @@ const linkCommand = Command.make("link", { dir: directoryArgument }, (flags) =>
   ),
 );
 
+const restorePackagesCommand = Command.make("restore", { url, workspace }, (flags) =>
+  restorePackages(resolve(flags.workspace), flags.url),
+).pipe(Command.withDescription("Put the saved SourcePackages back before xcodebuild resolves"));
+
+const savePackagesCommand = Command.make("save", { url, workspace }, (flags) =>
+  savePackages(resolve(flags.workspace), flags.url),
+).pipe(Command.withDescription("Save the SourcePackages this job resolved, once per set of pins"));
+
+const packagesCommand = Command.make("packages").pipe(
+  Command.withDescription("The Swift packages a fresh CI runner would resolve again"),
+  Command.withSubcommands([restorePackagesCommand, savePackagesCommand]),
+);
+
 const root = Command.make("warmbuild").pipe(
   Command.withDescription("Warmbuild: a remote compilation cache for Xcode"),
   Command.withSubcommands([
@@ -799,6 +813,7 @@ const root = Command.make("warmbuild").pipe(
     ...analyticsCommands,
     testsCommand,
     testCacheCommand,
+    packagesCommand,
     typecheckCommand,
     flagsCommand,
     daemonCommand,

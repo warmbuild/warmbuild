@@ -146,7 +146,8 @@ const pinsIn = (files: ReadonlyArray<string>) =>
     return read ? pins.size : null;
   });
 
-const resolvedFilesIn = (workspace: string) =>
+// The Package.resolved files the checkout commits, outside vendored directories.
+export const resolvedFilesIn = (workspace: string) =>
   Effect.map(
     outputIfSucceeds("git", ["-C", workspace, "ls-files", "-z", "--", "*Package.resolved"], {
       timeout: GIT_TIMEOUT,
