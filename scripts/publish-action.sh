@@ -34,6 +34,13 @@ if [ "$bundled" != "$version" ]; then
   exit 1
 fi
 
+# The release's notes link its changelog entry, so the entry has to exist first.
+changelog="$root/apps/web/ui/docs/changelog/index.html"
+if ! grep -q "id=\"v${version//./-}\"" "$changelog"; then
+  echo "apps/web/ui/docs/changelog/index.html has no entry id=\"v${version//./-}\"; add it, merge, then publish" >&2
+  exit 1
+fi
+
 pnpm --dir "$root" --filter @warmbuild/client build:action
 # The bundle that ships is the one CI checked: a rebuild that differs from the committed
 # action/client (other dependencies on this machine, a local change) stops here.
@@ -112,7 +119,7 @@ if gh release view "v$version" --repo "$repo" > /dev/null 2>&1; then
   gh release upload "v$version" --repo "$repo" "$assets/warmbuild.mjs" "$assets/warmbuild.mjs.sha256"
 else
   gh release create "v$version" --repo "$repo" --verify-tag --title "v$version" \
-    --notes "Warmbuild v$version (warmbuild $source_sha). Install the CLI on a Mac: see install.sh; the Action: warmbuild/action@$major." \
+    --notes "Warmbuild v$version (warmbuild $source_sha). What changed: https://warmbuild.dev/docs/changelog/#v${version//./-}. Install the CLI on a Mac: see install.sh; the Action: warmbuild/action@$major." \
     "$assets/warmbuild.mjs" "$assets/warmbuild.mjs.sha256"
 fi
 sha256="$(awk '{print $1}' "$assets/warmbuild.mjs.sha256")"
