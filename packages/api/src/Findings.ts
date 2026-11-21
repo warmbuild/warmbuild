@@ -431,7 +431,7 @@ const packageFetch = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
       kind: "package-fetch",
       title: `Swift packages take ${seconds(fetch)} to fetch in every job`,
       detail: `Xcode clones ${plural(pins, "remote package")} before each build (median of ${plural(withRemote.length, "job")}: ${seconds(fetch)} fetching and checking out, ${seconds(resolve)} resolving in all).`,
-      fix: "Cache the clones with actions/cache: path SourcePackages, key from hashFiles('**/Package.resolved') and the Xcode version, restored before xcodebuild, and pass -clonedSourcePackagesDirPath SourcePackages to every xcodebuild call so resolution finds them.",
+      fix: "Warmbuild's Action 1.13 or later brings SourcePackages back on a fresh runner when the job signs in with GitHub OIDC (input packages, on by default) and the checkout commits Package.resolved. With a token, or another CI, cache the clones with actions/cache: path SourcePackages, key from hashFiles('**/Package.resolved') and the Xcode version, restored before xcodebuild, and pass -clonedSourcePackagesDirPath SourcePackages to every xcodebuild call so resolution finds them.",
       saveMs: null,
       items: [],
     },

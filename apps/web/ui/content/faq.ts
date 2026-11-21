@@ -59,7 +59,7 @@ export const FAQ: ReadonlyArray<Faq> = [
   {
     id: "faq-self-hosted",
     q: "Does it work on self-hosted runners?",
-    a: "The Action supports them: with `permissions: id-token: write` it signs in with the job's GitHub OIDC token as on hosted runners, and where OIDC is not available it takes a Warmbuild API token in its `token` input (create one in the dashboard's settings). With a token, a fresh runner fetches entries as Xcode asks for them; fetching the last build's entries ahead of Xcode needs OIDC. The runner needs Xcode 26 or later and must run Node 24 actions.",
+    a: "The Action supports them: with `permissions: id-token: write` it signs in with the job's GitHub OIDC token as on hosted runners, and where OIDC is not available it takes a Warmbuild API token in its `token` input (create one in the dashboard's settings). With a token, a fresh runner fetches entries as Xcode asks for them; fetching the last build's entries ahead of Xcode, and restoring its Swift packages, need OIDC. The runner needs Xcode 26 or later and must run Node 24 actions.",
   },
   {
     id: "faq-cocoapods",
