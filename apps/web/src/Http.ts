@@ -17,6 +17,7 @@ import { markMilestone, recordEvent } from "@warmbuild/backend/Events";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
+import { githubRepositories, repositoryWorkflows } from "./ci-setup.ts";
 import { WebEnv } from "./env.ts";
 import { GitHub, GitHubApp } from "./GitHub.ts";
 import { growth, GrowthSource } from "./Growth.ts";
@@ -80,6 +81,7 @@ const AccountLive = HttpApiBuilder.group(
     const reports = yield* CiReports;
     const team = yield* TeamStore;
     const links = yield* InviteLinks;
+    const app = yield* GitHubApp;
     // The still-active invite link named by this browser's invite cookie (Routes.inviteVisit).
     const inviteOfRequest = Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
@@ -271,6 +273,19 @@ const AccountLive = HttpApiBuilder.group(
           yield* tenantFor(store, yield* CurrentUser, params.tenantId);
           const rows = yield* reports.recent(params.tenantId, query.repository, INSIGHT_JOBS).pipe(Effect.catch(storeDown));
           return Findings.insightsOf(query.repository, rows);
+        }),
+      )
+      .handle("githubRepositories", ({ params }) =>
+        Effect.gen(function* () {
+          const { tenant, role } = yield* tenantFor(store, yield* CurrentUser, params.tenantId);
+          return yield* githubRepositories(tenant, role).pipe(Effect.provideService(GitHubApp, app));
+        }),
+      )
+      .handle("workflows", ({ params, query }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const { tenant, role } = yield* tenantFor(store, user, params.tenantId);
+          return yield* repositoryWorkflows(tenant, { user, role }, query.repository).pipe(Effect.provideService(GitHubApp, app));
         }),
       )
       .handle("crash", ({ params }) =>

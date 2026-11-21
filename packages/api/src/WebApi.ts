@@ -398,6 +398,32 @@ export const NewInvite = Schema.Struct({
 // The link is shown once; Warmbuild keeps only the hash of its code.
 export const CreatedInvite = Schema.Struct({ url: Schema.String, invite: Invite });
 
+// GitHub did not answer, or answered with an error.
+export class GitHubUnavailable extends Schema.TaggedError<GitHubUnavailable>()(
+  "GitHubUnavailable",
+  { message: Schema.String },
+  { httpApiStatus: 502 },
+) {}
+
+// A repository of the account, as its GitHub App installation sees it.
+export const GitHubRepository = Schema.Struct({
+  fullName: Schema.String,
+  private: Schema.Boolean,
+  defaultBranch: Schema.String,
+});
+export type GitHubRepository = typeof GitHubRepository.Type;
+
+// A repository's workflow files on its default branch, for planning the Action's step.
+export const RepositoryWorkflows = Schema.Struct({
+  repository: Schema.String,
+  defaultBranch: Schema.String,
+  // False when the App may not read the files (a private repository while the App has no
+  // Contents permission): the dashboard asks for the workflow to be pasted instead.
+  readable: Schema.Boolean,
+  files: Schema.Array(Schema.Struct({ path: Schema.String, text: Schema.String })),
+});
+export type RepositoryWorkflows = typeof RepositoryWorkflows.Type;
+
 export const Redeemed = Schema.Struct({ tenant: Schema.String, repository: Schema.String, expiresAt: Schema.Number, webUrl: Schema.String });
 
 export interface UserClaims {
@@ -489,6 +515,20 @@ export class AccountGroup extends HttpApiGroup.make("account")
       query: { repository: Schema.String },
       success: Insights,
       error: [NotFound],
+    }),
+    // The account's repositories on GitHub, to choose one to set up CI for. Admins only: the
+    // names of private repositories are not every member's to see.
+    HttpApiEndpoint.get("githubRepositories", "/api/tenants/:tenantId/github/repositories", {
+      params: TenantParams,
+      success: Schema.Array(GitHubRepository),
+      error: [NotFound, Forbidden, GitHubUnavailable],
+    }),
+    // One repository's workflow files, for an admin of the account or a collaborator on it.
+    HttpApiEndpoint.get("workflows", "/api/tenants/:tenantId/github/workflows", {
+      params: TenantParams,
+      query: { repository: Schema.String },
+      success: RepositoryWorkflows,
+      error: [NotFound, GitHubUnavailable],
     }),
     // One crash of one job's report, with its full symbolicated text.
     HttpApiEndpoint.get("crash", "/api/tenants/:tenantId/ci-reports/:reportId/crashes/:index", {

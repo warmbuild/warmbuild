@@ -172,6 +172,25 @@ const crashRows = [
   { id: 1030, createdAt: NOW - 2 * DAY, report: { job: { runId: "9000030", runAttempt: 1, ref: "refs/heads/main", pr: null, sha: "def" }, crashes: [crash] } },
 ];
 
+const previewWorkflows = [
+  {
+    path: ".github/workflows/ios.yml",
+    text: `name: iOS
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild build -scheme App -destination 'generic/platform=iOS Simulator'
+`,
+  },
+  { path: ".github/workflows/lint.yml", text: "on: pull_request\njobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - run: swiftlint\n" },
+];
+
 const insights: Insights = {
   crashes: empty ? [] : crashGroups(crashRows),
   repository: REPO,
@@ -276,6 +295,19 @@ const client = {
     setRules: ({ payload }: P & { payload: { rules: Array<WriteRule> } }) => answer(() => ((rules = [...payload.rules]), { rules })),
     repositories: () => answer(() => (empty ? [] : [{ repository: REPO, reports: 36, lastAt: NOW }, { repository: `acme-ios/${LONG}`, reports: 2, lastAt: NOW - DAY }])),
     insights: () => answer(() => insights, 500),
+    githubRepositories: () =>
+      answer(() => [
+        { fullName: REPO, private: false, defaultBranch: "main" },
+        { fullName: `acme-ios/${LONG}`, private: true, defaultBranch: "develop" },
+      ]),
+    // The public repository's files are readable; the private one's need the Contents permission.
+    workflows: ({ query }: { query: { repository: string } }) =>
+      answer(() => ({
+        repository: query.repository,
+        defaultBranch: query.repository === REPO ? "main" : "develop",
+        readable: query.repository === REPO,
+        files: query.repository === REPO ? previewWorkflows : [],
+      })),
     crash: () => answer(() => ({ repository: REPO, reportId: 1036, index: 0, job: { ...latest.job, runId: "9000036", ref: "refs/pull/1190/merge", pr: 1190 }, crash })),
   },
   admin: {

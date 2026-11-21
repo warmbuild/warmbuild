@@ -1,0 +1,23 @@
+on: [push]
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [macos-14, macos-15, ubuntu-latest]
+        include:
+          - os: macos-15
+            scheme: Widgets
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - uses: warmbuild/action@v1
+        if: runner.os == 'macOS'
+        with:
+          build: ${{ matrix.os }}-${{ matrix.scheme }}
+          workspace: ${{ github.workspace }}/src
+      - run: xcodebuild test -scheme "${{ matrix.scheme || 'App' }}"

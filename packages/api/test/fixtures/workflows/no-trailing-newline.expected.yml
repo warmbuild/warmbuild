@@ -1,0 +1,11 @@
+on: push
+jobs:
+  build:
+    runs-on: macos-15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: warmbuild/action@v1
+      - run: xcodebuild build

@@ -1,0 +1,9 @@
+on: push
+permissions: read-all
+jobs:
+  build:
+    runs-on:
+      group: mac-runners
+      labels: macos-15-xlarge
+    steps:
+      - run: xcodebuild build -scheme App

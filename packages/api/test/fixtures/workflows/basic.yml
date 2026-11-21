@@ -1,0 +1,21 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4 # full history is not needed
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -scheme App -destination 'generic/platform=iOS Simulator' | xcbeautify
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: swiftlint

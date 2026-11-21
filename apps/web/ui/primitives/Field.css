@@ -11,6 +11,7 @@
 }
 .input[data-size="sm"], .select[data-size="sm"] { height: 28px; padding: 0 var(--s-2); font-size: var(--t-sm); }
 .input[data-mono] { font-family: var(--mono); font-size: var(--t-sm); }
+.textarea { height: auto; min-height: 160px; padding: var(--s-2) var(--s-3); resize: vertical; line-height: 1.5; }
 .input::placeholder { color: var(--text-3); }
 .input:hover, .select:hover { border-color: var(--border-strong); }
 .input:focus-visible, .select:focus-visible { outline: none; border-color: var(--text-3); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }

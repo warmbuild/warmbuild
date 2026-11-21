@@ -313,7 +313,18 @@ function GetStarted({ tenant, installUrl, workflow, available }: { readonly tena
             done: tenant.status === "approved",
             body: tenant.status === "approved" ? undefined : "Set up the workflow meanwhile: until the account is approved, builds run without the cache and nothing fails.",
           },
-          { title: "Add the Action to a workflow", body: workflow },
+          {
+            title: "Add the Action to a workflow",
+            body: (
+              <Stack gap={3}>
+                <div>
+                  <LinkButton size="sm" variant="primary" href={`#/t/${tenant.id}/setup`}>Set up CI for a repository</LinkButton>
+                </div>
+                <Text size="sm" tone="muted">Warmbuild reads the repository's workflows and shows the exact change to review and commit. Or add it yourself:</Text>
+                {workflow}
+              </Stack>
+            ),
+          },
           {
             title: "Push to the default branch",
             body: (

@@ -1,5 +1,5 @@
 import "./Field.css";
-import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 
 export interface FieldProps {
   readonly label: ReactNode;
@@ -31,6 +31,27 @@ export function Input({ label, hideLabel, hint, error, width, size = "md", mono,
     <Field label={label} hideLabel={hideLabel} hint={hint} error={error} width={width}>
       {(id, describedBy) => (
         <input id={id} className="input" data-size={size} data-mono={mono ? "" : undefined} aria-invalid={error ? true : undefined} aria-describedby={describedBy} {...rest} />
+      )}
+    </Field>
+  );
+}
+
+export type TextareaProps = FieldProps &
+  TextareaHTMLAttributes<HTMLTextAreaElement> & { readonly mono?: boolean | undefined };
+
+/** A multi-line input in the same field shell, e.g. for pasting a file. */
+export function Textarea({ label, hideLabel, hint, error, width, mono, ...rest }: TextareaProps) {
+  return (
+    <Field label={label} hideLabel={hideLabel} hint={hint} error={error} width={width}>
+      {(id, describedBy) => (
+        <textarea
+          id={id}
+          className="input textarea"
+          data-mono={mono ? "" : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          {...rest}
+        />
       )}
     </Field>
   );
