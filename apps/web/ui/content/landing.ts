@@ -15,6 +15,7 @@ import { FAQ, plain } from "./faq.ts";
 import { GUIDE_PAGES, guidePath } from "./guides.ts";
 import { ENTERPRISE, PLANS, PRICING, PRICING_STATUS } from "./pricing.ts";
 import { esc, inline } from "./render.ts";
+import { savingsHtml } from "./savings.ts";
 import { ldScript } from "./seo.ts";
 import { ACTION_VERSION, MCP_URL, SETUP, SITE, SUPPORT_EMAIL } from "./setup.ts";
 
@@ -40,6 +41,7 @@ const planCard = (p: (typeof PLANS)[number]) =>
 export const pricingHtml = () =>
   (PRICING_STATUS === "final" ? "" : `<p class="price-status"><span class="ex">Proposed</span>Rates are not final yet and may change before billing starts.</p>`) +
   `<ul class="plans">${PLANS.map(planCard).join("")}</ul>` +
+  savingsHtml() +
   `<div class="price-foot">` +
   `<div class="price-incl"><p class="label">On every plan, unlimited</p><ul>${PRICING.included.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` +
   `<div class="price-notes">` +

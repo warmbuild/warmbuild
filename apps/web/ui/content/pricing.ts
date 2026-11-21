@@ -7,6 +7,16 @@
 export type PricingStatus = "proposed" | "final";
 export const PRICING_STATUS: PricingStatus = "proposed";
 
+/** The numbers behind the plans' wording and the savings calculator. */
+export const RATES = {
+  /** Cache downloads the free tier includes each month, in GB. */
+  freeDownloadGb: 200,
+  /** Team plan: dollars per GB downloaded beyond the free allowance. */
+  perGb: 0.05,
+  /** GitHub's standard macOS runner, dollars a minute (the runner anchor's source). */
+  runnerPerMinute: 0.062,
+} as const;
+
 export const PRICING = {
   /** Section headline. */
   headline: "Free for most teams. Half the usual rate after that.",
@@ -20,7 +30,7 @@ export const PRICING = {
   inviteCredit: null as string | null,
   /** What a minute of build time costs, to anchor the value of the cache. */
   runnerAnchor: {
-    text: "GitHub’s standard macOS runner costs $0.062 a minute, so every minute a warm build saves is money too.",
+    text: `GitHub’s standard macOS runner costs $${RATES.runnerPerMinute} a minute, so every minute a warm build saves is money too.`,
     source: "https://docs.github.com/en/billing/reference/actions-runner-pricing",
   },
   /** Free and unlimited on every plan. */
@@ -50,14 +60,14 @@ export const PLANS: ReadonlyArray<Plan> = [
     price: "$0",
     unit: "a month",
     summary: "Every feature, no card.",
-    points: ["200 GB of cache downloads a month", "2M cache requests a month", "50 GB of storage (14-day window)", "Uploads free"],
+    points: [`${RATES.freeDownloadGb} GB of cache downloads a month`, "2M cache requests a month", "50 GB of storage (14-day window)", "Uploads free"],
     cta: { label: "Get started", href: "/app/" },
     ldPrice: "0",
   },
   {
     id: "team",
     name: "Team",
-    price: "$0.05",
+    price: `$${RATES.perGb}`,
     unit: "per GB downloaded",
     summary: "Pay as you go beyond the free allowance.",
     points: [

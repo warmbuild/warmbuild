@@ -5,6 +5,7 @@ import { track } from "../site/track.ts";
 import { playBuildGraph } from "./build-graph.ts";
 import { prefersReducedMotion } from "./motion.ts";
 import { playRequestFlow } from "./request-flow.ts";
+import { bindSavings } from "./savings.ts";
 import { bindAllTabs } from "./tabs.ts";
 import { playTestGraph } from "./test-graph.ts";
 import { playWorktrees } from "./worktrees.ts";
@@ -51,4 +52,6 @@ const showInviteToast = () => {
 if (!prefersReducedMotion()) playDiagrams();
 bindAllTabs();
 trackSignUps();
+const calculator = document.querySelector<HTMLFormElement>("[data-calc]");
+if (calculator) bindSavings(calculator);
 showInviteToast();
