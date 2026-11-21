@@ -375,9 +375,12 @@ h2.display {
   overflow-wrap: normal;
 }
 
+/* What to do with the command is not part of it: the note sits below a rule across the whole
+   box, out of the copyable line's way. */
 .install-note {
-  margin: 0;
-  padding-right: var(--s-3);
+  margin: var(--s-2) calc(-1 * var(--s-1)) calc(-1 * var(--s-3)) calc(-1 * var(--s-4));
+  padding: var(--s-3) var(--s-4);
+  border-top: 1px solid var(--border);
   font-size: var(--t-small);
   line-height: 1.5;
   color: var(--text-3);
@@ -2151,4 +2154,98 @@ h2.display {
 
 .bench-method {
   color: var(--text-3);
+}
+
+/* The savings calculator under the plans (content/savings.ts): inputs on the left, the month's
+   figures on the right, the assumptions below both. */
+.calc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: var(--s-4) var(--s-8);
+  margin-top: var(--s-6);
+  padding: var(--s-6);
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+
+.calc-title {
+  grid-column: 1 / -1;
+  margin: 0;
+  font: 500 20px / 1.2 var(--display);
+  letter-spacing: -0.02em;
+}
+
+.calc-in {
+  display: grid;
+  gap: var(--s-3);
+  align-content: start;
+}
+
+.calc-field {
+  display: grid;
+  gap: var(--s-1);
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+.calc-field input {
+  width: 100%;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: 500 16px / 1.4 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-field input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.calc-outs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-4);
+  margin: 0;
+  align-content: start;
+}
+
+.calc-out dt {
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.calc-out dd {
+  margin: var(--s-1) 0 0;
+  font: 500 28px / 1.1 var(--display);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-out:last-child {
+  grid-column: 1 / -1;
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--border);
+}
+
+.calc-out:last-child dd {
+  color: var(--ember-text);
+}
+
+.calc-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+@media (max-width: 720px) {
+  .calc {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--s-4);
+  }
 }
