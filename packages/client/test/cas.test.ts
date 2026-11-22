@@ -270,6 +270,20 @@ describe("client store", () => {
     );
   });
 
+  it("counts the writes refused for a used-up storage quota", async () => {
+    const store = new FakeStore();
+    store.storageFull = true;
+    await run(client(store, { canWrite: true }), (cas, stats) =>
+      Effect.gen(function* () {
+        yield* cas.put([], text("an object the account has no room for"));
+        yield* cas.flush("5 seconds");
+        expect(stats.snapshot().deniedWrites).toBe(1);
+        expect(stats.snapshot().lostWrites).toBe(1);
+      }),
+    );
+    expect(store.objects.size).toBe(0);
+  });
+
   it("stores an object too small to shrink as it is", async () => {
     const packed = await Effect.runPromise(pack(text("tiny")));
     expect(packed[0]).toBe(Protocol.Packing.Plain);

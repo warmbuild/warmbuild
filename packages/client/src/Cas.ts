@@ -141,6 +141,7 @@ const makeCas = (options: CasOptions) =>
       Effect.sync(() => {
         if (status !== Status.Ok) {
           stats.add("lostWrites");
+          if (status === Status.Denied) stats.add("deniedWrites");
           return false;
         }
         stats.add("remoteWrites");
