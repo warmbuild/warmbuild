@@ -4,7 +4,8 @@ import type { Quota } from "./Tenants.ts";
 
 export interface TenantUsage {
   readonly tenantId: string;
-  // Bytes written in the last 14 days: what the store can hold for the tenant.
+  // Bytes stored in the last 14 days: what the store holds for the tenant, since its lifecycle
+  // rule deletes an object 14 days after it was put. Objects it had already are not counted.
   readonly storageBytes: number;
   // Bytes read and operations since the start of the month (UTC).
   readonly egressBytes: number;
@@ -35,7 +36,7 @@ export class UsageSource extends Context.Service<
           };
           const ds = options.dataset.replace(/[^a-z0-9_]/g, "");
           const storage = await query(
-            `SELECT index1 AS tenant, SUM(_sample_interval * double14) AS bytes FROM ${ds} WHERE blob1 = 'batch' AND timestamp > NOW() - INTERVAL '14' DAY GROUP BY tenant`,
+            `SELECT index1 AS tenant, SUM(_sample_interval * double21) AS bytes FROM ${ds} WHERE blob1 = 'batch' AND timestamp > NOW() - INTERVAL '14' DAY GROUP BY tenant`,
           );
           const month = await query(
             `SELECT index1 AS tenant, SUM(_sample_interval * double15) AS egress, SUM(_sample_interval * double1) AS ops FROM ${ds} WHERE blob1 = 'batch' AND timestamp >= toStartOfMonth(NOW()) GROUP BY tenant`,

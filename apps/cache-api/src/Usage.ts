@@ -36,6 +36,9 @@ export const Counters = [
   "durationMs",
   "denied",
   "invalid",
+  // Bytes the store kept: bytesIn without the objects it had already, which the storage quota
+  // counts. Appended last, so the positions above keep their meaning in older rows.
+  "bytesStored",
 ] as const;
 export type Counter = (typeof Counters)[number];
 
