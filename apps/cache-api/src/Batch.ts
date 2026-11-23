@@ -53,7 +53,7 @@ export const runBatch = (
         [
           "ops", "objectGets", "objectHits", "objectPuts", "kvGets", "kvHits", "kvPuts", "bundleGets", "bundleHits",
           "bundlePuts", "r2Reads", "r2Writes", "edgeHits", "bytesIn", "bytesOut", "hits", "misses", "durationMs",
-          "denied", "invalid", "bytesStored",
+          "denied", "invalid",
         ] as const
       ).map((c) => [c, 0]),
     ) as Record<Counter, number>;
@@ -82,10 +82,12 @@ export const runBatch = (
     const listKey = (key: Uint8Array) =>
       Effect.map(listHex(session.repository, key), Protocol.fromHex);
 
-    // A write that reached R2, as opposed to an object the store had already.
+    // A write that reached R2, as opposed to an object the store had already. A batch's bytesIn
+    // counts only these: it is what the storage quota sums (a build row's bytesIn is the
+    // client's upload, which the dashboard shows).
     const stored = (body: Uint8Array) => {
       counters.r2Writes++;
-      counters.bytesStored += body.length;
+      counters.bytesIn += body.length;
     };
 
     const one = ({ op, key, body }: Protocol.BatchOp) =>
@@ -100,7 +102,6 @@ export const runBatch = (
             counters.denied++;
             return Protocol.result(Status.Denied);
           }
-          counters.bytesIn += body.length;
         }
         switch (op) {
           case Op.GetObject:

@@ -2,6 +2,7 @@ import { Protocol } from "@warmbuild/api";
 import { signJson } from "@warmbuild/backend/crypto";
 import { beforeAll, describe, expect, it } from "@effect/vitest";
 import { DefaultBranch } from "../src/GitHub.ts";
+import { Counters } from "../src/Usage.ts";
 import {
   batch,
   exchange,
@@ -152,6 +153,10 @@ describe("batch", () => {
     expect(last.counters.bundleHits).toBe(1);
   });
 
+  it("fits a usage row's counters in Analytics Engine's 20 doubles", () => {
+    expect(Counters.length).toBeLessThanOrEqual(20);
+  });
+
   it("counts toward storage only the bytes it stores", async () => {
     const { app, events } = makeTestApp();
     const { token } = await session(app);
@@ -160,8 +165,7 @@ describe("batch", () => {
     await batch(app, token, [put]);
     await batch(app, token, [put]);
     const batches = events.filter((e) => e.kind === "batch");
-    expect(batches.map((e) => e.counters.bytesIn)).toEqual([a.bytes.length, a.bytes.length]);
-    expect(batches.map((e) => e.counters.bytesStored)).toEqual([a.bytes.length, 0]);
+    expect(batches.map((e) => e.counters.bytesIn)).toEqual([a.bytes.length, 0]);
   });
 
   it("refuses an object whose bytes do not hash to its id", async () => {

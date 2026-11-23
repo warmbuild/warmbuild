@@ -36,7 +36,7 @@ export class UsageSource extends Context.Service<
           };
           const ds = options.dataset.replace(/[^a-z0-9_]/g, "");
           const storage = await query(
-            `SELECT index1 AS tenant, SUM(_sample_interval * double21) AS bytes FROM ${ds} WHERE blob1 = 'batch' AND timestamp > NOW() - INTERVAL '14' DAY GROUP BY tenant`,
+            `SELECT index1 AS tenant, SUM(_sample_interval * double14) AS bytes FROM ${ds} WHERE blob1 = 'batch' AND timestamp > NOW() - INTERVAL '14' DAY GROUP BY tenant`,
           );
           const month = await query(
             `SELECT index1 AS tenant, SUM(_sample_interval * double15) AS egress, SUM(_sample_interval * double1) AS ops FROM ${ds} WHERE blob1 = 'batch' AND timestamp >= toStartOfMonth(NOW()) GROUP BY tenant`,

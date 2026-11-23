@@ -175,14 +175,15 @@ pool (`open-source` when the OIDC token's `repository_visibility` is `public`, e
 empty on rows written before the column existed).
 Doubles, in order: ops, objectGets, objectHits, objectPuts, kvGets, kvHits, kvPuts, bundleGets,
 bundleHits, bundlePuts, r2Reads, r2Writes, edgeHits, bytesIn, bytesOut, hits, misses, durationMs,
-denied, invalid, bytesStored (bytesIn without the objects the store had already; 0 on rows
-written before the column existed). R2 reads per build = sum of `r2Reads` over rows with that build.
+denied, invalid. On a batch row, bytesIn is the bytes the store kept, without objects it had
+already (rows before 23 November 2026 count every write); on a build row, the client's upload.
+Analytics Engine takes at most 20 doubles, so there is no room for a new column. R2 reads per build = sum of `r2Reads` over rows with that build.
 
 ## Quotas
 
 `sweepQuotas` (`packages/backend/src/QuotaSweep.ts`) reads the usage dataset through Analytics
-Engine's SQL API: bytes stored in the last 14 days (storage, `bytesStored`: a write of an object
-the store has already costs nothing), bytes read and operations since the
+Engine's SQL API: bytes stored in the last 14 days (storage, batch rows' `bytesIn`: a write of an
+object the store has already costs nothing), bytes read and operations since the
 start of the month (egress, ops). It writes them to `tenants.usage_*` and sets `over_quota`.
 Egress or ops over quota stop the tenant's cache (429), storage stops only its writes. It runs from
 a cron trigger on the web Worker and needs an Analytics read token.
