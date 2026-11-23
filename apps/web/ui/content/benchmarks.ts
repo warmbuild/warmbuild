@@ -127,21 +127,62 @@ export const benchmarksScope = () =>
   `medians of ${BENCH_METHOD.rounds} rounds, ${BENCH_METHOD.dates}, on GitHub-hosted runners ` +
   `with ${BENCH_METHOD.xcode}`;
 
-const METHOD_STEPS =
+/** What each round's three runners do. */
+const METHOD_RUNNERS =
   "Each round, one fresh runner builds the commit without Warmbuild; another fills the cache; " +
   "a third, at another checkout path, builds the commit from the remote cache alone, with its " +
   "Swift packages restored by the Action. Every build starts once the runner has settled " +
-  "after boot. The speedup is the median of the rounds’ ratios. The bench also builds " +
-  "NetNewsWire, a short build in which a generated file changes every time, so 58 of its " +
-  "compiles never hit and it gains far less; its runs are in the bench repository too.";
+  "after boot.";
 
+const METHOD_SPEEDUP = "The speedup is the median of the rounds’ ratios.";
+
+const METHOD_NETNEWSWIRE =
+  "The bench also builds NetNewsWire, a short build in which a generated file changes every " +
+  "time, so 58 of its compiles never hit and it gains far less; its runs are in the bench " +
+  "repository too.";
+
+const METHOD_STEPS = `${METHOD_RUNNERS} ${METHOD_SPEEDUP} ${METHOD_NETNEWSWIRE}`;
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+const methodItem = (label: string, html: string) => `<li><b>${label}</b> ${html}</li>`;
+
+/** The method as a list under a closed "How we measured", so the section reads as its figures. */
 const methodHtml = () =>
-  `<p class="bench-method">${BENCH_METHOD.rounds} rounds, ${BENCH_METHOD.dates}; medians. ` +
-  `${METHOD_STEPS} ${inlineCode(BENCH_METHOD.build)}; ` +
-  `${BENCH_METHOD.xcode}; ${BENCH_METHOD.runner}. Hits count xcodebuild’s “Cache hit” and ` +
-  `“Cache miss” lines, the cacheable Swift and Clang compile tasks. ` +
-  `<a href="${BENCH_REPO}" rel="noopener">The workflow and every run</a> are public; anyone can ` +
-  `run it again.</p>`;
+  `<details class="bench-method"><summary>How we measured</summary><ul>` +
+  methodItem(
+    "Rounds.",
+    `${BENCH_METHOD.rounds} rounds, ${BENCH_METHOD.dates}. The figures are medians. ` +
+      METHOD_SPEEDUP,
+  ) +
+  methodItem("Runners.", METHOD_RUNNERS) +
+  methodItem(
+    "Build.",
+    `${inlineCode(BENCH_METHOD.build)}; ${BENCH_METHOD.xcode}; ${BENCH_METHOD.runner}.`,
+  ) +
+  methodItem(
+    "Hits.",
+    "xcodebuild’s “Cache hit” and “Cache miss” lines, the cacheable Swift and Clang compile " +
+      "tasks.",
+  ) +
+  methodItem(
+    "Not cached.",
+    `${capitalize(NOT_CACHED)}. On Wikipedia those are most of ` +
+      "what is left.",
+  ) +
+  methodItem(
+    "Spread.",
+    "Hosted runners of one type can differ by a factor of two, so single rounds scatter widely.",
+  ) +
+  methodItem("NetNewsWire.", METHOD_NETNEWSWIRE) +
+  `</ul><p><a href="${BENCH_REPO}" rel="noopener">The workflow and every run</a> are public; ` +
+  `anyone can run it again.</p></details>`;
+
+/** The one thing to take from the cards, before the method. */
+const takeawayHtml = () =>
+  `<p class="bench-takeaway">Every compile task hit, and the builds still took minutes: the ` +
+  `cache serves compiling, not the rest of the build. Each figure is the median of ` +
+  `${BENCH_METHOD.rounds} rounds.</p>`;
 
 /** The landing page's section: nothing at all until a measured run is in the list. */
 export const benchmarksHtml = () => {
@@ -154,10 +195,7 @@ export const benchmarksHtml = () => {
     `had filled. These are full builds where nothing changed: the best case for a cache. A pull ` +
     `request that touches widely imported code recompiles what depends on it.</p>` +
     `<div class="bench-grid">${BENCHMARKS.map(benchCard).join("")}</div>` +
-    `<p class="bench-caveat">Every compile task hit, and the builds still took minutes: the cache ` +
-    `serves compiling, not ${NOT_CACHED}. On Wikipedia those are most of what is left. Hosted ` +
-    `runners of one type can differ by a factor of two, so single rounds scatter widely; the ` +
-    `figures are medians, and every round is in the bench repository.</p>` +
+    takeawayHtml() +
     methodHtml() +
     `</div></section>`
   );

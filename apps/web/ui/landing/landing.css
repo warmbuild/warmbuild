@@ -341,13 +341,16 @@ h2.display {
   container-type: inline-size;
 }
 
+/* One rhythm in every panel: the tab row, then the line and the note, each with 12px above and
+   below its content and text starting 16px in, like the tab labels. Where one command wraps
+   (the Mac one on a phone), the line's row takes the extra height and centres the others'
+   command in it, so no panel ends in an empty strip under its note. */
 .install-panel {
   grid-area: 2 / 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
   min-width: 0;
-  gap: var(--s-2);
-  padding: var(--s-3) var(--s-1) var(--s-3) var(--s-4);
 }
 
 .install-panel[hidden] {
@@ -357,18 +360,31 @@ h2.display {
 }
 
 /* The longest command (46 characters of Martian Mono, about 0.67em each, plus 6% for macOS's
-   wider rendering) fits on one line beside the prompt and the copy button (about 72px): the
-   text shrinks with the box down to 11px, and below that it wraps at its spaces rather than
-   being cut off. */
+   wider rendering) fits on one line beside the prompt, the copy button, their gaps and the
+   line's padding (about 76px): the text shrinks with the box down to 11px, and below that it
+   wraps at its spaces rather than being cut off. */
 .install-line {
   display: flex;
   align-items: center;
-  gap: var(--s-3);
-  font: 400 clamp(11px, (100cqi - 72px) / 32.7, 12.5px) / 1.5 var(--mono);
+  gap: var(--s-2);
+  /* 8px on the right, plus the 28px button's own 7px around its icon, puts the icon 15px from
+     the edge: level with the 16px the text keeps on the left. */
+  padding: var(--s-3) var(--s-2) var(--s-3) var(--s-4);
+  font: 400 clamp(11px, (100cqi - 76px) / 32.7, 12.5px) / 1.5 var(--mono);
 }
 
 /* Beside the button "Copied" would cover the end of the command, so here it sits above, and the
    command itself flashes the way a selection does. */
+/* The prompt and the command share a baseline, so a wrapped command keeps the prompt on its first
+   line while the pair stays centred against the copy button. */
+.install-text {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
 .install-copy[data-done]::after {
   right: 50%;
   top: auto;
@@ -381,12 +397,18 @@ h2.display {
 }
 
 @keyframes install-copied {
-  0% { background: color-mix(in srgb, var(--success) 22%, transparent); }
-  100% { background: transparent; }
+  0% {
+    background: color-mix(in srgb, var(--success) 22%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .install-line:has([data-done="ok"]) .install-cmd { animation: none; }
+  .install-line:has([data-done="ok"]) .install-cmd {
+    animation: none;
+  }
 }
 
 .install-prompt {
@@ -407,7 +429,7 @@ h2.display {
 /* What to do with the command is not part of it: the note sits below a rule across the whole
    box, out of the copyable line's way. */
 .install-note {
-  margin: var(--s-2) calc(-1 * var(--s-1)) calc(-1 * var(--s-3)) calc(-1 * var(--s-4));
+  margin: 0;
   padding: var(--s-3) var(--s-4);
   border-top: 1px solid var(--border);
   font-size: var(--t-small);
@@ -2173,16 +2195,69 @@ h2.display {
   padding: var(--s-3) var(--s-4) var(--s-4);
 }
 
-.bench-caveat,
-.bench-method {
-  max-width: 72ch;
+.bench-takeaway {
+  max-width: 62ch;
   margin: 0;
-  font-size: var(--t-small);
   color: var(--text-2);
 }
 
+/* The method, closed under the takeaway: a summary row in the FAQ's +/− style, then one short
+   labelled line per fact. */
 .bench-method {
+  max-width: 72ch;
+  border-block: 1px solid var(--border);
+  font-size: var(--t-small);
   color: var(--text-3);
+}
+
+.bench-method summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: var(--s-3) 0;
+  font-weight: 500;
+  color: var(--text-2);
+  cursor: pointer;
+  list-style: none;
+}
+
+.bench-method summary::-webkit-details-marker {
+  display: none;
+}
+
+.bench-method summary::after {
+  content: "+";
+  font: 400 16px / 1 var(--mono);
+  color: var(--text-3);
+}
+
+.bench-method[open] summary::after {
+  content: "−";
+  color: var(--ember);
+}
+
+.bench-method summary:hover {
+  color: var(--text);
+}
+
+.bench-method ul {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0 0 var(--s-3);
+  list-style: none;
+}
+
+.bench-method li b {
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.bench-method p {
+  margin: 0;
+  padding: var(--s-3) 0;
+  border-top: 1px solid var(--border);
 }
 
 /* The savings calculator under the plans (content/savings.ts): inputs on the left, the month's
