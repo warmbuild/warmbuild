@@ -70,6 +70,10 @@ describe("the checkup report", () => {
     }
     expect(html).toContain("the best case for a cache");
     expect(html).toContain("unknown until the Action’s CI report runs");
+    expect(html).toContain("405 s of 431 s (94%)");
+    expect(html).toContain("362 s of 569 s (64%, approximate)");
+    expect(html).toContain("took 153 s instead of 431 s");
+    expect(html).toContain("actions/runs/45091480878");
     expect(html).toContain("public repository: the minutes are time spent waiting");
   });
 

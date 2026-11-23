@@ -151,8 +151,15 @@
             the workflow and every run are in
             <a href="https://github.com/warmbuild/bench" rel="noopener">warmbuild/bench</a>). Those
             were full builds where nothing changed, the best case for a cache. Test steps compile
-            the test targets too, which the cache serves, but how much of a test step is compiling
-            is unknown until the Action’s CI report runs on your jobs.
+            the test targets too, which the cache serves; how much of yours is compiling is unknown
+            until the Action’s CI report runs on your jobs. What we have seen on one GitHub runner:
+            compiling took 405 s of Orchard’s 431 s test step (94%) and 362 s of Snapzy’s 569 s
+            (64%, approximate, as some of its tests failed there), and with Warmbuild warm Orchard’s
+            whole test step took 153 s instead of 431 s (<a
+              href="https://github.com/warmbuild/bench/actions/runs/45091480878"
+              rel="noopener"
+              >the run</a
+            >).
           </p>
         </section>
 

@@ -4,7 +4,13 @@
 import type { Checkup } from "@warmbuild/api/ci-checkup";
 import type { CheckupFailure } from "@warmbuild/api/ci-checkup-fetch";
 import { CATEGORY_LABELS } from "@warmbuild/api/step-category";
-import { BENCH_METHOD, BENCH_REPO } from "../content/benchmarks.ts";
+import {
+  BENCH_METHOD,
+  BENCH_REPO,
+  TEST_COMPILE_RUN,
+  TEST_COMPILE_SHARES,
+  TEST_STEP_WARM,
+} from "../content/benchmarks.ts";
 
 type Report = NonNullable<Checkup>;
 
@@ -215,8 +221,23 @@ const testEstimate = (report: Report) => {
   if (minutes === 0) return "";
   return (
     `<p><b>Test steps: ${count(minutes)} min a week.</b> They compile the test targets too, ` +
-    `which the cache serves, but how much of them is compiling is unknown until the Action’s ` +
-    `CI report runs on your jobs.</p>`
+    `which the cache serves. How much of yours is compiling is unknown until the Action’s ` +
+    `CI report runs on your jobs. ${testCompileSeen()}</p>`
+  );
+};
+
+const compileShare = (seen: (typeof TEST_COMPILE_SHARES)[number]) =>
+  `${seen.project} ${seen.compileSec} s of ${seen.testStepSec} s ` +
+  `(${percent(seen.compileSec / seen.testStepSec)}${"approximate" in seen ? ", approximate" : ""})`;
+
+/** What one bench run measured of test steps: an example, never a figure for this repository. */
+const testCompileSeen = () => {
+  const warm = TEST_STEP_WARM;
+  return (
+    `What we have seen: compiling took ${TEST_COMPILE_SHARES.map(compileShare).join(" and ")} ` +
+    `of a test step on one GitHub runner, and with Warmbuild warm ${warm.project}’s whole test ` +
+    `step took ${warm.warmSec} s instead of ${warm.coldSec} s ` +
+    `(<a href="${TEST_COMPILE_RUN}" rel="noopener">the run</a>).`
   );
 };
 

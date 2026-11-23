@@ -9,7 +9,13 @@ import {
   CheckupError,
   fetchCheckupData,
 } from "@warmbuild/api/ci-checkup-fetch";
-import { BENCH_REPO, BENCHMARKS } from "@warmbuild/web/benchmarks";
+import {
+  BENCH_REPO,
+  BENCHMARKS,
+  TEST_COMPILE_RUN,
+  TEST_COMPILE_SHARES,
+  TEST_STEP_WARM,
+} from "@warmbuild/web/benchmarks";
 import { Effect, Schema } from "effect";
 import { Tool } from "effect/ai";
 import { ToolError } from "./Access.ts";
@@ -31,7 +37,8 @@ export const CiCheckup = Tool.make("ci_checkup", {
     "checkout, Xcode select, dependencies, build, test, lint, upload, other), the 10 slowest " +
     "steps with median and p90 seconds, time to feedback on pull requests, re-attempted runs, " +
     "failures by kind of step, and what Warmbuild's measured fresh-runner speedups would mean " +
-    "for build steps (test steps: unknown until the Action's CI report runs).",
+    "for build steps (test steps: unknown for this repository until the Action's CI report " +
+    "runs; testCompileSeen lists what one bench run measured on two other projects).",
   parameters: Schema.Struct({
     repository: Schema.String.annotate({ description: "Public GitHub repository, owner/name" }),
   }),
@@ -86,6 +93,12 @@ export const runCiCheckup = ({ repository }: { readonly repository: string }) =>
     }
     return {
       ...report,
+      testCompileSeen: {
+        note: "Measured on other projects, not this repository.",
+        run: TEST_COMPILE_RUN,
+        shares: TEST_COMPILE_SHARES,
+        warmTestStep: TEST_STEP_WARM,
+      },
       sources: { prices: PRICE_SOURCE, benchmarks: BENCH_REPO },
       page: `https://warmbuild.dev/checkup/?repo=${report.repository}`,
     };
