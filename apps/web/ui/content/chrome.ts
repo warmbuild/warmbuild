@@ -18,11 +18,13 @@ const LOGO = '<a class="logo" href="/" aria-label="Warmbuild home"><svg viewBox=
 export const topbar = (path: string) => {
   const docs = path.startsWith("/docs");
   const guides = path.startsWith("/guides");
+  const checkup = path.startsWith("/checkup");
   const next = path === "/" ? "" : `?next=${encodeURIComponent(path)}`;
   return (
     `<header class="top"><div class="frame top-in">${LOGO}` +
     `<nav class="top-links" aria-label="Site"><a href="/docs/"${docs ? ' aria-current="page"' : ""}>Docs</a>` +
     `<a class="top-wide" href="/guides/"${guides ? ' aria-current="page"' : ""}>Guides</a>` +
+    `<a class="top-wide" href="/checkup/"${checkup ? ' aria-current="page"' : ""}>CI checkup</a>` +
     `<a class="top-wide" href="/#pricing">Pricing</a>` +
     `<a class="top-gh" href="${GITHUB}" rel="noopener">GitHub</a></nav>` +
     `<div class="top-side">` +
@@ -61,6 +63,7 @@ export const footer = () =>
   ]) +
   col("Resources", [
     ["Guides", "/guides/"],
+    ["CI checkup", "/checkup/"],
     ["Dashboard", "/app/"],
     ["GitHub", GITHUB],
     ["Install script", "/install.sh"],

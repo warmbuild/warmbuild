@@ -44,6 +44,20 @@ export const BENCH_METHOD = {
   build: "`xcodebuild build`, Debug, iOS Simulator, generic destination, code signing off",
 } as const;
 
+/**
+ * How much of an `xcodebuild test` step is compiling, seen on two projects: build-for-testing,
+ * then test-without-building, on one GitHub runner without Warmbuild. What we have seen, not a
+ * figure for any other repository.
+ */
+export const TEST_COMPILE_RUN = "https://github.com/warmbuild/bench/actions/runs/45091480878";
+export const TEST_COMPILE_SHARES = [
+  { project: "Orchard", compileSec: 405, testStepSec: 431 },
+  // Some of Snapzy's tests failed on the runner, so its test time is approximate.
+  { project: "Snapzy", compileSec: 362, testStepSec: 569, approximate: true },
+] as const;
+/** Orchard's whole test step with Warmbuild warm on the same runner, against 431 s cold. */
+export const TEST_STEP_WARM = { project: "Orchard", coldSec: 431, warmSec: 153 } as const;
+
 /** Build work the compilation cache does not serve: why every hit is not a tenfold build. */
 const NOT_CACHED =
   "package resolution, asset catalogs, storyboards, script phases, dependency scanning and linking";

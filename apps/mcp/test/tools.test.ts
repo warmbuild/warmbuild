@@ -37,11 +37,11 @@ const session = async (user: McpUser) => {
 };
 
 describe("the MCP endpoint", () => {
-  it("lists six read-only tools", async () => {
+  it("lists seven read-only tools", async () => {
     const s = await session(bob);
     expect(s.info.serverInfo.name).toBe("warmbuild");
     const list = (await readRpc(await s.rpc("tools/list"))).result.tools as Array<{ name: string; annotations: Record<string, boolean> }>;
-    expect(list.map((t) => t.name).sort()).toEqual(["build_insights", "latest_ci_report", "list_repositories", "pr_test_selection", "tests", "why_cache_miss"]);
+    expect(list.map((t) => t.name).sort()).toEqual(["build_insights", "ci_checkup", "latest_ci_report", "list_repositories", "pr_test_selection", "tests", "why_cache_miss"]);
     for (const t of list) expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
   });
 
@@ -53,6 +53,15 @@ describe("the MCP endpoint", () => {
 });
 
 describe("tools", () => {
+  it("ci_checkup: reads GitHub, outside Warmbuild, and turns a bad name into a tool error", async () => {
+    const s = await session(bob);
+    const list = (await readRpc(await s.rpc("tools/list"))).result.tools as Array<{ name: string; annotations: Record<string, boolean> }>;
+    expect(list.find((t) => t.name === "ci_checkup")?.annotations).toMatchObject({ readOnlyHint: true, openWorldHint: true });
+    const result = await s.call("ci_checkup", { repository: "not a repository" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("not owner/name");
+  });
+
   it("list_repositories: the user's accounts only", async () => {
     const bobs = await (await session(bob)).call("list_repositories");
     expect(bobs.data.repositories.map((r: { repository: string }) => r.repository)).toEqual(["acme/web", "acme/app"]);
