@@ -23,7 +23,9 @@
 - Every resource is named `warmbuild-…`. Never touch a resource without that prefix, and never
   change a DNS record outside the `warmbuild.dev` zone.
 - Prod secrets live in the owner's vault **Warmbuild Release** and in the GitHub environment `prod`;
-  agents read neither. Prod deploys run in the *Deploy prod* workflow. Agents deploy the `dev` stage only. Run `alchemy plan` first, then
+  agents read neither. Prod deploys run in the *Deploy prod* workflow, or on the owner's Mac with
+  `pp run --env-file .env.release.pass -- pnpm exec alchemy deploy --stage prod --no-input --yes`
+  (`.env.release.pass` holds only references to that vault). Agents deploy the `dev` stage only. Run `alchemy plan` first, then
   `alchemy deploy --stage dev --no-input --yes`. `prod` is deployed by the owner.
 - Before a deploy, build the dashboard: `vp run --filter @warmbuild/web build`. Run Alchemy with
   `vp exec alchemy …` (`vp run` hides most environment variables from the script).
