@@ -339,6 +339,9 @@ importers:
       '@warmbuild/client':
         specifier: workspace:*
         version: link:../../packages/client
+      '@warmbuild/web':
+        specifier: workspace:*
+        version: link:../web
       effect:
         specifier: 'catalog:'
         version: 4.1.4

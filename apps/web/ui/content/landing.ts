@@ -13,7 +13,7 @@ import {
 } from "./benchmarks.ts";
 import { AGENT_DOCS_PAGES, DOCS_PAGES, docsPath } from "./docs-pages.ts";
 import { FAQ, plain } from "./faq.ts";
-import { GUIDE_PAGES, guidePath } from "./guides.ts";
+import { CHECKUP_DESCRIPTION, CHECKUP_PATH, GUIDE_PAGES, guidePath } from "./guides.ts";
 import { ENTERPRISE, PLANS, PRICING, PRICING_STATUS } from "./pricing.ts";
 import { esc, inline } from "./render.ts";
 import { savingsHtml } from "./savings.ts";
@@ -117,11 +117,15 @@ ${DOCS_LINKS.join("\n")}
 
 ${GUIDE_LINKS.join("\n")}
 
+## Tools
+
+- [CI checkup](${SITE}${CHECKUP_PATH}): ${CHECKUP_DESCRIPTION} Agents can run the same checkup with the MCP tool \`ci_checkup\`.
+
 ## More
 
 - [GitHub Action repository](https://github.com/warmbuild/action): the Action, its inputs and the skill for agents.
 - [Full text for agents](${SITE}/llms-full.txt): every docs page and guide in one Markdown file.
-- Markdown: every page under /docs/ and /guides/ is also served as Markdown at its address plus \`index.md\` (for example ${SITE}/docs/ci/index.md).
+- Markdown: every page under /docs/ and /guides/, and /checkup/, is also served as Markdown at its address plus \`index.md\` (for example ${SITE}/docs/ci/index.md).
 `;
 
 const SUMMARY = `> Warmbuild is a shared remote compilation cache for Xcode 26 and 27, for teams that build iOS and macOS apps on GitHub Actions and on their Macs. It plugs into Apple's built-in compilation caching, so GitHub Actions runners and every developer's Mac reuse what earlier builds already compiled. The same GitHub Action also selects the tests a change can reach, reuses test results that already passed, and reports where CI time goes (slow type-checking, warnings, symbolicated crashes). Coding agents use it through a CLI skill or a remote MCP server.`;
@@ -209,7 +213,7 @@ Agents and fresh worktrees usually start cold; with Warmbuild they read the same
 - Other agents (Codex, Cursor): paste https://github.com/warmbuild/action/blob/${ACTION_VERSION}/skills/warmbuild/AGENTS-snippet.md into AGENTS.md.
 - CLI commands for agents: \`warmbuild status\`, \`warmbuild builds\`, \`warmbuild report\`, \`warmbuild findings\`, \`warmbuild why-miss <target>\`, \`warmbuild tests --slow|--flaky|--failing\`, \`warmbuild insights\`; every command takes \`--json\`.
 - Scripting: \`warmbuild wait [--timeout <s>]\` (0 ready, 124 not ready after the timeout, 15 minutes by default, 1 at once when off); \`start --quiet\` and \`stop --quiet\` print one line; exit codes for every command: 0 ok, 1 error (\`status\`: off), 2 wrong command line, 124 gave up waiting; \`warmbuild run\` exits with the build's code. \`warmbuild status --json\` has \`schemaVersion: 1\`: fields may be added, and a renamed, removed or changed field raises it.
-- MCP server (agents without a shell): ${MCP_URL}. Read-only tools: list_repositories, latest_ci_report, why_cache_miss, tests, pr_test_selection, build_insights. Sign-in with GitHub on first call.
+- MCP server (agents without a shell): ${MCP_URL}. Read-only tools: list_repositories, latest_ci_report, why_cache_miss, tests, pr_test_selection, build_insights, and ci_checkup (any public repository, from GitHub's API). Sign-in with GitHub on first call.
 
 ${pages.length > 0 ? pagesText(pages) : setupText()}
 
@@ -228,6 +232,7 @@ export const sitemapXml = () => `<?xml version="1.0" encoding="UTF-8"?>
   <url><loc>${SITE}/</loc></url>
 ${DOCS_PAGES.map((page) => `  <url><loc>${SITE}${docsPath(page)}</loc></url>`).join("\n")}
   <url><loc>${SITE}/guides/</loc></url>
+  <url><loc>${SITE}${CHECKUP_PATH}</loc></url>
 ${GUIDE_PAGES.map((guide) => `  <url><loc>${SITE}${guidePath(guide)}</loc></url>`).join("\n")}
 </urlset>
 `;

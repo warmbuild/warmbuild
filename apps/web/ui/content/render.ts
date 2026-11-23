@@ -1,5 +1,6 @@
 // Renders the setup content into static HTML with the primitives' classes (CodeBlock, Text), for the
 // landing page and /docs/. Runs at build time from vite.config.ts; the pages need no script for it.
+import { MACOS_PRICES } from "@warmbuild/api/ci-checkup";
 import { footer, icons, topbar } from "./chrome.ts";
 import { docsPager, docsToc } from "./docs-pages.ts";
 import { ACTION_VERSION, MCP_URL, SETUP, SITE, SUPPORT_EMAIL, type SetupBlock } from "./setup.ts";
@@ -73,4 +74,8 @@ export const renderSetup = (html: string) =>
     .replaceAll("{{ACTION_VERSION}}", ACTION_VERSION)
     .replaceAll("{{MCP_URL}}", MCP_URL)
     .replaceAll("{{SITE}}", SITE)
-    .replaceAll("{{SUPPORT_EMAIL}}", SUPPORT_EMAIL);
+    .replaceAll("{{SUPPORT_EMAIL}}", SUPPORT_EMAIL)
+    // GitHub's macOS prices, as the CI checkup computes with them (ui/checkup/).
+    .replaceAll("{{MACOS_PRICE_STANDARD}}", String(MACOS_PRICES.standard))
+    .replaceAll("{{MACOS_PRICE_LARGE}}", String(MACOS_PRICES.large))
+    .replaceAll("{{MACOS_PRICE_XLARGE}}", String(MACOS_PRICES.xlarge));

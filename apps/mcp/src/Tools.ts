@@ -3,10 +3,12 @@ import { TestKinds } from "@warmbuild/api/TestStats";
 import { Effect, Schema } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 import { Access, CurrentUser, ToolError } from "./Access.ts";
+import { CiCheckup, runCiCheckup } from "./ci-checkup-tool.ts";
 import { cacheMissView, ciReportView, insightsView, pickReport, selectionView, testsView } from "./Views.ts";
 
 // The read routes the CLI uses (/v1/repositories, /v1/insights, /v1/ci-reports/:id, /v1/tests), as
-// MCP tools for agents without a shell. Every tool reads; none writes.
+// MCP tools for agents without a shell, plus ci_checkup, which reads a public repository's runs
+// from GitHub. Every tool reads; none writes.
 
 // Jobs the dashboard and the CLI look back over; filters by branch or PR look further.
 const INSIGHT_JOBS = 60;
@@ -96,7 +98,7 @@ export const BuildInsights = readOnly(
   }),
 );
 
-export const WarmbuildTools = Toolkit.make(ListRepositories, LatestCiReport, WhyCacheMiss, Tests, PrTestSelection, BuildInsights);
+export const WarmbuildTools = Toolkit.make(ListRepositories, LatestCiReport, WhyCacheMiss, Tests, PrTestSelection, BuildInsights, CiCheckup);
 
 const readFailed = () => new ToolError({ message: "Warmbuild could not read the reports, try again" });
 
@@ -158,6 +160,7 @@ export const ToolsLive = WarmbuildTools.toLayer(
           return view;
         }),
       build_insights: ({ repository }) => recent(repository, INSIGHT_JOBS).pipe(Effect.map((rows) => insightsView(rows[0]!.repository, rows))),
+      ci_checkup: runCiCheckup,
     };
   }),
 );

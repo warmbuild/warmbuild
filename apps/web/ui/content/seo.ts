@@ -19,7 +19,7 @@ export const pagePath = (file: string) => {
 
 /** Pages with a Markdown twin at `<path>index.md` (written by vite.config.ts). */
 export const hasMarkdownTwin = (path: string) =>
-  path.startsWith("/docs/") || path.startsWith("/guides/");
+  path.startsWith("/docs/") || path.startsWith("/guides/") || path === "/checkup/";
 
 const titleOf = (html: string) => html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "Warmbuild";
 

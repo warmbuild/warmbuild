@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CI checkup: where your macOS minutes on GitHub Actions go · Warmbuild</title>
+    <meta
+      name="description"
+      content="A free checkup for iOS and macOS repositories: type owner/repo and see your macOS minutes a week and their cost, where the time goes by step, time to feedback on pull requests, re-runs and failures. No install, no sign-up."
+    />
+    <link rel="canonical" href="https://warmbuild.dev/checkup/" />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ea580c' d='M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z'/%3E%3C/svg%3E"
+    />
+    <script>
+      try {
+        var t = localStorage.getItem("warmbuild-theme");
+        if (t) document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Warmbuild CI checkup",
+        "url": "https://warmbuild.dev/checkup/",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Any",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "description": "Where an iOS or macOS repository's macOS minutes on GitHub Actions go: minutes and cost a week, time by kind of step, slowest steps, time to feedback on pull requests, re-runs and failures.",
+        "publisher": {
+          "@type": "Organization",
+          "name": "Warmbuild",
+          "url": "https://warmbuild.dev/"
+        }
+      }
+    </script>
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <!--topbar:/checkup/-->
+
+    <div class="frame checkup-page">
+      <main id="main" class="prose guide checkup">
+        <section class="docs-intro" aria-labelledby="title">
+          <p class="label">Free · no install · no sign-up</p>
+          <h1 id="title">CI checkup for iOS and macOS repositories</h1>
+          <p class="lead">
+            Type a repository and see where its macOS minutes on GitHub Actions go: how many a week
+            and what they cost, which steps take them, how long a pull request waits for its result,
+            and how often runs are retried or fail.
+          </p>
+          <p>
+            A checkup has its own address, <code>/checkup/?repo=owner/name</code>, to share or
+            bookmark. Coding agents can run the same checkup with the <code>ci_checkup</code> tool
+            of the <a href="/docs/agents/">Warmbuild MCP server</a>.
+          </p>
+        </section>
+
+        <form class="checkup-form" data-checkup-form novalidate>
+          <label class="field-label" for="checkup-repo">GitHub repository</label>
+          <div class="checkup-row">
+            <input
+              class="input"
+              id="checkup-repo"
+              name="repo"
+              placeholder="owner/name"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              required
+            />
+            <button class="btn" type="submit" data-variant="primary">Run checkup</button>
+          </div>
+          <details class="checkup-token">
+            <summary>Private repository, or out of requests?</summary>
+            <div class="field">
+              <label class="field-label" for="checkup-token">GitHub token (optional)</label>
+              <input
+                class="input"
+                id="checkup-token"
+                name="token"
+                type="password"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <p class="field-hint">
+                A fine-grained token with read access to Actions and Contents. It stays in this
+                tab’s memory, goes only to api.github.com, and is gone when you close the tab.
+              </p>
+            </div>
+          </details>
+          <p class="field-hint">
+            Your browser reads GitHub’s API directly: about 45 requests, of the 60 an hour GitHub
+            allows without a token.
+          </p>
+        </form>
+
+        <div class="checkup-result" data-checkup-result aria-live="polite"></div>
+
+        <section id="method" aria-labelledby="method-title">
+          <h2 id="method-title">What the checkup reads</h2>
+          <ul>
+            <li>
+              <b>Runs.</b> The repository’s newest completed workflow runs (up to 200), and the jobs
+              and steps of the newest 30 runs of the workflows that run on macOS, every attempt
+              included. Runs that never started a job, such as a fork’s pull request waiting for
+              approval, are left out.
+            </li>
+            <li>
+              <b>Minutes a week.</b> Minutes per run, measured on those 30 runs, times how often the
+              workflows ran over the listed runs. A window shorter than a week is said to be one.
+            </li>
+            <li>
+              <b>Cost.</b> GitHub’s per-minute prices from
+              <a
+                href="https://docs.github.com/en/billing/reference/actions-runner-pricing"
+                rel="noopener"
+                >Actions runner pricing</a
+              >: ${{MACOS_PRICE_STANDARD}} for standard macOS runners, ${{MACOS_PRICE_LARGE}} for
+              the 12-core large and ${{MACOS_PRICE_XLARGE}} for the M2 Pro xlarge, each job rounded
+              up to a whole minute. Standard runners are free in public repositories, so there the
+              checkup shows the minutes as time spent waiting; larger runners are billed there too.
+              Self-hosted and third-party runners are not billed by GitHub.
+            </li>
+            <li>
+              <b>Kinds of step.</b> Runner setup, checkout, Xcode select, dependencies, build, test,
+              lint, upload and other, from each step’s name and, where the workflow file says it,
+              the command it runs: a step that calls <code>xcodebuild test</code> is a test step
+              whatever it is called.
+            </li>
+            <li>
+              <b>Time to feedback.</b> For each attempt of a pull request run, its slowest macOS
+              job, from being queued to its result.
+            </li>
+            <li><b>Failures.</b> Failed jobs, and the kind of step that failed.</li>
+          </ul>
+        </section>
+
+        <section id="warmbuild" aria-labelledby="warmbuild-title">
+          <h2 id="warmbuild-title">What Warmbuild would change</h2>
+          <p>
+            Only what has been measured. For build steps, the checkup applies the fresh-runner
+            speedups of the
+            <a href="/#benchmarks">public benchmarks</a> (medians, with the range of their rounds;
+            the workflow and every run are in
+            <a href="https://github.com/warmbuild/bench" rel="noopener">warmbuild/bench</a>). Those
+            were full builds where nothing changed, the best case for a cache. Test steps compile
+            the test targets too, which the cache serves, but how much of a test step is compiling
+            is unknown until the Action’s CI report runs on your jobs.
+          </p>
+        </section>
+
+        <section id="next" aria-labelledby="next-title">
+          <h2 id="next-title">Next step</h2>
+          <p>
+            Add one step before <code>xcodebuild</code>, with <code>id-token: write</code>, after
+            installing the <a href="/app/">Warmbuild GitHub App</a>:
+          </p>
+          <pre data-code=".github/workflows/build.yml">
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - uses: warmbuild/action@{{ACTION_VERSION}}
+      - run: xcodebuild build -scheme App -destination &#39;generic/platform=iOS Simulator&#39;
+</pre>
+          <p>
+            Or measure it on your own app first:
+            <a href="https://github.com/warmbuild/bench" rel="noopener">warmbuild/bench</a> builds a
+            commit on fresh runners with and without Warmbuild, the way the published figures were
+            measured. The <a href="/docs/ci/">GitHub Action docs</a> have every option.
+          </p>
+        </section>
+      </main>
+    </div>
+    <!--footer-->
+    <!--icons-->
+  </body>
+</html>

@@ -5,7 +5,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { llmsFullTxt, llmsTxt, renderLanding, sitemapXml } from "./ui/content/landing.ts";
 import { AGENT_DOCS_PAGES, DOCS_PAGES, docsInputs, docsPath } from "./ui/content/docs-pages.ts";
-import { GUIDE_PAGES, guidePath } from "./ui/content/guides.ts";
+import { CHECKUP_PATH, GUIDE_PAGES, guidePath } from "./ui/content/guides.ts";
 import { pageMarkdown } from "./ui/content/markdown.ts";
 import { seoHead } from "./ui/content/seo.ts";
 import { SITE } from "./ui/content/setup.ts";
@@ -67,7 +67,7 @@ const writeOut = (fileName: string, text: string) => {
 // Every docs page and guide also as Markdown at <address>index.md, for agents, and all of them in
 // /llms-full.txt. Written once the HTML is final, because the twins are made from it.
 const GUIDE_PATHS = ["/guides/", ...GUIDE_PAGES.map(guidePath)];
-const TWIN_PAGES = [...DOCS_PAGES.map(docsPath), ...GUIDE_PATHS];
+const TWIN_PAGES = [...DOCS_PAGES.map(docsPath), ...GUIDE_PATHS, CHECKUP_PATH];
 const AGENT_PAGES = new Set([...AGENT_DOCS_PAGES.map(docsPath), ...GUIDE_PATHS]);
 const markdownTwins = (): Plugin => ({
   name: "warmbuild-markdown-twins",
@@ -122,7 +122,7 @@ export default defineConfig({
   build: {
     outDir,
     emptyOutDir: true,
-    rollupOptions: { input: { landing: ui("index.html"), ...docsInputs(ui), app: ui("app/index.html"), ...guideInputs(ui) } },
+    rollupOptions: { input: { landing: ui("index.html"), ...docsInputs(ui), app: ui("app/index.html"), checkup: ui("checkup/index.html"), ...guideInputs(ui) } },
   },
   server: {
     host: "0.0.0.0",

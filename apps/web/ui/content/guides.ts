@@ -44,3 +44,12 @@ export const GUIDE_PAGES: ReadonlyArray<GuidePage> = [
 ];
 
 export const guidePath = (guide: GuidePage) => `/guides/${guide.slug}/`;
+
+/** The free CI checkup (ui/checkup/): its address and its line for llms.txt. */
+export const CHECKUP_PATH = "/checkup/";
+export const CHECKUP_DESCRIPTION =
+  "Type owner/repo and see, from the last ~30 runs of the workflows that run on macOS, the " +
+  "macOS minutes a week and their cost at GitHub's prices, where the time goes by kind of step, " +
+  "the 10 slowest steps (median and p90), time to feedback on pull requests, re-runs and " +
+  "failures. Runs in the browser against GitHub's API; no install, no sign-up. Shareable as " +
+  "/checkup/?repo=owner/name.";

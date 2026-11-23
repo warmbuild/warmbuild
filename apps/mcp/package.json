@@ -12,6 +12,7 @@
     "@warmbuild/api": "workspace:*",
     "@warmbuild/backend": "workspace:*",
     "@warmbuild/client": "workspace:*",
+    "@warmbuild/web": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

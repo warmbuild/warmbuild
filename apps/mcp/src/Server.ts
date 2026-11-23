@@ -16,7 +16,7 @@ const USER_HEADER = "x-warmbuild-mcp-user";
 const SESSION_HEADER = "mcp-session-id";
 
 const INSTRUCTIONS =
-  "Warmbuild reads the CI reports its GitHub Action uploads for Xcode builds: where each job's minutes went, compilation cache hits and misses, slow, flaky and failing tests, and test selection on pull requests. Start with list_repositories; every other tool takes owner/name. Results are names, durations and counts, never source or logs. All tools read; none changes anything.";
+  "Warmbuild reads the CI reports its GitHub Action uploads for Xcode builds: where each job's minutes went, compilation cache hits and misses, slow, flaky and failing tests, and test selection on pull requests. Start with list_repositories; every other tool takes owner/name. ci_checkup works on any public repository, with or without Warmbuild: where its macOS minutes on GitHub Actions go. Results are names, durations and counts, never source or logs. All tools read; none changes anything.";
 
 class Unauthorized extends Schema.Error<Unauthorized>("warmbuild/mcp/Unauthorized")({
   ...McpSchema.McpErrorBase.fields,

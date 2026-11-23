@@ -101,9 +101,9 @@ export const findFirst = (
 export const textOf = (node: Node): string =>
   isElement(node) ? (SKIPPED.has(node.tag) ? "" : node.children.map(textOf).join("")) : node;
 
-/** Parts of a page that are navigation, not content. */
+/** Parts of a page that are navigation or controls, not content. */
 const isChrome = (element: Element) =>
-  ["nav", "aside"].includes(element.tag) ||
+  ["nav", "aside", "form"].includes(element.tag) ||
   element.attrs["aria-hidden"] === "true" ||
   classes(element).some((name) => ["toc", "toc-menu", "pager", "sr-only", "skip"].includes(name));
 

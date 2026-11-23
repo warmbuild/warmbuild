@@ -80,7 +80,7 @@ describe("OAuth and the MCP handshake", () => {
     const session = { ...auth, "mcp-session-id": init.headers.get("mcp-session-id")!, "mcp-protocol-version": "2025-06-18" };
     expect((await SELF.fetch(MCP_URL, { method: "POST", headers: rpcHeaders(session), body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) })).status).toBe(202);
     const tools = await readRpc(await SELF.fetch(MCP_URL, { method: "POST", headers: rpcHeaders(session), body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }) }));
-    expect(tools.result.tools).toHaveLength(6);
+    expect(tools.result.tools).toHaveLength(7);
     const call = await readRpc(await SELF.fetch(MCP_URL, { method: "POST", headers: rpcHeaders(session), body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "list_repositories", arguments: {} } }) }));
     expect(call.result.structuredContent.repositories[0]).toMatchObject({ repository: "acme/app", account: "acme" });
   });
@@ -100,7 +100,7 @@ describe("OAuth and the MCP handshake", () => {
     );
     const out = await Effect.runPromise(program.pipe(Effect.provide(client), Effect.scoped));
     expect(out.protocol).toBe("2026-07-28");
-    expect(out.count).toBe(6);
+    expect(out.count).toBe(7);
     expect(Schema.is(Schema.Struct({ isError: Schema.Boolean }))(out.result)).toBe(true);
     expect((out.result as { structuredContent: any }).structuredContent.tests[0].id).toBe("AppTests/Cart/testTotal()");
   });
