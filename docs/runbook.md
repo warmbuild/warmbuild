@@ -143,7 +143,7 @@ Before the owner's first prod deploy:
 1. A prod GitHub App (callback `https://<web host>/auth/github/callback`, Setup URL `/setup` with
    *Redirect on update*, webhook `/github/webhook`, Device Flow on, permissions Metadata R,
    Organization members R, Email R, "Request user authorization during installation" off).
-2. The vault **Warmbuild Prod** (no agent access), copied by the owner into the repository's
+2. The vault **Warmbuild Release** (no agent access), copied by the owner into the repository's
    environment `prod` (Settings → Environments; deployments from `main` only): `CLOUDFLARE_ACCOUNT_ID`,
    `CLOUDFLARE_API_TOKEN`, `SESSION_SECRET`, `GH_APP_ID`, `GH_APP_SLUG`, `GH_CLIENT_ID`,
    `GH_CLIENT_SECRET`, `GH_APP_PRIVATE_KEY`, `GH_WEBHOOK_SECRET`.
