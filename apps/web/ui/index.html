@@ -51,24 +51,30 @@
               </div>
               <div class="install-panel" id="install-script" role="tabpanel" aria-labelledby="install-tab-script">
                 <div class="install-line">
-                  <span class="install-prompt" aria-hidden="true">$</span>
-                  <code class="install-cmd" tabindex="0">curl -fsSL {{SITE}}/install.sh | sh</code>
+                  <span class="install-text">
+                    <span class="install-prompt" aria-hidden="true">$</span>
+                    <code class="install-cmd" tabindex="0">curl -fsSL {{SITE}}/install.sh | sh</code>
+                  </span>
                   <button type="button" class="btn install-copy" data-variant="ghost" data-size="sm" data-icon="" data-copy="curl -fsSL {{SITE}}/install.sh | sh" aria-label="Copy the install command" title="Copy the install command"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button>
                 </div>
                 <p class="install-note">Run it in your repository. It signs you in with GitHub.</p>
               </div>
               <div class="install-panel" id="install-brew" role="tabpanel" aria-labelledby="install-tab-brew" hidden>
                 <div class="install-line">
-                  <span class="install-prompt" aria-hidden="true">$</span>
-                  <code class="install-cmd" tabindex="0">brew install warmbuild/tap/warmbuild</code>
+                  <span class="install-text">
+                    <span class="install-prompt" aria-hidden="true">$</span>
+                    <code class="install-cmd" tabindex="0">brew install warmbuild/tap/warmbuild</code>
+                  </span>
                   <button type="button" class="btn install-copy" data-variant="ghost" data-size="sm" data-icon="" data-copy="brew install warmbuild/tap/warmbuild" aria-label="Copy the Homebrew command" title="Copy the Homebrew command"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button>
                 </div>
                 <p class="install-note">Then <code>warmbuild login</code> and <code>warmbuild start</code> in your repository.</p>
               </div>
               <div class="install-panel" id="install-ci" role="tabpanel" aria-labelledby="install-tab-ci" hidden>
                 <div class="install-line">
-                  <span class="install-prompt" aria-hidden="true">-</span>
-                  <code class="install-cmd" tabindex="0">uses: warmbuild/action@v1</code>
+                  <span class="install-text">
+                    <span class="install-prompt" aria-hidden="true">-</span>
+                    <code class="install-cmd" tabindex="0">uses: warmbuild/action@v1</code>
+                  </span>
                   <button type="button" class="btn install-copy" data-variant="ghost" data-size="sm" data-icon="" data-copy="uses: warmbuild/action@v1" aria-label="Copy the workflow step command" title="Copy the workflow step command"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button>
                 </div>
                 <p class="install-note">A step before <code>xcodebuild</code>, with <code>id-token: write</code>.</p>
