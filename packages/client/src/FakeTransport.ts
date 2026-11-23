@@ -65,9 +65,12 @@ export class FakeStore {
     return Protocol.result(Status.Ok);
   }
 
+  // As the API does for an account whose storage quota is used up: it refuses every write.
+  storageFull = false;
+
   private answer({ op, key, body }: Protocol.BatchOp, canWrite: boolean): Protocol.BatchResult {
     const hex = toHex(key);
-    if (isWrite(op) && !canWrite) return Protocol.result(Status.Denied);
+    if (isWrite(op) && (!canWrite || this.storageFull)) return Protocol.result(Status.Denied);
     switch (op) {
       case Op.GetPacked:
         return this.getObject(hex);

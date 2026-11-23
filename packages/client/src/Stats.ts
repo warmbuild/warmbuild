@@ -32,6 +32,9 @@ export const statNames = [
   "bytesUp",
   "verifyFailures",
   "lostWrites",
+  // Writes the server refused for a session that may write: the account's storage quota is used
+  // up, so the cache stops learning until it frees.
+  "deniedWrites",
   "deferred",
   // Entries the preload brought before Xcode asked, and the time it took.
   "preloadedEntries",

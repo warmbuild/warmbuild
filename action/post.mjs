@@ -50,6 +50,12 @@ if (s) {
   const line = `hits ${hits}, misses ${s.kvMisses}, down ${mb(s.bytesDown)}, up ${mb(s.bytesUp)}, requests ${s.httpRequests}, lost writes ${s.lostWrites}`;
   console.log(`Warmbuild: ${line}`);
   console.log(JSON.stringify(s));
+  // A writer refused writes only when the account's storage quota is used up: the build passes,
+  // but the next one gets nothing new from it. Said where the job's page shows it.
+  if (s.deniedWrites > 0) {
+    const why = "the storage quota is used up, so this build's results were not saved";
+    console.log(`::warning title=Warmbuild::${why}. See https://warmbuild.dev/app/`);
+  }
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
