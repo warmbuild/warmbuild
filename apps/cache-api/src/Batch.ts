@@ -82,6 +82,14 @@ export const runBatch = (
     const listKey = (key: Uint8Array) =>
       Effect.map(listHex(session.repository, key), Protocol.fromHex);
 
+    // A write that reached R2, as opposed to an object the store had already. A batch's bytesIn
+    // counts only these: it is what the storage quota sums (a build row's bytesIn is the
+    // client's upload, which the dashboard shows).
+    const stored = (body: Uint8Array) => {
+      counters.r2Writes++;
+      counters.bytesIn += body.length;
+    };
+
     const one = ({ op, key, body }: Protocol.BatchOp) =>
       Effect.gen(function* () {
         // Lists belong to a repository: a developer's token, which names none, has no lists.
@@ -94,7 +102,6 @@ export const runBatch = (
             counters.denied++;
             return Protocol.result(Status.Denied);
           }
-          counters.bytesIn += body.length;
         }
         switch (op) {
           case Op.GetObject:
@@ -110,7 +117,7 @@ export const runBatch = (
               return Protocol.result(Status.Invalid);
             }
             counters.r2Reads++;
-            if (yield* store.putObject(scope, "z", Protocol.toHex(key), body)) counters.r2Writes++;
+            if (yield* store.putObject(scope, "z", Protocol.toHex(key), body)) stored(body);
             return Protocol.result(Status.Ok);
           }
           case Op.GetKv:
@@ -129,7 +136,7 @@ export const runBatch = (
               return Protocol.result(Status.Invalid);
             }
             counters.kvPuts++;
-            counters.r2Writes++;
+            stored(body);
             yield* store.put(scope, "l", Protocol.toHex(yield* listKey(key)), body);
             return Protocol.result(Status.Ok);
           }
@@ -149,7 +156,7 @@ export const runBatch = (
               return Protocol.result(Status.Invalid);
             }
             counters.r2Reads++;
-            if (yield* store.putObject(scope, "o", Protocol.toHex(key), body)) counters.r2Writes++;
+            if (yield* store.putObject(scope, "o", Protocol.toHex(key), body)) stored(body);
             return Protocol.result(Status.Ok);
           }
           case Op.PutKv:
@@ -165,7 +172,7 @@ export const runBatch = (
             }
             if (kind === "k") counters.kvPuts++;
             else counters.bundlePuts++;
-            counters.r2Writes++;
+            stored(body);
             yield* store.put(scope, kind, Protocol.toHex(key), body);
             return Protocol.result(Status.Ok);
           }

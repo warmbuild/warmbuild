@@ -4,7 +4,8 @@ import type { Quota } from "./Tenants.ts";
 
 export interface TenantUsage {
   readonly tenantId: string;
-  // Bytes written in the last 14 days: what the store can hold for the tenant.
+  // Bytes stored in the last 14 days: what the store holds for the tenant, since its lifecycle
+  // rule deletes an object 14 days after it was put. Objects it had already are not counted.
   readonly storageBytes: number;
   // Bytes read and operations since the start of the month (UTC).
   readonly egressBytes: number;
