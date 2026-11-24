@@ -81,10 +81,11 @@
             <summary>Private repository, or out of requests?</summary>
             <div class="field">
               <label class="field-label" for="checkup-token">GitHub token (optional)</label>
+              <!-- No name: a form sent before the script runs carries the repository in the
+                   address, never the token. -->
               <input
                 class="input"
                 id="checkup-token"
-                name="token"
                 type="password"
                 autocomplete="off"
                 spellcheck="false"

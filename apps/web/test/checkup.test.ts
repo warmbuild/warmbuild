@@ -1,6 +1,7 @@
 // /checkup/: the report's wording, and the site's pointers to the page.
 import { ciCheckup, type GitHubJob, type GitHubRun } from "@warmbuild/api/ci-checkup";
 import { describe, expect, it } from "vitest";
+import page from "../ui/checkup/index.html?raw";
 import { duration, failureHtml, reportHtml } from "../ui/checkup/render.ts";
 import { BENCHMARKS } from "../ui/content/benchmarks.ts";
 import { llmsTxt, sitemapXml } from "../ui/content/landing.ts";
@@ -95,5 +96,13 @@ describe("the site's pointers to the checkup", () => {
     expect(llmsTxt()).toContain("ci_checkup");
     expect(sitemapXml()).toContain("<loc>https://warmbuild.dev/checkup/</loc>");
     expect(hasMarkdownTwin("/checkup/")).toBe(true);
+  });
+});
+
+describe("the checkup form", () => {
+  it("never sends the token with the form, even before the script runs", () => {
+    const token = page.match(/<input[^>]*id="checkup-token"[^>]*>/)?.[0];
+    expect(token).toBeDefined();
+    expect(token).not.toMatch(/\sname=/);
   });
 });
