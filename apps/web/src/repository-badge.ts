@@ -107,15 +107,20 @@ export const badgeFor = (pools: ReadonlyArray<PoolUsage>): Badge => {
   return { label: LABEL, message: `${share}% cached`, color: colorOf(share) };
 };
 
+const svgHeaders = (maxAgeSeconds: number) => ({
+  "content-type": "image/svg+xml; charset=utf-8",
+  "cache-control": `public, max-age=${maxAgeSeconds}`,
+  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+  "x-content-type-options": "nosniff",
+});
+
 const svgResponse = (badge: Badge, maxAgeSeconds: number) =>
-  new Response(badgeSvg(badge), {
-    headers: {
-      "content-type": "image/svg+xml; charset=utf-8",
-      "cache-control": `public, max-age=${maxAgeSeconds}`,
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
-      "x-content-type-options": "nosniff",
-    },
-  });
+  new Response(badgeSvg(badge), { headers: svgHeaders(maxAgeSeconds) });
+
+// The Workers cache answers with the zone's browser TTL in Cache-Control (4 hours on
+// warmbuild.dev), so a kept badge goes out with this Worker's own headers again.
+const fromCache = (cached: Response) =>
+  new Response(cached.body, { headers: svgHeaders(BADGE_MAX_AGE_SECONDS) });
 
 const computeBadge = async (repository: string, usage: RepositoryUsage["Service"]) => {
   const pools = await Effect.runPromise(usage.byPool(repository, BADGE_DAYS));
@@ -136,7 +141,7 @@ export const badgeResponse = async (
   if (repository === undefined) return new Response("not found", { status: 404 });
   const key = new Request(new URL(`/badge/${repository}.svg`, request.url));
   const cached = await cache?.match(key);
-  if (cached) return cached;
+  if (cached) return fromCache(cached);
   const computed = await computeBadge(repository, usage);
   if (computed.keep && cache) await cache.put(key, computed.response.clone());
   return computed.response;

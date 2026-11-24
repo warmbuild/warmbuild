@@ -118,7 +118,10 @@ describe("GET /badge/<owner>/<repo>.svg", () => {
 
   it("reads Analytics once per repository while the cached badge is fresh", async () => {
     await (await badge("/badge/acme/cached-twice.svg")).text();
-    await (await badge("/badge/ACME/cached-twice.svg")).text();
+    const again = await badge("/badge/ACME/cached-twice.svg");
+    expect(again.headers.get("cache-control")).toBe("public, max-age=3600");
+    expect(again.headers.get("content-type")).toBe("image/svg+xml; charset=utf-8");
+    expect(await again.text()).toContain("94% cached");
     expect(usage.reads.filter((repository) => repository === "acme/cached-twice")).toHaveLength(1);
   });
 
