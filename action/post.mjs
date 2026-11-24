@@ -26,7 +26,11 @@ if (state("packages") !== "false" && state("url")) {
     ...(build ? { WARMBUILD_BUILD: build } : {}),
   };
   const workspace = state("workspace") || process.cwd();
+  // Without the main step's start time this job's packages cannot be told from older ones: none
+  // are saved.
+  const since = state("started") || String(Number.MAX_SAFE_INTEGER);
   const save = ["packages", "save", "--url", state("url"), "--workspace", workspace];
+  save.push("--since", since);
   spawnSync(process.execPath, [client, ...save], { env, stdio: "inherit", timeout: 180_000 });
 }
 
