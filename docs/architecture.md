@@ -177,7 +177,10 @@ Doubles, in order: ops, objectGets, objectHits, objectPuts, kvGets, kvHits, kvPu
 bundleHits, bundlePuts, r2Reads, r2Writes, edgeHits, bytesIn, bytesOut, hits, misses, durationMs,
 denied, invalid. On a batch row, bytesIn is the bytes the store kept, without objects it had
 already (rows before 23 November 2026 count every write); on a build row, the client's upload.
-Analytics Engine takes at most 20 doubles, so there is no room for a new column. R2 reads per build = sum of `r2Reads` over rows with that build.
+Analytics Engine takes at most 20 doubles, so there is no room for a new column.
+The README badge (`GET /badge/<owner>/<repo>.svg` on the web Worker,
+`apps/web/src/repository-badge.ts`) reads build rows of the `open-source` pool only, hits over
+hits plus misses for the last 14 days, and keeps each badge in the Workers cache for an hour. R2 reads per build = sum of `r2Reads` over rows with that build.
 
 ## Quotas
 

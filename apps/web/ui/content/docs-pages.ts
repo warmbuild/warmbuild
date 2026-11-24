@@ -27,9 +27,10 @@ export const DOCS_PAGES: ReadonlyArray<DocsPage> = [
     slug: "ci",
     title: "CI: the GitHub Action",
     description:
-      "One step before xcodebuild on GitHub Actions, signed in with the job's OIDC token.",
+      "One step before xcodebuild on GitHub Actions, signed in with the job's OIDC token, " +
+      "and a README badge for public repositories.",
     group: "Get started",
-    sections: ["ci"],
+    sections: ["ci", "badge"],
   },
   {
     slug: "mac",
