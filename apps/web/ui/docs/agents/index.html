@@ -28,10 +28,18 @@
         <section id="agent-setup" aria-labelledby="agent-setup-title">
           <h2 id="agent-setup-title">Set it up from an agent</h2>
           <p>
-            Everything after one step is a command an agent can run. The step that needs a person: installing the
-            Warmbuild GitHub App on the account that owns the repository (<a href="/docs/">before you start</a>).
+            An agent asked to set up Warmbuild for a repository can follow these steps in order. Two of them need a
+            person, and the agent hands those over: installing the GitHub App, and entering the sign-in code. On
+            anything but a Mac (Linux, a cloud agent), skip steps 2 to 4 and do the CI step.
           </p>
           <ol>
+            <li>
+              <p>
+                Ask the person to sign in at <a href="/app/">{{SITE}}/app/</a> with GitHub and install the Warmbuild
+                GitHub App on the account that owns the repository. The App reads metadata, never code. Nothing else
+                works until it is installed.
+              </p>
+            </li>
             <li>
               <p>Install the CLI in the repository root. It needs macOS, Xcode 26 or 27 and Node 22.15 or newer, and installs to <code>~/.warmbuild/bin</code> without sudo.</p>
 <pre data-code="Terminal">
@@ -42,8 +50,9 @@ curl -fsSL {{SITE}}/install.sh | sh -s -- --add-to-path
             <li>
               <p>
                 Sign in. <code>warmbuild login</code> prints a GitHub URL and a code and waits up to 15 minutes for a person
-                to enter it. Without a person, set <code>WARMBUILD_TOKEN</code> to an API token created in the dashboard’s
-                settings; tokens only read unless an account admin gives them write access.
+                to enter it: run it in the background and show the person both. Without a person, set <code>WARMBUILD_TOKEN</code>
+                to an API token created in the dashboard’s settings; tokens only read unless an account admin gives them
+                write access. Never read or print the token.
               </p>
             </li>
             <li>
@@ -55,11 +64,18 @@ warmbuild status
 </pre>
               <p>
                 <code>XCODE_XCCONFIG_FILE</code> reaches every target, Swift packages included. <code>warmbuild status</code>
-                shows the hit rate of the last build; if it is low, <code>warmbuild doctor</code> says why.
+                shows the hit rate of the last build; if it is low, <code>warmbuild doctor</code> says why. Until CI has
+                filled the cache (step 5), a build here finds little in it.
               </p>
             </li>
             <li>
-              <p>On CI, add the step before <code>xcodebuild</code>. The job signs in with its GitHub OIDC token, so there is no secret.</p>
+              <p>
+                On CI, edit the workflows that already exist; don’t add a new one. In every job that runs
+                <code>xcodebuild</code> on macOS, add the step after the checkout and before the first
+                <code>xcodebuild</code>, and give the job (or the workflow) <code>id-token: write</code>, keeping
+                the permissions it has. Leave <code>runs-on</code> and the <code>xcodebuild</code> lines as they are.
+                The job signs in with its GitHub OIDC token, so there is no secret.
+              </p>
 <pre data-code=".github/workflows/build.yml">
 permissions:
   id-token: write
@@ -72,6 +88,17 @@ jobs:
       - uses: warmbuild/action@{{ACTION_VERSION}}
       - run: xcodebuild build -scheme App -destination &#39;generic/platform=iOS Simulator&#39;
 </pre>
+              <p>
+                Open a pull request with the change. Pushes to the default branch fill the cache and everything else
+                reads it, so the pull request’s own build finds the cache empty; once it is merged and the default
+                branch has built, later pull requests hit. Each job’s summary shows its hits and misses.
+              </p>
+            </li>
+            <li>
+              <p>
+                Install the skill (<a href="#agents">above</a>), so later sessions know the <code>warmbuild</code>
+                commands: the Claude Code command, or the AGENTS.md snippet for other agents.
+              </p>
             </li>
             <li><p>If a <code>warmbuild</code> command fails, <code>warmbuild stop</code> turns it off and builds run as before.</p></li>
           </ol>

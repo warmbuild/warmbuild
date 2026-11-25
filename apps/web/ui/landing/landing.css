@@ -186,24 +186,16 @@ h2.display {
 
 /* Hero ------------------------------------------------------------------------------------- */
 
-/* The measured result under the lead: the figures link to the benchmarks section. */
+/* The measured range under the lead, one line linked to the benchmarks section. */
 .hero-proof {
-  display: grid;
-  gap: 2px;
   margin: 0;
-  padding-left: var(--s-3);
-  border-left: 2px solid var(--ember-text);
   font-size: var(--t-small);
   line-height: 1.45;
 }
 
 .hero-proof a {
-  color: var(--text);
+  color: var(--text-2);
   text-decoration: none;
-}
-
-.hero-proof a:hover {
-  text-decoration: underline;
 }
 
 .hero-proof b {
@@ -211,8 +203,13 @@ h2.display {
   font-weight: 600;
 }
 
-.hero-proof span {
-  color: var(--text-3);
+.hero-proof-more {
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.hero-proof a:hover .hero-proof-more {
+  text-decoration: underline;
 }
 
 /* The first screen is exactly the window below the top bar (and its 1px border) on every screen:
@@ -281,11 +278,26 @@ h2.display {
     font-size: clamp(44px, min(6.2vw, 11svh - 8px), 88px);
   }
 
-  /* The graph keeps its proportions and narrows instead: what's left of the first screen after
-     the top bar, the hero's padding and the panel's bar, meters and caption. */
+  /* The graph panel spans exactly the copy column, from the eyebrow's top to the install box's
+     bottom edge: sized as if empty (contain), it takes the row's height from the copy, and the
+     drawing scales inside its body (the SVG keeps its proportions, centred). */
+  .hero-in {
+    align-items: stretch;
+  }
+
+  .hero .graph {
+    display: flex;
+    flex-direction: column;
+    contain: size;
+  }
+
+  .hero .graph-body {
+    flex: 1;
+    min-height: 0;
+  }
+
   .hero .graph-svg {
-    max-height: calc(100svh - var(--top-h) - 2 * var(--hero-pad) - 190px);
-    margin-inline: auto;
+    height: 100%;
   }
 }
 
@@ -446,6 +458,11 @@ h2.display {
   overflow-wrap: normal;
 }
 
+/* A second command in a note breaks before it, not inside it. */
+.install-note .nowrap {
+  white-space: nowrap;
+}
+
 /* What to do with the command is not part of it: the note sits below a rule across the whole
    box, out of the copyable line's way. */
 .install-note {
@@ -455,6 +472,67 @@ h2.display {
   font-size: var(--t-small);
   line-height: 1.5;
   color: var(--text-3);
+}
+
+/* The Prompt tab: the prompt's first line, then the rest fading out after two lines, then a row
+   to unfold it in place and to copy all of it. */
+.prompt-panel {
+  grid-template-rows: 1fr auto;
+}
+
+.prompt-text {
+  padding: var(--s-3) var(--s-4) 0;
+  font-size: var(--t-small);
+  line-height: 1.5;
+}
+
+.prompt-title {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.prompt-body {
+  display: -webkit-box;
+  margin: 2px 0 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: pre-line;
+  color: var(--text-3);
+  mask-image: linear-gradient(to bottom, #000 30%, transparent);
+}
+
+/* Unfolded: the whole prompt, scrolling inside the box past a third of the window. */
+.prompt-text[data-open] .prompt-body {
+  display: block;
+  max-height: 34svh;
+  overflow: auto;
+  mask-image: none;
+}
+
+.prompt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: 44px;
+  padding: 0 var(--s-2) 0 var(--s-4);
+  font-size: var(--t-small);
+}
+
+.prompt-view {
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.prompt-view:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.prompt-copy {
+  gap: 6px;
 }
 
 /* The compile-job graph panel. */

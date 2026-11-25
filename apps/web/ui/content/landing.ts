@@ -1,5 +1,6 @@
 // Build-time pieces of the landing page that come from data: the diagrams, pricing, the FAQ,
 // JSON-LD, and the agent-facing text files (/llms.txt, /llms-full.txt) and sitemap.
+import { PROMPT_PATH, promptPanelHtml } from "./agent-prompt.ts";
 import { buildGraphSvg, HIT_COUNT, JOB_COUNT, MISS_COUNT } from "./diagrams/build-graph.ts";
 import { testGraphCounts, testGraphSvg } from "./diagrams/test-graph.ts";
 import { worktreesHtml } from "./diagrams/worktrees.ts";
@@ -10,6 +11,7 @@ import {
   benchmarksScope,
   benchmarksSummary,
   benchmarksText,
+  speedupRange,
 } from "./benchmarks.ts";
 import { AGENT_DOCS_PAGES, DOCS_PAGES, docsPath } from "./docs-pages.ts";
 import { FAQ, plain } from "./faq.ts";
@@ -137,11 +139,13 @@ ${SUMMARY}
 
 To start: install the Warmbuild GitHub App from ${SITE}/app/, then add one step to the workflow. Every step is in the docs below.
 
+To have a coding agent set it up, give it the prompt at ${SITE}${PROMPT_PATH} (the same one the landing page copies): it checks the project, adds the Action step to the existing workflows, opens a pull request, and on a Mac installs the CLI.
+
 - Setup on CI: install the Warmbuild GitHub App, then add \`- uses: warmbuild/action@v1\` before \`xcodebuild\` (with \`permissions: id-token: write\`).
 - Setup on a Mac: \`curl -fsSL ${SITE}/install.sh | sh\` in the repository, or \`brew install warmbuild/tap/warmbuild\` then \`warmbuild login && warmbuild start\`.
 - For agents and scripts: \`warmbuild wait\` blocks until the cache serves builds; every command exits 0 done, 1 failed (\`status\`: off), 2 wrong command line, 124 a wait ran out; \`warmbuild status --json\` is versioned (\`schemaVersion: 1\`). Details: ${SITE}/docs/agents/#scripting
 - \`xcodebuild\` commands stay unchanged. If the cache is unreachable, Xcode compiles as usual; a build never fails because of Warmbuild.
-- Measured on public apps (${benchmarksScope()}; full builds where nothing changed): ${benchmarksSummary()}. Method and runs: ${BENCH_REPO} and ${SITE}/#benchmarks
+- Measured on public apps (${benchmarksScope()}; full builds where nothing changed): ${speedupRange()} faster on fresh CI runners. ${benchmarksSummary()}. Method and runs: ${BENCH_REPO} and ${SITE}/#benchmarks
 - Dashboard: ${SITE}/app/ · MCP server: ${MCP_URL}
 - Support: ${SUPPORT_EMAIL}
 
@@ -269,6 +273,7 @@ export const renderLanding = (html: string) =>
     .replace("<!--faq-->", faqHtml())
     .replace("<!--benchmarks-->", benchmarksHtml())
     .replace("<!--hero-proof-->", heroProofHtml())
+    .replace("<!--agent-prompt-->", promptPanelHtml())
     .replace("<!--jsonld-->", jsonLd())
     .replaceAll("{{PRICING_HEADLINE}}", esc(PRICING.headline))
     .replaceAll("{{PRICING_SUMMARY}}", esc(PRICING.summary))

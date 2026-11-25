@@ -45,12 +45,14 @@
               <a class="btn" data-variant="secondary" data-size="lg" href="/docs/">Read the docs</a>
             </div>
             <div class="install" data-tabs>
-              <div class="install-tabs tabs" role="tablist" aria-label="How to install">
-                <button type="button" role="tab" id="install-tab-script" aria-controls="install-script" aria-selected="true">Mac</button>
-                <button type="button" role="tab" id="install-tab-brew" aria-controls="install-brew" aria-selected="false" tabindex="-1">Homebrew</button>
+              <div class="install-tabs tabs" role="tablist" aria-label="How to set it up">
+                <button type="button" role="tab" id="install-tab-cli" aria-controls="install-cli" aria-selected="true">CLI</button>
                 <button type="button" role="tab" id="install-tab-ci" aria-controls="install-ci" aria-selected="false" tabindex="-1">GitHub Actions</button>
+                <button type="button" role="tab" id="install-tab-prompt" aria-controls="install-prompt" aria-selected="false" tabindex="-1">Prompt</button>
+                <button type="button" role="tab" id="install-tab-mcp" aria-controls="install-mcp" aria-selected="false" tabindex="-1">MCP</button>
+                <button type="button" role="tab" id="install-tab-skills" aria-controls="install-skills" aria-selected="false" tabindex="-1">Skills</button>
               </div>
-              <div class="install-panel" id="install-script" role="tabpanel" aria-labelledby="install-tab-script">
+              <div class="install-panel" id="install-cli" role="tabpanel" aria-labelledby="install-tab-cli">
                 <div class="install-line">
                   <span class="install-text">
                     <span class="install-prompt" aria-hidden="true">$</span>
@@ -58,17 +60,7 @@
                   </span>
                   <button type="button" class="btn install-copy" data-variant="ghost" data-size="sm" data-icon="" data-copy="curl -fsSL {{SITE}}/install.sh | sh" aria-label="Copy the install command" title="Copy the install command"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button>
                 </div>
-                <p class="install-note">Run it in your repository. It signs you in with GitHub.</p>
-              </div>
-              <div class="install-panel" id="install-brew" role="tabpanel" aria-labelledby="install-tab-brew" hidden>
-                <div class="install-line">
-                  <span class="install-text">
-                    <span class="install-prompt" aria-hidden="true">$</span>
-                    <code class="install-cmd" tabindex="0">brew install warmbuild/tap/warmbuild</code>
-                  </span>
-                  <button type="button" class="btn install-copy" data-variant="ghost" data-size="sm" data-icon="" data-copy="brew install warmbuild/tap/warmbuild" aria-label="Copy the Homebrew command" title="Copy the Homebrew command"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button>
-                </div>
-                <p class="install-note">Then <code>warmbuild login</code> and <code>warmbuild start</code> in your repository.</p>
+                <p class="install-note">Run it in your repository; it signs you in with GitHub. Or <code class="nowrap">brew install warmbuild/tap/warmbuild</code></p>
               </div>
               <div class="install-panel" id="install-ci" role="tabpanel" aria-labelledby="install-tab-ci" hidden>
                 <div class="install-line">
@@ -76,9 +68,29 @@
                     <span class="install-prompt" aria-hidden="true">-</span>
                     <code class="install-cmd" tabindex="0">uses: warmbuild/action@v1</code>
                   </span>
-                  <button type="button" class="btn install-copy" data-variant="ghost" data-size="sm" data-icon="" data-copy="uses: warmbuild/action@v1" aria-label="Copy the workflow step command" title="Copy the workflow step command"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button>
+                  <button type="button" class="btn install-copy" data-variant="ghost" data-size="sm" data-icon="" data-copy="uses: warmbuild/action@v1" aria-label="Copy the workflow step" title="Copy the workflow step"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button>
                 </div>
                 <p class="install-note">A step before <code>xcodebuild</code>, with <code>id-token: write</code>.</p>
+              </div>
+              <!--agent-prompt-->
+              <div class="install-panel" id="install-mcp" role="tabpanel" aria-labelledby="install-tab-mcp" hidden>
+                <div class="install-line">
+                  <span class="install-text">
+                    <code class="install-cmd" tabindex="0">{{MCP_URL}}</code>
+                  </span>
+                  <button type="button" class="btn install-copy" data-variant="ghost" data-size="sm" data-icon="" data-copy="{{MCP_URL}}" aria-label="Copy the MCP server URL" title="Copy the MCP server URL"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button>
+                </div>
+                <p class="install-note">Claude Code: <code>claude mcp add --transport http warmbuild {{MCP_URL}}</code>. For agents without a shell; <a href="/docs/agents/#mcp">other clients</a>.</p>
+              </div>
+              <div class="install-panel" id="install-skills" role="tabpanel" aria-labelledby="install-tab-skills" hidden>
+                <div class="install-line">
+                  <span class="install-text">
+                    <span class="install-prompt" aria-hidden="true">$</span>
+                    <code class="install-cmd" tabindex="0">npx skills add warmbuild/action</code>
+                  </span>
+                  <button type="button" class="btn install-copy" data-variant="ghost" data-size="sm" data-icon="" data-copy="npx skills add warmbuild/action" aria-label="Copy the skill install command" title="Copy the skill install command"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button>
+                </div>
+                <p class="install-note">Teaches Claude Code, Codex, Cursor and other agents the <code>warmbuild</code> commands.</p>
               </div>
             </div>
           </div>

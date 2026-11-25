@@ -5,6 +5,7 @@ import { track } from "../site/track.ts";
 import { playBenchRaces } from "./bench-race.ts";
 import { playBuildGraph } from "./build-graph.ts";
 import { prefersReducedMotion } from "./motion.ts";
+import { bindPromptView } from "./prompt-view.ts";
 import { playRequestFlow } from "./request-flow.ts";
 import { bindSavings } from "./savings.ts";
 import { playStatCounts } from "./stat-count.ts";
@@ -70,6 +71,8 @@ if (!prefersReducedMotion()) {
   playFigures();
 }
 bindAllTabs();
+const installBox = document.querySelector(".install");
+if (installBox) bindPromptView(installBox);
 trackSignUps();
 const calculator = document.querySelector<HTMLFormElement>("[data-calc]");
 if (calculator) bindSavings(calculator);
