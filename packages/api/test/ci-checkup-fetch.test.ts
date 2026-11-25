@@ -44,21 +44,41 @@ const json = (
   headers: Record<string, string> = { "x-ratelimit-remaining": "40" },
 ) => new Response(JSON.stringify(body), { status, headers });
 
-/** A GitHub with the given runs, newest first; records every API path it was asked for. */
+const RAW = "https://raw.githubusercontent.com";
+
+// What the fake's raw.githubusercontent.com serves at main: w1 builds through a local action.
+const MAIN_FILES: Readonly<Record<string, string>> = {
+  ".github/workflows/w1.yml":
+    "jobs:\n  build:\n    runs-on: macos-26\n    steps:\n" +
+    "      - uses: actions/checkout@v5\n      - uses: ./.github/actions/build\n",
+  ".github/actions/build/action.yml":
+    "runs:\n  using: composite\n  steps:\n    - run: xcodebuild build\n      shell: bash\n",
+};
+
+/** A GitHub with the given runs, newest first; records every API path and raw file read. */
 const fakeGitHub = (runs: ReadonlyArray<FakeRun>) => {
   const paths: Array<string> = [];
+  const raw: Array<string> = [];
   const fetch = async (input: string) => {
     const url = input;
+    if (url.startsWith(`${RAW}/acme/app/main/`)) {
+      const file = url.slice(`${RAW}/acme/app/main/`.length);
+      raw.push(file);
+      const text = MAIN_FILES[file];
+      return text === undefined ? new Response("", { status: 404 }) : new Response(text);
+    }
     if (!url.startsWith(API)) return new Response("jobs:\n  build:\n    steps: []\n");
     const path = url.slice(API.length);
     paths.push(path);
-    if (path === "/repos/acme/app") return json({ full_name: "acme/app", private: false });
+    if (path === "/repos/acme/app") {
+      return json({ full_name: "acme/app", private: false, default_branch: "main" });
+    }
     if (path.includes("/actions/runs?")) return json({ workflow_runs: runs.map(runJson) });
     const id = Number(path.match(/runs\/(\d+)\/jobs/)?.[1]);
     const run = runs.find((candidate) => candidate.id === id);
     return run ? json({ jobs: [jobJson(run)] }) : json({}, 404);
   };
-  return { fetch: fetch as typeof globalThis.fetch, paths };
+  return { fetch: fetch as typeof globalThis.fetch, paths, raw };
 };
 
 const options = { runs: 30, workflows: 10, runPages: 1 };
@@ -100,6 +120,20 @@ describe("fetchCheckupData", () => {
     // The repository, one page of runs, one probe per workflow, then run 6.
     expect(github.paths).toHaveLength(5);
     expect(data.rateRemaining).toBe(40);
+  });
+
+  it("reads the default branch's macOS workflows and local actions outside the API", async () => {
+    const github = fakeGitHub([{ id: 2, workflow: 1, mac: true }]);
+    const data = await fetchCheckupData("acme/app", { ...options, fetch: github.fetch });
+    expect(data.onDefaultBranch.branch).toBe("main");
+    expect(data.onDefaultBranch.workflows.map((file) => file.path)).toEqual([
+      ".github/workflows/w1.yml",
+    ]);
+    expect(data.onDefaultBranch.actions.map((file) => file.path)).toEqual([
+      "./.github/actions/build",
+    ]);
+    expect(github.raw).toContain(".github/actions/build/action.yml");
+    expect(github.paths.some((path) => path.includes("/contents/"))).toBe(false);
   });
 
   it("stays within the unauthenticated limit for 30 runs", async () => {

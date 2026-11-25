@@ -4,15 +4,18 @@
 import "../site/site.css";
 import "../guides/guides.css";
 import "./checkup.css";
-import "../site/site.ts";
-import { ciCheckup } from "@warmbuild/api/ci-checkup";
+import { wireCopyButton } from "../site/site.ts";
+import { checkupChange } from "@warmbuild/api/checkup-change";
+import { ciCheckup, type Checkup } from "@warmbuild/api/ci-checkup";
 import {
   CheckupError,
   fetchCheckupData,
   parseRepository,
+  type CheckupData,
   type CheckupFailure,
 } from "@warmbuild/api/ci-checkup-fetch";
 import { BENCHMARKS } from "../content/benchmarks.ts";
+import { changeHtml } from "./change-render.ts";
 import { failureHtml, loadingHtml, reportHtml } from "./render.ts";
 
 // About 30 runs: 1 + 2 + 10 + 30 requests, within the 60 an hour GitHub allows without a token.
@@ -28,8 +31,29 @@ const tokenField = document.querySelector<HTMLInputElement>("#checkup-token");
 const submit = form?.querySelector<HTMLButtonElement>("button[type=submit]");
 
 const show = (html: string) => {
-  if (result) result.innerHTML = html;
+  if (!result) return;
+  result.innerHTML = html;
+  for (const button of result.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+    wireCopyButton(button);
+  }
 };
+
+const selfHostedJobs = (report: NonNullable<Checkup>) =>
+  report.minutes.runners.find((runner) => runner.kind === "self-hosted")?.jobs ?? 0;
+
+/** The workflow change for the files read from the default branch. */
+const changeFor = (data: CheckupData, report: NonNullable<Checkup>) =>
+  changeHtml(
+    checkupChange({
+      repository: data.repository,
+      defaultBranch: data.onDefaultBranch.branch,
+      workflows: data.onDefaultBranch.workflows,
+      missing: data.onDefaultBranch.missing,
+      callees: data.onDefaultBranch.callees,
+      actions: data.onDefaultBranch.actions,
+      selfHostedJobs: selfHostedJobs(report),
+    }),
+  );
 
 /** The address names the repository, so a checkup can be shared; never the token. */
 const rememberRepository = (repository: string) => {
@@ -53,7 +77,7 @@ const runCheckup = async (input: string) => {
     });
     const report = ciCheckup({ ...data, benchmarks: SPEEDUPS });
     if (report === undefined) return show(failureHtml({ reason: "no-macos" }, data.repository));
-    show(reportHtml(report, data.rateRemaining));
+    show(reportHtml(report, data.rateRemaining, changeFor(data, report)));
   } catch (error) {
     show(failureHtml(failureOf(error), repository));
   } finally {

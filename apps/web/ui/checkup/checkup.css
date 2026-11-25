@@ -168,3 +168,54 @@
     display: none;
   }
 }
+
+/* The change to make: one block per workflow file, the diff with its added lines marked. */
+.checkup-change {
+  display: grid;
+  gap: var(--s-4);
+  margin-top: var(--s-8);
+}
+.checkup-change h3,
+.checkup-change h4 {
+  margin: 0;
+}
+.checkup-change-file {
+  display: grid;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.checkup-change-path {
+  margin: 0;
+}
+.checkup-change-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.checkup-diff {
+  margin: 0;
+  padding: var(--s-3) 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font: 12.5px / 1.6 var(--mono);
+}
+.checkup-diff span {
+  display: block;
+  min-width: max-content;
+  padding: 0 var(--s-4);
+  white-space: pre;
+}
+.checkup-diff [data-line="add"] {
+  background: color-mix(in srgb, var(--success) 9%, transparent);
+  box-shadow: inset 2px 0 0 var(--success);
+  color: var(--text);
+}
+.checkup-diff [data-line="del"] {
+  background: color-mix(in srgb, var(--error) 9%, transparent);
+}
+.checkup-diff [data-line="hunk"],
+.checkup-diff [data-line="ctx"] {
+  color: var(--text-3);
+}

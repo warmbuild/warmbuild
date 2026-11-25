@@ -59,6 +59,9 @@ export interface WorkflowPlan {
 export interface PlanOptions {
   // The step's `uses:`, e.g. `warmbuild/action@v1`.
   readonly actionRef: string;
+  // Local actions (`./.github/actions/build`) whose own steps build with Xcode: a step that uses
+  // one is a build step. The caller reads their action.yml; see `buildsInAction`.
+  readonly buildingActions?: ReadonlySet<string>;
 }
 
 // Commands that run an Xcode build in a `run:` step: xcodebuild itself (also through xcrun,
@@ -73,8 +76,11 @@ const BUILD_ACTION =
 const SETUP_ACTION = /^(actions\/checkout|maxim-lobanov\/setup-xcode)@/i;
 const SETUP_COMMAND = /\bxcode-select\s+(-s|--switch)\b|\bDEVELOPER_DIR=/;
 const WARMBUILD_ACTION = /^warmbuild\/action@/i;
-// A runner label or matrix value that is a Mac: `macos-15`, `macos-latest`, `[self-hosted, macOS]`.
-const MAC_LABEL = /macos/i;
+// A runner label or matrix value that is a Mac: `macos-15`, `macos-latest`, `[self-hosted, macOS]`,
+// and the labels teams give their own or larger Macs after Xcode (`xcode-27`, `self-xcode160`).
+const MAC_LABEL = /macos|xcode/i;
+// A step's `uses:` of a local action, without a ref: `./.github/actions/build`.
+const LOCAL_ACTION = /^\.\/[^@\s]+$/;
 const LOCAL_WORKFLOW = /^\.\/(\.github\/workflows\/[^@]+)$/;
 const REMOTE_WORKFLOW = /^[^./][^/]*\/[^/]+\/\.github\/workflows\/.+@/;
 // Two spaces when the file does not show its own indentation step.
@@ -166,8 +172,34 @@ const stepsOf = (job: Job): ReadonlyArray<YAMLMap> => {
 const usesOf = (step: YAMLMap) => stringOf(valueOf(step, "uses")) ?? "";
 const runOf = (step: YAMLMap) => stringOf(valueOf(step, "run")) ?? "";
 
-const isBuildStep = (step: YAMLMap) =>
-  BUILD_COMMAND.test(runOf(step)) || BUILD_ACTION.test(usesOf(step));
+const NO_ACTIONS: ReadonlySet<string> = new Set();
+
+const localActionOf = (step: YAMLMap) => {
+  const uses = usesOf(step).replace(/\/$/, "");
+  return LOCAL_ACTION.test(uses) ? uses : undefined;
+};
+
+const isBuildStep = (step: YAMLMap, building: ReadonlySet<string>) =>
+  BUILD_COMMAND.test(runOf(step)) ||
+  BUILD_ACTION.test(usesOf(step)) ||
+  building.has(localActionOf(step) ?? "");
+
+/** Whether a composite action's file (its action.yml) runs an Xcode build in its steps. */
+export const buildsInAction = (text: string): boolean => {
+  const root = mapOf(parseDocument(text).contents);
+  const runs = root ? mapOf(valueOf(root, "runs")) : undefined;
+  const steps = runs ? valueOf(runs, "steps") : undefined;
+  if (!isSeq(steps)) return false;
+  return steps.items.some((step) => isMap(step) && isBuildStep(step, NO_ACTIONS));
+};
+
+/** The local actions a workflow's steps use, as `uses:` gives them (`./.github/actions/x`). */
+export const localActions = (text: string): ReadonlyArray<string> => {
+  const root = mapOf(parseDocument(text).contents);
+  if (!root) return [];
+  const used = jobsOf(root).flatMap((job) => stepsOf(job).flatMap((s) => localActionOf(s) ?? []));
+  return [...new Set(used)];
+};
 const isSetupStep = (step: YAMLMap) =>
   SETUP_ACTION.test(usesOf(step)) || SETUP_COMMAND.test(runOf(step));
 const isWarmbuildStep = (step: YAMLMap) => WARMBUILD_ACTION.test(usesOf(step));
@@ -229,8 +261,10 @@ const runnerOf = (job: Job): Runner => {
 
 const runsOnlySomeOnMacs = (job: Job): boolean => runnerOf(job) === "mixed";
 
-const buildsWithXcode = (job: Job): boolean =>
-  runnerOf(job) !== "other" && stepsOf(job).some(isBuildStep);
+const buildsWithXcode = (job: Job, building: ReadonlySet<string>): boolean =>
+  runnerOf(job) !== "other" && stepsOf(job).some((step) => isBuildStep(step, building));
+
+const buildingOf = (context: Context) => context.options.buildingActions ?? NO_ACTIONS;
 
 // ---- Positions in the text ----
 
@@ -347,7 +381,7 @@ const stepNotes = (job: Job): ReadonlyArray<string> => [
 // else right before the build step.
 const stepEdit = (job: Job, context: Context): Edit => {
   const steps = stepsOf(job);
-  const build = steps.findIndex(isBuildStep);
+  const build = steps.findIndex((step) => isBuildStep(step, buildingOf(context)));
   const anchor = steps.slice(0, build).findLastIndex(isSetupStep);
   const columns = itemColumns(context.text, steps[build]!);
   const lines = stepLines(job, columns, context);
@@ -478,7 +512,8 @@ const runsOnAnchor = (job: Job) => anchorOf(job.map, "runs-on");
 
 const planSetUpJob = (job: Job, context: Context): JobOutcome => {
   const steps = stepsOf(job);
-  const late = steps.findIndex(isWarmbuildStep) > steps.findIndex(isBuildStep);
+  const firstBuild = steps.findIndex((step) => isBuildStep(step, buildingOf(context)));
+  const late = steps.findIndex(isWarmbuildStep) > firstBuild;
   const permissions = permissionsFor(job, runsOnAnchor(job), context);
   const lateNote = late
     ? ["The Warmbuild step comes after the first build step; move it before."]
@@ -531,7 +566,7 @@ const planCallerJob = (job: Job, uses: string, context: Context): JobOutcome | u
 const planJob = (job: Job, context: Context): JobOutcome | undefined => {
   const uses = stringOf(valueOf(job.map, "uses"));
   if (uses !== undefined) return planCallerJob(job, uses, context);
-  return buildsWithXcode(job) ? planBuildJob(job, context) : undefined;
+  return buildsWithXcode(job, buildingOf(context)) ? planBuildJob(job, context) : undefined;
 };
 
 // ---- Files ----
@@ -608,8 +643,10 @@ const planParsed = (
   };
 };
 
-const isXcodeCallee = (parsed: Parsed) =>
-  parsed.root !== undefined && isReusable(parsed.root) && jobsOf(parsed.root).some(buildsWithXcode);
+const isXcodeCallee = (parsed: Parsed, building: ReadonlySet<string>) =>
+  parsed.root !== undefined &&
+  isReusable(parsed.root) &&
+  jobsOf(parsed.root).some((job) => buildsWithXcode(job, building));
 
 /** The plan for one workflow file, alone (a reusable workflow's callers are in other files). */
 export const planWorkflow = (file: WorkflowFile, options: PlanOptions): WorkflowPlan =>
@@ -621,7 +658,10 @@ export const planWorkflows = (
   options: PlanOptions,
 ): ReadonlyArray<WorkflowPlan> => {
   const parsed = files.map(parse);
-  const xcodeCallees = new Set(parsed.filter(isXcodeCallee).map((entry) => entry.file.path));
+  const building = options.buildingActions ?? NO_ACTIONS;
+  const xcodeCallees = new Set(
+    parsed.filter((entry) => isXcodeCallee(entry, building)).map((entry) => entry.file.path),
+  );
   return parsed.map((entry) => planParsed(entry, options, xcodeCallees));
 };
 
