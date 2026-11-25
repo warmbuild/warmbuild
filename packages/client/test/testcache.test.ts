@@ -9,7 +9,7 @@ import type { TestRun } from "@warmbuild/api/CiReport";
 import { testCacheOf } from "../src/report-inputs.ts";
 import { inReport } from "./report-harness.ts";
 import { contentOf, normalized, treeHash } from "../src/testcache/Products.ts";
-import { forcedOff, keyOf, markdown, parseArgs, Plan, plan, scopeOf, testTargets, type KeyInputs } from "../src/testcache/Plan.ts";
+import { forcedOff, keyOf, markdown, parseArgs, Plan, plan, scopeOf, testTargets, withFixedNarrowing, type KeyInputs } from "../src/testcache/Plan.ts";
 import { matchDevice, parseDestination } from "../src/testcache/command.ts";
 import { summarizeTests } from "../src/TestSummary.ts";
 
@@ -238,6 +238,22 @@ describe("test-result cache plan", () => {
     expect(pl.args).toEqual(["-only-testing:AppTests/CartTests", "-skip-testing:AppUITests"]);
     expect(pl.tests).toBe("some");
     expect(plan(targets, "", [], null).tests).toBe("all");
+  });
+
+  it("records a target the workflow's own skip list narrows, under a key of its own", () => {
+    const skips = "-skip-testing:AppTests/FlakyTests -skip-testing:AppUITests";
+    const keyed = withFixedNarrowing(targets, skips);
+    expect(keyed[0]!.key).not.toBe(unit.key);
+    expect(keyed[1]!.key).toBe(ui.key);
+    expect(withFixedNarrowing(targets, "-skip-testing:AppUITests -skip-testing:AppTests/FlakyTests")[0]!.key).toBe(keyed[0]!.key);
+    expect(withFixedNarrowing(targets, "-skip-testing:AppTests/OtherTests")[0]!.key).not.toBe(keyed[0]!.key);
+    const first = plan(keyed, "", [], null, 5, skips);
+    expect(first.targets.map((t) => [t.target, t.scope])).toEqual([["AppTests", "whole"]]);
+    expect([first.tests, first.args]).toEqual(["some", ["-skip-testing:AppTests/FlakyTests", "-skip-testing:AppUITests"]]);
+    const again = plan(keyed, "", [found(keyed[0]!.key, "AppTests")], null, 5, skips);
+    expect([again.tests, again.args]).toEqual(["none", ["-skip-testing:AppUITests", "-skip-testing:AppTests"]]);
+    const selected = plan(keyed, "-only-testing:AppTests/CartTests", [], null, 5, skips);
+    expect(selected.targets.map((t) => t.scope)).toEqual(["partial"]);
   });
 
   it("looks nothing up when it is off or a commit asks for every test", () => {

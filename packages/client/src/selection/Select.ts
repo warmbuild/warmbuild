@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { basename, dirname } from "node:path";
 import { Array as Arr } from "effect";
 import type { SwiftFacts } from "./SwiftSource.ts";
+import { namedByProjects } from "./project-files.ts";
 import { projectChange } from "./XcodeGen.ts";
 
 // One version of the repository as selection sees it: every tracked path, and the facts of each
@@ -9,7 +10,8 @@ import { projectChange } from "./XcodeGen.ts";
 export interface Tree {
   readonly paths: ReadonlyArray<string>;
   readonly swift: ReadonlyMap<string, SwiftFacts>;
-  // The text of each XcodeGen project.yml, so a change confined to target blocks can be narrowed.
+  // The text of each XcodeGen project.yml, so a change confined to target blocks can be narrowed,
+  // and of each .xcodeproj's project.pbxproj, which names the files a project builds from.
   readonly manifests?: ReadonlyMap<string, string>;
 }
 
@@ -125,6 +127,37 @@ const isUnder = (root: string, path: string) => root === "" || path.startsWith(`
 
 export const underRoot = (roots: ReadonlyArray<string>, path: string) =>
   roots.some((root) => isUnder(root, path));
+
+const PBXPROJ = /\.xcodeproj\/project\.pbxproj$/;
+
+const nearestRoot = (roots: ReadonlyArray<string>, path: string) =>
+  roots.filter((root) => isUnder(root, path)).sort((a, b) => b.length - a.length)[0];
+
+const isDefined = <A>(value: A | undefined): value is A => value !== undefined;
+
+// The project.pbxproj texts of a root that only Xcode projects stand for, from both versions;
+// null for a package or XcodeGen root, or when a project file could not be read.
+const xcodeprojTexts = (base: Tree, head: Tree, root: string): Array<string> | null => {
+  const markers = Arr.dedupe([...base.paths, ...head.paths]).filter(
+    (path) => matchesAny(ROOT_MARKERS, path) && rootOf(path) === root,
+  );
+  if (markers.length === 0 || !markers.every((path) => PBXPROJ.test(path))) return null;
+  const texts = markers.map((path) =>
+    [base.manifests?.get(path), head.manifests?.get(path)].filter(isDefined),
+  );
+  if (texts.some((versions) => versions.length === 0)) return null;
+  return texts.flat();
+};
+
+// False for a file no target can read: not Swift, below an Xcode project's root, and in a
+// top-level entry the project files never name. Swift files are left to the reference graph.
+const projectInput = (base: Tree, head: Tree, roots: ReadonlyArray<string>) => (path: string) => {
+  if (path.endsWith(".swift")) return true;
+  const root = nearestRoot(roots, path);
+  if (root === undefined) return true;
+  const texts = xcodeprojTexts(base, head, root);
+  return texts === null || namedByProjects(root, path, texts);
+};
 
 // The directories above a path, nearest first, up to (not including) the repository's root.
 const ancestors = (path: string): Array<string> => {
@@ -425,8 +458,9 @@ export const select = (
   const manifests = manifestChanges(base, head, relevant, options);
   if (manifests.runAll !== undefined) return everything(context, manifests.runAll);
   const roots = projectRoots([...base.paths, ...head.paths]);
+  const builds = projectInput(base, head, roots);
   const inputs = relevant.filter(
-    (path) => underRoot(roots, path) && !manifests.narrowed.has(path),
+    (path) => underRoot(roots, path) && !manifests.narrowed.has(path) && builds(path),
   );
   const { projectTests } = manifests;
   const runAll = runAllReason(context, projectTests, relevant, inputs, options);
@@ -448,6 +482,9 @@ export const runAll = (
 // selected targets are Swift package test targets that `swift test` runs instead.
 export interface XcodeScope {
   readonly targets: ReadonlySet<string> | null;
+  // Every test target the project declares, in any scheme: a selected one the scheme does not
+  // hold (UI tests in a scheme of their own) is another scheme's to run, not a reason to run all.
+  readonly projectTargets?: ReadonlySet<string> | null;
   // Test directories below a Package.swift (and no project.yml or .xcodeproj nearer).
   readonly packageTarget: (target: string) => boolean;
 }
@@ -479,17 +516,18 @@ const unscopedSelection = (s: Selection): XcodebuildSelection => {
 
 // xcodebuild arguments for a selection: nothing when everything runs, one -only-testing per suite
 // of the scheme's targets otherwise, and -skip-testing for each of the scheme's targets when the
-// selection holds none of them. A selected target that is neither the scheme's nor a package's
-// (a test directory not named after its target) runs everything rather than guess.
+// selection holds none of them. A selected target of the project that the scheme does not hold is
+// left to the scheme that does. One that is neither the project's nor a package's (a test
+// directory not named after its target) runs everything rather than guess.
 export const xcodebuildSelection = (s: Selection, scope?: XcodeScope): XcodebuildSelection => {
   if (s.all) return runsEverything(null);
   if (!scope) return unscopedSelection(s);
   const scheme = scope.targets;
   if (!scheme) return runsEverything("the scheme's test targets are unknown");
   const selectedTargets = Arr.dedupe(s.ids.map(targetOfId));
-  const unknown = selectedTargets.find(
-    (target) => !scheme.has(target) && !scope.packageTarget(target),
-  );
+  const known = (target: string) =>
+    scheme.has(target) || scope.packageTarget(target) || !!scope.projectTargets?.has(target);
+  const unknown = selectedTargets.find((target) => !known(target));
   if (unknown) return runsEverything(`${unknown} is not a test target of the scheme`);
   const ids = s.ids.filter((id) => scheme.has(targetOfId(id)));
   if (ids.length === 0) {

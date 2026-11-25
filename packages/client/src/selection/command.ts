@@ -239,10 +239,12 @@ const selectAgainst = (
 // Files a scheme lookup reads first: XcodeGen specs, shared schemes, Xcode projects, test plans.
 const SCHEME_FILE = /(^|\/)project\.yml$|\.xcscheme$|\.pbxproj$|\.xctestplan$/;
 
+// The scheme's test targets, and every test target the project declares.
 const schemeOf = (repo: string, head: Tree, scheme: string | undefined) =>
-  withCheckoutFiles(repo, head.paths.filter((path) => SCHEME_FILE.test(path)), (read) =>
-    schemeTargets(head.paths, read, scheme),
-  );
+  withCheckoutFiles(repo, head.paths.filter((path) => SCHEME_FILE.test(path)), (read) => ({
+    scheme: schemeTargets(head.paths, read, scheme),
+    project: scheme ? schemeTargets(head.paths, read).targets : null,
+  }));
 
 interface Outputs {
   readonly out: Option.Option<string>;
@@ -438,9 +440,10 @@ const selectTests = (repo: string, options: TestsFlags, format: Format) =>
     const selection = base
       ? yield* selectAgainst(repo, base, head, always, options)
       : runAll(head, "no base commit to compare with");
-    const scheme = yield* schemeOf(repo, head, Option.getOrUndefined(options.scheme));
+    const { scheme, project } = yield* schemeOf(repo, head, Option.getOrUndefined(options.scheme));
     const packageTarget = packageTargets(head.paths, selection.files);
-    const xcode = xcodebuildSelection(selection, { targets: scheme.targets, packageTarget });
+    const scope = { targets: scheme.targets, projectTargets: project, packageTarget };
+    const xcode = xcodebuildSelection(selection, scope);
     const baseName = base ? `${base.rev.slice(0, 10)} (${base.how})` : "nothing";
     yield* writeOutputs(options, selection, base, baseName, xcode.reason);
     yield* announce(selection, baseName, xcode.reason);

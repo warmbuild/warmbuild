@@ -82,8 +82,9 @@ function trySelectTests() {
       ...(input("url") ? ["--url", input("url")] : []),
       "--sample",
       input("select-tests-sample") || "0.05",
-      ...lines("select-tests-ignore").flatMap((r) => ["--ignore", r]),
-      ...lines("select-tests-always").flatMap((a) => ["--always", a]),
+      // `--flag=value`: a value that starts with "-" would be read as another flag.
+      ...lines("select-tests-ignore").map((pattern) => `--ignore=${pattern}`),
+      ...lines("select-tests-always").map((id) => `--always=${id}`),
       ...(input("select-tests-scheme") ? ["--scheme", input("select-tests-scheme")] : []),
       ...(process.env.GITHUB_STEP_SUMMARY ? ["--summary", process.env.GITHUB_STEP_SUMMARY] : []),
     ],

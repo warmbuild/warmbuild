@@ -59,7 +59,10 @@ export const repoRoot = Effect.fn("repoRoot")(function* (cwd: string) {
   return output.trim();
 });
 
-const isManifest = (path: string) => /(^|\/)project\.yml$/.test(path) && !SKIP.test(path);
+// XcodeGen specs and Xcode project files: what selection reads besides Swift.
+const MANIFEST = /(^|\/)project\.yml$|\.xcodeproj\/project\.pbxproj$/;
+
+const isManifest = (path: string) => MANIFEST.test(path) && !SKIP.test(path);
 
 const swiftPaths = (paths: ReadonlyArray<string>) => {
   const roots = projectRoots(paths);

@@ -32,6 +32,7 @@ import {
   type Plan,
   testRunnerEnv,
   testTargets,
+  withFixedNarrowing,
 } from "./Plan.ts";
 
 // `warmbuild test-cache plan` and `keys`: the test-result cache's keys from a build-for-testing's
@@ -351,6 +352,7 @@ const targetNote = (target: Plan["targets"][number]) => {
 
 interface PlanFlags extends TargetFlags {
   readonly args: string;
+  readonly workflowArgs: string;
   readonly off: boolean;
   readonly url: Option.Option<string>;
   readonly out: Option.Option<string>;
@@ -372,12 +374,14 @@ const writePlanOutputs = (options: PlanFlags, testPlan: Plan) =>
 
 const runPlan = (options: PlanFlags) =>
   Effect.gen(function* () {
-    const { targets } = yield* keyedTargets(options);
+    const keyed = yield* keyedTargets(options);
+    const targets = withFixedNarrowing(keyed.targets, options.workflowArgs);
     const off = options.off ? "cache-tests is false" : forcedOff(yield* workflowEvent);
     const url = Option.getOrUndefined(options.url) || (yield* warmbuildUrl) || DEFAULT_URL;
     const keys = targets.map((target) => target.key);
     const found = off ? [] : yield* earlierPasses(keys, url);
-    const testPlan = plan(targets, options.args, found, off, yield* Clock.currentTimeMillis);
+    const now = yield* Clock.currentTimeMillis;
+    const testPlan = plan(targets, options.args, found, off, now, options.workflowArgs);
     yield* writePlanOutputs(options, testPlan);
     for (const target of testPlan.targets) yield* Console.error(`warmbuild: ${targetNote(target)}`);
     yield* Console.log(JSON.stringify({ tests: testPlan.tests, args: testPlan.args }));
@@ -388,7 +392,16 @@ export const planCommand = Command.make(
   {
     ...common,
     args: Flag.String("args").pipe(
-      Flag.withDescription("The -only-testing / -skip-testing arguments the tests would run with"),
+      Flag.withDescription(
+        "The -only-testing / -skip-testing arguments test selection adds (a partial run)",
+      ),
+      Flag.withDefault(""),
+    ),
+    workflowArgs: Flag.String("workflow-args").pipe(
+      Flag.withDescription(
+        "The workflow's own -only-testing / -skip-testing arguments, the same on every run " +
+          "(part of each narrowed target's key, so its passes are recorded)",
+      ),
       Flag.withDefault(""),
     ),
     off: Flag.Boolean("off").pipe(
