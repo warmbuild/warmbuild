@@ -50,6 +50,9 @@ One key per test target and test configuration (SHA-256 over JSON):
 - **`TEST_RUNNER_` variables** in the step's environment (xcodebuild passes them to the tests), and
   `extra-key` for anything else that changes results, such as a fixture version or a server under
   test.
+- **The workflow's own narrowing** of the target: the suites and tests its `args` leave out or
+  keep (a CI skip list), sorted. A target `args` does not narrow has no such part, so its key is
+  the same as before.
 
 Keys are scoped per tenant and repository on the server, like the compilation cache.
 
@@ -93,11 +96,13 @@ the hit job, on a fresh runner, must reuse the fill job's pass and run nothing.
 Only passes. A target is recorded when it ran whole in every result bundle of the job that has it
 (started after the step), at least one test passed, none failed and none flaked (failed, then
 passed on a retry). A target with some tests skipped in the run still counts: a test that skips
-itself on CI skips again with the same products. Never recorded:
+itself on CI skips again with the same products. So does a target the workflow's own `args` narrow
+(`-skip-testing:<target>/<suite>` for tests that cannot run on a hosted runner): the same list is
+part of its key, so its pass stands for that list only. Never recorded:
 
 - failures and flaky retries;
-- targets narrowed by `-only-testing:<target>/<suite>` or `-skip-testing:<target>/<suite>`
-  (selection on a pull request, or the workflow's own `args`), which are partial runs;
+- targets that test selection narrows (`-only-testing:<target>/<suite>` on a pull request), which
+  are partial runs;
 - targets the workflow skipped (for example UI tests on pull requests), because they did not run;
 - targets the post step could not read (the report budget ran out, or there was no result bundle).
 
