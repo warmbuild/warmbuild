@@ -2227,6 +2227,65 @@ h2.display {
   white-space: nowrap;
 }
 
+/* The two builds as bars on one scale: the label and time on a line, the bar under them. */
+.race {
+  display: grid;
+  gap: var(--s-3);
+  margin: 0;
+  padding: var(--s-4);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--t-small);
+}
+
+.race-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--s-2) var(--s-3);
+}
+
+.race-row dt {
+  color: var(--text-2);
+}
+
+.race-row dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.race-row .race-track {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--border) 60%, transparent);
+  overflow: hidden;
+}
+
+/* Scaled, not sized: the race animates the transform only, so nothing around it moves. */
+.race-track i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--text-3);
+  transform: scaleX(var(--w));
+  transform-origin: left;
+}
+
+.race-row[data-run="warm"] .race-track i {
+  background: var(--ember);
+}
+
+.race-row[data-run="warm"] dd[data-seconds] {
+  color: var(--ember-text);
+}
+
+.bench-fig b {
+  font-variant-numeric: tabular-nums;
+}
+
 .bench-card figcaption .bench-commit {
   font: 400 var(--t-small) / 1.5 var(--mono);
   color: var(--text-3);
@@ -2465,5 +2524,85 @@ h2.display {
 
   .calc-rate .calc-field {
     max-width: none;
+  }
+}
+
+/* Motion beyond the diagrams. Each figure's markup is its finished state, which is what shows
+   without script or with reduced motion; the scripts only replay it (bench-race.ts,
+   stat-count.ts, type-command.ts). Everything moves by transform, opacity and colour. */
+
+/* The race's start line, until the card is seen. */
+.race[data-race="ready"] .race-track i {
+  transform: scaleX(0);
+}
+
+/* The head script marks the page before the first paint, so the command never flashes in full
+   before it is typed. If the typing script never runs, the command shows after a moment anyway. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion] .install-cmd:not([data-text]) {
+    animation: type-wait 1.2s step-end both;
+  }
+}
+
+@keyframes type-wait {
+  from {
+    color: transparent;
+  }
+}
+
+/* Untyped characters keep their place in the line. The caret is painted on their left edge, not
+   laid out as a box of its own, so nothing moves as it advances. */
+.type-rest {
+  color: transparent;
+  box-shadow: inset 2px 0 var(--ember);
+}
+
+/* Section heads and cards rise into place as they scroll in, driven by the scroll itself, so
+   they never wait on a timer. Browsers without scroll-driven animations show them in place. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .sec-head,
+    .bench-card,
+    .plan {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/* Cards answer the pointer. The lift uses `translate`, which composes with the rise's
+   `transform` instead of being overridden by it. */
+@media (hover: hover) {
+  .bench-card,
+  .plan {
+    transition:
+      border-color 200ms var(--ease),
+      box-shadow 200ms var(--ease),
+      translate 200ms var(--ease);
+  }
+
+  .bench-card:hover,
+  .plan:not([data-featured]):hover {
+    border-color: var(--border-strong);
+  }
+
+  .bench-card:hover,
+  .plan:hover {
+    box-shadow: 0 12px 28px -18px color-mix(in srgb, var(--text) 40%, transparent);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .bench-card:hover,
+  .plan:hover {
+    translate: 0 -2px;
   }
 }
