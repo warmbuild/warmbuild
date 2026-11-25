@@ -785,8 +785,16 @@ const restorePackagesCommand = Command.make("restore", { url, workspace }, (flag
   restorePackages(resolve(flags.workspace), flags.url),
 ).pipe(Command.withDescription("Put the saved SourcePackages back before xcodebuild resolves"));
 
-const savePackagesCommand = Command.make("save", { url, workspace }, (flags) =>
-  savePackages(resolve(flags.workspace), flags.url),
+const savePackagesCommand = Command.make(
+  "save",
+  {
+    url,
+    workspace,
+    since: Flag.Finite("since").pipe(
+      Flag.withDescription("When the job started (Unix ms): only packages resolved after it"),
+    ),
+  },
+  (flags) => savePackages(resolve(flags.workspace), flags.url, flags.since),
 ).pipe(Command.withDescription("Save the SourcePackages this job resolved, once per set of pins"));
 
 const packagesCommand = Command.make("packages").pipe(

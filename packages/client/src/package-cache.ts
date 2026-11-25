@@ -49,6 +49,9 @@ const MAX_ARCHIVE_BYTES = 3 * 1024 * 1024 * 1024;
 const PIECES_AT_ONCE = 24;
 // tar over a gigabyte of small files takes seconds; one that takes this long is stuck.
 const TAR_TIMEOUT = "90 seconds";
+// Filesystems that keep modification times to the second (HFS+, some network volumes) may date a
+// file written in the job's first second just before the job's own clock said it started.
+const MTIME_SLACK_MS = 2000;
 // A pipeline whose failure in any command fails the whole.
 const BASH_PIPE = ["-o", "pipefail", "-c"];
 
@@ -183,15 +186,22 @@ export const restoreArchive = (workspace: string) =>
     return `Swift packages restored (${megabytes(bytes)} in ${secondsSince(started)}s)`;
   });
 
-// The SourcePackages directory Xcode resolved into last, among the job's DerivedData.
-const resolvedPackages = (workspace: string) =>
+// Resolved by this job: on a runner that keeps its home directory, an earlier job (a fork's pull
+// request on a self-hosted Mac) may have left a SourcePackages, even one dated in the future so it
+// sorts first; a job that may write must not save that for every fresh runner to unpack.
+const resolvedDuringJob = (modified: number, since: number, now: number) =>
+  modified > 0 && modified >= since - MTIME_SLACK_MS && modified <= now + MTIME_SLACK_MS;
+
+// The SourcePackages directory Xcode resolved into last during this job, among its DerivedData.
+const resolvedPackages = (workspace: string, since: number) =>
   Effect.gen(function* () {
     const derived = yield* findDerivedData(yield* defaultRoots(workspace));
     const candidates = derived.map((directory) => join(directory, PACKAGES_DIRECTORY));
     const dated = yield* Effect.forEach(candidates, (path) =>
       Effect.map(modifiedAt(join(path, RESOLVED_STATE)), (modified) => ({ path, modified })),
     );
-    const resolved = dated.filter((candidate) => candidate.modified > 0);
+    const now = Date.now();
+    const resolved = dated.filter((candidate) => resolvedDuringJob(candidate.modified, since, now));
     resolved.sort((one, other) => other.modified - one.modified);
     return resolved[0]?.path;
   });
@@ -226,8 +236,9 @@ const totalSize = (files: ReadonlyArray<string>) =>
     return infos.reduce((sum, info) => sum + Number(info.size), 0);
   });
 
-// What `savePackages` does, against any remote tier; the result says what happened.
-export const saveArchive = (workspace: string) =>
+// What `savePackages` does, against any remote tier; the result says what happened. `since` is
+// when the job started (Unix ms): only packages resolved after it are saved.
+export const saveArchive = (workspace: string, since: number) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const remote = yield* Remote;
@@ -237,7 +248,7 @@ export const saveArchive = (workspace: string) =>
     if (key === undefined) return "no Package.resolved in the checkout";
     if (!(yield* transport.canWrite)) return "this job may not write; Swift packages not saved";
     if (yield* savedArchive(key)) return "Swift packages are saved already";
-    const packages = yield* resolvedPackages(workspace);
+    const packages = yield* resolvedPackages(workspace, since);
     if (packages === undefined) return "this job resolved no Swift packages to save";
     if (!(yield* allowedPath(packages, workspace))) return `${packages} is not saved`;
     const pieces = yield* fileSystem.makeTempDirectoryScoped({ prefix: "warmbuild-packages-" });
@@ -276,6 +287,10 @@ export const restorePackages = Effect.fn("restorePackages")(function* (
 });
 
 // Saves the SourcePackages this job resolved, unless its pins are saved already.
-export const savePackages = Effect.fn("savePackages")(function* (workspace: string, url: string) {
-  yield* reported(saveArchive(workspace), url);
+export const savePackages = Effect.fn("savePackages")(function* (
+  workspace: string,
+  url: string,
+  since: number,
+) {
+  yield* reported(saveArchive(workspace, since), url);
 });
