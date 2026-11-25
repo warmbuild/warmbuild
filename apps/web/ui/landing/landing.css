@@ -2301,6 +2301,9 @@ h2.display {
 }
 
 .bench-fig b {
+  /* Its own width and a corner to grow from, so the race's closing pulse stays at the left. */
+  justify-self: start;
+  transform-origin: left bottom;
   font: 500 56px / 0.9 var(--display);
   letter-spacing: -0.04em;
 }
