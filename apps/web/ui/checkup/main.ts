@@ -14,7 +14,7 @@ import {
   type CheckupData,
   type CheckupFailure,
 } from "@warmbuild/api/ci-checkup-fetch";
-import { BENCHMARKS } from "../content/benchmarks.ts";
+import { CHECKUP_BENCHMARKS } from "../content/benchmarks.ts";
 import { changeHtml } from "./change-render.ts";
 import { failureHtml, loadingHtml, reportHtml } from "./render.ts";
 
@@ -22,7 +22,10 @@ import { failureHtml, loadingHtml, reportHtml } from "./render.ts";
 const FETCH_LIMITS = { runs: 30, workflows: 10, runPages: 2 } as const;
 const REPO_PARAM = "repo";
 
-const SPEEDUPS = BENCHMARKS.map((bench) => ({ project: bench.project, ...bench.speedup }));
+const SPEEDUPS = CHECKUP_BENCHMARKS.map((bench) => ({
+  project: bench.project,
+  ...bench.speedup,
+}));
 
 const form = document.querySelector<HTMLFormElement>("[data-checkup-form]");
 const result = document.querySelector<HTMLElement>("[data-checkup-result]");

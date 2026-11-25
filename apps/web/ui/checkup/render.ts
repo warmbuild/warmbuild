@@ -1,12 +1,13 @@
 // The checkup's result as HTML for /checkup/: plain functions from the numbers (ci-checkup.ts in
 // @warmbuild/api) to markup, so the page script only fetches and swaps. Every claim about
-// Warmbuild comes from the benchmarks' measured medians, and says what is not known.
+// Warmbuild comes from the benchmarks' measured speedups, and says what is not known.
 import type { Checkup } from "@warmbuild/api/ci-checkup";
 import type { CheckupFailure } from "@warmbuild/api/ci-checkup-fetch";
 import { CATEGORY_LABELS } from "@warmbuild/api/step-category";
 import {
-  BENCH_METHOD,
   BENCH_REPO,
+  BENCHMARKS,
+  roundsText,
   TEST_COMPILE_RUN,
   TEST_COMPILE_SHARES,
   TEST_STEP_WARM,
@@ -192,14 +193,20 @@ const failures = (report: Report) =>
 
 // ---------- what Warmbuild would change
 
+/** "median of 9 rounds" for a project of the list, or nothing for one that is not in it. */
+const roundsOf = (project: string) => {
+  const bench = BENCHMARKS.find((candidate) => candidate.project === project);
+  return bench ? `${roundsText(bench)}, ` : "";
+};
+
 const benchmarkFigures = (report: Report) =>
   report.warmbuild.benchmarks
     .map(
       (benchmark) =>
         `${times(benchmark.median)} on ${escapeHtml(benchmark.project)} ` +
-        `(rounds ${times(benchmark.min)}–${times(benchmark.max)})`,
+        `(${roundsOf(benchmark.project)}rounds ${times(benchmark.min)}–${times(benchmark.max)})`,
     )
-    .join(" and ");
+    .join("; ");
 
 const buildEstimate = (report: Report) => {
   const { buildMinutesPerWeek, buildSavedMinutesPerWeek } = report.warmbuild;
@@ -218,8 +225,8 @@ const buildEstimate = (report: Report) => {
 const buildEvidence = (report: Report) =>
   report.warmbuild.buildSavedMinutesPerWeek === undefined
     ? ""
-    : `<p>On the public benchmarks, a fresh runner built from the cache ` +
-      `${benchmarkFigures(report)} faster, medians of ${BENCH_METHOD.rounds} rounds. Those were ` +
+    : `<p>On the public benchmarks, a fresh runner building from the cache was faster by ` +
+      `${benchmarkFigures(report)}. Those were ` +
       `full builds where nothing changed, the best case for a cache; ` +
       `<a href="${BENCH_REPO}" rel="noopener">every run is public</a>.</p>`;
 

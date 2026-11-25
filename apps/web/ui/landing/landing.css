@@ -2181,9 +2181,10 @@ h2.display {
   color: var(--text-2);
 }
 
+/* Two cards a row at most: four apps read as two pairs (iOS, then macOS), never three and one. */
 .bench-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(280px, 40%)), 1fr));
   gap: var(--s-4);
 }
 

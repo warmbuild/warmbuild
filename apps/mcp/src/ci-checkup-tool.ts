@@ -14,7 +14,7 @@ import {
 } from "@warmbuild/api/ci-checkup-fetch";
 import {
   BENCH_REPO,
-  BENCHMARKS,
+  CHECKUP_BENCHMARKS,
   TEST_COMPILE_RUN,
   TEST_COMPILE_SHARES,
   TEST_STEP_WARM,
@@ -29,7 +29,10 @@ const LIMITS = { runs: 15, workflows: 6, runPages: 1 } as const;
 // GitHub's API refuses requests without a User-Agent; Workers send none.
 const USER_AGENT = "warmbuild-ci-checkup";
 
-const SPEEDUPS = BENCHMARKS.map((bench) => ({ project: bench.project, ...bench.speedup }));
+const SPEEDUPS = CHECKUP_BENCHMARKS.map((bench) => ({
+  project: bench.project,
+  ...bench.speedup,
+}));
 
 /** The change as patches: an agent applies them with `git apply`; the full files stay out. */
 const changeFor = (data: CheckupData, report: NonNullable<Checkup>) => {

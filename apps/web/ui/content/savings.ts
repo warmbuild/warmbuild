@@ -108,8 +108,8 @@ const howHtml = (shown: Readonly<Record<string, string>>) =>
   figure("runner", "Runner cost saved", shown.runner ?? "") +
   figure("cache", "Warmbuild for those downloads", shown.cache ?? "") +
   `</dl>` +
-  `<p>The build step gets ${SPEEDUP.toFixed(1)}× faster, the lower of the two ` +
-  `<a href="#benchmarks">measured medians</a>; ${WORKDAYS_PER_MONTH} working days; ` +
+  `<p>The build step gets ${SPEEDUP.toFixed(1)}× faster, the lowest of the ` +
+  `<a href="#benchmarks">measured speedups</a>; ${WORKDAYS_PER_MONTH} working days; ` +
   `${GB_PER_BUILD} GB downloaded per build, what a full Wikipedia iOS build fetched from the ` +
   `cache. Other steps of the job (checkout, tests, upload) are left out, and the time ` +
   `developers no longer wait is not priced.</p>` +
