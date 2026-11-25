@@ -111,7 +111,19 @@ export default Alchemy.Stack(
         directory: "./apps/web/dist",
         htmlHandling: "auto-trailing-slash",
         // "/", the docs and install.sh go through the Worker to be counted (docs/analytics.md).
-        runWorkerFirst: ["/api/*", "/auth/*", "/github/*", "/setup", "/app", "/r/*", "/", "/docs", "/docs/*", "/install.sh"],
+        runWorkerFirst: [
+          "/api/*",
+          "/auth/*",
+          "/github/*",
+          "/setup",
+          "/app",
+          "/r/*",
+          "/badge/*",
+          "/",
+          "/docs",
+          "/docs/*",
+          "/install.sh",
+        ],
       },
       env: {
         DB: db,

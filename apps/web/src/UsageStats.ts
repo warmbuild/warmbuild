@@ -13,6 +13,29 @@ export interface SubjectStats {
   readonly lastAt: number;
 }
 
+export interface AnalyticsOptions {
+  readonly accountId: string;
+  readonly token: string;
+  readonly dataset: string;
+}
+
+type AnalyticsRow = Record<string, string | number>;
+
+// Runs one statement through Analytics Engine's SQL API and returns its rows; rejects when the API
+// answers with an error status.
+export const analyticsQuery =
+  (options: Omit<AnalyticsOptions, "dataset">) =>
+  async (sql: string): Promise<Array<AnalyticsRow>> => {
+    const account = `https://api.cloudflare.com/client/v4/accounts/${options.accountId}`;
+    const response = await fetch(`${account}/analytics_engine/sql`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${options.token}` },
+      body: sql,
+    });
+    if (!response.ok) throw new Error(`analytics ${response.status}`);
+    return ((await response.json()) as { data: Array<AnalyticsRow> }).data;
+  };
+
 export class UsageStats extends Context.Service<
   UsageStats,
   {
@@ -22,22 +45,14 @@ export class UsageStats extends Context.Service<
   }
 >()("warmbuild/UsageStats") {
   // Build reports from the usage dataset (column layout: docs/architecture.md).
-  static readonly analyticsEngine = (options: { readonly accountId: string; readonly token: string; readonly dataset: string }) => {
+  static readonly analyticsEngine = (options: AnalyticsOptions) => {
     const ds = options.dataset.replace(/[^a-z0-9_]/g, "");
     const whereFor = (tenantId: string, days: number) => {
       const tenant = tenantId.replace(/[^A-Za-z0-9_-]/g, "");
       const n = Math.max(1, Math.min(90, Math.floor(days)));
       return `blob1 = 'build' AND index1 = '${tenant}' AND timestamp > NOW() - INTERVAL '${n}' DAY`;
     };
-    const query = async (sql: string) => {
-      const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${options.accountId}/analytics_engine/sql`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${options.token}` },
-        body: sql,
-      });
-      if (!response.ok) throw new Error(`analytics ${response.status}`);
-      return ((await response.json()) as { data: Array<Record<string, string | number>> }).data;
-    };
+    const query = analyticsQuery(options);
     return Layer.succeed(UsageStats, {
       bySubject: (tenantId, days) =>
         Effect.tryPromise(async () => {

@@ -15,6 +15,7 @@ import { DASHBOARD, finishLogin, inviteVisit, logout, setup, startLogin, webhook
 import { Store } from "./Store.ts";
 import { recheckAccess } from "./TeamAccess.ts";
 import { TeamStore } from "./TeamStore.ts";
+import { badgeResponse, RepositoryUsage } from "./repository-badge.ts";
 import { UsageStats } from "./UsageStats.ts";
 
 export interface AppOverrides {
@@ -23,7 +24,11 @@ export interface AppOverrides {
   readonly stats?: Layer.Layer<UsageStats>;
   readonly usage?: Layer.Layer<UsageSource>;
   readonly growth?: Layer.Layer<GrowthSource>;
+  readonly repositoryUsage?: Layer.Layer<RepositoryUsage>;
 }
+
+// The Workers cache of this zone; absent outside workerd.
+const edgeCache = () => (typeof caches === "undefined" ? undefined : caches.default);
 
 // The landing page and the docs (alchemy.run.ts sends them through the Worker first) and the
 // install script. Only HTML page loads count as views, not the assets they pull in.
@@ -91,6 +96,16 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
   const api = HttpRouter.toWebHandler(ApiLive.pipe(Layer.provide(services), Layer.provide(HttpServer.layerServices)), {
     disableLogger: true,
   });
+  const repositoryUsage = Effect.runSync(
+    Effect.gen(function* () {
+      return yield* RepositoryUsage;
+    }).pipe(
+      Effect.provide(
+        overrides.repositoryUsage ??
+          (analytics ? RepositoryUsage.analyticsEngine(analytics) : RepositoryUsage.unavailable),
+      ),
+    ),
+  );
   const run = <A, E>(effect: Effect.Effect<A, E, GitHub | Store | InviteLinks | WebEnv>) => Effect.runPromise(effect.pipe(Effect.provide(services), Effect.orDie));
 
   const fetch = async (request: Request): Promise<Response> => {
@@ -104,6 +119,9 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
     if (request.method === "GET" && pathname === "/setup") return setup(request);
     if (request.method === "GET" && pathname.startsWith("/r/")) return inviteVisit(env, request, run);
     if (request.method === "POST" && pathname === "/github/webhook") return webhook(env, request, run);
+    if (request.method === "GET" && pathname.startsWith("/badge/")) {
+      return badgeResponse(request, repositoryUsage, edgeCache());
+    }
     if (pathname === "/app") return Response.redirect(new URL(DASHBOARD, request.url).toString(), 301);
     if (request.method === "GET") countView(env, request, pathname);
     if (env.ASSETS) return env.ASSETS.fetch(request);

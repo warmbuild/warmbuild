@@ -203,6 +203,7 @@ ${benchmarksText()}## Features
 - Test-result cache (the \`warmbuild/action/test-cache\` step): after \`build-for-testing\`, each test target is keyed by the products it loads, its settings, the Simulator runtime and Xcode; a target whose key passed before is skipped and reports that earlier run's result.
 - CI report: after each job, the time split by kind of work (compile, cache, asset catalogs, link, tests, waiting for the Simulator), findings with an estimated saving, slow Swift type-checking on pull requests, expressions where the compiler gave up, compile tasks that could not use the cache, and notes when Xcode, the runner image or Simulator runtime changed.
 - Crashes: crash reports from tests are symbolicated on the runner; the job summary shows the exception, top frames with file and line, and the test that was running; the dashboard groups crashes by signature.
+- README badge for public repositories: \`[![Warmbuild](${SITE}/badge/owner/repo.svg)](${SITE}/checkup/?repo=owner/repo)\` shows the share of compile tasks served from the cache over the last 14 days. Details: ${SITE}/docs/ci/#badge
 - Teams: access follows GitHub collaborator access, checked daily; invite links for people without GitHub access; a Team tab with per-developer hit rates.
 
 ## For coding agents
