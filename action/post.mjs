@@ -49,6 +49,12 @@ const hitShare = (hits, misses) => {
   if (hits + misses === 0) return "";
   return ` · ${Math.round((hits / (hits + misses)) * 100)}% of compile tasks from the cache`;
 };
+// A build that only filled the cache: nothing hit, and what it compiled went up. Said, so a first
+// run's 0% reads as the start, not as the cache failing.
+const firstRunNote = (hits, counters) => {
+  if (hits > 0 || counters.bytesUp === 0) return [];
+  return ["This build filled the cache: the next builds of this code read what it compiled.", ""];
+};
 if (s) {
   const hits = s.kvLocalHits + s.kvRemoteHits;
   const line = `hits ${hits}, misses ${s.kvMisses}, down ${mb(s.bytesDown)}, up ${mb(s.bytesUp)}, requests ${s.httpRequests}, lost writes ${s.lostWrites}`;
@@ -70,6 +76,7 @@ if (s) {
         "| ---: | ---: | ---: | ---: | ---: | ---: |",
         `| ${hits} | ${s.kvMisses} | ${mb(s.bytesDown)} | ${mb(s.bytesUp)} | ${s.httpRequests} | ${s.lostWrites} |`,
         "",
+        ...firstRunNote(hits, s),
         "History per repository, trends and findings: [dashboard](https://warmbuild.dev/app/).",
         "",
       ].join("\n"),
