@@ -83,6 +83,7 @@ curl -fsSL ${SITE}/install.sh | sh`,
   -o ~/.claude/skills/warmbuild/SKILL.md`,
     notes: [
       "For one repository, use `.claude/skills/warmbuild/` instead.",
+      "Any agent: `npx skills add warmbuild/action` (the open skills CLI) finds the skill in the Action's repository and installs it for Claude Code, Codex, Cursor and others.",
       `For other agents (Codex, Cursor), paste [the AGENTS.md snippet](https://github.com/warmbuild/action/blob/${ACTION_VERSION}/skills/warmbuild/AGENTS-snippet.md) into AGENTS.md.`,
       `No shell (Claude on the web, cloud agents)? Add the MCP server \`${MCP_URL}\` ([how](/docs/agents/#mcp)).`,
     ],

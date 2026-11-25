@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { agentPrompt } from "./ui/content/agent-prompt.ts";
 import { llmsFullTxt, llmsTxt, renderLanding, sitemapXml } from "./ui/content/landing.ts";
 import { AGENT_DOCS_PAGES, DOCS_PAGES, docsInputs, docsPath } from "./ui/content/docs-pages.ts";
 import { CHECKUP_PATH, GUIDE_PAGES, guidePath } from "./ui/content/guides.ts";
@@ -21,7 +22,12 @@ const guides = (): Plugin => ({ name: "warmbuild-guides", transformIndexHtml: (h
 
 // Pricing, the FAQ and JSON-LD come from ui/content and are rendered into the landing page, and the
 // same data writes /llms.txt, /llms-full.txt and /sitemap.xml, so agents and crawlers read what people read.
-const textFiles = { "llms.txt": llmsTxt, "llms-full.txt": llmsFullTxt, "sitemap.xml": sitemapXml } as const;
+const textFiles = {
+  "llms.txt": llmsTxt,
+  "llms-full.txt": llmsFullTxt,
+  "sitemap.xml": sitemapXml,
+  "prompt.txt": agentPrompt,
+} as const;
 const landing = (): Plugin => ({
   name: "warmbuild-landing",
   transformIndexHtml: { order: "pre", handler: (html, ctx) => (ctx.filename.endsWith("/ui/index.html") ? renderLanding(html) : html) },

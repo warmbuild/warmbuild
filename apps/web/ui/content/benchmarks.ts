@@ -387,16 +387,21 @@ export const benchmarksSummary = () =>
       `(${times(bench.speedup.median)}, ${roundsText(bench)})`,
   ).join("; ");
 
-/** Under the hero's lead: the measured figures in one line, linked to the section. */
+/** The lowest and highest card figures, "1.9–3.5×": a range, never "up to". */
+export const speedupRange = () => {
+  const medians = BENCHMARKS.map((bench) => Number(bench.speedup.median.toFixed(1)));
+  return `${Math.min(...medians).toFixed(1)}–${Math.max(...medians).toFixed(1)}×`;
+};
+
+/**
+ * Under the hero's lead: one short line, linked to the section. The per-project figures and the
+ * method stay there, so the first screen reads in a glance.
+ */
 export const heroProofHtml = () => {
   if (BENCHMARKS.length === 0) return "";
-  const figures = BENCHMARKS.map(
-    (bench, index) =>
-      `<b>${times(bench.speedup.median)}</b>${index === 0 ? " faster" : ""} on ` +
-      escapeHtml(bench.project),
-  ).join(", ");
   return (
-    `<p class="hero-proof"><a href="#benchmarks">Fresh CI runners: ${figures}</a>` +
-    `<span>measured against the same build without Warmbuild; every run is public</span></p>`
+    `<p class="hero-proof"><a href="#benchmarks"><b>${speedupRange()}</b> faster on fresh CI ` +
+    `runners<span aria-hidden="true"> · </span><span class="hero-proof-more">benchmarks ` +
+    `<span aria-hidden="true">→</span></span></a></p>`
   );
 };

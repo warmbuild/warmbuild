@@ -140,9 +140,12 @@ describe("the benchmarks guide", () => {
     expect(guide.toLowerCase()).not.toContain("up to");
   });
 
-  it("quotes the measured medians under the hero, linked to the section", () => {
+  it("puts one range under the hero, from the lowest to the highest card figure", () => {
     const proof = heroProofHtml();
-    for (const bench of BENCHMARKS) expect(proof).toContain(`${bench.speedup.median.toFixed(1)}×`);
+    const figures = BENCHMARKS.map((bench) => bench.speedup.median.toFixed(1)).toSorted();
+    expect(proof).toContain(`${figures[0]}–${figures.at(-1)}×`);
     expect(proof).toContain('href="#benchmarks"');
+    for (const bench of BENCHMARKS) expect(proof).not.toContain(bench.project);
+    expect(proof.toLowerCase()).not.toContain("up to");
   });
 });
