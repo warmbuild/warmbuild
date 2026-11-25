@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import page from "../ui/checkup/index.html?raw";
 import { changeHtml } from "../ui/checkup/change-render.ts";
 import { duration, failureHtml, reportHtml } from "../ui/checkup/render.ts";
-import { BENCHMARKS } from "../ui/content/benchmarks.ts";
+import { BENCHMARKS, CHECKUP_BENCHMARKS } from "../ui/content/benchmarks.ts";
 import { llmsTxt, sitemapXml } from "../ui/content/landing.ts";
 import { hasMarkdownTwin } from "../ui/content/seo.ts";
 
@@ -39,7 +39,10 @@ const job = (runId: number): GitHubJob => ({
   ],
 });
 
-const speedups = BENCHMARKS.map((bench) => ({ project: bench.project, ...bench.speedup }));
+const speedups = CHECKUP_BENCHMARKS.map((bench) => ({
+  project: bench.project,
+  ...bench.speedup,
+}));
 
 const report = () => {
   const runs = [
@@ -67,9 +70,13 @@ describe("the checkup report", () => {
 
   it("quotes the measured speedups as recorded, and claims nothing for tests", () => {
     const html = report();
-    for (const bench of BENCHMARKS) {
+    for (const bench of CHECKUP_BENCHMARKS) {
       expect(html).toContain(`${bench.speedup.median.toFixed(2)}×`);
       expect(html).toContain(`${bench.speedup.min.toFixed(2)}×–${bench.speedup.max.toFixed(2)}×`);
+    }
+    // A two-round figure is on its card, never in an estimate for someone else's repository.
+    for (const bench of BENCHMARKS.filter((candidate) => candidate.method === "same-runner")) {
+      expect(html).not.toContain(`${bench.speedup.median.toFixed(2)}× on ${bench.project}`);
     }
     expect(html).toContain("the best case for a cache");
     expect(html).toContain("unknown until the Action’s CI report runs");

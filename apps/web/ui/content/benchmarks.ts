@@ -146,6 +146,12 @@ export const BENCHMARKS: ReadonlyArray<Benchmark> = [
   },
 ];
 
+/**
+ * The figures the checkup's estimate for someone's repository rests on: the nine-round medians
+ * only. A two-round figure is shown on its card, but does not drive a promise about another repo.
+ */
+export const CHECKUP_BENCHMARKS = BENCHMARKS.filter((bench) => bench.method === "two-runners");
+
 /** The two runs behind the same-runner figures. */
 export const SAME_RUNNER_RUNS = [
   "https://github.com/warmbuild/bench/actions/runs/45512825302",
