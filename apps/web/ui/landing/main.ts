@@ -2,12 +2,15 @@ import "../site/site.css";
 import "./landing.css";
 import "../site/site.ts";
 import { track } from "../site/track.ts";
+import { playBenchRaces } from "./bench-race.ts";
 import { playBuildGraph } from "./build-graph.ts";
 import { prefersReducedMotion } from "./motion.ts";
 import { playRequestFlow } from "./request-flow.ts";
 import { bindSavings } from "./savings.ts";
+import { playStatCounts } from "./stat-count.ts";
 import { bindAllTabs } from "./tabs.ts";
 import { playTestGraph } from "./test-graph.ts";
+import { bindTyping } from "./type-command.ts";
 import { playWorktrees } from "./worktrees.ts";
 
 /**
@@ -49,7 +52,23 @@ const showInviteToast = () => {
   history.replaceState(null, "", location.pathname + location.hash);
 };
 
-if (!prefersReducedMotion()) playDiagrams();
+/**
+ * The figures and the install box: each starts from its finished markup, as the diagrams do. The
+ * counting figures hold their finished width, measured once the display font is in.
+ */
+const playFigures = () => {
+  const install = document.querySelector(".install");
+  if (install) bindTyping(install);
+  void document.fonts.ready.then(() => {
+    playBenchRaces();
+    playStatCounts();
+  });
+};
+
+if (!prefersReducedMotion()) {
+  playDiagrams();
+  playFigures();
+}
 bindAllTabs();
 trackSignUps();
 const calculator = document.querySelector<HTMLFormElement>("[data-calc]");

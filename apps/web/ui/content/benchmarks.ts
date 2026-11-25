@@ -107,15 +107,34 @@ const row = (label: string, value: string) =>
 const noteHtml = (bench: Benchmark) =>
   bench.note ? `<p class="bench-note">${inlineCode(bench.note)}</p>` : "";
 
+/**
+ * One build's median time as a bar, its length relative to the slower build. The markup is the
+ * finished race: landing/bench-race.ts replays it from zero when the card comes into view.
+ */
+const raceRow = (label: string, seconds: number, slowest: number, run: "cold" | "warm") =>
+  `<div class="race-row" data-run="${run}"><dt>${label}</dt>` +
+  `<dd data-seconds="${seconds}">${seconds} s</dd>` +
+  `<dd class="race-track" aria-hidden="true"><i style="--w: ${(seconds / slowest).toFixed(3)}">` +
+  `</i></dd></div>`;
+
+const race = (bench: Benchmark) => {
+  const slowest = Math.max(bench.withoutS.median, bench.cachedS.median);
+  return (
+    `<dl class="race" data-race>` +
+    raceRow("Without Warmbuild", bench.withoutS.median, slowest, "cold") +
+    raceRow("With Warmbuild", bench.cachedS.median, slowest, "warm") +
+    `</dl>`
+  );
+};
+
 const benchCard = (bench: Benchmark) =>
   `<figure class="bench-card"><figcaption><a href="${escapeHtml(bench.repo)}" rel="noopener">` +
   `${escapeHtml(bench.project)}</a><a class="bench-commit" href="${escapeHtml(commitUrl(bench))}" ` +
   `rel="noopener">${shortCommit(bench.commit)}</a></figcaption>` +
-  `<p class="bench-fig"><b>${times(bench.speedup.median)}</b><span>faster on a fresh CI ` +
-  `runner than the same build without Warmbuild</span></p>` +
+  `<p class="bench-fig"><b data-speedup>${times(bench.speedup.median)}</b><span>faster on a ` +
+  `fresh CI runner than the same build without Warmbuild</span></p>` +
+  race(bench) +
   `<table><tbody>` +
-  row("Without Warmbuild", `${bench.withoutS.median} s`) +
-  row("With Warmbuild", `${bench.cachedS.median} s`) +
   row("Compile tasks from the cache", `${bench.hitRate}%`) +
   `</tbody></table>` +
   noteHtml(bench) +
