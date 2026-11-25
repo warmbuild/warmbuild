@@ -27,6 +27,8 @@
         <section id="trouble" aria-labelledby="page-title">
           <ul>
             <li><b>No hits on CI:</b> the default branch has to run once with the Action before pull requests can read anything. Check the job summary for hits and misses.</li>
+            <li><b>A pull request from a fork runs without the cache:</b> GitHub gives it no OIDC token, so the Action prints a notice, the job summary says the cache was not used, and the build runs as before. The job stays green.</li>
+            <li><b>The Action warns that the job has no OIDC token:</b> add <code>permissions: id-token: write</code> to the job or the workflow.</li>
             <li><b>Few hits on a Mac:</b> use the same Xcode, configuration and destination as CI; a branch far from the default branch shares less.</li>
             <li><b>The cache is unreachable or the account is not approved:</b> builds run without it, as before. <code>warmbuild status</code> on a Mac says which.</li>
             <li><b>Turn it off:</b> remove the step on CI; <code>warmbuild stop</code> on a Mac.</li>

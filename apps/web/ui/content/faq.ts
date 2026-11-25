@@ -62,6 +62,11 @@ export const FAQ: ReadonlyArray<Faq> = [
     a: "The Action supports them: with `permissions: id-token: write` it signs in with the job's GitHub OIDC token as on hosted runners, and where OIDC is not available it takes a Warmbuild API token in its `token` input (create one in the dashboard's settings). With a token, a fresh runner fetches entries as Xcode asks for them; fetching the last build's entries ahead of Xcode, and restoring its Swift packages, need OIDC. The runner needs Xcode 26 or later and must run Node 24 actions.",
   },
   {
+    id: "faq-fork-pull-requests",
+    q: "What happens on pull requests from forks?",
+    a: "GitHub gives a pull request from a fork no OIDC token and no secrets, so the Action cannot sign in. It prints one notice (\"fork pull request: GitHub gives it no OIDC token, so this build runs without the cache\"), says so in the job summary, and the build runs as it would without Warmbuild. The job does not fail. Pull requests from branches of the same repository read the cache as usual.",
+  },
+  {
     id: "faq-cocoapods",
     q: "Does it work with CocoaPods?",
     a: `Not tested yet. Warmbuild uses Xcode's own compilation cache, turned on through an xcconfig, so any project that \`xcodebuild\` builds should work, Pods included. If yours does not, write to ${SUPPORT_EMAIL}.`,
