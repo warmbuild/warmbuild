@@ -14,6 +14,7 @@ import {
   worktree,
 } from "../src/selection/Git.ts";
 import { defaultOptions, packageTargets, select, swiftFilter, targetOf, xcodebuildArgs, xcodebuildSelection } from "../src/selection/Select.ts";
+import { namedByProjects } from "../src/selection/project-files.ts";
 import { schemeTargets } from "../src/selection/Schemes.ts";
 import { scanSwift, stripSwift } from "../src/selection/SwiftSource.ts";
 import { projectChange } from "../src/selection/XcodeGen.ts";
@@ -280,6 +281,60 @@ describe("selection", () => {
       expect(error._tag).toBe("GitError");
       expect(error.message).toMatch(/^git rev-parse --show-toplevel: fatal: not a git repository/);
     }).pipe(Effect.provide(services())),
+  );
+});
+
+describe("files an Xcode project does not build from", () => {
+  const pbxproj = [
+    "\t\tA1 /* Mac */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Mac; sourceTree = \"<group>\"; };",
+    "\t\tA2 /* MacTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MacTests; sourceTree = \"<group>\"; };",
+    "\t\t\tshellScript = \"\\\"$(SRCROOT)/scripts/gen.sh\\\"\\n\";",
+    "",
+  ].join("\n");
+
+  it("knows a top-level entry by the project's groups, references and scripts", () => {
+    expect(namedByProjects("mac", "mac/Mac/Data.json", [pbxproj])).toBe(true);
+    expect(namedByProjects("mac", "mac/scripts/config.json", [pbxproj])).toBe(true);
+    expect(namedByProjects("mac", "mac/appcast.xml", [pbxproj])).toBe(false);
+    expect(namedByProjects("mac", "mac/site/index.html", [pbxproj])).toBe(false);
+    expect(namedByProjects("", "Machine/x.json", [pbxproj])).toBe(false);
+    expect(namedByProjects("", "appcast.xml", [])).toBe(true);
+  });
+
+  it.effect("selects nothing for them, and runs everything for a resource the project holds", () =>
+    inRepo((r) =>
+      Effect.gen(function* () {
+        r.write({
+          "mac/Mac.xcodeproj/project.pbxproj": pbxproj,
+          "mac/Mac/Note.swift": "struct Note {}\n",
+          "mac/Mac/Data.json": "{}\n",
+          "mac/MacTests/NoteTests.swift": "import Testing\n@testable import Mac\n@Test func note() { _ = Note() }\n",
+          "mac/appcast.xml": "<rss/>\n",
+          "mac/site/index.html": "<p>\n",
+          "mac/scripts/config.json": "{}\n",
+        });
+        const base = r.commit("mac app");
+        r.write({ "mac/appcast.xml": "<rss></rss>\n", "mac/site/index.html": "<p>new\n" });
+        const unbuilt = yield* run(r, base);
+        expect([unbuilt.all, unbuilt.ids, unbuilt.reason]).toEqual([false, [], "no project or test file changed"]);
+        r.write({ "mac/Mac/Data.json": '{"a":1}\n' });
+        expect((yield* run(r, base)).reason).toMatch(/Data\.json changed \(a resource/);
+      }),
+    ),
+  );
+
+  it.effect("keeps every file of a project whose project file it cannot read", () =>
+    inRepo((r) =>
+      Effect.gen(function* () {
+        r.write({ "mac/Mac.xcodeproj/project.pbxproj": pbxproj, "mac/appcast.xml": "<rss/>\n" });
+        const base = r.commit("mac app");
+        r.write({ "mac/appcast.xml": "<rss></rss>\n" });
+        const t = yield* trees(r, base);
+        const unread = { ...t.head, manifests: new Map() };
+        const s = select({ ...t.base, manifests: new Map() }, unread, t.changed, defaultOptions);
+        expect(s.reason).toMatch(/appcast\.xml changed \(a resource/);
+      }),
+    ),
   );
 });
 

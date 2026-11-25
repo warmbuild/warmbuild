@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { basename, dirname } from "node:path";
 import { Array as Arr } from "effect";
 import type { SwiftFacts } from "./SwiftSource.ts";
+import { namedByProjects } from "./project-files.ts";
 import { projectChange } from "./XcodeGen.ts";
 
 // One version of the repository as selection sees it: every tracked path, and the facts of each
@@ -9,7 +10,8 @@ import { projectChange } from "./XcodeGen.ts";
 export interface Tree {
   readonly paths: ReadonlyArray<string>;
   readonly swift: ReadonlyMap<string, SwiftFacts>;
-  // The text of each XcodeGen project.yml, so a change confined to target blocks can be narrowed.
+  // The text of each XcodeGen project.yml, so a change confined to target blocks can be narrowed,
+  // and of each .xcodeproj's project.pbxproj, which names the files a project builds from.
   readonly manifests?: ReadonlyMap<string, string>;
 }
 
@@ -125,6 +127,37 @@ const isUnder = (root: string, path: string) => root === "" || path.startsWith(`
 
 export const underRoot = (roots: ReadonlyArray<string>, path: string) =>
   roots.some((root) => isUnder(root, path));
+
+const PBXPROJ = /\.xcodeproj\/project\.pbxproj$/;
+
+const nearestRoot = (roots: ReadonlyArray<string>, path: string) =>
+  roots.filter((root) => isUnder(root, path)).sort((a, b) => b.length - a.length)[0];
+
+const isDefined = <A>(value: A | undefined): value is A => value !== undefined;
+
+// The project.pbxproj texts of a root that only Xcode projects stand for, from both versions;
+// null for a package or XcodeGen root, or when a project file could not be read.
+const xcodeprojTexts = (base: Tree, head: Tree, root: string): Array<string> | null => {
+  const markers = Arr.dedupe([...base.paths, ...head.paths]).filter(
+    (path) => matchesAny(ROOT_MARKERS, path) && rootOf(path) === root,
+  );
+  if (markers.length === 0 || !markers.every((path) => PBXPROJ.test(path))) return null;
+  const texts = markers.map((path) =>
+    [base.manifests?.get(path), head.manifests?.get(path)].filter(isDefined),
+  );
+  if (texts.some((versions) => versions.length === 0)) return null;
+  return texts.flat();
+};
+
+// False for a file no target can read: not Swift, below an Xcode project's root, and in a
+// top-level entry the project files never name. Swift files are left to the reference graph.
+const projectInput = (base: Tree, head: Tree, roots: ReadonlyArray<string>) => (path: string) => {
+  if (path.endsWith(".swift")) return true;
+  const root = nearestRoot(roots, path);
+  if (root === undefined) return true;
+  const texts = xcodeprojTexts(base, head, root);
+  return texts === null || namedByProjects(root, path, texts);
+};
 
 // The directories above a path, nearest first, up to (not including) the repository's root.
 const ancestors = (path: string): Array<string> => {
@@ -425,8 +458,9 @@ export const select = (
   const manifests = manifestChanges(base, head, relevant, options);
   if (manifests.runAll !== undefined) return everything(context, manifests.runAll);
   const roots = projectRoots([...base.paths, ...head.paths]);
+  const builds = projectInput(base, head, roots);
   const inputs = relevant.filter(
-    (path) => underRoot(roots, path) && !manifests.narrowed.has(path),
+    (path) => underRoot(roots, path) && !manifests.narrowed.has(path) && builds(path),
   );
   const { projectTests } = manifests;
   const runAll = runAllReason(context, projectTests, relevant, inputs, options);
