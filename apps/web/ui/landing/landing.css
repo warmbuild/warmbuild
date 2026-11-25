@@ -373,6 +373,26 @@ h2.display {
   font: 400 clamp(11px, (100cqi - 76px) / 32.7, 12.5px) / 1.5 var(--mono);
 }
 
+/* Optical centring: a line box centres the font's ascent and descent, and a mono face's ascent is
+   taller, so the letters sat above the middle (by 2-3px on macOS). Trimmed to the cap height
+   and the baseline, the letters themselves are what the row centres against the copy icon; the
+   row's minimum height keeps the box as tall as before. Browsers without text-box keep the
+   line box. */
+@supports (text-box: trim-both cap alphabetic) {
+  .install-line {
+    min-height: 52px;
+  }
+
+  .install-text {
+    align-items: center;
+  }
+
+  .install-prompt,
+  .landing .install-cmd {
+    text-box: trim-both cap alphabetic;
+  }
+}
+
 /* Beside the button "Copied" would cover the end of the command, so here it sits above, and the
    command itself flashes the way a selection does. */
 /* The prompt and the command share a baseline, so a wrapped command keeps the prompt on its first
@@ -803,8 +823,8 @@ h2.display {
   margin-bottom: 0;
 }
 
-/* The details under a section: always shown, so the substance never hides behind a click. Under
-   a two-column section they span both columns and read in two. */
+/* The details under a section: a closed list and the docs link. Under a two-column section they
+   span both columns and read in two. */
 .notes {
   display: grid;
   align-content: start;
@@ -822,6 +842,43 @@ h2.display {
 .tile .notes {
   margin-top: var(--s-2);
   padding-top: var(--s-5);
+}
+
+/* The details stay one click away, closed, so a section reads as its headline and its figure. */
+.notes details {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.notes summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  cursor: pointer;
+  list-style: none;
+}
+
+.notes summary::-webkit-details-marker {
+  display: none;
+}
+
+.notes summary::after {
+  content: "+";
+  font: 400 14px / 1 var(--mono);
+  color: var(--text-3);
+}
+
+.notes details[open] summary::after {
+  content: "−";
+  color: var(--ember);
+}
+
+.notes summary:hover {
+  color: var(--text);
+}
+
+.notes details[open] ul {
+  margin-top: var(--s-4);
 }
 
 .notes .notes-title {
@@ -1539,9 +1596,10 @@ h2.display {
 
 /* Security ------------------------------------------------------------------------------------ */
 
+/* Four facts, two by two: the rest is on /docs/security/. */
 .facts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0 0 var(--s-8);
   border-top: 1px solid var(--border);
 }
@@ -1554,7 +1612,7 @@ h2.display {
   border-bottom: 1px solid var(--border);
 }
 
-.fact:not(:nth-child(3n + 1)) {
+.fact:not(:nth-child(2n + 1)) {
   padding-left: var(--s-6);
   border-left: 1px solid var(--border);
 }
@@ -1910,6 +1968,9 @@ h2.display {
     bottom: auto;
     top: 50%;
     width: max-content;
+    /* The label starts beside the centred wire: half the screen, less the frame's gutter, is all
+       the room it has, so the longest one wraps instead of pushing the page sideways at 375px. */
+    max-width: calc(50vw - 40px);
     transform: translateY(-50%);
     text-align: left;
   }
@@ -1944,7 +2005,7 @@ h2.display {
   }
 
   .fact,
-  .fact:not(:nth-child(3n + 1)) {
+  .fact:not(:nth-child(2n + 1)) {
     padding: var(--s-5) 0;
     border-left: 0;
   }
@@ -2260,12 +2321,11 @@ h2.display {
   border-top: 1px solid var(--border);
 }
 
-/* The savings calculator under the plans (content/savings.ts): inputs on the left, the month's
-   figures on the right, the assumptions below both. */
+/* The savings calculator under the plans (content/savings.ts): two inputs, the runner price as a
+   line that opens to edit, one headline figure, and the sum behind "How we calculate". */
 .calc {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-  gap: var(--s-4) var(--s-8);
+  gap: var(--s-4);
   margin-top: var(--s-6);
   padding: var(--s-6);
   border: 1px solid var(--border);
@@ -2274,7 +2334,6 @@ h2.display {
 }
 
 .calc-title {
-  grid-column: 1 / -1;
   margin: 0;
   font: 500 20px / 1.2 var(--display);
   letter-spacing: -0.02em;
@@ -2282,8 +2341,9 @@ h2.display {
 
 .calc-in {
   display: grid;
-  gap: var(--s-3);
-  align-content: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-4);
+  max-width: 640px;
 }
 
 .calc-field {
@@ -2309,47 +2369,101 @@ h2.display {
   outline-offset: 1px;
 }
 
-.calc-outs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s-4);
-  margin: 0;
-  align-content: start;
-}
-
-.calc-out dt {
+.calc-rate,
+.calc-how {
   font-size: var(--t-small);
   color: var(--text-3);
 }
 
-.calc-out dd {
-  margin: var(--s-1) 0 0;
-  font: 500 28px / 1.1 var(--display);
+.calc-rate summary,
+.calc-how summary {
+  width: fit-content;
+  cursor: pointer;
+  list-style: none;
+}
+
+.calc-rate summary::-webkit-details-marker,
+.calc-how summary::-webkit-details-marker {
+  display: none;
+}
+
+.calc-rate summary a,
+.calc-how a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.calc-rate summary span {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.calc-rate[open] summary span {
+  display: none;
+}
+
+.calc-rate .calc-field {
+  max-width: 312px;
+  margin-top: var(--s-3);
+}
+
+/* The one result: what a month saves, in the accent, as large as the plans' prices. */
+.calc-headline {
+  margin: var(--s-2) 0 0;
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--border);
+  font: 500 clamp(26px, 4vw, 36px) / 1.15 var(--display);
   letter-spacing: -0.03em;
+  color: var(--ember-text);
   font-variant-numeric: tabular-nums;
 }
 
-.calc-out:last-child {
-  grid-column: 1 / -1;
-  padding-top: var(--s-3);
-  border-top: 1px solid var(--border);
+.calc-how summary {
+  color: var(--text-2);
 }
 
-.calc-out:last-child dd {
-  color: var(--ember-text);
+.calc-how summary::after {
+  content: " +";
+  font-family: var(--mono);
 }
 
-.calc-note {
-  grid-column: 1 / -1;
+.calc-how[open] summary::after {
+  content: " −";
+  color: var(--ember);
+}
+
+.calc-how dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-4);
+  margin: var(--s-4) 0 var(--s-3);
+}
+
+.calc-how dd {
+  margin: var(--s-1) 0 0;
+  font: 500 20px / 1.2 var(--display);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-how p {
+  max-width: 80ch;
   margin: 0;
-  font-size: var(--t-small);
   line-height: 1.5;
-  color: var(--text-3);
 }
 
 @media (max-width: 720px) {
   .calc {
-    grid-template-columns: minmax(0, 1fr);
     padding: var(--s-4);
+  }
+
+  .calc-in,
+  .calc-how dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .calc-rate .calc-field {
+    max-width: none;
   }
 }

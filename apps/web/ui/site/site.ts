@@ -1,6 +1,7 @@
 // Behaviour shared by the static pages: theme toggle, copy buttons, the account menu and the
 // session-aware header. Signed-out is what the HTML shows; a signed-in hint cookie (no credential in
 // it) makes the page ask /api/me, and only then is the header swapped. Everyone else makes no request.
+import { openSearch, preloadSearch } from "./search.ts";
 import { track } from "./track.ts";
 
 const $$ = <T extends Element>(sel: string, root: ParentNode = document) => [...root.querySelectorAll<T>(sel)];
@@ -108,11 +109,22 @@ const wireMenus = () => {
 // Search shortcut label: ⌘K on Apple platforms, Ctrl K elsewhere (same width, see site.css).
 if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) for (const k of $$("[data-search] kbd")) k.textContent = "Ctrl K";
 
-// Search: the button, ⌘K / Ctrl+K and "/" open a dialog over the docs' sections. Its code loads on
-// first use, so pages that never search never pay for it.
+// Search: the button, ⌘K / Ctrl+K and "/" open a dialog over the docs' sections. The script is
+// part of this bundle (a few kB), so the dialog opens complete on the first click; only the
+// sections are fetched, ahead of time: on idle on docs pages, and as soon as a pointer or focus
+// reaches the button on any page.
 {
-  const open = () => void import("./search.ts").then((m) => m.openSearch());
-  for (const b of $$<HTMLButtonElement>("[data-search]")) b.addEventListener("click", open);
+  const open = () => openSearch();
+  for (const b of $$<HTMLButtonElement>("[data-search]")) {
+    b.addEventListener("click", open);
+    for (const ahead of ["pointerenter", "focus", "touchstart"]) {
+      b.addEventListener(ahead, preloadSearch, { once: true, passive: true });
+    }
+  }
+  if (location.pathname.startsWith("/docs/")) {
+    const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1500));
+    idle(preloadSearch);
+  }
   addEventListener("keydown", (e) => {
     const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
     if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey)) {

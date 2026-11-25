@@ -3,7 +3,7 @@
 // the script recomputes it as the inputs change. Every assumption is a measured or published
 // figure, and the page names each one.
 import { BENCHMARKS } from "./benchmarks.ts";
-import { RATES } from "./pricing.ts";
+import { PRICING, RATES } from "./pricing.ts";
 
 /** Working days in a month: CI mostly runs on weekdays. */
 export const WORKDAYS_PER_MONTH = 21;
@@ -15,6 +15,9 @@ export const WORKDAYS_PER_MONTH = 21;
 export const GB_PER_BUILD = 0.64;
 
 /** The lowest measured median, so the estimate never leans on the best app. */
+/** Where the default runner price comes from, linked beside it. */
+const RUNNER_PRICE_SOURCE = PRICING.runnerAnchor.source;
+
 export const SPEEDUP = Math.min(...BENCHMARKS.map((bench) => bench.speedup.median));
 
 export interface SavingsInput {
@@ -68,13 +71,19 @@ const dollars = (value: number) => `$${Math.round(value).toLocaleString("en-US")
 
 const hours = (minutes: number) => `${Math.round(minutes / 60).toLocaleString("en-US")} h`;
 
+/** The one line the calculator leads with: time and net money a month. */
+const headline = (savings: Savings) => {
+  const time = hours(savings.minutesSaved);
+  if (savings.netDollars >= 0) return `${time} and ${dollars(savings.netDollars)} a month saved`;
+  return `${time} a month saved, for ${dollars(-savings.netDollars)} more a month`;
+};
+
 /** The figures the page shows, by the `data-out` name of their element. */
 export const savingsFigures = (savings: Savings): Readonly<Record<string, string>> => ({
+  headline: headline(savings),
   sooner: `${savings.minutesPerBuild.toFixed(1)} min`,
-  hours: hours(savings.minutesSaved),
   runner: dollars(savings.runnerDollarsSaved),
   cache: savings.cacheDollars === 0 ? "$0 (free tier)" : dollars(savings.cacheDollars),
-  net: dollars(savings.netDollars),
 });
 
 const field = (name: keyof SavingsInput, label: string, value: number, step: string) =>
@@ -82,7 +91,29 @@ const field = (name: keyof SavingsInput, label: string, value: number, step: str
   `min="0" step="${step}" name="${name}" value="${value}" /></label>`;
 
 const figure = (name: string, label: string, value: string) =>
-  `<div class="calc-out"><dt>${label}</dt><dd data-out="${name}">${value}</dd></div>`;
+  `<div><dt>${label}</dt><dd data-out="${name}">${value}</dd></div>`;
+
+/** The runner price as one line that opens to edit: most visitors keep GitHub's price. */
+const rateField = () =>
+  `<details class="calc-rate"><summary>At <a href="${RUNNER_PRICE_SOURCE}" rel="noopener">` +
+  `GitHub’s macOS price</a>, $${DEFAULT_INPUT.perMinute} a minute. <span>Edit</span></summary>` +
+  field("perMinute", "Runner, $ a minute", DEFAULT_INPUT.perMinute, "0.001") +
+  `</details>`;
+
+/** Everything behind the headline, closed: the parts of the sum and what it assumes. */
+const howHtml = (shown: Readonly<Record<string, string>>) =>
+  `<details class="calc-how"><summary>How we calculate</summary>` +
+  `<dl>` +
+  figure("sooner", "Each build finishes sooner by", shown.sooner ?? "") +
+  figure("runner", "Runner cost saved", shown.runner ?? "") +
+  figure("cache", "Warmbuild for those downloads", shown.cache ?? "") +
+  `</dl>` +
+  `<p>The build step gets ${SPEEDUP.toFixed(1)}× faster, the lower of the two ` +
+  `<a href="#benchmarks">measured medians</a>; ${WORKDAYS_PER_MONTH} working days; ` +
+  `${GB_PER_BUILD} GB downloaded per build, what a full Wikipedia iOS build fetched from the ` +
+  `cache. Other steps of the job (checkout, tests, upload) are left out, and the time ` +
+  `developers no longer wait is not priced.</p>` +
+  `</details>`;
 
 /** The calculator with the defaults filled in; landing/savings.ts makes it live. */
 export const savingsHtml = () => {
@@ -93,20 +124,10 @@ export const savingsHtml = () => {
     `<div class="calc-in">` +
     field("buildMinutes", "Xcode build step, minutes", DEFAULT_INPUT.buildMinutes, "1") +
     field("jobsPerDay", "CI builds a working day", DEFAULT_INPUT.jobsPerDay, "1") +
-    field("perMinute", "Runner, $ a minute", DEFAULT_INPUT.perMinute, "0.001") +
     `</div>` +
-    `<dl class="calc-outs" aria-live="polite">` +
-    figure("sooner", "Each build finishes sooner by", shown.sooner ?? "") +
-    figure("hours", "Runner time saved a month", shown.hours ?? "") +
-    figure("runner", "Runner cost saved", shown.runner ?? "") +
-    figure("cache", "Warmbuild for those downloads", shown.cache ?? "") +
-    figure("net", "Net a month", shown.net ?? "") +
-    `</dl>` +
-    `<p class="calc-note">Assumes the build step gets ${SPEEDUP.toFixed(1)}× faster, the lower ` +
-    `of the two <a href="#benchmarks">measured medians</a>; ${WORKDAYS_PER_MONTH} working ` +
-    `days; and ${GB_PER_BUILD} GB downloaded per build, what a full Wikipedia iOS build ` +
-    `fetched from the cache. Other steps of the job (checkout, tests, upload) are left out, and ` +
-    `the time developers no longer wait is not priced.</p>` +
+    rateField() +
+    `<p class="calc-headline" data-out="headline" aria-live="polite">${shown.headline}</p>` +
+    howHtml(shown) +
     `</form>`
   );
 };

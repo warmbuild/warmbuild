@@ -24,6 +24,8 @@ export const PRICING = {
   summary: "Pay only for cache traffic beyond a generous free allowance. Every feature is on every plan.",
   /** Shown while accounts are in beta. */
   beta: "Free during beta. Beta accounts get 3 months free after billing starts, and these rates locked for 24 months.",
+  /** The beta terms in one short line, under the plans. */
+  betaShort: "Free during beta, then 3 months free with these rates locked for 24 months.",
   /** Access line: new accounts are approved automatically. */
   access: "No waitlist: sign in and the free tier is yours.",
   /** PLACEHOLDER: credit an invite link adds, e.g. "$100"; null while invite links grant access only. */
@@ -74,7 +76,7 @@ export const PLANS: ReadonlyArray<Plan> = [
       "$0.005 per 1,000 requests beyond the allowance",
       "Extra storage $0.05 per GB-month",
       "Uploads free",
-      "Set a monthly budget; the cache stops at it. Xcode then compiles as usual: no failed builds, no surprise bill.",
+      "Set a monthly budget: the cache stops there and Xcode compiles as usual. No failed builds.",
     ],
     cta: { label: "Get started", href: "/app/" },
     featured: true,

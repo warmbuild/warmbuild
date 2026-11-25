@@ -6,6 +6,7 @@ import {
   estimateSavings,
   GB_PER_BUILD,
   SPEEDUP,
+  savingsFigures,
   savingsHtml,
   WORKDAYS_PER_MONTH,
 } from "../ui/content/savings.ts";
@@ -43,5 +44,20 @@ describe("savings estimate", () => {
     expect(SPEEDUP).toBeGreaterThan(1);
     expect(savingsHtml()).toContain(`${SPEEDUP.toFixed(1)}× faster`);
     expect(savingsHtml()).not.toContain("NaN");
+  });
+
+  it("leads with one line: hours and net dollars a month", () => {
+    const shown = savingsFigures(
+      estimateSavings({ buildMinutes: 12, jobsPerDay: 40, perMinute: 0.062 }),
+    );
+    expect(shown.headline).toMatch(/^\d+ h and \$[\d,]+ a month saved$/);
+    expect(savingsHtml()).toContain("How we calculate");
+  });
+
+  it("says so when the downloads cost more than the runner minutes saved", () => {
+    const shown = savingsFigures(
+      estimateSavings({ buildMinutes: 1, jobsPerDay: 500, perMinute: 0.001 }),
+    );
+    expect(shown.headline).toMatch(/a month saved, for \$[\d,]+ more a month$/);
   });
 });

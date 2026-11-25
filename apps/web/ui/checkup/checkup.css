@@ -29,12 +29,15 @@
   height: 40px;
   flex-shrink: 0;
 }
-.checkup-token summary {
+.checkup-token summary,
+.checkup-method summary,
+.checkup-evidence summary {
   cursor: pointer;
   font-size: var(--t-sm);
   color: var(--text-2);
 }
-.checkup-token[open] summary {
+.checkup-token[open] summary,
+.checkup-method[open] summary {
   margin-bottom: var(--s-3);
 }
 

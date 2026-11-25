@@ -37,7 +37,7 @@
           <div class="hero-copy">
             <p class="tag">Shared compilation cache for Xcode 26+</p>
             <h1 id="hero-title" class="display"><span class="line">Xcode builds</span> <span class="line">that start</span> <em>warm</em>.</h1>
-            <p class="lead">GitHub Actions and every Mac on your team reuse what earlier builds already compiled. Your <code>xcodebuild</code> stays exactly as it is.</p>
+            <p class="lead">GitHub Actions and every Mac on your team reuse what earlier builds compiled. Your <code>xcodebuild</code> stays as it is.</p>
             <!--hero-proof-->
             <div class="cta">
               <a class="btn" data-variant="primary" data-size="lg" href="/app/">Get started</a>
@@ -112,7 +112,7 @@
             <div class="stat"><dt>Cache lookups that hit</dt><dd class="stat-fig">{{CASE_HIT_RATE}}<small>%</small></dd><dd class="stat-note">A pull request reading what <code>main</code> compiled.</dd></div>
             <div class="stat"><dt>Unit tests run per commit</dt><dd class="stat-fig">{{CASE_TESTS_RUN}}<small> of {{CASE_TESTS_TOTAL}}</small></dd><dd class="stat-note">Median with test selection, over 100 commits.</dd></div>
           </dl>
-          <p class="proof-note"><span class="pill">Measured</span>billet, an iOS app with about 100k lines of Swift, on GitHub-hosted runners, November 2026. One data point; other apps and runners differ. <a href="/docs/case-billet/">How it was measured</a></p>
+          <p class="proof-note"><span class="pill">Measured</span>billet, an iOS app of about 100k lines of Swift, GitHub-hosted runners, November 2026. One app; yours will differ. <a href="/docs/case-billet/">How it was measured</a></p>
           <ul class="works" aria-label="Works with">
             <li>Xcode 26 and 27</li><li>xcodebuild</li><li>The Xcode app</li><li>GitHub-hosted <code>macos-26</code> runners</li><li>Swift and C targets</li><li>Swift packages</li><li>XcodeGen</li><li>git worktrees</li><li>Claude Code</li><li>Codex</li><li>Cursor</li><li>Any MCP client</li>
           </ul>
@@ -125,7 +125,7 @@
           <header class="sec-head">
             <p class="tag"><span class="tag-n">01</span>How a hit travels</p>
             <h2 id="cache-title" class="display">CI fills the cache. Every Mac reads it.</h2>
-            <p class="lead">Pushes to the default branch write what they compile. Pull requests, laptops, worktrees and agents read it, so they compile only what they changed.</p>
+            <p class="lead">Pushes to the default branch fill it. Pull requests, Macs and agents read it and compile only what changed.</p>
           </header>
 
           <figure class="flow" data-flow aria-labelledby="flow-cap">
@@ -169,7 +169,7 @@
             <li class="step">
               <span class="step-n" aria-hidden="true">1</span>
               <h3>Install the GitHub App</h3>
-              <p>Sign in with GitHub and install the App on the account that owns the repositories. It asks for metadata, never for code.</p>
+              <p>Sign in with GitHub and install the App. It reads metadata, never code.</p>
               <a class="more" href="/docs/">Before you start</a>
             </li>
             <li class="step">
@@ -201,8 +201,8 @@ curl -fsSL {{SITE}}/install.sh | sh</code></pre>
           <header class="sec-head">
             <p class="tag"><span class="tag-n">02</span>Test selection</p>
             <h2 id="selection-title" class="display">Run only the tests a change can reach.</h2>
-            <p class="lead">On a pull request, the Action follows the changed files through the types they name to the test files within two links, and <code>xcodebuild test</code> runs those.</p>
-            <p class="figure-line"><span class="big">{{CASE_TESTS_RUN}}</span><span>of {{CASE_TESTS_TOTAL}} unit tests ran per commit, the median over 100 commits of billet.</span></p>
+            <p class="lead">On a pull request, <code>xcodebuild test</code> runs only the test files within two links of the changed files.</p>
+            <p class="figure-line"><span class="big">{{CASE_TESTS_RUN}}</span><span>of {{CASE_TESTS_TOTAL}} unit tests per commit on billet (median of 100 commits).</span></p>
           </header>
 
           <figure class="tg" data-tg aria-labelledby="tg-cap">
@@ -219,16 +219,12 @@ curl -fsSL {{SITE}}/install.sh | sh</code></pre>
             </figcaption>
           </figure>
 
-          <div class="notes">
-            <h3 class="notes-title">How selection decides</h3>
-            <ul>
+          <div class="notes"><details><summary class="notes-title">How selection decides</summary><ul>
               <li>With <code>select-tests: true</code>, the Action exports <code>$WARMBUILD_ONLY_TESTING</code> for <code>xcodebuild test</code>. On a Mac, <code>warmbuild tests --changed</code> does the same for a local diff.</li>
               <li>Each Swift file is linked to the files declaring the types it names; test files within two links of a changed file run.</li>
               <li>Changes to the project, a package manifest or resources run everything. Suites that failed or flaked recently always run.</li>
               <li>The default branch still runs every test, and the dashboard counts any failure that selection skipped.</li>
-            </ul>
-            <a class="more" href="/docs/test-selection/">Test selection docs</a>
-          </div>
+            </ul></details><a class="more" href="/docs/test-selection/">Test selection docs</a></div>
         </div>
       </section>
 
@@ -251,15 +247,11 @@ curl -fsSL {{SITE}}/install.sh | sh</code></pre>
                 <li><span>SearchTests</span><em data-k="runs">runs</em><small>changed</small></li>
               </ul>
               <p class="viz-cap"><span class="pill">Example</span>A push that changed only the search module.</p>
-              <div class="notes">
-              <h3 class="notes-title">What the key covers</h3>
-                <ul>
+              <div class="notes"><details><summary class="notes-title">What the key covers</summary><ul>
                   <li>After <code>build-for-testing</code>, each test target is keyed by the products it loads, its settings, the Simulator runtime and Xcode.</li>
                   <li>When every target passed before, the Simulator boot and the test step are skipped too.</li>
                   <li>Opt-in, with the <code>warmbuild/action/test-cache</code> step between <code>build-for-testing</code> and <code>test-without-building</code>.</li>
-                </ul>
-                <a class="more" href="/docs/test-results/">Test results docs</a>
-              </div>
+                </ul></details><a class="more" href="/docs/test-results/">Test results docs</a></div>
             </article>
 
             <article id="report" class="tile">
@@ -274,17 +266,13 @@ curl -fsSL {{SITE}}/install.sh | sh</code></pre>
                 <li style="--w: 6%"><span>Cache</span><i></i><b>22 s</b></li>
               </ul>
               <p class="viz-cap"><span class="pill">Example</span>Illustrative numbers from one 6.1-minute job.</p>
-              <div class="notes">
-              <h3 class="notes-title">What the report finds</h3>
-                <ul>
+              <div class="notes"><details><summary class="notes-title">What the report finds</summary><ul>
                   <li>Where Swift is slow to type-check, and what a pull request added against its base branch; expressions where the compiler gave up.</li>
                   <li>Compile tasks that could not use the cache, with the target, the setting or flag, and the fix.</li>
                   <li>When Xcode, the runner image or the Simulator runtime changed, and what that means for the caches.</li>
                   <li>Slow, flaky and failing tests over the last 60 jobs, also from the command line: <code>warmbuild tests --slow</code>.</li>
                   <li>Reports hold names, durations, counts and sizes, never source or logs.</li>
-                </ul>
-                <a class="more" href="/docs/ci-report/">CI report docs</a>
-              </div>
+                </ul></details><a class="more" href="/docs/ci-report/">CI report docs</a></div>
             </article>
 
             <article id="crashes" class="tile">
@@ -296,15 +284,11 @@ Shop`CartStore.remove(at:) <u>CartStore.swift:88</u>
 Shop`CartStore.removeLast() <u>CartStore.swift:61</u>
 ShopTests`testRemovingLastItemClearsTotal()</code></pre>
               <p class="viz-cap"><span class="pill">Example</span>The top frames, with file and line, in the job summary.</p>
-              <div class="notes">
-              <h3 class="notes-title">How crashes are grouped</h3>
-                <ul>
+              <div class="notes"><details><summary class="notes-title">How crashes are grouped</summary><ul>
                   <li>When the app or a test host crashes, the crash report is symbolicated on the runner, so no symbols leave it.</li>
                   <li>The job summary shows the exception, the top frames and the failing test, and links to the full report.</li>
                   <li>The dashboard groups crashes by signature, so a repeat reads as one crash, not five failures.</li>
-                </ul>
-                <a class="more" href="/docs/ci-report/#crashes">Crash docs</a>
-              </div>
+                </ul></details><a class="more" href="/docs/ci-report/#crashes">Crash docs</a></div>
             </article>
           </div>
         </div>
@@ -315,7 +299,7 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
           <header class="sec-head">
             <p class="tag"><span class="tag-n">04</span>Dashboard</p>
             <h2 id="dashboard-title" class="display">Every build, warm or cold, in one place.</h2>
-            <p class="lead">How much of each day came from the cache, what the latest jobs did, which targets compile longest and where each job’s minutes went. Per account and repository, for everyone on the team.</p>
+            <p class="lead">Hits per day, the latest jobs, the slowest targets and where each job’s minutes went, for the whole team.</p>
           </header>
           <figure class="shots" data-tabs aria-labelledby="shots-cap">
             <div class="shots-bar">
@@ -345,16 +329,16 @@ ShopTests`testRemovingLastItemClearsTotal()</code></pre>
           <div class="sec-head">
             <p class="tag"><span class="tag-n">05</span>For coding agents</p>
             <h2 id="agents-title" class="display">Agents and fresh worktrees start cold. Warmbuild makes them warm.</h2>
-            <p class="lead">Every worktree of a repository reads the same cache as CI, so an agent’s first build compiles only what it changed. On Xcode 26, Swift files hit only at the checkout path the cache was filled from; Xcode 27 hits from any worktree.</p>
+            <p class="lead">Every worktree reads the same cache as CI, so an agent’s first build compiles only its change.</p>
             <div class="ways">
               <div class="way">
                 <h3>With a shell</h3>
-                <p>A skill teaches Claude Code, Codex and Cursor the <code>warmbuild</code> commands: status, hits and misses, test selection and CI reports.</p>
+                <p>A skill teaches Claude Code, Codex and Cursor the <code>warmbuild</code> commands.</p>
                 <a class="more" href="/docs/agents/">Install the skill</a>
               </div>
               <div class="way">
                 <h3>Without one</h3>
-                <p>A read-only MCP server gives Claude on the web and cloud agents the same CI reports.</p>
+                <p>A read-only MCP server gives cloud agents the same CI reports.</p>
                 <div class="url-copy"><code tabindex="0">{{MCP_URL}}</code><button type="button" class="btn" data-variant="ghost" data-size="sm" data-icon="" data-copy="{{MCP_URL}}" aria-label="Copy the MCP server URL" title="Copy the MCP server URL"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button></div>
               </div>
             </div>
@@ -372,16 +356,13 @@ Last build (12 s ago), all worktrees: <span class="hot">hits 1840</span> (1795 f
             <figcaption id="trees-cap" class="fig-cap"><span class="pill">Example</span>Five checkouts of one repository, each building for the first time: every one reads what CI compiled and compiles only its own change.</figcaption>
           </figure>
 
-          <div class="notes">
-            <h3 class="notes-title">Commands and tools agents get</h3>
-            <ul>
+          <div class="notes"><details><summary class="notes-title">Commands and tools agents get</summary><ul>
               <li>CLI: <code>warmbuild status</code>, <code>builds</code>, <code>report</code>, <code>findings</code>, <code>why-miss &lt;target&gt;</code>, <code>tests --slow|--flaky|--failing</code> and <code>insights</code>. Every command takes <code>--json</code>.</li>
               <li>MCP tools, all read-only: <code>list_repositories</code>, <code>latest_ci_report</code>, <code>why_cache_miss</code>, <code>tests</code>, <code>pr_test_selection</code>, <code>build_insights</code> and <code>ci_checkup</code> (the <a href="/checkup/">CI checkup</a> of any public repository). Results are names, durations and counts, never source or logs.</li>
+              <li>On Xcode 26, Swift files hit only at the checkout path the cache was filled from; Xcode 27 hits from any worktree.</li>
               <li>The skill tells an agent to install Warmbuild when it is missing, hand you the GitHub sign-in code, build with the cache and fall back to a plain build.</li>
               <li>Agents can read the whole product in one file: <a href="/llms-full.txt">llms-full.txt</a>.</li>
-            </ul>
-            <a class="more" href="/docs/agents/#mcp">MCP server docs</a>
-          </div>
+            </ul></details><a class="more" href="/docs/agents/#mcp">MCP server docs</a></div>
         </div>
       </section>
 
@@ -397,8 +378,6 @@ Last build (12 s ago), all worktrees: <span class="hot">hits 1840</span> (1795 f
             <div class="fact"><dt>Who writes</dt><dd>Pushes to the default branch, unless you change the write rules. Pull requests and Macs only read.</dd></div>
             <div class="fact"><dt>Sign-in</dt><dd>CI uses the job’s short-lived GitHub OIDC token: no secret to paste. Macs sign in with GitHub; the token stays in the Keychain.</dd></div>
             <div class="fact"><dt>Team access</dt><dd>Follows GitHub collaborator access, checked every day. Removed on GitHub, closed within a day.</dd></div>
-            <div class="fact"><dt>Integrity</dt><dd>Every object is checked against its hash when it is read. A mismatch is a miss.</dd></div>
-            <div class="fact"><dt>Reports</dt><dd>Target and task names, durations, counts and sizes. Never source code or logs.</dd></div>
           </dl>
           <a class="more" href="/docs/security/">Security and privacy docs</a>
         </div>
