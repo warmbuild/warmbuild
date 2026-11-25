@@ -85,7 +85,7 @@ kbd { display: inline-grid; place-items: center; height: 18px; padding: 0 4px; b
 
 /* Search (site/search.ts): a dialog over the docs' sections. */
 .search { width: min(640px, calc(100vw - 32px)); max-height: min(560px, calc(100dvh - 96px)); margin: 12vh auto auto; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: var(--shadow-pop); overflow: hidden; }
-.search[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.search[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .search::backdrop { background: rgb(0 0 0 / 0.4); }
 .search-field { display: flex; align-items: center; gap: var(--s-3); height: 52px; padding: 0 var(--s-4); border-bottom: 1px solid var(--border); }
 .search-field svg { width: 16px; height: 16px; color: var(--text-3); flex-shrink: 0; }
@@ -97,6 +97,9 @@ kbd { display: inline-grid; place-items: center; height: 18px; padding: 0 4px; b
 .search-results b { font-weight: 500; font-size: var(--t-md); }
 .search-results span { font-size: var(--t-sm); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-empty { padding: var(--s-6) var(--s-4); color: var(--text-3); font-size: var(--t-md); }
+/* While the sections load, one quiet line says so; empty, it takes no room. */
+.search-status { margin: 0; padding: var(--s-2) var(--s-4); border-top: 1px solid var(--border); color: var(--text-3); font-size: var(--t-sm); }
+.search-status:empty { display: none; }
 
 /* Setup blocks (rendered from content/setup.ts) */
 .setup { display: grid; gap: var(--s-12); }

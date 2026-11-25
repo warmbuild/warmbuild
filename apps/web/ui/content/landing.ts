@@ -45,12 +45,13 @@ export const pricingHtml = () =>
   savingsHtml() +
   `<div class="price-foot">` +
   `<div class="price-incl"><p class="label">On every plan, unlimited</p><ul>${PRICING.included.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` +
+  // At most two short lines: the beta terms with access, and Enterprise.
   `<div class="price-notes">` +
-  `<p><b>${esc(ENTERPRISE.name)}.</b> ${esc(ENTERPRISE.text.replace(/talk to us\.$/, ""))}<a href="${ENTERPRISE.href}" rel="noopener">Talk to us</a>.</p>` +
-  `<p>${esc(PRICING.beta)}</p>` +
-  `<p>${esc(PRICING.access)}</p>` +
-  (PRICING.inviteCredit ? `<p>An invite link adds ${esc(PRICING.inviteCredit)} in credit.</p>` : "") +
-  `<p>${esc(PRICING.runnerAnchor.text)} <a href="${PRICING.runnerAnchor.source}" rel="noopener">Source</a>.</p>` +
+  `<p>${esc(PRICING.betaShort)} ${esc(PRICING.access.replace(/:.*$/, "."))}` +
+  (PRICING.inviteCredit ? ` An invite link adds ${esc(PRICING.inviteCredit)} in credit.` : "") +
+  `</p>` +
+  `<p>${esc(ENTERPRISE.name)} or custom terms: ` +
+  `<a href="${ENTERPRISE.href}" rel="noopener">talk to us</a>.</p>` +
   `</div></div>`;
 
 export const faqHtml = () =>

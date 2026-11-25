@@ -206,25 +206,38 @@ const buildEstimate = (report: Report) => {
   if (buildMinutesPerWeek === 0 || buildSavedMinutesPerWeek === undefined) {
     return "<p>No build steps were found in these runs, so no measured figure applies.</p>";
   }
+  const { low, high } = buildSavedMinutesPerWeek;
+  const saved = `${count(low)}–${count(high)} min less`;
   return (
-    `<p><b>Build steps: ${count(buildMinutesPerWeek)} min a week.</b> On the public ` +
-    `benchmarks, a fresh runner built from the cache ${benchmarkFigures(report)} faster, ` +
-    `medians of ${BENCH_METHOD.rounds} rounds. If your builds behaved like those, build steps ` +
-    `would take ${count(buildSavedMinutesPerWeek.low)}–${count(buildSavedMinutesPerWeek.high)} ` +
-    `min a week less. Those were full builds where nothing changed, the best case for a cache; ` +
-    `<a href="${BENCH_REPO}" rel="noopener">every run is public</a>.</p>`
+    `<p><b>Build steps: ${count(buildMinutesPerWeek)} min a week, ${saved}</b> if your builds ` +
+    `behave like the public benchmarks.</p>`
   );
 };
+
+/** Where the build figure comes from, for the closed toggle. */
+const buildEvidence = (report: Report) =>
+  report.warmbuild.buildSavedMinutesPerWeek === undefined
+    ? ""
+    : `<p>On the public benchmarks, a fresh runner built from the cache ` +
+      `${benchmarkFigures(report)} faster, medians of ${BENCH_METHOD.rounds} rounds. Those were ` +
+      `full builds where nothing changed, the best case for a cache; ` +
+      `<a href="${BENCH_REPO}" rel="noopener">every run is public</a>.</p>`;
 
 const testEstimate = (report: Report) => {
   const minutes = report.warmbuild.testMinutesPerWeek;
   if (minutes === 0) return "";
   return (
-    `<p><b>Test steps: ${count(minutes)} min a week.</b> They compile the test targets too, ` +
-    `which the cache serves. How much of yours is compiling is unknown until the Action’s ` +
-    `CI report runs on your jobs. ${testCompileSeen()}</p>`
+    `<p><b>Test steps: ${count(minutes)} min a week.</b> They compile the test targets too; ` +
+    `how much of yours is compiling is unknown until the Action’s CI report runs.</p>`
   );
 };
+
+/** The evidence behind both lines, closed so the box reads as its two figures. */
+const evidence = (report: Report) =>
+  `<details class="checkup-evidence"><summary>What these figures rest on</summary>` +
+  buildEvidence(report) +
+  (report.warmbuild.testMinutesPerWeek === 0 ? "" : `<p>${testCompileSeen()}</p>`) +
+  `</details>`;
 
 const compileShare = (seen: (typeof TEST_COMPILE_SHARES)[number]) =>
   `${seen.project} ${seen.compileSec} s of ${seen.testStepSec} s ` +
@@ -245,6 +258,7 @@ const warmbuild = (report: Report) =>
   `<div class="aside"><p class="label">What Warmbuild would change</p>` +
   buildEstimate(report) +
   testEstimate(report) +
+  evidence(report) +
   `<p><a href="#next">Add the Action</a> or <a href="${BENCH_REPO}" rel="noopener">measure it ` +
   `on your repository</a>.</p></div>`;
 

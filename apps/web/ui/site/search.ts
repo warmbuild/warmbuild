@@ -1,6 +1,9 @@
 // ⌘K search over the docs. The index is the docs pages themselves: every section with an id, its
 // heading (or the page's title when the section has none) and its text. The pages are fetched once,
-// in parallel, and parsed. No server, no prebuilt index, and nothing loads until the first search.
+// in parallel, and parsed. No server and no prebuilt index. The dialog opens complete at once: until
+// the sections arrive it searches the pages' titles and descriptions, which ship with this script,
+// and says it is still loading. site.ts starts the fetch ahead (on idle on docs pages, and when a
+// pointer or focus reaches the search button anywhere).
 import { DOCS_PAGES, docsPath, type DocsPage } from "../content/docs-pages.ts";
 
 interface Entry {
@@ -27,11 +30,27 @@ const fetchPage = (page: DocsPage) =>
     .then((r) => r.text())
     .then((html) => indexOf(page, new DOMParser().parseFromString(html, "text/html")));
 
+/** Every docs page as one entry, from the list this script already has: no fetch needed. */
+const PAGE_ENTRIES: ReadonlyArray<Entry> = DOCS_PAGES.map((page) => ({
+  url: docsPath(page),
+  title: page.title,
+  text: page.description,
+}));
+
 let index: Promise<Array<Entry>> | undefined;
+let loaded: Array<Entry> | undefined;
+// The last fetch failed: the dialog says so instead of "loading", and the next open tries again.
+let failed = false;
+/** Start fetching the sections; safe to call any number of times. */
+export const preloadSearch = () => void load();
 const load = () =>
   (index ??= Promise.all(DOCS_PAGES.map(fetchPage))
-    .then((pages) => pages.flat())
+    .then((pages) => {
+      failed = false;
+      return (loaded = pages.flat());
+    })
     .catch(() => {
+      failed = true;
       index = undefined;
       return [];
     }));
@@ -62,10 +81,12 @@ const search = (entries: ReadonlyArray<Entry>, query: string) => {
   return hits.sort((a, b) => b.score - a.score).slice(0, 8);
 };
 
+// A snippet's length; text that fits is shown whole, from its start.
+const SNIPPET = 140;
 const snippet = (text: string, at: number) => {
-  if (at < 0) return text.slice(0, 120);
+  if (at < 0 || text.length <= SNIPPET) return text.slice(0, SNIPPET);
   const start = Math.max(0, at - 40);
-  return `${start > 0 ? "…" : ""}${text.slice(start, start + 140)}`;
+  return `${start > 0 ? "…" : ""}${text.slice(start, start + SNIPPET)}`;
 };
 
 let dialog: HTMLDialogElement | undefined;
@@ -77,10 +98,12 @@ const build = () => {
   d.innerHTML =
     `<div class="search-field"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-search" /></svg>` +
     `<input type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="search-results" aria-autocomplete="list" />` +
-    `<kbd>Esc</kbd></div><ul class="search-results" id="search-results" role="listbox" aria-label="Results"></ul>`;
+    `<kbd>Esc</kbd></div><ul class="search-results" id="search-results" role="listbox" aria-label="Results"></ul>` +
+    `<p class="search-status" aria-live="polite"></p>`;
   document.body.append(d);
   const input = d.querySelector("input")!;
   const list = d.querySelector("ul")!;
+  const status = d.querySelector<HTMLElement>(".search-status")!;
   let selected = 0;
 
   const links = () => [...list.querySelectorAll<HTMLAnchorElement>("a")];
@@ -92,11 +115,14 @@ const build = () => {
     input.setAttribute("aria-activedescendant", all[selected]!.id);
     all[selected]!.scrollIntoView({ block: "nearest" });
   };
-  const render = async () => {
+  // Renders at once from what is there: the sections when they have arrived, else the pages.
+  const show = () => {
     const q = input.value;
-    const entries = await load();
-    if (q !== input.value) return;
-    const hits = search(entries, q);
+    const entries = loaded ?? PAGE_ENTRIES;
+    const hits = q.trim() ? search(entries, q) : PAGE_ENTRIES.map((e) => ({ e, at: -1 }));
+    const pending = failed ? "The sections could not be loaded; showing pages." : "Loading every section; showing pages for now.";
+    status.textContent = loaded || !q.trim() ? "" : pending;
+    d.toggleAttribute("aria-busy", !loaded && Boolean(q.trim()));
     list.innerHTML = hits.length
       ? hits
           .map(
@@ -104,11 +130,15 @@ const build = () => {
               `<li role="presentation"><a id="sr-${i}" role="option" href="${esc(e.url)}"><b>${esc(e.title)}</b><span>${esc(snippet(e.text, at))}</span></a></li>`,
           )
           .join("")
-      : `<li class="search-empty">${entries.length ? "No section mentions that." : "The docs could not be loaded."}</li>`;
+      : `<li class="search-empty">${loaded ? "No section mentions that." : "No page title matches yet."}</li>`;
     select(0);
   };
+  const render = () => {
+    show();
+    if (!loaded) void load().then(() => d.open && show());
+  };
 
-  input.addEventListener("input", () => void render());
+  input.addEventListener("input", render);
   input.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
@@ -137,6 +167,6 @@ export const openSearch = () => {
   ui ??= build();
   dialog = ui.d;
   if (dialog.open) return;
+  ui.render();
   dialog.showModal();
-  void ui.render();
 };

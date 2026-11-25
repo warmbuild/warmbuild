@@ -51,14 +51,12 @@
           <p class="label">Free · no install · no sign-up</p>
           <h1 id="title">CI checkup for iOS and macOS repositories</h1>
           <p class="lead">
-            Type a repository and see where its macOS minutes on GitHub Actions go: how many a week
-            and what they cost, which steps take them, how long a pull request waits for its result,
-            and how often runs are retried or fail.
+            Type a repository: see its macOS minutes and their cost, the slowest steps, how long pull
+            requests wait, and how often runs fail.
           </p>
           <p>
-            A checkup has its own address, <code>/checkup/?repo=owner/name</code>, to share or
-            bookmark. Coding agents can run the same checkup with the <code>ci_checkup</code> tool
-            of the <a href="/docs/agents/">Warmbuild MCP server</a>.
+            Share it as <code>/checkup/?repo=owner/name</code>. Agents get the same checkup from the
+            <code>ci_checkup</code> tool of the <a href="/docs/agents/">MCP server</a>.
           </p>
         </section>
 
@@ -106,62 +104,69 @@
 
         <section id="method" aria-labelledby="method-title">
           <h2 id="method-title">What the checkup reads</h2>
-          <ul>
-            <li>
-              <b>Runs.</b> The repository’s newest completed workflow runs (up to 200), and the jobs
-              and steps of the newest 30 runs of the workflows that run on macOS, every attempt
-              included. Runs that never started a job, such as a fork’s pull request waiting for
-              approval, are left out.
-            </li>
-            <li>
-              <b>Minutes a week.</b> Minutes per run, measured on those 30 runs, times how often the
-              workflows ran over the listed runs. A window shorter than a week is said to be one.
-            </li>
-            <li>
-              <b>Cost.</b> GitHub’s per-minute prices from
-              <a
-                href="https://docs.github.com/en/billing/reference/actions-runner-pricing"
-                rel="noopener"
-                >Actions runner pricing</a
-              >: ${{MACOS_PRICE_STANDARD}} for standard macOS runners, ${{MACOS_PRICE_LARGE}} for
-              the 12-core large and ${{MACOS_PRICE_XLARGE}} for the M2 Pro xlarge, each job rounded
-              up to a whole minute. Standard runners are free in public repositories, so there the
-              checkup shows the minutes as time spent waiting; larger runners are billed there too.
-              Self-hosted and third-party runners are not billed by GitHub.
-            </li>
-            <li>
-              <b>Kinds of step.</b> Runner setup, checkout, Xcode select, dependencies, build, test,
-              lint, upload and other, from each step’s name and, where the workflow file says it,
-              the command it runs: a step that calls <code>xcodebuild test</code> is a test step
-              whatever it is called.
-            </li>
-            <li>
-              <b>Time to feedback.</b> For each attempt of a pull request run, its slowest macOS
-              job, from being queued to its result.
-            </li>
-            <li><b>Failures.</b> Failed jobs, and the kind of step that failed.</li>
-          </ul>
+          <p>The newest 30 runs of the workflows that run on macOS, from GitHub’s API.</p>
+          <details class="checkup-method">
+            <summary>Every rule it follows</summary>
+            <ul>
+              <li>
+                <b>Runs.</b> The newest completed workflow runs (up to 200), and the jobs and steps
+                of the newest 30 runs on macOS, every attempt included. Runs that never started a
+                job, such as a fork’s pull request waiting for approval, are left out.
+              </li>
+              <li>
+                <b>Minutes a week.</b> Minutes per run, measured on those 30 runs, times how often
+                the workflows ran over the listed runs. A window shorter than a week is said to be
+                one.
+              </li>
+              <li>
+                <b>Cost.</b>
+                <a
+                  href="https://docs.github.com/en/billing/reference/actions-runner-pricing"
+                  rel="noopener"
+                  >GitHub’s prices</a
+                >: ${{MACOS_PRICE_STANDARD}} a minute for standard macOS runners,
+                ${{MACOS_PRICE_LARGE}} for the 12-core large and ${{MACOS_PRICE_XLARGE}} for the M2
+                Pro xlarge, each job rounded up to a whole minute. Standard runners are free in
+                public repositories, so there the minutes show as waiting time; larger runners are
+                billed there too. GitHub bills no self-hosted or third-party runner.
+              </li>
+              <li>
+                <b>Kinds of step.</b> Runner setup, checkout, Xcode select, dependencies, build,
+                test, lint, upload and other, from the step’s name and, where the workflow file says
+                it, its command: a step that calls <code>xcodebuild test</code> is a test step.
+              </li>
+              <li>
+                <b>Time to feedback.</b> For each attempt of a pull request run, its slowest macOS
+                job, from being queued to its result.
+              </li>
+              <li><b>Failures.</b> Failed jobs, and the kind of step that failed.</li>
+            </ul>
+          </details>
         </section>
 
         <section id="warmbuild" aria-labelledby="warmbuild-title">
           <h2 id="warmbuild-title">What Warmbuild would change</h2>
-          <p>
-            Only what has been measured. For build steps, the checkup applies the fresh-runner
-            speedups of the
-            <a href="/#benchmarks">public benchmarks</a> (medians, with the range of their rounds;
-            the workflow and every run are in
-            <a href="https://github.com/warmbuild/bench" rel="noopener">warmbuild/bench</a>). Those
-            were full builds where nothing changed, the best case for a cache. Test steps compile
-            the test targets too, which the cache serves; how much of yours is compiling is unknown
-            until the Action’s CI report runs on your jobs. What we have seen on one GitHub runner:
-            compiling took 405 s of Orchard’s 431 s test step (94%) and 362 s of Snapzy’s 569 s
-            (64%, approximate, as some of its tests failed there), and with Warmbuild warm Orchard’s
-            whole test step took 153 s instead of 431 s (<a
-              href="https://github.com/warmbuild/bench/actions/runs/45091480878"
-              rel="noopener"
-              >the run</a
-            >).
-          </p>
+          <p>Only what has been measured:</p>
+          <ul>
+            <li>
+              <b>Build steps:</b> the fresh-runner medians of the
+              <a href="/#benchmarks">public benchmarks</a>, with their range. Those were full builds
+              where nothing changed, the best case for a cache (every run is in
+              <a href="https://github.com/warmbuild/bench" rel="noopener">warmbuild/bench</a>).
+            </li>
+            <li>
+              <b>Test steps:</b> they compile the test targets too, which the cache serves; your
+              share is unknown until the Action’s CI report runs on your jobs.
+            </li>
+            <li>
+              <b>Seen on one runner:</b> compiling took 405 s of Orchard’s 431 s test step (94%)
+              and 362 s of Snapzy’s 569 s (64%, approximate: some of its tests failed). Warm,
+              Orchard’s test step took 153 s instead of 431 s
+              (<a href="https://github.com/warmbuild/bench/actions/runs/45091480878" rel="noopener"
+                >the run</a
+              >).
+            </li>
+          </ul>
         </section>
 
         <section id="next" aria-labelledby="next-title">
@@ -183,10 +188,9 @@ jobs:
       - run: xcodebuild build -scheme App -destination &#39;generic/platform=iOS Simulator&#39;
 </pre>
           <p>
-            Or measure it on your own app first:
-            <a href="https://github.com/warmbuild/bench" rel="noopener">warmbuild/bench</a> builds a
-            commit on fresh runners with and without Warmbuild, the way the published figures were
-            measured. The <a href="/docs/ci/">GitHub Action docs</a> have every option.
+            Or measure your own app first with
+            <a href="https://github.com/warmbuild/bench" rel="noopener">warmbuild/bench</a>. Every
+            option: <a href="/docs/ci/">GitHub Action docs</a>.
           </p>
         </section>
       </main>

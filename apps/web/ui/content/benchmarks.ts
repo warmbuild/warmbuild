@@ -188,6 +188,11 @@ const methodHtml = () =>
     "Spread.",
     "Hosted runners of one type can differ by a factor of two, so single rounds scatter widely.",
   ) +
+  methodItem(
+    "Best case.",
+    "Nothing changed between the builds. A pull request that touches widely imported code " +
+      "recompiles what depends on it.",
+  ) +
   methodItem("NetNewsWire.", METHOD_NETNEWSWIRE) +
   `</ul><p><a href="${BENCH_REPO}" rel="noopener">The workflow and every run</a> are public; ` +
   `anyone can run it again.</p></details>`;
@@ -204,10 +209,8 @@ export const benchmarksHtml = () => {
   return (
     `<section class="bench" id="benchmarks" aria-labelledby="bench-title"><div class="frame">` +
     `<h2 id="bench-title" class="bench-title">Measured on public apps</h2>` +
-    `<p class="bench-lead">A CI job starts on a fresh runner. Here, one fresh runner built each ` +
-    `app without Warmbuild, and another built the same commit from the cache an earlier runner ` +
-    `had filled. These are full builds where nothing changed: the best case for a cache. A pull ` +
-    `request that touches widely imported code recompiles what depends on it.</p>` +
+    `<p class="bench-lead">Two fresh CI runners per app: one without Warmbuild, one from the ` +
+    `cache. Full builds where nothing changed, the best case for a cache.</p>` +
     `<div class="bench-grid">${BENCHMARKS.map(benchCard).join("")}</div>` +
     takeawayHtml() +
     methodHtml() +
