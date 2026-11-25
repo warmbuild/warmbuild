@@ -30,6 +30,26 @@
             release; <code>warmbuild doctor</code> on a Mac says whether a newer one is out.
           </p>
 
+          <h2 id="v1-13-1">1.13.1</h2>
+          <h3>Tests</h3>
+          <ul>
+            <li><b>The test-result cache works on pull requests.</b> Arguments that start with a dash
+              (<code>-skip-testing:…</code>) reached the client as flags, so 1.13.0 ran every test and recorded
+              nothing. The step cache and test selection's <code>select-tests-ignore</code> and
+              <code>select-tests-always</code> had the same flaw.</li>
+            <li><b>A target narrowed by the workflow's own skip list is recorded</b>, with the list in its key.</li>
+            <li><b>Test selection narrows more often.</b> A changed file the Xcode project never builds from, or a
+              selected target of another scheme, no longer makes it run everything.</li>
+          </ul>
+          <h3>Setup</h3>
+          <ul>
+            <li><b>Clear notices</b> for a missing <code>id-token: write</code>, a pull request from a fork (it builds
+              without the cache) and a checkout in a subfolder without the <code>workspace</code> input.</li>
+            <li><b>A first build says it filled the cache</b> in the job summary.</li>
+            <li><b>Swift packages are saved only from the job that resolved them</b>, never from what an earlier job
+              left on a self-hosted Mac.</li>
+          </ul>
+
           <h2 id="v1-13-0">1.13.0</h2>
           <p><b>Upgrading:</b> the first build after the upgrade starts with a cold cache. 1.13.0 stores objects
             compressed, which older clients cannot read, so it keeps them under new keys. The Mac installer now needs
