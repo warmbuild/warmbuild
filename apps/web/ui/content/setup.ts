@@ -48,6 +48,9 @@ jobs:
     notes: [
       "`id-token: write` lets the Action sign in with the job's GitHub OIDC token; there is no secret to paste.",
       "Optional: `select-tests: true` selects the tests a pull request can reach; pushes and other events run everything. Pass `$WARMBUILD_ONLY_TESTING` to `xcodebuild test`.",
+      "If `actions/checkout` uses `path:`, set the Action's `workspace:` input to that folder; otherwise the Swift package cache and the CI report cannot find the checkout.",
+      "Select the Xcode before the Action step (for example `sudo xcode-select -s /Applications/Xcode_27.2.app`, or `maxim-lobanov/setup-xcode`): the cache settings follow the Xcode in use when `xcodebuild` runs, and Xcode 26 and later are supported. Runners need Node 24 for actions (GitHub-hosted runners have it).",
+      "A pull request from a fork gets no OIDC token from GitHub, so the Action prints one notice (\"fork pull request: GitHub gives it no OIDC token, so this build runs without the cache\"), the job summary says the cache was not used, and the build runs as without Warmbuild. The job stays green. A job missing `id-token: write` gets a warning that names it.",
       "After the job, the summary shows hits, misses and where the job's time went; the dashboard keeps the history per repository.",
       "On a fresh runner, the cache fetches what the last build of the same job used before Xcode asks for it, and puts back the Swift packages that build resolved (`packages: false` turns that off). Both need GitHub OIDC: a job that signs in with the `token` input gets entries only as Xcode asks. A matrix names each build with the `build` input.",
       "Reading the test results takes at most `report-budget` seconds (90); run `xcrun simctl shutdown all` after the tests so a busy Simulator does not slow it down.",
