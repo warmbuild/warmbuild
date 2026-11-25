@@ -448,6 +448,9 @@ export const runAll = (
 // selected targets are Swift package test targets that `swift test` runs instead.
 export interface XcodeScope {
   readonly targets: ReadonlySet<string> | null;
+  // Every test target the project declares, in any scheme: a selected one the scheme does not
+  // hold (UI tests in a scheme of their own) is another scheme's to run, not a reason to run all.
+  readonly projectTargets?: ReadonlySet<string> | null;
   // Test directories below a Package.swift (and no project.yml or .xcodeproj nearer).
   readonly packageTarget: (target: string) => boolean;
 }
@@ -479,17 +482,18 @@ const unscopedSelection = (s: Selection): XcodebuildSelection => {
 
 // xcodebuild arguments for a selection: nothing when everything runs, one -only-testing per suite
 // of the scheme's targets otherwise, and -skip-testing for each of the scheme's targets when the
-// selection holds none of them. A selected target that is neither the scheme's nor a package's
-// (a test directory not named after its target) runs everything rather than guess.
+// selection holds none of them. A selected target of the project that the scheme does not hold is
+// left to the scheme that does. One that is neither the project's nor a package's (a test
+// directory not named after its target) runs everything rather than guess.
 export const xcodebuildSelection = (s: Selection, scope?: XcodeScope): XcodebuildSelection => {
   if (s.all) return runsEverything(null);
   if (!scope) return unscopedSelection(s);
   const scheme = scope.targets;
   if (!scheme) return runsEverything("the scheme's test targets are unknown");
   const selectedTargets = Arr.dedupe(s.ids.map(targetOfId));
-  const unknown = selectedTargets.find(
-    (target) => !scheme.has(target) && !scope.packageTarget(target),
-  );
+  const known = (target: string) =>
+    scheme.has(target) || scope.packageTarget(target) || !!scope.projectTargets?.has(target);
+  const unknown = selectedTargets.find((target) => !known(target));
   if (unknown) return runsEverything(`${unknown} is not a test target of the scheme`);
   const ids = s.ids.filter((id) => scheme.has(targetOfId(id)));
   if (ids.length === 0) {

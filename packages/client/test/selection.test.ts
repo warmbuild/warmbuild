@@ -386,6 +386,13 @@ describe("xcodebuild arguments for a scheme", () => {
     expect(xcodebuildSelection(selection(["AppTests/X"]), { targets: null, packageTarget: () => false }).tests).toBe("all");
   });
 
+  it("leaves a selected test target of another scheme to that scheme", () => {
+    const appScheme = { targets: new Set(["AppTests"]), projectTargets: new Set(["AppTests", "AppUITests"]), packageTarget: () => false };
+    expect(xcodebuildSelection(selection(["AppTests/CartTests", "AppUITests/LaunchTests"]), appScheme)).toEqual({ tests: "some", args: ["-only-testing:AppTests/CartTests"], reason: null });
+    expect(xcodebuildSelection(selection(["AppUITests/LaunchTests"]), appScheme)).toEqual({ tests: "none", args: ["-skip-testing:AppTests"], reason: null });
+    expect(xcodebuildSelection(selection(["StrayTests/X"]), appScheme)).toEqual({ tests: "all", args: [], reason: "StrayTests is not a test target of the scheme" });
+  });
+
   it("tells package test directories from app ones by the nearest root", () => {
     const paths = ["ios/project.yml", "packages/core/Package.swift", "packages/core/Tests/CoreTests/InkTests.swift", "ios/AppTests/CartTests.swift"];
     const files = [
