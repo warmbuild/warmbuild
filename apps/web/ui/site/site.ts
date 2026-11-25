@@ -83,7 +83,8 @@ const copyFrom = async (button: HTMLButtonElement, label: string) => {
   showCopyResult(button, ok, label);
 };
 
-const wireCopyButton = (button: HTMLButtonElement) => {
+/** Wires a copy button; pages that add buttons after load (the checkup's report) call it too. */
+export const wireCopyButton = (button: HTMLButtonElement) => {
   const label = button.getAttribute("aria-label") ?? "Copy";
   button.insertAdjacentHTML("beforeend", CHECK_ICON);
   button.addEventListener("click", () => void copyFrom(button, label));

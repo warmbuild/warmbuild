@@ -2,9 +2,12 @@
 // repository's GitHub Actions runs from GitHub (no token, no Warmbuild install) and returns the
 // same numbers as the page: macOS minutes a week and their cost, time by kind of step, slowest
 // steps, time to feedback on pull requests, re-runs, failures, and what the measured benchmarks
-// say about build steps.
-import { ciCheckup, PRICE_SOURCE } from "@warmbuild/api/ci-checkup";
+// say about build steps. It ends with the change to make: the step and `id-token: write` in the
+// workflows that ran on macOS, as patches of their files on the default branch.
+import { checkupChange } from "@warmbuild/api/checkup-change";
+import { ciCheckup, PRICE_SOURCE, type Checkup } from "@warmbuild/api/ci-checkup";
 import {
+  type CheckupData,
   type CheckupFailure,
   CheckupError,
   fetchCheckupData,
@@ -28,6 +31,25 @@ const USER_AGENT = "warmbuild-ci-checkup";
 
 const SPEEDUPS = BENCHMARKS.map((bench) => ({ project: bench.project, ...bench.speedup }));
 
+/** The change as patches: an agent applies them with `git apply`; the full files stay out. */
+const changeFor = (data: CheckupData, report: NonNullable<Checkup>) => {
+  const change = checkupChange({
+    repository: data.repository,
+    defaultBranch: data.onDefaultBranch.branch,
+    workflows: data.onDefaultBranch.workflows,
+    missing: data.onDefaultBranch.missing,
+    callees: data.onDefaultBranch.callees,
+    actions: data.onDefaultBranch.actions,
+    selfHostedJobs: report.minutes.runners.find((r) => r.kind === "self-hosted")?.jobs ?? 0,
+  });
+  return {
+    actionRef: change.actionRef,
+    defaultBranch: change.defaultBranch,
+    files: change.files.map(({ path, patch, editUrl, jobs }) => ({ path, patch, editUrl, jobs })),
+    unknowns: change.unknowns,
+  };
+};
+
 export const CiCheckup = Tool.make("ci_checkup", {
   description:
     "A free checkup of a public iOS or macOS repository's GitHub Actions, no Warmbuild install " +
@@ -37,7 +59,9 @@ export const CiCheckup = Tool.make("ci_checkup", {
     "checkout, Xcode select, dependencies, build, test, lint, upload, other), the 10 slowest " +
     "steps with median and p90 seconds, time to feedback on pull requests, re-attempted runs, " +
     "failures by kind of step, and what Warmbuild's measured fresh-runner speedups would mean " +
-    "for build steps (test steps: unknown for this repository until the Action's CI report " +
+    "for build steps; `change` holds the patches that add the Warmbuild step to the macOS " +
+    "workflows on the default branch, with what they do not cover " +
+    "(test steps: unknown for this repository until the Action's CI report " +
     "runs; testCompileSeen lists what one bench run measured on two other projects).",
   parameters: Schema.Struct({
     repository: Schema.String.annotate({ description: "Public GitHub repository, owner/name" }),
@@ -93,6 +117,7 @@ export const runCiCheckup = ({ repository }: { readonly repository: string }) =>
     }
     return {
       ...report,
+      change: changeFor(data, report),
       testCompileSeen: {
         note: "Measured on other projects, not this repository.",
         run: TEST_COMPILE_RUN,

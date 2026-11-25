@@ -268,7 +268,7 @@ const shareLink = (report: Report) => {
 };
 
 /** The whole report. */
-export const reportHtml = (report: Report, rateRemaining?: number) =>
+export const reportHtml = (report: Report, rateRemaining?: number, change = "") =>
   `<section class="checkup-report" aria-labelledby="report-title">` +
   `<h2 id="report-title"><a href="https://github.com/${escapeHtml(report.repository)}/actions" ` +
   `rel="noopener">${escapeHtml(report.repository)}</a></h2>` +
@@ -281,6 +281,7 @@ export const reportHtml = (report: Report, rateRemaining?: number) =>
   pullRequests(report) +
   failures(report) +
   warmbuild(report) +
+  change +
   shareLink(report) +
   (rateRemaining === undefined
     ? ""

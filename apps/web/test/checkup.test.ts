@@ -1,7 +1,9 @@
 // /checkup/: the report's wording, and the site's pointers to the page.
+import { checkupChange } from "@warmbuild/api/checkup-change";
 import { ciCheckup, type GitHubJob, type GitHubRun } from "@warmbuild/api/ci-checkup";
 import { describe, expect, it } from "vitest";
 import page from "../ui/checkup/index.html?raw";
+import { changeHtml } from "../ui/checkup/change-render.ts";
 import { duration, failureHtml, reportHtml } from "../ui/checkup/render.ts";
 import { BENCHMARKS } from "../ui/content/benchmarks.ts";
 import { llmsTxt, sitemapXml } from "../ui/content/landing.ts";
@@ -104,5 +106,42 @@ describe("the checkup form", () => {
     const token = page.match(/<input[^>]*id="checkup-token"[^>]*>/)?.[0];
     expect(token).toBeDefined();
     expect(token).not.toMatch(/\sname=/);
+  });
+});
+
+describe("the change to make", () => {
+  const workflow = [
+    "jobs:",
+    "  build:",
+    "    runs-on: macos-26",
+    "    steps:",
+    "      - uses: actions/checkout@v5",
+    "      - run: xcodebuild build -scheme '<App>'",
+    "",
+  ].join("\n");
+
+  const html = changeHtml(
+    checkupChange({
+      repository: "acme/app",
+      defaultBranch: "main",
+      workflows: [{ path: ".github/workflows/ci.yml", text: workflow }],
+      missing: [],
+      callees: [],
+      actions: [],
+      selfHostedJobs: 3,
+    }),
+  );
+
+  it("shows the diff with the added lines marked, and the ways to apply it", () => {
+    expect(html).toContain('<span data-line="add">+      - uses: warmbuild/action@v1</span>');
+    expect(html).toContain('href="https://github.com/acme/app/edit/main/.github/workflows/ci.yml"');
+    expect(html).toContain("Copy the new file");
+    expect(html).toContain("Copy the patch");
+    expect(html).not.toContain("<App>");
+  });
+
+  it("says what it cannot see", () => {
+    expect(html).toContain("What the change does not cover");
+    expect(html).toContain("3 macOS jobs ran on self-hosted or third-party runners");
   });
 });
