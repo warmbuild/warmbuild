@@ -17,6 +17,9 @@ const append = (file, line) => {
 };
 const output = (name, value) => append("GITHUB_OUTPUT", `${name}=${value}`);
 
+// Values the workflow writes go as `--flag=value`: as a separate word, a value that starts with
+// "-" (every -only-testing / -skip-testing argument) is read as another flag and the command fails.
+
 const args = [input("ARGS"), process.env.WARMBUILD_ONLY_TESTING ?? ""].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
 const everything = (why) => {
   console.log(`::warning title=Warmbuild::test cache unavailable (${why}); every test runs`);
@@ -36,13 +39,10 @@ const r = spawnSync(
     "plan",
     ...(input("DERIVED_DATA") ? ["--derived-data", input("DERIVED_DATA")] : []),
     ...(input("XCTESTRUN") ? ["--xctestrun", input("XCTESTRUN")] : []),
-    "--destination",
-    input("DESTINATION"),
-    "--args",
-    args,
+    `--destination=${input("DESTINATION")}`,
+    `--args=${args}`,
     ...(input("WORKSPACE") ? ["--workspace", input("WORKSPACE")] : []),
-    "--extra-key",
-    input("EXTRA_KEY"),
+    `--extra-key=${input("EXTRA_KEY")}`,
     ...(input("CACHE_TESTS") === "false" ? ["--off"] : []),
     ...(input("URL") ? ["--url", input("URL")] : []),
     "--out",
