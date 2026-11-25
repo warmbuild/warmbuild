@@ -265,6 +265,37 @@ export const parseArgs = (args: string): Narrowing => {
 
 const touches = (id: string, target: string) => id === target || id.startsWith(`${target}/`);
 
+const merged = (a: Narrowing, b: Narrowing): Narrowing => ({
+  only: [...a.only, ...b.only],
+  skip: [...a.skip, ...b.skip],
+  rest: [...a.rest, ...b.rest],
+});
+
+const insideOf = (target: string) => (id: string) => id.startsWith(`${target}/`);
+
+// The workflow's own narrowing inside one target (a CI skip list of suites and tests), as part of
+// its key: the same products with the same tests left out give the same result, so such a run is
+// recorded. Naming the whole target narrows nothing inside it.
+const fixedIds = (fixed: Narrowing, target: string) => ({
+  only: fixed.only.filter(insideOf(target)).sort(),
+  skip: fixed.skip.filter(insideOf(target)).sort(),
+});
+
+// Targets keyed with the workflow's own narrowing of each; a target it does not narrow keeps its
+// key, so earlier passes still count.
+export const withFixedNarrowing = (
+  targets: ReadonlyArray<KeyedTarget>,
+  fixedArgs: string,
+): Array<KeyedTarget> => {
+  const fixed = parseArgs(fixedArgs);
+  return targets.map((target) => {
+    const ids = fixedIds(fixed, target.name);
+    if (ids.only.length === 0 && ids.skip.length === 0) return target;
+    const material = JSON.stringify({ key: target.key, narrowed: ids });
+    return { ...target, key: createHash("sha256").update(material).digest("hex") };
+  });
+};
+
 // How the arguments run a target: not at all, whole, or narrowed to some of its tests.
 export const scopeOf = (n: Narrowing, target: string): "none" | "whole" | "partial" => {
   if (n.skip.includes(target)) return "none";
@@ -316,20 +347,31 @@ const testsLeft = (
   return narrowed ? "some" : "all";
 };
 
+// How a target runs: not at all when any narrowing leaves it out, partial when `args` (test
+// selection's) narrows it, whole when only the workflow's own `fixed` narrowing does, which its key
+// holds (withFixedNarrowing).
+const plannedScope = (all: Narrowing, selection: Narrowing, target: string) => {
+  if (scopeOf(all, target) === "none") return "none";
+  return scopeOf(selection, target);
+};
+
 // Which targets to skip, given the earlier passes the server found. A target is skipped only when
-// every test configuration that runs it has a pass.
+// every test configuration that runs it has a pass. `fixed` is the workflow's own narrowing,
+// `args` the rest (test selection's).
 export const plan = (
   targets: ReadonlyArray<KeyedTarget>,
   args: string,
   found: ReadonlyArray<TestResult>,
   off: string | null,
   now = Date.now(),
+  fixed = "",
 ): Plan => {
-  const narrowing = parseArgs(args);
+  const selection = parseArgs(args);
+  const narrowing = merged(parseArgs(fixed), selection);
   const byKey = new Map(found.map((result) => [result.key, result]));
   const planned: Array<PlannedTarget> = [];
   for (const target of targets) {
-    const scope = scopeOf(narrowing, target.name);
+    const scope = plannedScope(narrowing, selection, target.name);
     if (scope === "none") continue;
     const reused = off ? null : (byKey.get(target.key) ?? null);
     const { name, configuration, bundle, key } = target;
