@@ -20,7 +20,8 @@ concurrency:
 jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    # Blacksmith: the org's GitHub-hosted minutes are blocked by billing.
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 20
     environment: prod
     # The prod secrets go to the two alchemy steps only: the checkout, the toolchain and the
