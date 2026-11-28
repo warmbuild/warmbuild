@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -58,6 +58,19 @@ describe("install.sh", () => {
     expect(existsSync(join(home, ".zshrc"))).toBe(false);
   });
 
+  it("links the command into ~/.local/bin, and needs no profile line when that is on PATH", async () => {
+    const home = mkdtempSync(join(tmpdir(), "wb-install-"));
+    publish('console.log("linked")');
+    const linkDir = join(home, ".local/bin");
+    const r = await run(home, [], { PATH: `${linkDir}:${process.env.PATH ?? ""}` });
+    expect(r.status, r.stderr).toBe(0);
+    expect(readlinkSync(join(linkDir, "warmbuild"))).toBe(join(home, ".warmbuild/bin/warmbuild"));
+    expect(execFileSync(join(linkDir, "warmbuild"), { encoding: "utf8" })).toBe("linked\n");
+    expect(r.stdout).not.toContain("add it to PATH");
+    expect(r.stdout).toContain("cd <your repository> && warmbuild start");
+    expect(existsSync(join(home, ".zshrc"))).toBe(false);
+  });
+
   it("installs the latest release while the pinned one is not published yet", async () => {
     const home = mkdtempSync(join(tmpdir(), "wb-install-"));
     publish('console.log("latest")');
@@ -84,7 +97,7 @@ describe("install.sh", () => {
     expect((await run(home, ["--add-to-path"])).status).toBe(0);
     expect((await run(home, ["--add-to-path"])).status).toBe(0);
     const profile = readFileSync(join(home, ".zshrc"), "utf8");
-    expect(profile.match(/\.warmbuild\/bin/g)).toHaveLength(1);
+    expect(profile.match(/\.local\/bin/g)).toHaveLength(1);
     expect((await run(home, ["--bogus"])).status).toBe(1);
   });
 
@@ -105,7 +118,7 @@ describe("install.sh", () => {
     const outside = await run(home);
     expect(outside.status, outside.stderr).toBe(0);
     expect(outside.stdout).toContain("add it to PATH");
-    expect(outside.stdout).toContain(".warmbuild/bin/warmbuild login");
+    expect(outside.stdout).toContain(".local/bin/warmbuild login");
     expect(outside.stdout).toContain("cd <your repository> &&");
     expect(calls(home)).toEqual(["login --check"]);
     expect(existsSync(join(home, ".zshrc"))).toBe(false);
@@ -132,14 +145,14 @@ describe("install.sh", () => {
     writeFileSync(tty, "\n");
     const first = await run(home, [], { WARMBUILD_INTERACTIVE: "1", WARMBUILD_TTY: tty }, repo);
     expect(first.status, first.stderr).toBe(0);
-    expect(first.stdout).toContain("Add " + join(home, ".warmbuild/bin") + " to PATH in " + join(home, ".zshrc") + "? [Y/n]");
-    expect(readFileSync(join(home, ".zshrc"), "utf8")).toContain('export PATH="' + join(home, ".warmbuild/bin") + ':$PATH"');
+    expect(first.stdout).toContain("Add " + join(home, ".local/bin") + " to PATH in " + join(home, ".zshrc") + "? [Y/n]");
+    expect(readFileSync(join(home, ".zshrc"), "utf8")).toContain('export PATH="' + join(home, ".local/bin") + ':$PATH"');
     expect(first.stdout).toContain("Open a new terminal");
     expect(calls(home)).toEqual(["login --check", "login", "start"]);
     // Again: no second profile line, no second sign-in.
     const again = await run(home, [], { WARMBUILD_INTERACTIVE: "1", WARMBUILD_TTY: tty }, repo);
     expect(again.status).toBe(0);
-    expect(readFileSync(join(home, ".zshrc"), "utf8").match(/\.warmbuild\/bin/g)).toHaveLength(1);
+    expect(readFileSync(join(home, ".zshrc"), "utf8").match(/\.local\/bin/g)).toHaveLength(1);
     expect(calls(home).slice(3)).toEqual(["login --check", "start"]);
 
     const declined = mkdtempSync(join(tmpdir(), "wb-install-"));

@@ -140,9 +140,9 @@
 <pre data-code="Prompt for Claude Code, Codex or Cursor">
 Set up Warmbuild (a shared Xcode compilation cache) for this repository on this Mac. Ask me before installing anything.
 
-1. Check whether it is installed: `command -v warmbuild || ls ~/.warmbuild/bin/warmbuild`.
+1. Check whether it is installed: `command -v warmbuild`.
    If not, run in the repository root: `curl -fsSL https://warmbuild.dev/install.sh | sh -s -- --add-to-path`
-   (or `brew install warmbuild/tap/warmbuild`). Use `~/.warmbuild/bin/warmbuild` if `warmbuild` is not on PATH yet.
+   (or `brew install warmbuild/tap/warmbuild`).
 2. Run `warmbuild status`. If no account is signed in, run `warmbuild login` in the background: it prints a GitHub URL
    and a code, then waits up to 15 minutes. Show me both; I will enter the code. Never read or print the token.
 3. Run `warmbuild start` in the repository. Once is enough for every worktree, including ones created later.

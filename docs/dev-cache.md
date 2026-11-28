@@ -22,9 +22,11 @@ That one command:
    [warmbuild/action](https://github.com/warmbuild/action/releases), checks
    it against the `warmbuild.mjs.sha256` published beside it, and writes `~/.warmbuild/bin/warmbuild`
    (no sudo; needs macOS and Node 22.15+, otherwise it stops with a message and installs nothing);
-2. offers to add `~/.warmbuild/bin` to PATH in `~/.zshrc` (`~/.bash_profile` for bash). Without a
-   terminal (an agent, a script) it only prints the line; `| sh -s -- --add-to-path` adds it without
-   asking, `--no-modify-path` never does;
+2. links `~/.local/bin/warmbuild` to it: the folder for user commands that most shells (and
+   Claude Code's installer) already put on PATH, so agents find `warmbuild` with no setup. Only when
+   that folder is not on PATH, it offers to add it in `~/.zshrc` (`~/.bash_profile` for bash).
+   Without a terminal (an agent, a script) it only prints the line; `| sh -s -- --add-to-path` adds
+   it without asking, `--no-modify-path` never does;
 3. signs you in with a GitHub device code when there is no token yet (in a terminal; otherwise it
    prints `warmbuild login`);
 4. runs `warmbuild start` when it runs inside a git repository: the LaunchAgent, which also starts
