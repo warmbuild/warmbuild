@@ -48,6 +48,8 @@ jobs:
           GITHUB_CLIENT_SECRET: ${{ secrets.GH_CLIENT_SECRET }}
           GITHUB_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
           GITHUB_WEBHOOK_SECRET: ${{ secrets.GH_WEBHOOK_SECRET }}
+          # "true" once Email Routing is on (docs/runbook.md, "Team plan requests").
+          TEAM_REQUEST_EMAIL: ${{ vars.TEAM_REQUEST_EMAIL }}
       - if: ${{ !inputs.plan_only }}
         run: vp exec alchemy deploy --stage prod --no-input --yes
         env:
@@ -61,6 +63,8 @@ jobs:
           GITHUB_CLIENT_SECRET: ${{ secrets.GH_CLIENT_SECRET }}
           GITHUB_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
           GITHUB_WEBHOOK_SECRET: ${{ secrets.GH_WEBHOOK_SECRET }}
+          # "true" once Email Routing is on (docs/runbook.md, "Team plan requests").
+          TEAM_REQUEST_EMAIL: ${{ vars.TEAM_REQUEST_EMAIL }}
       - if: ${{ !inputs.plan_only }}
         name: Smoke test
         # New custom domains take a few minutes to resolve and get certificates.

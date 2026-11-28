@@ -1854,6 +1854,248 @@ h2.display {
   width: 100%;
 }
 
+/* The Team plan request (content/team-request-form.ts). With script, a modal over the page;
+   without, the Team button's link targets the dialog and it shows in place under the plans. */
+.team-request {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--ember) 40%, var(--border));
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.team-request::backdrop {
+  background: rgb(14 12 11 / 0.55);
+  backdrop-filter: blur(2px);
+}
+
+.team-request[open] {
+  animation: tr-in 220ms var(--ease);
+}
+
+@keyframes tr-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* No script: the closed dialog becomes a panel under the plans when its id is the target. */
+.team-request:target:not([open], [data-js]) {
+  display: block;
+  position: static;
+  width: auto;
+  max-width: 720px;
+  max-height: none;
+  margin: var(--s-6) 0 0;
+  scroll-margin-top: calc(var(--top-h) + var(--s-6));
+}
+
+.tr-in {
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--s-6);
+}
+
+.tr-head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.tr-title {
+  margin: 0;
+  font: 500 22px / 1.2 var(--display);
+  letter-spacing: -0.02em;
+}
+
+.tr-close {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: -6px -6px 0 0;
+  border-radius: 8px;
+  color: var(--text-3);
+}
+
+.tr-close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.tr-form {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.tr-intro,
+.tr-done p {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.55;
+}
+
+.tr-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-4);
+}
+
+.tr-field {
+  display: grid;
+  align-content: start;
+  gap: var(--s-1);
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+.tr-wide {
+  grid-column: 1 / -1;
+}
+
+.tr-opt {
+  color: var(--text-3);
+}
+
+.tr-opt::before {
+  content: "· ";
+}
+
+.tr-field :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 16px / 1.4 var(--sans);
+}
+
+.tr-field select {
+  height: 42px;
+}
+
+.tr-field textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.tr-field :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tr-field :is(input, select, textarea)::placeholder {
+  color: var(--text-3);
+}
+
+/* The honeypot: out of sight and out of the tab order, but still in the form. */
+.tr-trap {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.tr-error {
+  margin: 0;
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid color-mix(in srgb, var(--error) 40%, var(--border));
+  border-radius: 8px;
+  background: var(--error-soft);
+  color: var(--error-text);
+  font-size: var(--t-small);
+  line-height: 1.5;
+}
+
+.tr-error[hidden],
+.tr-done[hidden],
+.tr-form[hidden],
+.tr-notice[hidden] {
+  display: none;
+}
+
+.tr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3) var(--s-4);
+}
+
+.tr-actions .btn[aria-busy="true"] {
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.tr-fine {
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.tr-fine a,
+.tr-notice a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.tr-done {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-3);
+}
+
+.tr-done-title {
+  font: 500 var(--t-label) / 1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ember-text);
+}
+
+/* After a form post without script: one line above the plans. */
+.tr-notice {
+  margin: 0 0 var(--s-6);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid color-mix(in srgb, var(--ember) 45%, var(--border));
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.tr-notice[data-tone="error"] {
+  border-color: color-mix(in srgb, var(--error) 40%, var(--border));
+  background: var(--error-soft);
+  color: var(--error-text);
+}
+
+@media (max-width: 560px) {
+  .tr-in {
+    padding: var(--s-5) var(--s-4);
+  }
+
+  .tr-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .team-request[open] {
+    animation: none;
+  }
+}
+
 .price-foot {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

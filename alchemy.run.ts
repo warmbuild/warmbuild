@@ -64,6 +64,21 @@ export default Alchemy.Stack(
     const analyticsToken = yield* Config.option(Config.Redacted("ANALYTICS_API_TOKEN"));
     const accountId = yield* Config.String("CLOUDFLARE_ACCOUNT_ID").pipe(Config.withDefault(""));
     const adminGithubId = yield* Config.String("ADMIN_GITHUB_ID").pipe(Config.withDefault("35845120"));
+    // Team plan requests email support through a send_email binding. Off until the owner has
+    // turned on Email Routing for the zone with support@ as a verified destination
+    // (docs/runbook.md, "Team plan requests"); the Worker stores requests either way.
+    const teamRequestEmailOn = yield* Config.String("TEAM_REQUEST_EMAIL").pipe(
+      Config.withDefault(""),
+    );
+    const teamRequestEmail =
+      teamRequestEmailOn === "true"
+        ? {
+            TEAM_REQUEST_EMAIL: yield* Cloudflare.Email.SendEmail("TeamRequestEmail", {
+              destinationAddress: "support@warmbuild.dev",
+              allowedSenderAddresses: ["team-requests@warmbuild.dev"],
+            }),
+          }
+        : {};
     const optional = <K extends string, V>(key: K, value: Option.Option<V>) => (Option.isSome(value) ? { [key]: value.value } : {}) as Partial<Record<K, V>>;
     // Custom domains per stage: prod on the apex, dev on one-level subdomains (Universal SSL covers
     // the apex and *.<zone> only, so no deeper names).
@@ -145,6 +160,7 @@ export default Alchemy.Stack(
         CLOUDFLARE_ACCOUNT_ID: accountId,
         ...optional("ANALYTICS_API_TOKEN", analyticsToken),
         USAGE_DATASET: `warmbuild_${stage}_usage`,
+        ...teamRequestEmail,
       },
       crons: ["*/15 * * * *"],
       compatibility: { date: "2026-10-01", flags: ["nodejs_compat"] },

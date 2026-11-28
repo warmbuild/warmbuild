@@ -14,6 +14,8 @@ export const EVENT_NAMES = [
   "app_uninstall",
   "tenant_approved",
   "milestone",
+  // A Team plan request from the pricing form (POST /api/team-requests).
+  "team_request",
   // From the landing page's beacon (POST /api/e).
   "install_copy",
   "cta_click",

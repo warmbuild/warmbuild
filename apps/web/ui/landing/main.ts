@@ -11,6 +11,7 @@ import { bindSavings } from "./savings.ts";
 import { playStatCounts } from "./stat-count.ts";
 import { bindAllTabs } from "./tabs.ts";
 import { playTestGraph } from "./test-graph.ts";
+import { bindTeamRequest, showTeamRequestNotice } from "./team-request.ts";
 import { bindTyping } from "./type-command.ts";
 import { playWorktrees } from "./worktrees.ts";
 
@@ -77,3 +78,6 @@ trackSignUps();
 const calculator = document.querySelector<HTMLFormElement>("[data-calc]");
 if (calculator) bindSavings(calculator);
 showInviteToast();
+const teamRequest = document.querySelector<HTMLDialogElement>("dialog.team-request");
+if (teamRequest) bindTeamRequest(teamRequest);
+showTeamRequestNotice();

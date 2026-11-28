@@ -108,6 +108,33 @@ come from and, optionally, to give them credit.
 INSERT INTO credit_ledger (tenant_id, amount_cents, reason, note, created_by, created_at) VALUES ('<tenant id>', 5000, 'grant', 'conference', '<your id>', unixepoch() * 1000);
 ```
 
+## Team plan requests
+
+The Team plan's button on the pricing section opens a request form (no billing yet). Each request
+lands in D1 (`team_requests`), shows under **Admin → Growth → Team plan requests**, and records a
+`team_request` event. No IP address is kept.
+
+Support gets an email per request once the `send_email` binding is on. One-time setup:
+
+1. Cloudflare dashboard → **warmbuild.dev** → **Email** → **Email Routing** → enable it. Cloudflare
+   adds its MX and SPF records to the zone (the zone must not have other MX records).
+2. **Routing rules**: a custom address `support@warmbuild.dev` that forwards to the inbox that
+   answers support.
+3. **Destination addresses**: add `support@warmbuild.dev` and click the link in the verification
+   email (it arrives through the rule from step 2). A Worker can send only to verified addresses.
+4. Turn the binding on: set `TEAM_REQUEST_EMAIL=true` for the deploy (GitHub → environment `prod` →
+   variable `TEAM_REQUEST_EMAIL`, and in the shell for a `dev` deploy), then deploy. The Worker
+   sends from `team-requests@warmbuild.dev` with the requester as Reply-To.
+
+Without the binding, or if a send fails, the request is still stored and the Worker logs it.
+
+To read them in D1:
+
+```sql
+SELECT datetime(created_at / 1000, 'unixepoch'), email, organization, size, note
+FROM team_requests ORDER BY created_at DESC LIMIT 50;
+```
+
 ## Rotate secrets
 
 The owner changes the value in the vault **Warmbuild**; agents only read it. Then deploy each

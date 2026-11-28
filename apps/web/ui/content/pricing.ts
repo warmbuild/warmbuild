@@ -48,7 +48,11 @@ export interface Plan {
   readonly unit: string;
   readonly summary: string;
   readonly points: ReadonlyArray<string>;
-  readonly cta: { readonly label: string; readonly href: string };
+  /**
+   * `opens` names the in-page form the button opens with script; `href` targets the same form
+   * without it.
+   */
+  readonly cta: { readonly label: string; readonly href: string; readonly opens?: "team-request" };
   /** The one plan drawn with the accent. */
   readonly featured?: boolean;
   /** Machine-readable price for JSON-LD, in USD; omitted when the price is not a fixed number. */
@@ -78,7 +82,8 @@ export const PLANS: ReadonlyArray<Plan> = [
       "Uploads free",
       "Set a monthly budget: the cache stops there and Xcode compiles as usual. No failed builds.",
     ],
-    cta: { label: "Get started", href: "/app/" },
+    // No billing yet: the Team plan starts with a request (team-request.ts), not the free sign-up.
+    cta: { label: "Request Team plan", href: "#team-request", opens: "team-request" },
     featured: true,
   },
   {

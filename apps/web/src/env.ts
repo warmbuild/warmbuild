@@ -1,4 +1,5 @@
 import { Context } from "effect";
+import type { TeamRequestMailer } from "./team-request-email.ts";
 
 // Must match the bindings `alchemy.run.ts` gives the Web Worker.
 export interface Env {
@@ -28,6 +29,9 @@ export interface Env {
   // Product analytics (docs/analytics.md): written through EVENTS, read by name for the Growth page.
   readonly EVENTS?: AnalyticsEngineDataset;
   readonly EVENTS_DATASET?: string;
+  // Emails support about Team plan requests (team-request-email.ts); absent until Email Routing
+  // is on for the zone and alchemy.run.ts is told so (TEAM_REQUEST_EMAIL=true).
+  readonly TEAM_REQUEST_EMAIL?: TeamRequestMailer;
 }
 
 export class WebEnv extends Context.Service<WebEnv, Env>()("warmbuild/WebEnv") {}
