@@ -354,6 +354,33 @@ const client = {
       answer(() => adminTenants.slice(0, 4).map((t, i) => ({ tenantId: t.id, login: t.login, status: t.status, userId: String(100 + i), userLogin: `dev-${i}`, creditCents: 10_000, createdAt: NOW - i * DAY }))),
     tenants: () => answer(() => adminTenants),
     audit: () => answer(() => audit),
+    teamRequests: () =>
+      answer(() =>
+        empty
+          ? []
+          : [
+              {
+                id: "trq_2",
+                createdAt: NOW - 3 * 3_600_000,
+                email: "lena@kestrel.app",
+                organization: "kestrel-mobile",
+                size: "6-20",
+                note: "40 PR builds a day on macos-15.",
+                page: "/",
+                userAgent: "Mozilla/5.0",
+              },
+              {
+                id: "trq_1",
+                createdAt: NOW - 2 * DAY,
+                email: "ops@acme.io",
+                organization: "",
+                size: "",
+                note: "",
+                page: "/",
+                userAgent: "Mozilla/5.0",
+              },
+            ],
+      ),
     setStatus: ({ params, payload }: P & { payload: { status: Tenant["status"] } }) =>
       answer(() => {
         adminTenants = adminTenants.map((t) => (t.id === params.tenantId ? { ...t, status: payload.status } : t));

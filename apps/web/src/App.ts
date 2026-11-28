@@ -16,6 +16,12 @@ import { Store } from "./Store.ts";
 import { recheckAccess } from "./TeamAccess.ts";
 import { TeamStore } from "./TeamStore.ts";
 import { badgeResponse, RepositoryUsage } from "./repository-badge.ts";
+import {
+  TEAM_REQUESTS_PATH,
+  teamRequestRoute,
+  withTeamRequestNotice,
+} from "./team-request-route.ts";
+import { TeamRequests } from "./team-requests.ts";
 import { UsageStats } from "./UsageStats.ts";
 
 export interface AppOverrides {
@@ -61,6 +67,14 @@ const beacon = async (env: Env, request: Request) => {
   return new Response(null, { status: 204 });
 };
 
+// The static files; the landing page shows the notice for a Team plan request posted without
+// script (team-request-route.ts).
+const serveAsset = async (env: Env, request: Request, pathname: string) => {
+  if (!env.ASSETS) return new Response("not found", { status: 404 });
+  const response = await env.ASSETS.fetch(request);
+  return pathname === "/" ? withTeamRequestNotice(request, response) : response;
+};
+
 const dataset = (env: Env) => env.USAGE_DATASET ?? `warmbuild_${env.STAGE}_usage`;
 
 export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
@@ -80,6 +94,7 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
   const services = Layer.mergeAll(
     Store.layer.pipe(Layer.provide(sql)),
     InviteLinks.layer.pipe(Layer.provide(sql)),
+    TeamRequests.layer.pipe(Layer.provide(sql)),
     team,
     githubApp,
     CiReports.layer.pipe(Layer.provide(sql)),
@@ -106,11 +121,14 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
       ),
     ),
   );
+  const teamRequest = (request: Request) =>
+    Effect.runPromise(teamRequestRoute(request).pipe(Effect.provide(services)));
   const run = <A, E>(effect: Effect.Effect<A, E, GitHub | Store | InviteLinks | WebEnv>) => Effect.runPromise(effect.pipe(Effect.provide(services), Effect.orDie));
 
   const fetch = async (request: Request): Promise<Response> => {
     const { pathname } = new URL(request.url);
     if (pathname === "/api/e") return beacon(env, request);
+    if (pathname === TEAM_REQUESTS_PATH) return teamRequest(request);
     if (pathname.startsWith("/api/")) return api.handler(request);
     if (request.method === "GET" && (pathname === "/auth/github/login" || pathname === "/auth/github")) return startLogin(env, request);
     if (request.method === "GET" && pathname === "/auth/github/callback") return finishLogin(env, request, run);
@@ -124,8 +142,7 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
     }
     if (pathname === "/app") return Response.redirect(new URL(DASHBOARD, request.url).toString(), 301);
     if (request.method === "GET") countView(env, request, pathname);
-    if (env.ASSETS) return env.ASSETS.fetch(request);
-    return new Response("not found", { status: 404 });
+    return serveAsset(env, request, pathname);
   };
 
   const usage = overrides.usage ?? (analytics ? UsageSource.analyticsEngine(analytics) : undefined);

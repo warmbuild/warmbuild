@@ -26,6 +26,7 @@ import { CODE, InviteLinks, linkStatus, linkView, normalizeCode, redeemInviteLin
 import { cookieOf, INVITE_COOKIE, verifyInvite, verifySession } from "./Sessions.ts";
 import { Store, tenantView } from "./Store.ts";
 import { checkRepositories } from "./TeamAccess.ts";
+import { TeamRequests, teamRequestView } from "./team-requests.ts";
 import { type TeamRows, TeamStore } from "./TeamStore.ts";
 import { type SubjectStats, UsageStats } from "./UsageStats.ts";
 
@@ -34,6 +35,8 @@ const CLI_TOKEN_DAYS = 90;
 const GiB = 1024 ** 3;
 
 const storeDown = Effect.die;
+// The Growth page lists the latest requests; older ones stay in D1.
+const ADMIN_TEAM_REQUESTS = 50;
 const INSIGHT_JOBS = 60;
 
 export const DEFAULT_ACTION_REF = "warmbuild/action@v1";
@@ -316,6 +319,7 @@ const AdminLive = HttpApiBuilder.group(
     const view = (l: Parameters<typeof linkView>[0]) => linkView(l, env.PUBLIC_URL);
     const sql = yield* SqlClient.SqlClient;
     const growthSource = yield* GrowthSource;
+    const teamRequests = yield* TeamRequests;
     return handlers
       .handle("growth", ({ query }) =>
         Effect.gen(function* () {
@@ -398,6 +402,12 @@ const AdminLive = HttpApiBuilder.group(
           yield* store.audit({ adminId: admin.userId, action: "set-quotas", tenantId: params.tenantId, detail: payload }).pipe(Effect.catch(storeDown));
           return tenantView(tenant.value);
         }),
+      )
+      .handle("teamRequests", () =>
+        requireAdmin.pipe(
+          Effect.andThen(teamRequests.latest(ADMIN_TEAM_REQUESTS).pipe(Effect.catch(storeDown))),
+          Effect.map((rows) => rows.map(teamRequestView)),
+        ),
       )
       .handle("audit", () =>
         requireAdmin.pipe(

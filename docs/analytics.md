@@ -57,6 +57,7 @@ Growth leaves out `bot` rows.
 | `tenant_approved` | web | an account's first approval (milestone `approved`) | `auto`, `admin` or `invite` |
 | `milestone` | cache API | an account's first CI session, first action-cache write, first hit, first warm pull-request build | the milestone |
 | `install_copy`, `cta_click` | the page, `POST /api/e` | the landing page's beacon | – |
+| `team_request` | web | a Team plan request stored (`POST /api/team-requests`) | the team size chosen, or `unknown` |
 
 `POST /api/e` takes `{"name": "<event>"}` for the names in `BEACON_EVENTS` only, reads no cookies,
 and takes the page from the `Referer` header. From a page:

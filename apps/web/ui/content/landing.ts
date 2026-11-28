@@ -19,6 +19,7 @@ import { CHECKUP_DESCRIPTION, CHECKUP_PATH, GUIDE_PAGES, guidePath } from "./gui
 import { ENTERPRISE, PLANS, PRICING, PRICING_STATUS } from "./pricing.ts";
 import { esc, inline } from "./render.ts";
 import { savingsHtml } from "./savings.ts";
+import { teamRequestHtml, teamRequestNoticesHtml } from "./team-request-form.ts";
 import { ldScript } from "./seo.ts";
 import { ACTION_VERSION, MCP_URL, SETUP, SITE, SUPPORT_EMAIL } from "./setup.ts";
 
@@ -32,18 +33,25 @@ export const DESCRIPTION =
  */
 export const CASE = { app: "billet", hitRate: 97, testsRun: 34, testsTotal: 505 } as const;
 
+const planButton = (p: (typeof PLANS)[number]) =>
+  `<a class="btn" data-variant="${p.featured ? "primary" : "secondary"}" href="${p.cta.href}"` +
+  (p.cta.opens ? ` data-team-open aria-haspopup="dialog"` : "") +
+  `>${esc(p.cta.label)}</a>`;
+
 const planCard = (p: (typeof PLANS)[number]) =>
   `<li class="plan"${p.featured ? " data-featured" : ""} id="plan-${p.id}">` +
   `<h3 class="plan-name">${esc(p.name)}</h3>` +
   `<p class="plan-price"><span class="plan-fig">${esc(p.price)}</span> <span class="plan-unit">${esc(p.unit)}</span></p>` +
   `<p class="plan-sum">${esc(p.summary)}</p>` +
   `<ul class="plan-points">${p.points.map((x) => `<li>${inline(x)}</li>`).join("")}</ul>` +
-  `<a class="btn" data-variant="${p.featured ? "primary" : "secondary"}" href="${p.cta.href}">${esc(p.cta.label)}</a>` +
+  planButton(p) +
   `</li>`;
 
 export const pricingHtml = () =>
   (PRICING_STATUS === "final" ? "" : `<p class="price-status"><span class="ex">Proposed</span>Rates are not final yet and may change before billing starts.</p>`) +
+  teamRequestNoticesHtml() +
   `<ul class="plans">${PLANS.map(planCard).join("")}</ul>` +
+  teamRequestHtml() +
   savingsHtml() +
   `<div class="price-foot">` +
   `<div class="price-incl"><p class="label">On every plan, unlimited</p><ul>${PRICING.included.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` +
@@ -92,11 +100,17 @@ export const jsonLd = () => {
 const abs = (s: string) => plain(s.replace(/\]\(\//g, `](${SITE}/`));
 const md = (s: string) => s.replace(/\]\(\//g, `](${SITE}/`);
 
+/** How to get the Team plan while billing is closed, for /llms.txt and /llms-full.txt. */
+const TEAM_REQUEST_LLMS =
+  "Team plan before billing opens: request it with the form under the plans on " +
+  `${SITE}/#pricing or write to ${SUPPORT_EMAIL}; we reply within one working day.`;
+
 const priceText = () =>
   [
     `${PRICING.headline}${PRICING_STATUS === "final" ? "" : " (Proposed rates, not final.)"}`,
     "",
     ...PLANS.map((p) => `- ${p.name}: ${p.price} ${p.unit}. ${p.summary} ${p.points.join("; ").replace(/\.$/, "")}.`),
+    `- ${TEAM_REQUEST_LLMS}`,
     `- ${ENTERPRISE.name}: ${ENTERPRISE.text}`,
     `- On every plan, unlimited: ${PRICING.included.join(", ")}.`,
     `- ${PRICING.beta}`,

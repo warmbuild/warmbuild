@@ -1,8 +1,24 @@
-import type { Growth as GrowthData } from "@warmbuild/api";
+import type { Growth as GrowthData, TeamRequest } from "@warmbuild/api";
 import { useState } from "react";
-import { BarChart, Callout, Card, EmptyState, Grid, MiniMeter, SkeletonCard, Stack, Stat, Stats, Table, TabPanel, Tabs, Text } from "../primitives/index.ts";
+import {
+  BarChart,
+  Callout,
+  Card,
+  EmptyState,
+  Grid,
+  MiniMeter,
+  SkeletonCard,
+  Stack,
+  Stat,
+  Stats,
+  Table,
+  TabPanel,
+  Tabs,
+  Text,
+  Truncate,
+} from "../primitives/index.ts";
 import { call } from "./api.ts";
-import { count, percent } from "./format.ts";
+import { count, dateTime, percent } from "./format.ts";
 import { Problem, useLoad } from "./hooks.tsx";
 
 const PERIODS = ["7", "30", "90"] as const;
@@ -24,7 +40,59 @@ export function Growth() {
       <TabPanel idBase="growth" id={days}>
         {growth.error ? <Problem error={growth.error} onRetry={growth.reload} /> : growth.data ? <GrowthView g={growth.data} /> : <SkeletonCard rows={6} label="Loading growth" />}
       </TabPanel>
+      <TeamRequests />
     </Stack>
+  );
+}
+
+/** Team plan requests from the pricing form, newest first: who to write back to. */
+function TeamRequests() {
+  const requests = useLoad(() => call((c) => c.admin.teamRequests()), []);
+  if (requests.error) return <Problem error={requests.error} onRetry={requests.reload} />;
+  if (!requests.data) return <SkeletonCard rows={3} label="Loading Team plan requests" />;
+  return (
+    <Card flush title="Team plan requests" description="From the pricing form, newest first.">
+      {requests.data.length === 0 ? (
+        <EmptyState icon="inbox" title="No requests yet" />
+      ) : (
+        <TeamRequestTable rows={requests.data} />
+      )}
+    </Card>
+  );
+}
+
+function TeamRequestTable({ rows }: { readonly rows: ReadonlyArray<TeamRequest> }) {
+  return (
+    <Table
+      caption="Team plan requests"
+      dense
+      stackOnMobile
+      rows={rows}
+      rowKey={(r) => r.id}
+      columns={[
+        {
+          key: "at",
+          header: "When",
+          shrink: true,
+          cell: (r) => <Text as="span" size="sm" tone="muted" num>{dateTime(r.createdAt)}</Text>,
+        },
+        {
+          key: "email",
+          header: "Email",
+          truncate: true,
+          cell: (r) => <a className="link" href={`mailto:${r.email}`}>{r.email}</a>,
+        },
+        { key: "org", header: "GitHub", truncate: true, cell: (r) => r.organization || "–" },
+        { key: "size", header: "Size", shrink: true, cell: (r) => r.size || "–" },
+        {
+          key: "note",
+          header: "Note",
+          truncate: true,
+          hideOnMobile: true,
+          cell: (r) => (r.note ? <Truncate text={r.note} /> : "–"),
+        },
+      ]}
+    />
   );
 }
 

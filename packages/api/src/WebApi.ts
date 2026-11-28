@@ -323,6 +323,21 @@ export const AuditEntry = Schema.Struct({
   detail: Schema.String,
 });
 
+// A Team plan request from the landing page's pricing form, for the admin's Growth page.
+export const TeamRequest = Schema.Struct({
+  id: Schema.String,
+  createdAt: Schema.Number,
+  email: Schema.String,
+  organization: Schema.String,
+  // 1-5, 6-20, 21-100, 100+, or empty when not given.
+  size: Schema.String,
+  note: Schema.String,
+  // The page the form was sent from.
+  page: Schema.String,
+  userAgent: Schema.String,
+});
+export type TeamRequest = typeof TeamRequest.Type;
+
 export const CliConfig = Schema.Struct({ githubClientId: Schema.NullOr(Schema.String), cacheUrl: Schema.String, actionRef: Schema.String });
 
 export const CliLogin = Schema.Struct({
@@ -555,6 +570,9 @@ export class AdminGroup extends HttpApiGroup.make("admin")
       error: [NotFound, Invalid],
     }),
     HttpApiEndpoint.get("audit", "/api/admin/audit", { success: Schema.Array(AuditEntry) }),
+    HttpApiEndpoint.get("teamRequests", "/api/admin/team-requests", {
+      success: Schema.Array(TeamRequest),
+    }),
     HttpApiEndpoint.get("growth", "/api/admin/growth", {
       query: { days: Schema.optional(Schema.Literals(["7", "30", "90"])) },
       success: Growth,
