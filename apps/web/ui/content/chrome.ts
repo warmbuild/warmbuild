@@ -13,7 +13,14 @@ const THEME_TOGGLE =
   '<svg class="i-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.06 1.06M11.54 11.54l1.06 1.06M3.4 12.6l1.06-1.06M11.54 4.46l1.06-1.06M10.75 8a2.75 2.75 0 1 1-5.5 0 2.75 2.75 0 0 1 5.5 0Z" /></svg>' +
   "</button>";
 
-const LOGO = '<a class="logo" href="/" aria-label="Warmbuild home"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#flame" /></svg><span>Warmbuild</span></a>';
+/** The flame drawn inline, outer and core apart, so each can flicker on its own (site.css). */
+const FLAME =
+  '<svg class="flame" viewBox="0 0 24 24" aria-hidden="true">' +
+  '<path class="flame-outer" fill="currentColor" d="M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z" />' +
+  '<path class="flame-core" d="M12.4 8.6c.7 1.8 3.1 2.9 3.1 5.4a3.4 3.4 0 0 1-6.8.1c0-1.3.6-2.2 1.4-2.8.1.9.5 1.5 1.1 1.8-.2-1.7.3-3.2 1.2-4.5Z" />' +
+  "</svg>";
+
+const LOGO = `<a class="logo" href="/" aria-label="Warmbuild home">${FLAME}<span>Warmbuild</span></a>`;
 
 export const topbar = (path: string) => {
   const docs = path.startsWith("/docs");
