@@ -4,8 +4,10 @@
 # 1. Downloads warmbuild.mjs from a pinned release of warmbuild/action (or, while that
 #    release is not published yet, the latest one), checks it against the SHA-256 published beside
 #    it, and installs it to ~/.warmbuild/bin. No sudo.
-# 2. Adds ~/.warmbuild/bin to PATH in your shell profile: asks first in a terminal, otherwise only
-#    prints the line (--add-to-path adds it without asking, --no-modify-path never does).
+# 2. Links ~/.local/bin/warmbuild to it, the user command folder most shells already have on PATH.
+#    Only when that folder is not on PATH, it adds it to your shell profile: asks first in a
+#    terminal, otherwise only prints the line (--add-to-path adds it without asking,
+#    --no-modify-path never does).
 # 3. Signs in with a GitHub device code when there is no token yet (in a terminal; otherwise it
 #    prints the step).
 # 4. Runs `warmbuild start` when run inside a git repository, or when the cache is already set up
@@ -20,6 +22,8 @@ base="${WARMBUILD_DOWNLOAD_URL:-https://github.com/$repo/releases/download/v$ver
 latest="${WARMBUILD_LATEST_URL:-https://github.com/$repo/releases/latest/download}"
 home="${WARMBUILD_HOME:-$HOME/.warmbuild}"
 bin="$home/bin"
+# Where the command is linked: the XDG folder for user commands, as Claude Code and uv use.
+link_dir="${WARMBUILD_LINK_DIR:-$HOME/.local/bin}"
 tty="${WARMBUILD_TTY:-/dev/tty}"
 
 fail() {
@@ -124,28 +128,34 @@ chmod 755 "$bin/warmbuild.new"
 mv -f "$bin/warmbuild.new" "$bin/warmbuild"
 printf 'Installed warmbuild %s (sha256 %s) to %s/warmbuild\n' "$version" "$actual" "$bin"
 
-# PATH, in the profile of the login shell.
-path_line="export PATH=\"$bin:\$PATH\""
+# A link, not a copy: updates replace the files in $bin, and the link keeps pointing at them.
+mkdir -p "$link_dir"
+ln -sfn "$bin/warmbuild" "$link_dir/warmbuild"
+
+# PATH, in the profile of the login shell, only when the link folder isn't on it yet.
+path_line="export PATH=\"$link_dir:\$PATH\""
 case "${SHELL:-}" in
   */bash) profile="$HOME/.bash_profile" ;;
   *) profile="$HOME/.zshrc" ;;
 esac
 new_shell=0
+# How the next steps name the command: plainly once it is on PATH.
+shown="$link_dir/warmbuild"
 case ":$PATH:" in
-  *":$bin:"*) ;;
+  *":$link_dir:"*) shown=warmbuild ;;
   *)
-    if grep -qsF "$bin" "$profile"; then
+    if grep -qsF "$link_dir" "$profile"; then
       new_shell=1
     else
       add=0
       if [ "$path_choice" = "yes" ]; then
         add=1
-      elif [ "$path_choice" = "ask" ] && [ "$interactive" = "1" ] && ask "Add $bin to PATH in $profile?"; then
+      elif [ "$path_choice" = "ask" ] && [ "$interactive" = "1" ] && ask "Add $link_dir to PATH in $profile?"; then
         add=1
       fi
       if [ "$add" = "1" ]; then
         printf '\n# Warmbuild\n%s\n' "$path_line" >> "$profile"
-        printf 'Added %s to PATH in %s.\n' "$bin" "$profile"
+        printf 'Added %s to PATH in %s.\n' "$link_dir" "$profile"
         new_shell=1
       else
         printf '\nTo call it as warmbuild, add it to PATH (in %s):\n  %s\n' "$profile" "$path_line"
@@ -157,7 +167,7 @@ esac
 wb="$bin/warmbuild"
 if [ "$pinned" = "0" ]; then
   # An older release than this installer expects: set up by hand.
-  printf '\nNext:\n  %s login                  # once, GitHub device code\n  cd <your repository> && %s start\n' "$wb" "$wb"
+  printf '\nNext:\n  %s login                  # once, GitHub device code\n  cd <your repository> && %s start\n' "$shown" "$shown"
   exit 0
 fi
 
@@ -168,7 +178,7 @@ elif [ "$interactive" = "1" ]; then
   printf '\nSigning in with GitHub (once):\n'
   "$wb" login < "$tty" || printf 'Not signed in; builds use only this Mac'"'"'s cache until you run: warmbuild login\n'
 else
-  printf '\nNot signed in. Run once (it shows a GitHub device code):\n  %s login\n' "$wb"
+  printf '\nNot signed in. Run once (it shows a GitHub device code):\n  %s login\n' "$shown"
 fi
 
 in_repo=0
@@ -183,7 +193,7 @@ if [ "$in_repo" = "1" ] || [ "$was_set_up" = "1" ]; then
     "$wb" start < /dev/null || printf 'warmbuild start did not finish; see %s/warmbuild.log and run it again in your repository.\n' "$home"
   fi
 else
-  printf '\nNext, in your repository (the cache then also starts at every login):\n  cd <your repository> && %s start\n' "$wb"
+  printf '\nNext, in your repository (the cache then also starts at every login):\n  cd <your repository> && %s start\n' "$shown"
 fi
 if [ "$new_shell" = "1" ]; then
   printf '\nOpen a new terminal (or run: exec %s) to call it as warmbuild.\n' "$(basename "${SHELL:-zsh}")"

@@ -236,10 +236,10 @@ compiled on the default branch.
 
 ```sh
 curl -fsSL https://warmbuild.dev/install.sh | sh   # or: sh install.sh from this repository
-~/.warmbuild/bin/warmbuild login       # GitHub device code, token in the Keychain
-cd your-app && ~/.warmbuild/bin/warmbuild start   # LaunchAgent + ~/.warmbuild/warmbuild.xcconfig
+warmbuild login                        # GitHub device code, token in the Keychain
+cd your-app && warmbuild start         # LaunchAgent + ~/.warmbuild/warmbuild.xcconfig
 export XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"   # for xcodebuild; restart Xcode once
-~/.warmbuild/bin/warmbuild status                      # hits, misses and MB of the last build
+warmbuild status                                       # hits, misses and MB of the last build
 ```
 
 For AI coding agents, `skills/warmbuild/SKILL.md` is a skill (copy it to `~/.claude/skills/warmbuild/`
