@@ -38,6 +38,29 @@
 .top .logo { font-size: var(--t-md); gap: var(--s-2); }
 .top .logo svg { width: 18px; height: 18px; }
 .top .logo span, .foot .logo span { display: inline; }
+/* The logo's flame: an ember outer and a pale core. On the landing it flickers gently all the time;
+   on the other pages, where people read, only when pointed at. Both parts sway from their base,
+   on rhythms that don't line up, so the loop never looks mechanical. */
+.flame { overflow: visible; }
+.flame path { transform-box: fill-box; transform-origin: 50% 100%; }
+.flame-core { fill: #ffc861; }
+@media (prefers-reduced-motion: no-preference) {
+  .landing .top .flame-outer, .logo:hover .flame-outer { animation: flame-sway 3.1s ease-in-out infinite; }
+  .landing .top .flame-core, .logo:hover .flame-core { animation: flame-lick 1.9s ease-in-out infinite; }
+  .logo:hover .flame-outer { animation-duration: 1.4s; }
+  .logo:hover .flame-core { animation-duration: 0.9s; }
+}
+@keyframes flame-sway {
+  0%, 100% { transform: scale(1, 1) skewX(0deg); }
+  30% { transform: scale(0.97, 1.05) skewX(-3deg); }
+  55% { transform: scale(1.02, 0.97) skewX(2deg); }
+  80% { transform: scale(0.98, 1.03) skewX(-1deg); }
+}
+@keyframes flame-lick {
+  0%, 100% { transform: scale(1, 1) translateY(0); opacity: 0.95; }
+  40% { transform: scale(0.9, 1.14) translateY(-0.4px); opacity: 1; }
+  70% { transform: scale(1.06, 0.88) translateY(0.2px); opacity: 0.8; }
+}
 .top-links { display: flex; gap: var(--s-1); }
 .top-links a { padding: 6px var(--s-2); border-radius: var(--r-sm); color: var(--text-2); font-size: var(--t-md); text-decoration: none; }
 .top-links a:hover, .top-links a[aria-current="page"] { color: var(--text); }
