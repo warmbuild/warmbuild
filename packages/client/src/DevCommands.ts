@@ -82,6 +82,12 @@ import {
 import { quietly } from "./quiet.ts";
 import { STEP_NAME } from "./Reminder.ts";
 import { outputIfSucceeds, spawnDetached } from "./run-command.ts";
+import {
+  ensureXcconfigInProfile,
+  type ProfileChoice,
+  profileLines,
+} from "./shell-profile.ts";
+import { xcodeRestartLine } from "./xcode-restart.ts";
 import { selftest } from "./Selftest.ts";
 import {
   formatStatus,
@@ -848,9 +854,12 @@ const printRepository = (
     }
   });
 
+// Xcode reads XCODE_XCCONFIG_FILE from launchd (the daemon set it); xcodebuild in a shell reads
+// it from the shell's profile, which `start` edits only as the user chose.
 const printXcconfigAdvice = (
   paths: DevPaths,
   include: { readonly included: boolean; readonly packages: ReadonlyArray<string> },
+  options: StartOptions,
 ) =>
   Effect.gen(function* () {
     if (include.included && include.packages.length === 0) {
@@ -860,24 +869,20 @@ const printXcconfigAdvice = (
       );
       return;
     }
-    yield* Console.log(
-      include.included
-        ? "xcodebuild, for the Swift packages too: add this to ~/.zshrc (new shells pick it up):"
-        : "xcodebuild: add this to ~/.zshrc (new shells pick it up):",
-    );
-    yield* Console.log(`  export XCODE_XCCONFIG_FILE="${paths.xcconfig}"`);
-    if (isMac) {
-      yield* Console.log(
-        "Xcode: quit and reopen it once; it reads XCODE_XCCONFIG_FILE from launchd, which " +
-          "Warmbuild set.",
-      );
-    }
+    const choice = options.profile ?? "print";
+    const outcome = yield* ensureXcconfigInProfile(paths.xcconfig, choice, options.ask);
+    for (const line of yield* profileLines(outcome, paths.xcconfig)) yield* Console.log(line);
+    if (!isMac) return;
+    const restart = yield* xcodeRestartLine(paths);
+    if (restart) yield* Console.log(restart);
   });
 
 export interface StartOptions {
   readonly write: boolean;
   readonly agent: boolean;
   readonly include?: IncludeChoice;
+  // Whether `start` may add XCODE_XCCONFIG_FILE to the shell's profile.
+  readonly profile?: ProfileChoice;
   readonly ask?: Ask;
   // Print only the one-line result (and never ask).
   readonly quiet?: boolean;
@@ -950,7 +955,7 @@ const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
       : NO_INCLUDE;
   for (const line of include.lines) yield* Console.log(line);
   yield* Console.log("");
-  yield* printXcconfigAdvice(paths, include);
+  yield* printXcconfigAdvice(paths, include, options);
   const onPath = ((yield* searchPath) ?? "").split(":").includes(paths.bin);
   if (!onPath) {
     yield* Console.log(`The warmbuild command: add ${paths.bin} to PATH, or call ${paths.command}`);
@@ -968,9 +973,11 @@ const startLine = (code: number, paths: DevPaths, write: boolean) => {
 export const devStart = Effect.fn("devStart")(function* (options: StartOptions) {
   if (!options.quiet) return yield* turnOn(options);
   const paths = yield* currentDevPaths;
-  // A quiet start asks nothing: it adds the include only with --add-include.
+  // A quiet start asks nothing: it adds the include only with --add-include, the profile line
+  // only with --add-to-profile.
   const include = options.include === "add" ? "add" : "suggest";
-  const code = yield* quietly(turnOn({ ...options, include }));
+  const profile = options.profile === "add" ? "add" : "print";
+  const code = yield* quietly(turnOn({ ...options, include, profile }));
   yield* Console.log(startLine(code, paths, options.write));
   return code;
 });

@@ -175,6 +175,18 @@ describe("install.sh", () => {
     expect(calls(home).at(-1)).toBe("start");
   });
 
+  it("gives start the same profile choice as PATH: --add-to-path adds, --no-modify-path never", async () => {
+    const home = mkdtempSync(join(tmpdir(), "wb-install-"));
+    publish(recorder);
+    const repo = join(home, "app");
+    mkdirSync(repo);
+    execFileSync("git", ["init", "-q"], { cwd: repo });
+    expect((await run(home, ["--add-to-path"], {}, repo)).status).toBe(0);
+    expect(calls(home).at(-1)).toBe("start --add-to-profile");
+    expect((await run(home, ["--no-modify-path"], {}, repo)).status).toBe(0);
+    expect(calls(home).at(-1)).toBe("start --no-modify-profile");
+  });
+
   it("in a terminal: asks before editing the profile, signs in once, starts in a repository", async () => {
     const home = mkdtempSync(join(tmpdir(), "wb-install-"));
     publish(recorder);

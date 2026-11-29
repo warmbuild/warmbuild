@@ -55,8 +55,9 @@ const cwdOf = (pid: number) =>
 
 const XCCONFIG_VARIABLE = /(^|\s)XCODE_XCCONFIG_FILE=\S/;
 
-// macOS ps -E appends the environment of the user's own processes to the command line.
-const xcconfigEnvOf = (pid: number) =>
+// Whether XCODE_XCCONFIG_FILE is in a process's environment: macOS ps -E appends the environment
+// of the user's own processes to the command line. Undefined when ps could not tell.
+export const xcconfigEnvOf = (pid: number) =>
   Effect.gen(function* () {
     const args = ["-E", "-ww", "-p", String(pid), "-o", "command="];
     const output = yield* outputIfSucceeds("ps", args, { timeout: PROBE_TIMEOUT });

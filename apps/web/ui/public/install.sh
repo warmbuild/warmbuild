@@ -12,8 +12,10 @@
 # 3. Signs in with a GitHub device code when there is no token yet (in a terminal; otherwise it
 #    prints the step).
 # 4. Runs `warmbuild start` when run inside a git repository, or when the cache is already set up
-#    (an update): the LaunchAgent keeps the cache running across reboots. Otherwise it prints the
-#    step.
+#    (an update): the LaunchAgent keeps the cache running across reboots, and sets
+#    XCODE_XCCONFIG_FILE in launchd for Xcode. For xcodebuild in new shells, start offers one line
+#    in the same profile: it asks first in a terminal, and follows --add-to-path and
+#    --no-modify-path as for PATH. Otherwise it prints the step.
 # Run it again to update: it replaces the CLI and restarts the cache on the new version.
 set -eu
 
@@ -185,12 +187,18 @@ in_repo=0
 if command -v git > /dev/null 2>&1 && git rev-parse --show-toplevel > /dev/null 2>&1; then
   in_repo=1
 fi
+# The same answer for the profile's XCODE_XCCONFIG_FILE line as for its PATH line.
+case "$path_choice" in
+  yes) profile_flag="--add-to-profile" ;;
+  no) profile_flag="--no-modify-profile" ;;
+  *) profile_flag="" ;;
+esac
 if [ "$in_repo" = "1" ] || [ "$was_set_up" = "1" ]; then
   printf '\n'
   if [ "$interactive" = "1" ]; then
-    "$wb" start < "$tty" || printf 'warmbuild start did not finish; see %s/warmbuild.log and run it again in your repository.\n' "$home"
+    "$wb" start $profile_flag < "$tty" || printf 'warmbuild start did not finish; see %s/warmbuild.log and run it again in your repository.\n' "$home"
   else
-    "$wb" start < /dev/null || printf 'warmbuild start did not finish; see %s/warmbuild.log and run it again in your repository.\n' "$home"
+    "$wb" start $profile_flag < /dev/null || printf 'warmbuild start did not finish; see %s/warmbuild.log and run it again in your repository.\n' "$home"
   fi
 else
   printf '\nNext, in your repository (the cache then also starts at every login):\n  cd <your repository> && %s start\n' "$shown"
