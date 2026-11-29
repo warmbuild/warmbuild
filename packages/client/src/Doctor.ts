@@ -26,6 +26,7 @@ import {
 import { outputIfSucceeds } from "./run-command.ts";
 import { githubRepository } from "./selection/Git.ts";
 import { selftest } from "./Selftest.ts";
+import { type Mark, type Notice, noticeLines, plainStyle, type Style } from "./terminal-output.ts";
 import { DEFAULT_URL } from "./service-urls.ts";
 import { environmentTransport, Transport } from "./Transport.ts";
 import { compareVersions, latestVersion, releases } from "./Update.ts";
@@ -135,7 +136,21 @@ export interface DoctorInput {
   readonly ci?: (repository: string) => Effect.Effect<CiFill | undefined, unknown>;
   // null: not signed in.
   readonly account?: AccountSummary | null;
+  // Shows the checks as they run (doctor in a terminal); silent when left out.
+  readonly progress?: DoctorProgress;
 }
+
+export interface DoctorProgress {
+  // Runs one step of the checks; a terminal shows `label` with a spinner meanwhile.
+  readonly step: <A, E, R>(label: string, run: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+  // Each step's checks as soon as they are known, in the order `diagnose` returns them.
+  readonly found: (checks: ReadonlyArray<Check>) => Effect.Effect<void>;
+}
+
+const silentProgress: DoctorProgress = {
+  step: (_label, run) => run,
+  found: () => Effect.void,
+};
 
 const lastFillOf = (repository: string) =>
   Effect.gen(function* () {
@@ -657,53 +672,100 @@ const accountOf = (input: DoctorInput) =>
     return yield* readAccount();
   });
 
+const one = (check: Check): ReadonlyArray<Check> => [check];
+
+// The checks in the order doctor lists them; each step reports its checks to `progress` as soon as
+// they are known.
 export const diagnose = Effect.fn("diagnose")(function* (input: DoctorInput) {
+  const progress = input.progress ?? silentProgress;
+  const checked = <E, R>(label: string, run: Effect.Effect<ReadonlyArray<Check>, E, R>) =>
+    progress.step(label, run).pipe(Effect.tap(progress.found));
+  const known = (checks: ReadonlyArray<Check>) => Effect.as(progress.found(checks), checks);
   const now = yield* Clock.currentTimeMillis;
-  const server = yield* serverCheck(input);
-  const version = input.network ? [yield* versionCheck(input)] : [];
-  const account = yield* accountOf(input);
-  const requests = yield* requestsCheck(input.paths);
-  const around = yield* surroundingsOf(input, now);
-  const linked = yield* linkedChecks(around);
-  const derivedData = yield* derivedDataCheck(input, around);
-  const ciState = input.network
-    ? yield* ciFillState({
-        checkout: around.checkout,
-        signedIn: account !== undefined,
-        timeout: CI_TIMEOUT,
-        lookUp: input.ci,
-        xcode: input.xcode,
-      })
-    : undefined;
-  const ci = ciState ? yield* ciChecks(ciState, around) : [];
+  const server = yield* checked("Checking the cache server…", Effect.map(serverCheck(input), one));
+  const version = input.network
+    ? yield* checked("Looking for a newer release…", Effect.map(versionCheck(input), one))
+    : [];
+  const account = yield* progress.step("Reading the sign-in…", accountOf(input));
+  const signIn = yield* known([accountCheck(account, now)]);
+  const requests = yield* checked("Reading the last build…", requestsCheck(input.paths));
+  const around = yield* progress.step("Looking at this checkout…", surroundingsOf(input, now));
+  const linked = yield* checked("Checking the linked worktrees…", linkedChecks(around));
+  const xcconfig = yield* known([xcconfigCheck(around)]);
+  const derivedData = yield* checked(
+    "Checking DerivedData…",
+    Effect.map(derivedDataCheck(input, around), one),
+  );
+  const ci = input.network
+    ? yield* checked("Asking Warmbuild about CI's last fill…", ciStep(input, around, account))
+    : [];
   const checks: Array<Check> = [
-    server,
+    ...server,
     ...version,
-    accountCheck(account, now),
+    ...signIn,
     ...requests,
     ...linked,
-    xcconfigCheck(around),
-    derivedData,
+    ...xcconfig,
+    ...derivedData,
     ...ci,
   ];
   return checks;
 });
 
-const checkMark = (check: Check) => {
-  if (check.skipped) return "?";
-  return check.ok ? "ok" : "!!";
+// CI's last fill of this checkout's repository, and how this Mac compares with it.
+const ciStep = (input: DoctorInput, around: Surroundings, account: AccountSummary | undefined) =>
+  Effect.gen(function* () {
+    const state = yield* ciFillState({
+      checkout: around.checkout,
+      signedIn: account !== undefined,
+      timeout: CI_TIMEOUT,
+      lookUp: input.ci,
+      xcode: input.xcode,
+    });
+    return yield* ciChecks(state, around);
+  });
+
+// The one check whose failure means builds run without the cache at all.
+const CACHE_OFF_CHECK = "server";
+
+const checkMark = (check: Check): Mark => {
+  if (check.skipped) return "skip";
+  if (check.ok) return "ok";
+  return check.id === CACHE_OFF_CHECK ? "fail" : "warn";
 };
 
-export const formatChecks = (checks: ReadonlyArray<Check>) => {
-  const lines: Array<string> = [];
-  for (const check of checks) {
-    lines.push(`${checkMark(check)}  ${check.detail}`);
-    if (!check.ok && check.fix) lines.push(`    fix: ${check.fix}`);
-  }
-  const failing = checks.filter((check) => !check.ok).length;
-  lines.push("", failing ? `${plural(failing, "problem")} found.` : "No problems found.");
-  return lines;
+// A fix that starts like this is a command to copy, unless it goes on as a sentence (a ";").
+const COMMAND_FIX = /^(warmbuild|git|export|cd) /;
+// Fixes that are commands say where or why after three spaces: "warmbuild start   (in …)".
+const FIX_COMMENT = "   (";
+
+export const fixParts = (fix: string): Pick<Notice, "more" | "command" | "note"> => {
+  const [command = fix, ...comment] = fix.split(FIX_COMMENT);
+  const isCommand = COMMAND_FIX.test(command) && !command.includes(";");
+  if (!isCommand) return { more: [`fix: ${fix}`] };
+  if (comment.length === 0) return { command };
+  return { command, note: `(${comment.join(FIX_COMMENT)}` };
 };
+
+export const checkNotice = (check: Check): Notice => {
+  const notice: Notice = { mark: checkMark(check), text: check.detail };
+  if (check.ok || !check.fix) return notice;
+  return { ...notice, ...fixParts(check.fix) };
+};
+
+export const checkLines = (checks: ReadonlyArray<Check>, style: Style = plainStyle) =>
+  checks.flatMap((check) => noticeLines(style, checkNotice(check)));
+
+export const doctorSummary = (checks: ReadonlyArray<Check>, style: Style = plainStyle) => {
+  const failing = checks.filter((check) => !check.ok).length;
+  return style.strong(failing ? `${plural(failing, "problem")} found.` : "No problems found.");
+};
+
+export const formatChecks = (checks: ReadonlyArray<Check>, style: Style = plainStyle) => [
+  ...checkLines(checks, style),
+  "",
+  doctorSummary(checks, style),
+];
 
 // The order `status` picks the one cause to name: what stops the cache before what lowers hits.
 const PRIORITY = [
@@ -757,55 +819,72 @@ const fillWhen = (fill: CiFill, now: number) => {
 
 const WHAT_FILLS = "The GitHub Action warmbuild/action@v1 fills it on a push to the default branch";
 
-const filledLines = (repository: string, fill: CiFill, mine: string | undefined, now: number) => {
+const filledNotices = (
+  repository: string,
+  fill: CiFill,
+  mine: string | undefined,
+  now: number,
+): ReadonlyArray<Notice> => {
   const ci = xcodeLabel(fill.xcode);
   const when = fillWhen(fill, now);
   if (!mine) {
     return [
-      `CI has filled the cache for ${repository} with ${ci} (${when}).`,
-      "Could not read this Mac's Xcode (xcodebuild -version): builds hit only with that " +
-        "same Xcode version.",
+      { mark: "ok", text: `CI has filled the cache for ${repository} with ${ci} (${when}).` },
+      {
+        mark: "skip",
+        text:
+          "Could not read this Mac's Xcode (xcodebuild -version): builds hit only with that " +
+          "same Xcode version.",
+      },
     ];
   }
   if (sameXcode(mine, fill.xcode)) {
-    return [`CI has filled the cache for ${repository} with ${ci}, as this Mac has (${when}).`];
+    const text = `CI has filled the cache for ${repository} with ${ci}, as this Mac has (${when}).`;
+    return [{ mark: "ok", text }];
   }
   return [
-    `CI has filled the cache for ${repository} with ${ci} (${when}), not with this Mac's ` +
-      `${xcodeLabel(mine)}: a different Xcode version never hits, so builds compile locally.`,
-    `Use the same Xcode as CI (xcode-select -s), or move CI to ${xcodeLabel(mine)}.`,
+    {
+      mark: "warn",
+      text:
+        `CI has filled the cache for ${repository} with ${ci} (${when}), not with this Mac's ` +
+        `${xcodeLabel(mine)}: a different Xcode version never hits, so builds compile locally.`,
+      more: [`Use the same Xcode as CI (xcode-select -s), or move CI to ${xcodeLabel(mine)}.`],
+    },
   ];
 };
 
-const unfilledLines = (repository: string, mine: string | undefined) => {
+const unfilledNotice = (repository: string, mine: string | undefined): Notice => {
   const xcode = mine ? `with ${xcodeLabel(mine)}, as this Mac has` : "with this Mac's Xcode";
-  return [
-    `CI has not filled the cache for ${repository} yet: builds compile locally until it does.`,
-    `${WHAT_FILLS}, building ${xcode}; a different Xcode version never hits.`,
-  ];
+  return {
+    mark: "warn",
+    text:
+      `CI has not filled the cache for ${repository} yet: builds compile locally until it ` +
+      "does.",
+    more: [`${WHAT_FILLS}, building ${xcode}; a different Xcode version never hits.`],
+  };
 };
 
-// What `start` says about CI's fill: one or two lines, none outside a checkout.
-export const ciFillLines = (state: CiFillState, now: number): ReadonlyArray<string> => {
+// What `start` says about CI's fill: one or two notices, none outside a checkout.
+export const ciFillNotices = (state: CiFillState, now: number): ReadonlyArray<Notice> => {
   if (state.kind === "no-checkout") return [];
   if (state.kind === "not-on-github") {
-    return [
+    const text =
       "CI cache: this repository has no GitHub remote (origin), so CI cannot fill the cache " +
-        "for it; builds use only this Mac's cache.",
-    ];
+      "for it; builds use only this Mac's cache.";
+    return [{ mark: "skip", text }];
   }
   if (state.kind === "signed-out") {
-    return [
+    const text =
       `CI cache: not signed in, so whether CI has filled it for ${state.repository} is ` +
-        "unknown and nothing from CI hits. Run: warmbuild login",
-    ];
+      "unknown and nothing from CI hits. Run:";
+    return [{ mark: "warn", text, command: "warmbuild login" }];
   }
   if (state.kind === "unreachable") {
-    return [
+    const text =
       `CI cache: could not ask Warmbuild whether CI has filled it for ${state.repository} ` +
-        `(offline? ${state.reason}). warmbuild doctor checks again.`,
-    ];
+      `(offline? ${state.reason}). warmbuild doctor checks again.`;
+    return [{ mark: "skip", text }];
   }
-  if (state.kind === "unfilled") return unfilledLines(state.repository, state.mine);
-  return filledLines(state.repository, state.fill, state.mine, now);
+  if (state.kind === "unfilled") return [unfilledNotice(state.repository, state.mine)];
+  return filledNotices(state.repository, state.fill, state.mine, now);
 };

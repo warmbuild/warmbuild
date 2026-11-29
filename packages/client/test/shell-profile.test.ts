@@ -7,9 +7,10 @@ import { ConfigProvider, Effect, Layer } from "effect";
 import {
   ensureXcconfigInProfile,
   profileFor,
-  profileLines,
+  profileNotices,
   setsXcconfig,
 } from "../src/shell-profile.ts";
+import { noticesLines, plainStyle } from "../src/terminal-output.ts";
 import { shouldTell } from "../src/xcode-restart.ts";
 
 const XCCONFIG = "/Users/dev/.warmbuild/warmbuild.xcconfig";
@@ -71,9 +72,9 @@ describe("the shell profile line", () => {
       expect((yield* ensureXcconfigInProfile(XCCONFIG, "print")).kind).toBe("not-added");
       expect((yield* ensureXcconfigInProfile(XCCONFIG, "ask")).kind).toBe("not-added");
       expect(questions).toHaveLength(1);
-      expect(yield* profileLines(declined, XCCONFIG)).toEqual([
-        "xcodebuild in a shell: add this line to ~/.zshrc (new shells pick it up):",
-        `  ${LINE}`,
+      expect(noticesLines(plainStyle, yield* profileNotices(declined, XCCONFIG))).toEqual([
+        "  ! xcodebuild in a shell: add this line to ~/.zshrc (new shells pick it up):",
+        `      ${LINE}`,
       ]);
     }).pipe(inHome(mkdtempSync(join(tmpdir(), "wb-profile-")))),
   );
@@ -90,9 +91,11 @@ describe("the shell profile line", () => {
         /^export PATH=\/x:\$PATH\n\n# Warmbuild: .*\nexport XCODE_XCCONFIG_FILE=/,
       );
       expect(existsSync(join(home, ".zshrc"))).toBe(false);
-      expect(yield* profileLines(added, XCCONFIG).pipe(inHome(home))).toEqual([
-        "xcodebuild: new shells use the cache (added to ~/.bash_profile).",
-        `In this shell: ${LINE}`,
+      const notices = yield* profileNotices(added, XCCONFIG).pipe(inHome(home));
+      expect(noticesLines(plainStyle, notices)).toEqual([
+        "  ✓ xcodebuild: new shells use the cache (added to ~/.bash_profile).",
+        "  ! In this shell:",
+        `      ${LINE}`,
       ]);
     }),
   );
@@ -100,7 +103,7 @@ describe("the shell profile line", () => {
   it.effect("says nothing about a shell that already has the variable", () =>
     Effect.gen(function* () {
       const home = mkdtempSync(join(tmpdir(), "wb-profile-"));
-      const lines = yield* profileLines({ kind: "present", profile: "~/.zshrc" }, XCCONFIG).pipe(
+      const lines = yield* profileNotices({ kind: "present", profile: "~/.zshrc" }, XCCONFIG).pipe(
         inHome(home, { XCODE_XCCONFIG_FILE: XCCONFIG }),
       );
       expect(lines).toEqual([]);

@@ -1,8 +1,10 @@
 import { timeSavedMs } from "@warmbuild/api/time-saved";
+import { plainStyle, type Style } from "./terminal-output.ts";
 
 // The line a build ends with, and `status` shows for the last build: how many compile tasks the
 // cache answered, and about how much time that saved, e.g.
-// "1,840 of 1,871 compile tasks from the cache, about −4 min (estimate)".
+// "1,840 of 1,871 compile tasks from the cache, about −4 min (estimate)". In a terminal the hits
+// and the time saved stand out.
 
 export interface BuildSavings {
   readonly hits: number;
@@ -40,17 +42,20 @@ export const formatSavedDuration = (ms: number) => {
   return hoursAndMinutes(minutes);
 };
 
-const estimatePart = (savedMs: number | null) => {
+const estimatePart = (savedMs: number | null, style: Style) => {
   if (savedMs === null) return "";
   const duration = formatSavedDuration(savedMs);
-  return duration === undefined ? "" : `, about ${MINUS}${duration} (estimate)`;
+  if (duration === undefined) return "";
+  const saved = style.strong(style.accent(`${MINUS}${duration}`));
+  return `, about ${saved}${style.dim(" (estimate)")}`;
 };
 
 // Undefined for a build that asked the cache nothing.
-export const savedLine = (build: BuildSavings) => {
+export const savedLine = (build: BuildSavings, style: Style = plainStyle) => {
   const tasks = build.hits + build.misses;
   if (tasks === 0) return undefined;
   const noun = tasks === 1 ? "compile task" : "compile tasks";
-  const counts = `${formatCount(build.hits)} of ${formatCount(tasks)} ${noun} from the cache`;
-  return counts + estimatePart(build.estimatedSavedMs);
+  const hits = style.strong(formatCount(build.hits));
+  const counts = `${hits} of ${formatCount(tasks)} ${noun} from the cache`;
+  return counts + estimatePart(build.estimatedSavedMs, style);
 };

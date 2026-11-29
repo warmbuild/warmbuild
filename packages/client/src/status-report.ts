@@ -2,7 +2,19 @@ import { Schema } from "effect";
 import { DISK_MEASURE_EVERY_MS } from "./disk-usage.ts";
 import { SOURCE_ROOT } from "./Flags.ts";
 import { formatBytes, lowDiskWarning } from "./local-tier-gc.ts";
+import { fixParts } from "./Doctor.ts";
 import { savedLine } from "./saved-line.ts";
+import {
+  type Field,
+  fieldLines,
+  type Header,
+  headerLine,
+  type Notice,
+  NOTICE_TEXT_INDENT,
+  noticesLines,
+  plainStyle,
+  type Style,
+} from "./terminal-output.ts";
 
 // What `warmbuild status` reports. The text and `--json` are both made from one StatusReport, so
 // the JSON has every field the text shows. The JSON is a stable interface for scripts and coding
@@ -120,42 +132,74 @@ export const ago = (ms: number) => {
   return `${Math.round(seconds / 3600)} h ago`;
 };
 
-export const projectList = (projects: Iterable<readonly [string, string]>) =>
-  [...projects].map(([name, dir]) => `${name} (${dir || "."})`).join(", ");
-
 const percentOf = (rate: number) => `${Math.round(rate * 100)}%`;
 
 // A path under the home directory as ~/….
 const tilde = (path: string, home: string) =>
   home && path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
 
-const headLine = (report: StatusReport) =>
+// What one part of the text needs: the report, the home directory and the style.
+interface Context {
+  readonly report: StatusReport;
+  readonly home: string;
+  readonly style: Style;
+}
+
+const headerOf = (report: StatusReport): Header =>
   report.running
-    ? `Warmbuild ${report.version}: on (${report.mode}), pid ${report.pid}`
-    : "Warmbuild: off, builds run without the cache (warmbuild start)";
+    ? {
+        state: "on",
+        title: `Warmbuild ${report.version}:`,
+        rest: ` (${report.mode}), pid ${report.pid}`,
+      }
+    : {
+        state: "off",
+        title: "Warmbuild:",
+        rest: ", builds run without the cache (warmbuild start)",
+      };
 
-const accountLine = (report: StatusReport) =>
-  report.account !== null && report.tokenExpiresAt !== null
-    ? `Account: ${report.account} (token until ${dateOf(report.tokenExpiresAt)})`
-    : "Account: not signed in, only this Mac's cache is used (warmbuild login)";
+const accountField = ({ report, style }: Context): Field => ({
+  label: "Account",
+  value:
+    report.account !== null && report.tokenExpiresAt !== null
+      ? `${report.account} ${style.dim(`(token until ${dateOf(report.tokenExpiresAt)})`)}`
+      : "not signed in, only this Mac's cache is used (warmbuild login)",
+});
 
-const sourceRootLine = (report: StatusReport) =>
-  `Source root: ${SOURCE_ROOT} → ${report.sourceRoot ?? "(no link)"} (for #filePath and the ` +
-  "debugger; keys do not depend on it)";
+const sourceRootField = ({ report, style }: Context): Field => ({
+  label: "Source root",
+  value: [
+    `${SOURCE_ROOT} → ${report.sourceRoot ?? "(no link)"}`,
+    style.dim("for #filePath and the debugger; keys do not depend on it"),
+  ],
+});
 
-const mappingLines = (report: StatusReport) => [
-  ...(report.repositories.length === 0
-    ? ["Repositories: none (run warmbuild start in your repository)"]
-    : []),
-  `Projects: ${projectList(Object.entries(report.projects)) || "none"}`,
+const repositoriesFields = ({ report }: Context): ReadonlyArray<Field> =>
+  report.repositories.length === 0
+    ? [{ label: "Repositories", value: "none (run warmbuild start in your repository)" }]
+    : [];
+
+// "App (ios)", one project per line.
+export const projectLines = (projects: Iterable<readonly [string, string]>, style: Style) =>
+  [...projects].map(([name, dir]) => `${name} ${style.dim(`(${dir || "."})`)}`);
+
+const notMappedLines = ({ report, style }: Context) => [
   ...(report.conflicts.length
     ? [
-        "  not mapped (one name at two places, as many worktrees each): " +
+        style.warn("not mapped (one name at two places, as many worktrees each): ") +
           report.conflicts.join(", "),
       ]
     : []),
-  ...report.unmappable.map((path) => `  not mapped (space in the path): ${path}`),
+  ...report.unmappable.map((path) => `${style.warn("not mapped (space in the path):")} ${path}`),
 ];
+
+const projectsField = (context: Context): Field => {
+  const projects = projectLines(Object.entries(context.report.projects), context.style);
+  return {
+    label: "Projects",
+    value: [...(projects.length ? projects : ["none"]), ...notMappedLines(context)],
+  };
+};
 
 const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
@@ -175,19 +219,24 @@ const failedPart = (last: LastBuild) => {
 };
 
 const WHY_MISS_HINT =
-  "  why a target missed: warmbuild why-miss <target> compares it with the CI jobs that built it";
+  "why a target missed: warmbuild why-miss <target> compares it with the CI jobs that built it";
 
-const lastBuildLines = (report: StatusReport) => {
+const lastBuildFields = ({ report, style }: Context): ReadonlyArray<Field> => {
   const last = report.lastBuild;
-  if (!last) return ["Last build: none seen yet"];
-  const line =
-    `Last build (${ago(report.generatedAt - last.endedAt)}), all worktrees: hits ${last.hits} ` +
-    `(${last.remoteHits} from Warmbuild, ${last.localHits} local), misses ${last.misses}, hit ` +
-    `rate ${percentOf(last.hitRate)}, down ${last.mbDown.toFixed(1)} MB, up ` +
-    `${last.mbUp.toFixed(1)} MB${failedPart(last)}`;
-  const saved = savedLine(last);
-  const lines = saved === undefined ? [line] : [line, `  ${saved}`];
-  return last.misses > 0 ? [...lines, WHY_MISS_HINT] : lines;
+  if (!last) return [{ label: "Last build", value: "none seen yet" }];
+  const counts =
+    `hits ${last.hits} (${last.remoteHits} from Warmbuild, ${last.localHits} local), misses ` +
+    `${last.misses}, hit rate ${percentOf(last.hitRate)}`;
+  const transfer =
+    `down ${last.mbDown.toFixed(1)} MB, up ${last.mbUp.toFixed(1)} MB` + failedPart(last);
+  const build: Field = {
+    label: "Last build",
+    value: [`${ago(report.generatedAt - last.endedAt)}, all worktrees`, counts, transfer],
+  };
+  const saved = savedLine(last, style);
+  if (saved === undefined) return [build];
+  const hint = last.misses > 0 ? [style.dim(WHY_MISS_HINT)] : [];
+  return [build, { label: "Saved", value: [saved, ...hint] }];
 };
 
 type BuiltWorktree = StatusReport["worktrees"][number] & {
@@ -197,29 +246,34 @@ type BuiltWorktree = StatusReport["worktrees"][number] & {
 const isBuilt = (worktree: StatusReport["worktrees"][number]): worktree is BuiltWorktree =>
   worktree.lastBuild !== null;
 
-const worktreeLine = (report: StatusReport, home: string) => (worktree: BuiltWorktree) => {
+const worktreeLine = (context: Context) => (worktree: BuiltWorktree) => {
+  const { report, home, style } = context;
   const build = worktree.lastBuild;
   const rate = build.hits + build.misses ? percentOf(build.hitRate) : "-";
-  return (
-    `  ${tilde(worktree.path, home)}: ${ago(report.generatedAt - build.endedAt)}, hits ` +
-    `${build.hits}, misses ${build.misses}, hit rate ${rate}`
-  );
+  const details =
+    `${ago(report.generatedAt - build.endedAt)}, hits ${build.hits}, misses ${build.misses}, ` +
+    `hit rate ${rate}`;
+  return `${tilde(worktree.path, home)}: ${style.dim(details)}`;
 };
 
 const uncountedLine = (uncounted: number) =>
-  `  ${uncounted} worktree${uncounted === 1 ? "" : "s"} without a socket of their own: ` +
+  `${uncounted} worktree${uncounted === 1 ? "" : "s"} without a socket of their own: ` +
   "their builds count only in the total";
 
-const worktreeLines = (report: StatusReport, home: string) => {
+const worktreesField = (context: Context): Field => {
+  const { report, style } = context;
   const built = report.worktrees
     .filter(isBuilt)
     .sort((a, b) => b.lastBuild.endedAt - a.lastBuild.endedAt);
   const uncounted = report.worktrees.filter((worktree) => !worktree.counted).length;
-  return [
-    `Worktrees: ${report.worktrees.length}, ${built.length} built since the cache started`,
-    ...built.map(worktreeLine(report, home)),
-    ...(uncounted ? [uncountedLine(uncounted)] : []),
-  ];
+  return {
+    label: "Worktrees",
+    value: [
+      `${report.worktrees.length}, ${built.length} built since the cache started`,
+      ...built.map(worktreeLine(context)),
+      ...(uncounted ? [style.dim(uncountedLine(uncounted))] : []),
+    ],
+  };
 };
 
 const lastGcPart = (report: StatusReport) =>
@@ -227,32 +281,30 @@ const lastGcPart = (report: StatusReport) =>
     ? "last GC: none yet"
     : `last GC ${ago(report.generatedAt - report.localTier.lastGcAt)}`;
 
-const localTierLine = (report: StatusReport, home: string) => {
+const localTierLine = ({ report, home }: Context) => {
   const tier = report.localTier;
   const where = tilde(tier.path, home);
   if (tier.bytes === null || tier.measuredAt === null) {
     const every = `every ${DISK_MEASURE_EVERY_MS / 60_000} min`;
-    return `Local tier: ${where}, not measured yet (${every}); ${lastGcPart(report)}`;
+    return `${where}, not measured yet (${every}); ${lastGcPart(report)}`;
   }
   const measured = ago(report.generatedAt - tier.measuredAt);
-  return (
-    `Local tier: ${gigabytes(tier.bytes)} in ${where} (measured ${measured}); ` +
-    lastGcPart(report)
-  );
+  return `${gigabytes(tier.bytes)} in ${where} (measured ${measured}); ${lastGcPart(report)}`;
 };
 
-// The cap of the last sweep and the disk's free space, with a warning when the disk is low.
-const localTierLimitLines = (report: StatusReport) => {
+// The cap of the last sweep and the disk's free space.
+const localTierLimits = ({ report, style }: Context) => {
   const tier = report.localTier;
   const cap = tier.maxBytes === null ? [] : [`cap ${formatBytes(tier.maxBytes)}`];
   const free = tier.freeBytes === null ? [] : [`disk ${formatBytes(tier.freeBytes)} free`];
   const limits = [...cap, ...free].join(", ");
-  const lines = limits ? [`  ${limits} (warmbuild gc shrinks it now)`] : [];
-  if (tier.lowDisk && tier.freeBytes !== null) {
-    lines.push(`  warning: ${lowDiskWarning(tier.freeBytes)}`);
-  }
-  return lines;
+  return limits ? [style.dim(`${limits} (warmbuild gc shrinks it now)`)] : [];
 };
+
+const localTierField = (context: Context): Field => ({
+  label: "Local tier",
+  value: [localTierLine(context), ...localTierLimits(context)],
+});
 
 // The worktrees that cost the most disk are listed by name; the rest in the total.
 const LARGEST_WORKTREES = 5;
@@ -264,46 +316,75 @@ type MeasuredWorktree = StatusReport["worktrees"][number] & {
 const isMeasured = (worktree: StatusReport["worktrees"][number]): worktree is MeasuredWorktree =>
   worktree.disk !== null;
 
-const worktreeDiskLine = (home: string) => (worktree: MeasuredWorktree) =>
-  `  ${tilde(worktree.path, home)}: ${gigabytes(worktree.disk.bytes)}`;
+const worktreeDiskLine = (context: Context) => (worktree: MeasuredWorktree) =>
+  `${tilde(worktree.path, context.home)}: ${context.style.dim(gigabytes(worktree.disk.bytes))}`;
 
 const worktreeCount = (count: number) => `${count} worktree${count === 1 ? "" : "s"}`;
 
-const diskLines = (report: StatusReport, home: string) => {
-  const measured = report.worktrees
+const diskFields = (context: Context): ReadonlyArray<Field> => {
+  const measured = context.report.worktrees
     .filter(isMeasured)
     .sort((a, b) => b.disk.bytes - a.disk.bytes);
   if (measured.length === 0) return [];
   const total = measured.reduce((sum, worktree) => sum + worktree.disk.bytes, 0);
   const largest = measured.slice(0, LARGEST_WORKTREES);
   const rest = measured.length - largest.length;
-  return [
-    `Disk per worktree (DerivedData): ${gigabytes(total)} in ${worktreeCount(measured.length)}`,
-    ...largest.map(worktreeDiskLine(home)),
-    ...(rest > 0 ? [`  and ${rest} more`] : []),
-  ];
+  const field: Field = {
+    label: "DerivedData",
+    value: [
+      `${gigabytes(total)} in ${worktreeCount(measured.length)}`,
+      ...largest.map(worktreeDiskLine(context)),
+      ...(rest > 0 ? [context.style.dim(`and ${rest} more`)] : []),
+    ],
+  };
+  return [field];
 };
 
-const diagnosisLines = (report: StatusReport) => {
+const lowDiskNotices = ({ report }: Context): ReadonlyArray<Notice> => {
+  const tier = report.localTier;
+  if (!tier.lowDisk || tier.freeBytes === null) return [];
+  return [{ mark: "warn", text: `warning: ${lowDiskWarning(tier.freeBytes)}` }];
+};
+
+const diagnosisNotices = ({ report }: Context): ReadonlyArray<Notice> => {
   const diagnosis = report.diagnosis;
   if (!diagnosis) return [];
-  return [
-    `Why: ${diagnosis.detail}`,
-    ...(diagnosis.fix ? [`  fix: ${diagnosis.fix}`] : []),
-    "  (warmbuild doctor runs every check)",
-  ];
+  const notice: Notice = { mark: "warn", text: `Why: ${diagnosis.detail}` };
+  return [diagnosis.fix ? { ...notice, ...fixParts(diagnosis.fix) } : notice];
 };
 
-// The text `warmbuild status` prints; `home` shortens paths under it to ~/….
-export const formatStatus = (report: StatusReport, home: string): ReadonlyArray<string> => [
-  headLine(report),
-  accountLine(report),
-  sourceRootLine(report),
-  ...mappingLines(report),
-  ...lastBuildLines(report),
-  ...worktreeLines(report, home),
-  localTierLine(report, home),
-  ...localTierLimitLines(report),
-  ...diskLines(report, home),
-  ...diagnosisLines(report),
+const DOCTOR_HINT = "(warmbuild doctor runs every check)";
+
+const doctorHint = ({ report, style }: Context) =>
+  report.diagnosis ? [`${NOTICE_TEXT_INDENT}${style.dim(DOCTOR_HINT)}`] : [];
+
+const statusFields = (context: Context): ReadonlyArray<Field> => [
+  accountField(context),
+  sourceRootField(context),
+  ...repositoriesFields(context),
+  projectsField(context),
+  ...lastBuildFields(context),
+  worktreesField(context),
+  localTierField(context),
+  ...diskFields(context),
 ];
+
+const noticeBlock = (style: Style, notices: ReadonlyArray<Notice>) =>
+  notices.length ? ["", ...noticesLines(style, notices)] : [];
+
+// The text `warmbuild status` prints; `home` shortens paths under it to ~/….
+export const formatStatus = (
+  report: StatusReport,
+  home: string,
+  style: Style = plainStyle,
+): ReadonlyArray<string> => {
+  const context: Context = { report, home, style };
+  const notices = [...lowDiskNotices(context), ...diagnosisNotices(context)];
+  return [
+    headerLine(style, headerOf(report)),
+    "",
+    ...fieldLines(style, statusFields(context)),
+    ...noticeBlock(style, notices),
+    ...doctorHint(context),
+  ];
+};

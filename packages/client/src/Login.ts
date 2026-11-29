@@ -1,6 +1,7 @@
 import { Clock, Console, Effect, Schema } from "effect";
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http";
 import { credentialsPath, saveCredentials, SecretStore } from "./Credentials.ts";
+import { markGlyph, Output, type Style, waiting } from "./terminal-output.ts";
 
 // GitHub's device flow for the Warmbuild GitHub App, then a Warmbuild API token for one account,
 // read-only unless `write` is set. The GitHub token is used once and not kept.
@@ -220,21 +221,34 @@ const signedInMessage = Effect.fnUntraced(function* (issued: IssuedToken, write:
   );
 });
 
+// The code stands out: it is what the user types into GitHub.
+const deviceCodeLine = (device: DeviceCode, style: Style) =>
+  `Open ${device.verification_uri} and enter the code ` +
+  style.strong(style.accent(device.user_code ?? ""));
+
 export const login = Effect.fn("login")(function* (options: LoginOptions) {
+  const { style } = yield* Output;
   const github = options.github ?? GITHUB;
   const config = yield* fetchCliConfig(options.web);
   const clientId = config.githubClientId;
   if (!clientId) return yield* fail("this Warmbuild stage has no GitHub App configured yet");
   const device = yield* requestDeviceCode(github, clientId);
-  yield* Console.log(`Open ${device.verification_uri} and enter the code ${device.user_code}`);
+  yield* Console.log(deviceCodeLine(device, style));
   const minIntervalMs = options.minIntervalMs ?? MIN_POLL_INTERVAL_MS;
-  const githubToken = yield* waitForGithubToken(github, clientId, device, minIntervalMs);
-  const issued = yield* requestApiToken(options.web, githubToken, options);
+  const githubToken = yield* waiting(
+    "Waiting for GitHub…",
+    waitForGithubToken(github, clientId, device, minIntervalMs),
+  );
+  const issued = yield* waiting(
+    "Signing in to Warmbuild…",
+    requestApiToken(options.web, githubToken, options),
+  );
   yield* saveCredentials({
     token: issued.token,
     tenant: issued.tenant,
     expiresAt: issued.expiresAt,
     cacheUrl: config.cacheUrl,
   });
-  yield* Console.log(yield* signedInMessage(issued, options.write ?? false));
+  const signedIn = yield* signedInMessage(issued, options.write ?? false);
+  yield* Console.log(`${markGlyph(style, "ok")} ${signedIn}`);
 }, Effect.mapError(loginFailure));
