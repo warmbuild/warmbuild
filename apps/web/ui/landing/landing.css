@@ -374,6 +374,8 @@
 /* Hero ---------------------------------------------------------------------------------------- */
 
 .hero {
+  /* The hero's tongues at this share of their full height. */
+  --fire-height: 0.7;
   position: relative;
   display: grid;
   place-items: center;
@@ -1653,6 +1655,13 @@
   margin-top: 140px;
   padding: 120px 0 160px;
   overflow: hidden;
+}
+
+/* The hero's fire burns low: shorter tongues from the same bed, so the headline sits above
+   their tips. */
+.hero .tongues {
+  transform: scaleY(var(--fire-height));
+  transform-origin: 50% 100%;
 }
 
 .close .tongues {
