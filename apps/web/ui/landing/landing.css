@@ -1188,12 +1188,21 @@
   padding-right: 6px;
 }
 
+/* A command stays on one line, as it is typed; a narrow screen scrolls it instead of breaking
+   it mid-URL. */
 .landing .code-copy code {
+  flex: 1;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: none;
   font-size: inherit;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* The end fades, so a cut command reads as one that scrolls on. */
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
 }
 
 .copy {

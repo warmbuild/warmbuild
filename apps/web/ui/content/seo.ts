@@ -9,7 +9,7 @@ import { SITE } from "./setup.ts";
 /** The shared preview image (public/og.png), at the size Open Graph recommends. */
 const OG_IMAGE = { path: "/og.png", width: 1200, height: 630 } as const;
 const OG_IMAGE_ALT =
-  "Warmbuild: Xcode builds that start warm. A shared compilation cache for GitHub Actions and every Mac on your team.";
+  "Warmbuild: every Xcode build starts warm. A shared compilation cache for GitHub Actions and every Mac on your team.";
 
 /** The page's address below the site, from its file below ui/: "/docs/ci/" for docs/ci/index.html. */
 export const pagePath = (file: string) => {

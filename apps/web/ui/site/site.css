@@ -27,8 +27,10 @@
 /* Top bar */
 /* Moving between the site's pages cross-fades instead of flashing white, and the header stays put. */
 @media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
-.top { view-transition-name: site-top; }
-/* Glass over the page, with the ember hairline the landing page's header carries. */
+/* On the glass pill, not on the header around it: an element with a view-transition-name is a
+   backdrop root, so on the header it would leave the pill's blur nothing to blur. */
+.top .top-in { view-transition-name: site-top; }
+/* The header row; the docs' glass pill is styled with the landing's language below. */
 .top { position: sticky; top: 0; z-index: 30; background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4); border-bottom: 1px solid var(--border); }
 .top::before { content: ""; position: absolute; left: 20%; right: 20%; top: 0; height: 1px; background: linear-gradient(90deg, transparent, #ff7a33, #ffc067, #ff7a33, transparent); opacity: 0.7; }
 .top-in { display: flex; align-items: center; gap: var(--s-6); height: var(--top-h); }
