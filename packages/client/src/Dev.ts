@@ -520,6 +520,24 @@ export const launchctl = (args: ReadonlyArray<string>) =>
 // The user's GUI login session, where LaunchAgents run (uid 501 is the first macOS user).
 export const guiDomain = () => `gui/${process.getuid?.() ?? 501}`;
 
+// `launchctl print` names the running process on a line of its own: "\tpid = 68903".
+const LAUNCHD_PID_LINE = /^\s*pid = (\d+)$/m;
+
+export const parseLaunchdPid = (printed: string): number | undefined => {
+  const match = LAUNCHD_PID_LINE.exec(printed);
+  return match?.[1] === undefined ? undefined : Number(match[1]);
+};
+
+// The process launchd runs for the LaunchAgent, known before that process has booted far enough
+// to write its own pid file; undefined when the agent is not loaded or not running.
+export const launchdAgentPid = Effect.fn("launchdAgentPid")(function* () {
+  const target = `${guiDomain()}/${AGENT_LABEL}`;
+  const printed = yield* outputIfSucceeds("/bin/launchctl", ["print", target], {
+    timeout: LAUNCHCTL_TIMEOUT,
+  });
+  return printed === undefined ? undefined : parseLaunchdPid(printed);
+});
+
 // Counters of the last build. The server runs for days, so a build is a burst of cache traffic:
 // activity after IDLE_MS of quiet starts a new one.
 export const IDLE_MS = 20_000;

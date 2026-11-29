@@ -27,6 +27,7 @@ import {
   launchAgentPlist,
   launcher,
   linkRepo,
+  parseLaunchdPid,
   readProjects,
   scanLinked,
   type SlotTracker,
@@ -351,6 +352,8 @@ describe("start on a slow Mac", () => {
       }).pipe(Effect.provide(NodeServices.layer)),
   );
 
+  const noLaunchd = () => Effect.succeed(undefined);
+
   const daemonHome = () => {
     const paths = devPaths(temp());
     mkdirSync(paths.bin, { recursive: true });
@@ -376,6 +379,7 @@ describe("start on a slow Mac", () => {
         pollMs: 50,
         deadMs: 500,
         answers: () => Effect.succeed(true),
+        launchdPid: noLaunchd,
       }).pipe(
         Effect.provideService(Console.Console, {
           ...globalThis.console,
@@ -401,6 +405,7 @@ describe("start on a slow Mac", () => {
             maxMs: 300,
             pollMs: 50,
             answers: () => Effect.succeed(true),
+            launchdPid: noLaunchd,
           }),
         ).toBe("starting");
         // No daemon at all: give up, but only once none has run for a while.
@@ -410,8 +415,42 @@ describe("start on a slow Mac", () => {
             deadMs: 200,
             pollMs: 50,
             answers: () => Effect.succeed(true),
+            launchdPid: noLaunchd,
           }),
         ).toBe("dead");
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it("reads the running process from launchctl print, and nothing when it is not running", () => {
+    const printed = "gui/501/com.warmbuild.cache = {\n\tstate = running\n\tpid = 68903\n}";
+    expect(parseLaunchdPid(printed)).toBe(68903);
+    expect(parseLaunchdPid("gui/501/com.warmbuild.cache = {\n\tstate = waiting\n}")).toBe(
+      undefined,
+    );
+  });
+
+  it.live(
+    "keeps waiting while launchd's process boots, before it has written the pid file",
+    () =>
+      Effect.gen(function* () {
+        const paths = daemonHome();
+        // The old daemon's pid file is gone and the new one has not written its own yet.
+        const lines: Array<string> = [];
+        const result = yield* waitForDaemon(paths, {
+          maxMs: 600,
+          deadMs: 200,
+          noticeMs: 100,
+          pollMs: 50,
+          answers: () => Effect.succeed(true),
+          launchdPid: () => Effect.succeed(process.pid),
+        }).pipe(
+          Effect.provideService(Console.Console, {
+            ...globalThis.console,
+            log: (...args: Array<unknown>) => void lines.push(args.join(" ")),
+          }),
+        );
+        expect(result).toBe("starting");
+        expect(lines.join("\n")).toContain(`launchd started it (pid ${process.pid})`);
       }).pipe(Effect.provide(NodeServices.layer)),
   );
 
