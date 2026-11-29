@@ -555,7 +555,54 @@
   width: 1200px;
   height: 720px;
   transform-origin: 0 0;
-  background: #1d1a18;
+  background: #3a2a23;
+}
+
+/* The desktop picture: hills in flat, muted tones of one warm hue, so the screen reads as a Mac
+   without a glow behind the windows. */
+.wallpaper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* The Dock, with Terminal running. Generic icons: only the shape says Dock. */
+.dock {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  z-index: 1;
+  display: flex;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 20px;
+  background: rgb(255 255 255 / 0.14);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+  transform: translateX(-50%);
+}
+
+.dock i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  background: var(--c);
+  font: 600 18px / 1 var(--mono);
+  font-style: normal;
+  color: #fff;
+}
+
+.dock i[data-open]::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.8);
 }
 
 .desk::after {
@@ -576,7 +623,7 @@
   gap: 20px;
   height: 30px;
   padding: 0 16px;
-  background: rgb(0 0 0 / 0.25);
+  background: rgb(0 0 0 / 0.3);
   font-size: 13px;
   color: #f4ece4;
 }
@@ -603,7 +650,7 @@
   grid-template-columns: 1fr 1fr;
   align-content: center;
   gap: 28px;
-  padding: 0 48px 30px;
+  padding: 0 48px 70px;
 }
 
 /* A Terminal window. */
@@ -2546,6 +2593,11 @@
     height: auto;
     padding-bottom: 20px;
     transform: none !important;
+  }
+
+  /* The panes stack at full size, so there is no room for a Dock under them. */
+  .dock {
+    display: none;
   }
 
   .menubar span {
