@@ -30,6 +30,10 @@ export interface SavingsInput {
 }
 
 export interface Savings {
+  /** One build step today, and with the cache, in minutes. */
+  readonly minutesBefore: number;
+  readonly minutesAfter: number;
+  readonly builds: number;
   /** How much sooner each build step finishes, in minutes: what a developer waits less. */
   readonly minutesPerBuild: number;
   readonly minutesSaved: number;
@@ -58,6 +62,9 @@ export const estimateSavings = (input: SavingsInput): Savings => {
   const billableGb = Math.max(0, downloadGb - RATES.freeDownloadGb);
   const cacheDollars = billableGb * RATES.perGb;
   return {
+    minutesBefore: usable(input.buildMinutes),
+    minutesAfter: usable(input.buildMinutes) - minutesPerBuild,
+    builds,
     minutesPerBuild,
     minutesSaved,
     runnerDollarsSaved,
@@ -79,8 +86,25 @@ const headline = (savings: Savings) => {
 };
 
 /** The figures the page shows, by the `data-out` name of their element. */
+/** The money line under the hours: net of the cache's own price, or what it costs on top. */
+const netFigure = (savings: Savings) =>
+  savings.netDollars >= 0 ? dollars(savings.netDollars) : `+${dollars(-savings.netDollars)}`;
+
+const netLabel = (savings: Savings) =>
+  savings.netDollars >= 0
+    ? "runner cost saved a month, after Warmbuild"
+    : "a month more than the runner minutes it saves";
+
+const minutes = (value: number) => `${value.toFixed(value < 10 ? 1 : 0)} min`;
+
 export const savingsFigures = (savings: Savings): Readonly<Record<string, string>> => ({
   headline: headline(savings),
+  hours: hours(savings.minutesSaved),
+  builds: `of build time back a month, over ${savings.builds.toLocaleString("en-US")} builds`,
+  net: netFigure(savings),
+  netLabel: netLabel(savings),
+  before: minutes(savings.minutesBefore),
+  after: minutes(savings.minutesAfter),
   sooner: `${savings.minutesPerBuild.toFixed(1)} min`,
   runner: dollars(savings.runnerDollarsSaved),
   cache: savings.cacheDollars === 0 ? "$0 (free tier)" : dollars(savings.cacheDollars),
@@ -89,6 +113,39 @@ export const savingsFigures = (savings: Savings): Readonly<Record<string, string
 const field = (name: keyof SavingsInput, label: string, value: number, step: string) =>
   `<label class="calc-field"><span>${label}</span><input type="number" inputmode="decimal" ` +
   `min="0" step="${step}" name="${name}" value="${value}" /></label>`;
+
+interface SliderSpec {
+  readonly name: keyof SavingsInput;
+  readonly label: string;
+  readonly unit: string;
+  readonly max: number;
+}
+
+/** A slider with its value printed large beside the label: the two inputs most visitors move. */
+const slider = (spec: SliderSpec, value: number) =>
+  `<label class="calc-slider"><span class="calc-slider-head"><span>${spec.label}</span>` +
+  `<b><output data-echo="${spec.name}">${value}</output> ${spec.unit}</b></span>` +
+  `<input type="range" min="1" max="${spec.max}" step="1" name="${spec.name}" value="${value}" />` +
+  `</label>`;
+
+/** Longest build and most builds a day the sliders reach: past these, few teams, and a slider
+    this long stays precise to one step. */
+const BUILD_MINUTES_MAX = 60;
+const JOBS_PER_DAY_MAX = 200;
+
+/** Squares in a build row: one build step today, drawn as compile tasks. */
+export const BUILD_SQUARES = 24;
+
+const squares = (lit: number) =>
+  Array.from({ length: BUILD_SQUARES }, (_, index) =>
+    index < lit ? "<i data-on></i>" : "<i></i>",
+  ).join("");
+
+/** A build step as a row of squares: lit for the time it still takes, out for the rest. */
+const buildRow = (label: string, out: string, value: string, lit: number, warm: boolean) =>
+  `<div class="calc-build"${warm ? " data-warm" : ""}><span>${label}</span>` +
+  `<span class="calc-squares" aria-hidden="true">${squares(lit)}</span>` +
+  `<b data-out="${out}">${value}</b></div>`;
 
 const figure = (name: string, label: string, value: string) =>
   `<div><dt>${label}</dt><dd data-out="${name}">${value}</dd></div>`;
@@ -118,16 +175,33 @@ const howHtml = (shown: Readonly<Record<string, string>>) =>
 /** The calculator with the defaults filled in; landing/savings.ts makes it live. */
 export const savingsHtml = () => {
   const shown = savingsFigures(estimateSavings(DEFAULT_INPUT));
+  const warmSquares = Math.round(BUILD_SQUARES / SPEEDUP);
   return (
     `<form class="calc" data-calc aria-labelledby="calc-title">` +
-    `<h3 id="calc-title" class="calc-title">What it would save you</h3>` +
     `<div class="calc-in">` +
-    field("buildMinutes", "Xcode build step, minutes", DEFAULT_INPUT.buildMinutes, "1") +
-    field("jobsPerDay", "CI builds a working day", DEFAULT_INPUT.jobsPerDay, "1") +
-    `</div>` +
+    `<h3 id="calc-title" class="calc-title">What it would save you</h3>` +
+    slider(
+      { name: "buildMinutes", label: "Xcode build step", unit: "min", max: BUILD_MINUTES_MAX },
+      DEFAULT_INPUT.buildMinutes,
+    ) +
+    slider(
+      { name: "jobsPerDay", label: "CI builds a working day", unit: "", max: JOBS_PER_DAY_MAX },
+      DEFAULT_INPUT.jobsPerDay,
+    ) +
     rateField() +
-    `<p class="calc-headline" data-out="headline" aria-live="polite">${shown.headline}</p>` +
+    `</div>` +
+    `<div class="calc-out">` +
+    `<p class="sr-only" data-out="headline" aria-live="polite">${shown.headline}</p>` +
+    `<p class="calc-big"><b data-out="hours">${shown.hours}</b>` +
+    `<span data-out="builds">${shown.builds}</span></p>` +
+    `<p class="calc-net"><b data-out="net">${shown.net}</b>` +
+    `<span data-out="netLabel">${shown.netLabel}</span></p>` +
+    `<div class="calc-builds">` +
+    buildRow("One build today", "before", shown.before ?? "", BUILD_SQUARES, false) +
+    buildRow("With Warmbuild", "after", shown.after ?? "", warmSquares, true) +
+    `</div>` +
     howHtml(shown) +
+    `</div>` +
     `</form>`
   );
 };

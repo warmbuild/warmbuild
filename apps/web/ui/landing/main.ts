@@ -2,6 +2,7 @@ import "../site/site.css";
 import "./landing.css";
 import "../site/site.ts";
 import { track } from "../site/track.ts";
+import { playAgentTerminal } from "./agent-terminal.ts";
 import { burnFlames } from "./flame-burn.ts";
 import { prefersReducedMotion } from "./motion.ts";
 import { fitDesk, playRace } from "./race.ts";
@@ -38,6 +39,8 @@ if (race) fitDesk(race);
 if (!prefersReducedMotion()) {
   burnFlames();
   if (race) playRace(race);
+  const agentTerminal = document.querySelector<HTMLElement>("[data-agent-terminal]");
+  if (agentTerminal) playAgentTerminal(agentTerminal);
   playReveals();
 }
 bindSpotlights();
