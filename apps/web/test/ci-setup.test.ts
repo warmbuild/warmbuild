@@ -1,7 +1,12 @@
 import { Effect, Layer } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 import { makeApp } from "../src/App.ts";
-import { type AppRepository, GitHubApp, GitHubError } from "../src/GitHub.ts";
+import {
+  type AppRepository,
+  GitHubApp,
+  GitHubError,
+  type PullRequestDraft,
+} from "../src/GitHub.ts";
 import { UsageStats } from "../src/UsageStats.ts";
 import { accounts, api, codes, fakeGitHub, signIn, testEnv } from "./helpers.ts";
 
@@ -22,13 +27,16 @@ const github = {
     ["acme500/site", repository("acme500/site", "500", false)],
     ["someone/else", repository("someone/else", "999", false)],
   ]),
-  files: new Map([["acme500/site", [{ path: ".github/workflows/ci.yml", text: CI_YML }]]]),
+  files: new Map([
+    ["acme500/site", [{ path: ".github/workflows/ci.yml", text: CI_YML, sha: "b10b" }]],
+  ]),
   workflows: [
     { name: "CI", path: ".github/workflows/ci.yml" },
     { name: "Lint", path: ".github/workflows/lint.yml" },
   ],
   permissions: { actions: "write", metadata: "read" } as Record<string, string>,
   dispatched: [] as Array<string>,
+  drafts: [] as Array<PullRequestDraft>,
   collaborators: new Set(["acme500/site:bob"]),
   down: false,
 };
@@ -51,6 +59,11 @@ const fakeApp = Layer.succeed(GitHubApp, {
     failWhenDown(() => {
       github.dispatched.push(`${name} ${path} ${ref}`);
       return "started" as const;
+    }),
+  openPullRequest: (_installationId, _name, draft) =>
+    failWhenDown(() => {
+      github.drafts.push(draft);
+      return { number: 42, url: "https://github.com/acme500/site/pull/42" };
     }),
 });
 
@@ -94,6 +107,8 @@ describe("setting up CI", () => {
       defaultBranch: "main",
       readable: true,
       files: [{ path: ".github/workflows/ci.yml", text: CI_YML }],
+      canOpenPullRequest: false,
+      pullRequestBlocked: "permission",
     });
   });
 
@@ -182,5 +197,66 @@ describe("filling the cache now", () => {
       repository: "acme500/site",
     });
     expect(byMember.status).toBe(403);
+  });
+});
+
+const PULL_REQUEST_GRANTS = {
+  actions: "write",
+  contents: "write",
+  workflows: "write",
+  pull_requests: "write",
+  metadata: "read",
+};
+const openPullRequest = (user: ReturnType<typeof api>) =>
+  user("POST", "/api/tenants/500/github/setup-pull-request", { repository: "acme500/site" });
+
+describe("opening the setup pull request", () => {
+  it("is offered to an admin once the App may write workflows and pull requests", async () => {
+    const granted = github.permissions;
+    github.permissions = PULL_REQUEST_GRANTS;
+    try {
+      expect((await alice("GET", workflows("acme500/site"))).body).toEqual(
+        expect.objectContaining({ canOpenPullRequest: true, pullRequestBlocked: null }),
+      );
+      expect((await bob("GET", workflows("acme500/site"))).body).toEqual(
+        expect.objectContaining({ canOpenPullRequest: false, pullRequestBlocked: "role" }),
+      );
+    } finally {
+      github.permissions = granted;
+    }
+  });
+
+  it("commits the plan the server made, on a new branch, and opens the pull request", async () => {
+    const granted = github.permissions;
+    github.permissions = PULL_REQUEST_GRANTS;
+    github.drafts = [];
+    try {
+      const response = await openPullRequest(alice);
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual(
+        expect.objectContaining({ number: 42, url: "https://github.com/acme500/site/pull/42" }),
+      );
+      const draft = github.drafts[0]!;
+      expect(draft.base).toBe("main");
+      expect(draft.branch).toMatch(/^warmbuild\/set-up-/);
+      expect(draft.files.map((file) => [file.path, file.sha])).toEqual([
+        [".github/workflows/ci.yml", "b10b"],
+      ]);
+      expect(draft.files[0]!.text).toContain("id-token: write");
+      expect(draft.body).toContain("only reads the cache");
+    } finally {
+      github.permissions = granted;
+    }
+  });
+
+  it("is refused without the permissions, and to a member", async () => {
+    expect((await openPullRequest(alice)).status).toBe(403);
+    const granted = github.permissions;
+    github.permissions = PULL_REQUEST_GRANTS;
+    try {
+      expect((await openPullRequest(bob)).status).toBe(403);
+    } finally {
+      github.permissions = granted;
+    }
   });
 });

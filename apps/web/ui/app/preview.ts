@@ -343,6 +343,9 @@ const client = {
         defaultBranch: query.repository === REPO ? "main" : "develop",
         readable: query.repository === REPO,
         files: query.repository === REPO ? previewWorkflows : [],
+        // The public repository's App may open pull requests; a member may not.
+        canOpenPullRequest: query.repository === REPO && scenario !== "member",
+        pullRequestBlocked: scenario === "member" ? "role" : query.repository === REPO ? null : "permission",
       })),
     // The public repository's App may start workflows; the private one's lacks the Actions permission.
     cacheFill: ({ query }: { query: { repository: string } }) =>
@@ -354,6 +357,7 @@ const client = {
         workflows: [{ name: "iOS", path: ".github/workflows/ios.yml" }],
       })),
     fillCache: () => answer(() => ({ started: [{ name: "iOS", path: ".github/workflows/ios.yml" }], withoutTrigger: [] }), 900),
+    openSetupPullRequest: () => answer(() => ({ number: 1207, url: `https://github.com/${REPO}/pull/1207`, branch: "warmbuild/set-up-mhx2k1" }), 1200),
     crash: () => answer(() => ({ repository: REPO, reportId: 1036, index: 0, job: { ...latest.job, runId: "9000036", ref: "refs/pull/1190/merge", pr: 1190 }, crash })),
   },
   admin: {

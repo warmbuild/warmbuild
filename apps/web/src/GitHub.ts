@@ -121,6 +121,23 @@ export interface WorkflowFile {
   // From the repository root: `.github/workflows/ios.yml`.
   readonly path: string;
   readonly text: string;
+  // The blob's id, which GitHub asks for to replace the file.
+  readonly sha?: string | undefined;
+}
+
+// A pull request the App opens: the files replaced on a new branch from `base`, in one commit
+// each.
+export interface PullRequestDraft {
+  readonly base: string;
+  readonly branch: string;
+  readonly title: string;
+  readonly body: string;
+  readonly files: ReadonlyArray<{ readonly path: string; readonly text: string; readonly sha: string }>;
+}
+
+export interface OpenedPullRequest {
+  readonly number: number;
+  readonly url: string;
 }
 
 // A workflow as GitHub Actions knows it: `name` is its `name:`, or its path when it has none.
@@ -150,6 +167,7 @@ const RepositoryJson = Schema.Struct({
 });
 const InstallationRepositoriesJson = Schema.Struct({ repositories: Schema.Array(RepositoryJson) });
 const DirectoryEntryJson = Schema.Struct({
+  sha: Schema.String,
   type: Schema.String,
   name: Schema.String,
   path: Schema.String,
@@ -166,6 +184,20 @@ const ActionsWorkflowsJson = Schema.Struct({
 // ones that run the Action.
 const WORKFLOWS_PER_PAGE = 100;
 const fileNameOf = (path: string) => path.split("/").at(-1) ?? path;
+const RefJson = Schema.Struct({ object: Schema.Struct({ sha: Schema.String }) });
+const PullJson = Schema.Struct({ number: Schema.Number, html_url: Schema.String });
+
+// The Contents API takes file contents as base64 of their UTF-8 bytes.
+const base64Of = (text: string) => {
+  const bytes = new TextEncoder().encode(text);
+  const chars = Array.from(bytes, (byte) => String.fromCharCode(byte));
+  return btoa(chars.join(""));
+};
+
+const failUnlessOk = async (response: Response, what: string) => {
+  if (response.ok) return response;
+  throw new Error(`GitHub ${what} ${response.status}`);
+};
 
 const repositoryView = (json: typeof RepositoryJson.Type): AppRepository => ({
   fullName: json.full_name,
@@ -214,6 +246,13 @@ export class GitHubApp extends Context.Service<
       installationId: string,
       repository: string,
     ) => Effect.Effect<ReadonlyArray<ActionsWorkflow> | undefined, GitHubError>;
+    // Commits the files to a new branch and opens a pull request into `base` (the Contents,
+    // Workflows and Pull requests write permissions).
+    readonly openPullRequest: (
+      installationId: string,
+      repository: string,
+      draft: PullRequestDraft,
+    ) => Effect.Effect<OpenedPullRequest, GitHubError>;
     // Starts a workflow on a branch (the Actions write permission).
     readonly dispatchWorkflow: (
       installationId: string,
@@ -242,6 +281,22 @@ export class GitHubApp extends Context.Service<
         headers: { ...githubHeaders(await tokenFor(installationId)), "content-type": "application/json" },
         body: JSON.stringify(body),
       });
+    const send = async (installationId: string, method: "PUT" | "POST", path: string, body: unknown) =>
+      fetch(`https://api.github.com${path}`, {
+        method,
+        headers: { ...githubHeaders(await tokenFor(installationId)), "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const createBranch = async (installationId: string, repository: string, draft: PullRequestDraft) => {
+      const base = await failUnlessOk(await request(installationId, `/repos/${encodePath(repository)}/git/ref/heads/${encodePath(draft.base)}`), "ref");
+      const sha = Schema.decodeUnknownSync(RefJson)(await base.json()).object.sha;
+      const ref = { ref: `refs/heads/${draft.branch}`, sha };
+      await failUnlessOk(await send(installationId, "POST", `/repos/${encodePath(repository)}/git/refs`, ref), "create branch");
+    };
+    const commitFile = async (installationId: string, repository: string, draft: PullRequestDraft, file: PullRequestDraft["files"][number]) => {
+      const body = { message: draft.title, content: base64Of(file.text), sha: file.sha, branch: draft.branch };
+      await failUnlessOk(await send(installationId, "PUT", `/repos/${encodePath(repository)}/contents/${encodePath(file.path)}`, body), "contents");
+    };
     const appToken = async () => {
       key ??= importAppKey(options.privateKey);
       return appJwt(options.appId, await key);
@@ -253,9 +308,10 @@ export class GitHubApp extends Context.Service<
       if (!response.ok) throw new Error(`GitHub contents ${response.status}`);
       return response.text();
     };
-    const readWorkflow = async (installationId: string, repository: string, path: string, ref: string) => ({
-      path,
-      text: await readRaw(installationId, contentsPath(repository, path, ref)),
+    const readWorkflow = async (installationId: string, repository: string, entry: { path: string; sha: string }, ref: string) => ({
+      path: entry.path,
+      sha: entry.sha,
+      text: await readRaw(installationId, contentsPath(repository, entry.path, ref)),
     });
     return Layer.succeed(GitHubApp, {
       repository: (installationId, repository) =>
@@ -301,7 +357,7 @@ export class GitHubApp extends Context.Service<
           if (!response.ok) throw new Error(`GitHub contents ${response.status}`);
           const entries = Schema.decodeUnknownSync(DirectoryJson)(await response.json());
           const wanted = entries.filter(isWorkflowEntry).slice(0, MAX_WORKFLOW_FILES);
-          return Promise.all(wanted.map((entry) => readWorkflow(installationId, repository, entry.path, ref)));
+          return Promise.all(wanted.map((entry) => readWorkflow(installationId, repository, entry, ref)));
         }),
       permissions: (installationId) =>
         call(async () => {
@@ -320,6 +376,18 @@ export class GitHubApp extends Context.Service<
           return body.workflows
             .filter((workflow) => workflow.state === "active")
             .map((workflow) => ({ name: workflow.name, path: workflow.path }));
+        }),
+      openPullRequest: (installationId, repository, draft) =>
+        call(async () => {
+          await createBranch(installationId, repository, draft);
+          // One after the other: each commit moves the branch the next one goes on.
+          for (const file of draft.files) {
+            await commitFile(installationId, repository, draft, file);
+          }
+          const pull = { title: draft.title, body: draft.body, head: draft.branch, base: draft.base };
+          const response = await failUnlessOk(await send(installationId, "POST", `/repos/${encodePath(repository)}/pulls`, pull), "pulls");
+          const json = Schema.decodeUnknownSync(PullJson)(await response.json());
+          return { number: json.number, url: json.html_url };
         }),
       dispatchWorkflow: (installationId, repository, path, ref) =>
         call(async () => {
@@ -343,5 +411,6 @@ export class GitHubApp extends Context.Service<
     permissions: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
     actionsWorkflows: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
     dispatchWorkflow: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
+    openPullRequest: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
   });
 }

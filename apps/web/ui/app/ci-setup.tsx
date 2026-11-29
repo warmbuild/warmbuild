@@ -1,4 +1,4 @@
-import type { RepositoryWorkflows } from "@warmbuild/api";
+import type { RepositoryWorkflows, SetupPullRequest } from "@warmbuild/api";
 import {
   changes,
   type JobStatus,
@@ -26,16 +26,17 @@ import {
   Text,
   Textarea,
   type Tone,
+  useToast,
 } from "../primitives/index.ts";
 import { call } from "./api.ts";
 import { FillCache } from "./fill-cache.tsx";
 import { Problem, useLoad } from "./hooks.tsx";
 
-// The "Set up CI" tab: Warmbuild reads a repository's workflows (read-only, as the GitHub App)
-// and shows the exact change that adds the Action to each job that builds with Xcode on macOS.
-// The user copies it into GitHub's editor and commits it on a new branch as a pull request, so
-// the App needs no write access. Where the App may not read the files, a pasted workflow gets
-// the same plan, made in this browser.
+// The "Set up CI" tab: Warmbuild reads a repository's workflows (as the GitHub App) and shows the
+// exact change that adds the Action to each job that builds with Xcode on macOS. With the App's
+// Contents, Workflows and Pull requests permissions, an admin has Warmbuild open the pull request;
+// otherwise the user copies the change into GitHub's editor and opens it. Where the App may not
+// read the files, a pasted workflow gets the same plan, made in this browser.
 
 const STATUS: Record<JobStatus, { readonly label: string; readonly tone: Tone }> = {
   add: { label: "Step added", tone: "accent" },
@@ -76,7 +77,7 @@ export function CiSetup({
     <Stack gap={6}>
       <Card
         title="Set up CI"
-        description="Choose a repository. Warmbuild reads its workflows on the default branch and shows the change that adds the Action to every job that builds with Xcode on macOS. You review it, paste it into GitHub's editor, and open the pull request yourself: the GitHub App only reads."
+        description="Choose a repository. Warmbuild reads its workflows on the default branch and shows the change that adds the Action to every job that builds with Xcode on macOS. You review it; Warmbuild opens the pull request, or you paste the change into GitHub's editor."
       >
         {role === "admin" ? (
           <RepositorySelect tenantId={tenantId} value={repository} />
@@ -186,15 +187,24 @@ function RepositoryPlan({
   if (workflows.error) return <Problem error={workflows.error} onRetry={workflows.reload} />;
   if (!workflows.data) return <SkeletonCard rows={4} label="Reading the workflows" />;
   if (!workflows.data.readable) {
-    return <PastedPlan workflows={workflows.data} actionRef={actionRef} />;
+    return <PastedPlan tenantId={tenantId} workflows={workflows.data} actionRef={actionRef} />;
   }
-  return <Plans workflows={workflows.data} files={workflows.data.files} actionRef={actionRef} />;
+  return (
+    <Plans
+      tenantId={tenantId}
+      workflows={workflows.data}
+      files={workflows.data.files}
+      actionRef={actionRef}
+    />
+  );
 }
 
 function PastedPlan({
+  tenantId,
   workflows,
   actionRef,
 }: {
+  readonly tenantId: string;
   readonly workflows: RepositoryWorkflows;
   readonly actionRef: string;
 }) {
@@ -205,7 +215,7 @@ function PastedPlan({
     <Stack gap={6}>
       <Card
         title="Paste the workflow"
-        description="The GitHub App may not read the files of this private repository: it asks only for metadata, organisation members and email addresses. Paste the workflow that runs xcodebuild; the plan is made in this browser and nothing is uploaded."
+        description="The GitHub App may not read the files of this private repository: the account has not granted it the Contents permission. Paste the workflow that runs xcodebuild; the plan is made in this browser and nothing is uploaded."
       >
         <Stack gap={3}>
           <Input
@@ -224,16 +234,20 @@ function PastedPlan({
           />
         </Stack>
       </Card>
-      {files.length > 0 && <Plans workflows={workflows} files={files} actionRef={actionRef} />}
+      {files.length > 0 && (
+        <Plans tenantId={tenantId} workflows={workflows} files={files} actionRef={actionRef} />
+      )}
     </Stack>
   );
 }
 
 function Plans({
+  tenantId,
   workflows,
   files,
   actionRef,
 }: {
+  readonly tenantId: string;
   readonly workflows: RepositoryWorkflows;
   readonly files: ReadonlyArray<WorkflowFile>;
   readonly actionRef: string;
@@ -248,6 +262,9 @@ function Plans({
           <code>{plan.path}</code> is not valid YAML: {plan.error}
         </Callout>
       ))}
+      {workflows.readable && plans.some(changes) && (
+        <OpenPullRequest tenantId={tenantId} workflows={workflows} />
+      )}
       {relevant.length === 0 ? (
         <NoXcodeJob workflows={workflows} files={files} actionRef={actionRef} />
       ) : (
@@ -364,5 +381,95 @@ function JobList({ plan }: { readonly plan: WorkflowPlan }) {
         </Stack>
       ))}
     </Stack>
+  );
+}
+
+const PERMISSIONS_NEEDED = (
+  <>
+    the <b>Contents</b>, <b>Workflows</b> and <b>Pull requests</b> permissions (read and write)
+  </>
+);
+
+interface PullRequestProps {
+  readonly tenantId: string;
+  readonly workflows: RepositoryWorkflows;
+}
+
+function OpenPullRequest({ tenantId, workflows }: PullRequestProps) {
+  if (workflows.canOpenPullRequest) {
+    return <OpenPullRequestCard tenantId={tenantId} workflows={workflows} />;
+  }
+  const why =
+    workflows.pullRequestBlocked === "role" ? (
+      <>An admin of the account can have Warmbuild open this pull request.</>
+    ) : (
+      <>
+        Warmbuild can open this pull request for you once the GitHub App has {PERMISSIONS_NEEDED}.
+      </>
+    );
+  return (
+    <Text size="sm" tone="muted">
+      {why} Until then, commit the change below in GitHub's editor.
+    </Text>
+  );
+}
+
+function OpenPullRequestCard({ tenantId, workflows }: PullRequestProps) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [opened, setOpened] = useState<SetupPullRequest>();
+  const open = async () => {
+    setBusy(true);
+    try {
+      const payload = { repository: workflows.repository };
+      setOpened(
+        await call((c) => c.account.openSetupPullRequest({ params: { tenantId }, payload })),
+      );
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (opened) return <PullRequestOpened workflows={workflows} opened={opened} />;
+  return (
+    <Card
+      title="Open the pull request"
+      description={`Warmbuild commits the change below to a new branch and opens a pull request into ${workflows.defaultBranch}. You review and merge it.`}
+    >
+      <div>
+        <Button variant="primary" disabled={busy} onClick={() => void open()}>
+          <GitHubIcon />
+          Open the pull request
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+function PullRequestOpened({
+  workflows,
+  opened,
+}: {
+  readonly workflows: RepositoryWorkflows;
+  readonly opened: SetupPullRequest;
+}) {
+  return (
+    <Callout tone="success">
+      <Stack gap={2}>
+        <span>
+          Opened{" "}
+          <a href={opened.url} target="_blank" rel="noreferrer">
+            pull request #{opened.number}
+          </a>{" "}
+          from <code>{opened.branch}</code>.
+        </span>
+        <span>
+          Its own run only reads the cache, which is still empty, so its summary shows no hits.
+          After the merge, the push to <code>{workflows.defaultBranch}</code> fills the cache, and
+          the pull requests after it read what it compiled.
+        </span>
+      </Stack>
+    </Callout>
   );
 }

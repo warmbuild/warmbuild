@@ -438,8 +438,22 @@ export const RepositoryWorkflows = Schema.Struct({
   // Contents permission): the dashboard asks for the workflow to be pasted instead.
   readable: Schema.Boolean,
   files: Schema.Array(Schema.Struct({ path: Schema.String, text: Schema.String })),
+  // True when Warmbuild may open the setup pull request itself: the user is an admin of the
+  // account, and the App has the Contents, Workflows and Pull requests permissions (read and
+  // write). Otherwise the dashboard shows the change to commit by hand.
+  canOpenPullRequest: Schema.Boolean,
+  // Why canOpenPullRequest is false, for the dashboard's words.
+  pullRequestBlocked: Schema.NullOr(Schema.Literals(["permission", "role"])),
 });
 export type RepositoryWorkflows = typeof RepositoryWorkflows.Type;
+
+// The pull request Warmbuild opened with the setup change.
+export const SetupPullRequest = Schema.Struct({
+  number: Schema.Number,
+  url: Schema.String,
+  branch: Schema.String,
+});
+export type SetupPullRequest = typeof SetupPullRequest.Type;
 
 // A workflow the dashboard can start on the default branch to fill the cache.
 export const FillWorkflow = Schema.Struct({ name: Schema.String, path: Schema.String });
@@ -571,6 +585,13 @@ export class AccountGroup extends HttpApiGroup.make("account")
       query: { repository: Schema.String },
       success: RepositoryWorkflows,
       error: [NotFound, GitHubUnavailable],
+    }),
+    // Commits the planned change on a new branch and opens the pull request. Admins only.
+    HttpApiEndpoint.post("openSetupPullRequest", "/api/tenants/:tenantId/github/setup-pull-request", {
+      params: TenantParams,
+      payload: Schema.Struct({ repository: Schema.String.check(Schema.isMaxLength(201)) }),
+      success: SetupPullRequest,
+      error: [NotFound, Forbidden, Invalid, GitHubUnavailable],
     }),
     // Whether the dashboard can start the repository's Warmbuild workflows on its default branch.
     HttpApiEndpoint.get("cacheFill", "/api/tenants/:tenantId/github/fill", {
