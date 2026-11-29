@@ -28,6 +28,7 @@ import {
   type Tone,
 } from "../primitives/index.ts";
 import { call } from "./api.ts";
+import { FillCache } from "./fill-cache.tsx";
 import { Problem, useLoad } from "./hooks.tsx";
 
 // The "Set up CI" tab: Warmbuild reads a repository's workflows (read-only, as the GitHub App)
@@ -90,6 +91,14 @@ export function CiSetup({
           repository={repository}
           actionRef={actionRef}
         />
+      )}
+      {repository && (
+        <Card
+          title="Fill the cache"
+          description="Once the Action is on the default branch, a run there writes the cache and every pull request after it reads what it compiled. A push does it; this does it now."
+        >
+          <FillCache key={repository} tenantId={tenantId} repository={repository} />
+        </Card>
       )}
     </Stack>
   );
@@ -302,6 +311,11 @@ function PlanCard({
     >
       <Stack gap={4}>
         <JobList plan={plan} />
+        {plan.notes.map((note) => (
+          <Text key={note} size="sm" tone="muted">
+            {withCode(note)}
+          </Text>
+        ))}
         {changed && (
           <>
             <CodeBlock

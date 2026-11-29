@@ -311,6 +311,16 @@ const client = {
         readable: query.repository === REPO,
         files: query.repository === REPO ? previewWorkflows : [],
       })),
+    // The public repository's App may start workflows; the private one's lacks the Actions permission.
+    cacheFill: ({ query }: { query: { repository: string } }) =>
+      answer(() => ({
+        repository: query.repository,
+        defaultBranch: query.repository === REPO ? "main" : "develop",
+        canDispatch: query.repository === REPO && scenario !== "member",
+        blocked: scenario === "member" ? "role" : query.repository === REPO ? null : "permission",
+        workflows: [{ name: "iOS", path: ".github/workflows/ios.yml" }],
+      })),
+    fillCache: () => answer(() => ({ started: [{ name: "iOS", path: ".github/workflows/ios.yml" }], withoutTrigger: [] }), 900),
     crash: () => answer(() => ({ repository: REPO, reportId: 1036, index: 0, job: { ...latest.job, runId: "9000036", ref: "refs/pull/1190/merge", pr: 1190 }, crash })),
   },
   admin: {

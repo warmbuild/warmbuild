@@ -39,6 +39,9 @@ const fakeApp = Layer.succeed(GitHubApp, {
   loginOf: (_installationId, userId) => (github.down ? Effect.fail(new GitHubError({ message: "503" })) : Effect.succeed(github.logins.get(userId))),
   repositories: () => Effect.succeed([...github.repos.values()]),
   workflowFiles: () => Effect.succeed([]),
+  permissions: () => Effect.succeed({}),
+  actionsWorkflows: () => Effect.succeed(undefined),
+  dispatchWorkflow: () => Effect.succeed("refused"),
 });
 const subjects: Array<SubjectStats> = [];
 const stats = Layer.succeed(UsageStats, {
