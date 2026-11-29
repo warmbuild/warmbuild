@@ -14,6 +14,7 @@ import {
 } from "./files.ts";
 import { SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
 import { isAlive } from "./process-signals.ts";
+import { type ProgramKind, programKind } from "./program.ts";
 import { outputIfSucceeds, runCommand } from "./run-command.ts";
 import {
   failedRequests,
@@ -38,14 +39,21 @@ const MAX_SLOTS_DIR = 90;
 
 const userTag = () => process.getuid?.() ?? "user";
 
-export const devPaths = (home: string) => {
+export const devPaths = (home: string, kind: ProgramKind = programKind) => {
   const socket = join(home, "warmbuild.sock");
   const slots = join(home, "s");
+  const command = join(home, "bin", "warmbuild");
+  const bundle = join(home, "bin", "warmbuild.mjs");
   return {
     home,
     bin: join(home, "bin"),
-    bundle: join(home, "bin", "warmbuild.mjs"),
-    wrapper: join(home, "bin", "warmbuild"),
+    kind,
+    // The installed program the LaunchAgent runs and self-update replaces: the single binary
+    // itself, or the bundle that `command` (a wrapper) runs on node.
+    program: kind === "binary" ? command : bundle,
+    bundle,
+    // What the user calls: the binary, or a wrapper script with an absolute node path.
+    command,
     socket: socket.length < MAX_SOCKET_PATH ? socket : `/tmp/warmbuild-${userTag()}.sock`,
     // One socket per worktree (slot), so the server can count each worktree's hits.
     slots: slots.length < MAX_SLOTS_DIR ? slots : `/tmp/warmbuild-${userTag()}-s`,
@@ -398,41 +406,66 @@ export const stableNode = Effect.fn("stableNode")(function* (node: string) {
   return optTarget === real ? opt : real;
 });
 
-const copyBundle = (source: string, paths: DevPaths) =>
+const copyProgram = (source: string, paths: DevPaths) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
-    const installed = yield* realPathIfPresent(paths.bundle);
-    if (source === resolve(paths.bundle) || source === installed) return;
-    const temporary = `${paths.bundle}.${process.pid}.tmp`;
+    const installed = yield* realPathIfPresent(paths.program);
+    if (source === resolve(paths.program) || source === installed) return;
+    const temporary = `${paths.program}.${process.pid}.tmp`;
     yield* fileSystem.copyFile(source, temporary);
-    yield* fileSystem.rename(temporary, paths.bundle);
+    yield* fileSystem.rename(temporary, paths.program);
   });
 
-// Copies the running bundle to ~/.warmbuild/bin (install.sh puts it there already) and writes a
-// `warmbuild` wrapper with an absolute node path, so the LaunchAgent and Xcode scheme actions do
-// not depend on a shell's PATH.
+// The argv that starts the installed CLI: the binary alone, or node and the bundle.
+export const launcher = (paths: DevPaths, node: string): ReadonlyArray<string> =>
+  paths.kind === "binary" ? [paths.program] : [node, paths.program];
+
+const PROGRAM_MODE = 0o755;
+
+// The single binary is the command itself. A bundle left from a Node.js install goes, so that
+// Homebrew's wrapper (which prefers a newer ~/.warmbuild bundle) does not run a stale one.
+const installBinary = (paths: DevPaths, source: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    yield* copyProgram(source, paths);
+    yield* fileSystem.chmod(paths.program, PROGRAM_MODE);
+    yield* fileSystem.remove(paths.bundle, { force: true });
+    return { launcher: launcher(paths, "") };
+  });
+
+// The bundle, and a `warmbuild` wrapper with an absolute node path, so the LaunchAgent and Xcode
+// scheme actions do not depend on a shell's PATH.
+const installBundle = (paths: DevPaths, source: string, node: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    yield* copyProgram(source, paths);
+    const nodePath = yield* stableNode(node);
+    yield* fileSystem.writeFileString(
+      paths.command,
+      `#!/bin/sh\nexec "${nodePath}" "${paths.program}" "$@"\n`,
+    );
+    yield* fileSystem.chmod(paths.command, PROGRAM_MODE);
+    return { launcher: launcher(paths, nodePath) };
+  });
+
+// Copies the running program to ~/.warmbuild/bin (install.sh puts it there already). `program`
+// is the running binary or bundle; `node` runs a bundle.
 export const install = Effect.fn("install")(function* (
   paths: DevPaths,
-  bundle: string = process.argv[1]!,
+  program: string = paths.kind === "binary" ? process.execPath : process.argv[1]!,
   node: string = process.execPath,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
-  const source = yield* fileSystem.realPath(bundle);
+  const source = yield* fileSystem.realPath(program);
   yield* fileSystem.makeDirectory(paths.bin, { recursive: true });
-  yield* copyBundle(source, paths);
-  const nodePath = yield* stableNode(node);
-  yield* fileSystem.writeFileString(
-    paths.wrapper,
-    `#!/bin/sh\nexec "${nodePath}" "${paths.bundle}" "$@"\n`,
-  );
-  yield* fileSystem.chmod(paths.wrapper, 0o755);
-  return { node: nodePath };
+  if (paths.kind === "binary") return yield* installBinary(paths, source);
+  return yield* installBundle(paths, source, node);
 }, Effect.orDie);
 
-// The installed bundle's hash. The daemon records the one it runs, so `start` after an update
-// (install.sh or a new copy) restarts it on the new version.
-export const bundleHash = Effect.fn("bundleHash")(function* (paths: DevPaths) {
-  const bytes = yield* readBytesIfPresent(paths.bundle);
+// The installed program's hash. The daemon records the one it runs, so `start` after an update
+// (install.sh, self-update or a new copy) restarts it on the new version.
+export const programHash = Effect.fn("programHash")(function* (paths: DevPaths) {
+  const bytes = yield* readBytesIfPresent(paths.program);
   return bytes ? createHash("sha256").update(bytes).digest("hex") : "";
 });
 
@@ -448,8 +481,12 @@ export const writeRunningHash = (paths: DevPaths, hash: string) =>
 const xml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-export const launchAgentPlist = (paths: DevPaths, node: string, write: boolean) => {
-  const args = [node, paths.bundle, "daemon", ...(write ? ["--write"] : [])];
+export const launchAgentPlist = (
+  paths: DevPaths,
+  start: ReadonlyArray<string>,
+  write: boolean,
+) => {
+  const args = [...start, "daemon", ...(write ? ["--write"] : [])];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -699,7 +736,7 @@ export const ownsPidFile = Effect.fn("ownsPidFile")(function* (
 // Whether the installed bundle's daemon is up: the ready signal names a live process running this
 // bundle, which is the one in the pid file.
 export const daemonReady = Effect.fn("daemonReady")(function* (paths: DevPaths, bundle?: string) {
-  const expected = bundle ?? (yield* bundleHash(paths));
+  const expected = bundle ?? (yield* programHash(paths));
   const ready = yield* readReady(paths);
   if (ready === undefined || ready.bundle !== expected) return false;
   if (!(yield* isAlive(ready.pid))) return false;

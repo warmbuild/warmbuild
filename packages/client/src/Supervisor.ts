@@ -1,6 +1,7 @@
 import { Console, Deferred, Duration, Effect } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
+import { selfCommand } from "./program.ts";
 import { stopRequested } from "./process-signals.ts";
 
 // Keeps `serve` running: a crashed server is started again on the same socket and directory, so
@@ -33,12 +34,16 @@ const describeEnding = (ending: Ending) => ("code" in ending ? String(ending.cod
 const signalIn = (error: PlatformError) =>
   /signal: '([A-Z0-9]+)'/.exec(String(error.reason.cause))?.[1] ?? "signal";
 
-const serveCommand = (serveArgs: ReadonlyArray<string>) =>
-  ChildProcess.make(
-    process.execPath,
-    [...process.execArgv, process.argv[1]!, "serve", ...serveArgs],
-    { detached: false, extendEnv: true, stdin: "inherit", stdout: "inherit", stderr: "inherit" },
-  );
+const serveCommand = (serveArgs: ReadonlyArray<string>) => {
+  const serve = selfCommand(["serve", ...serveArgs]);
+  return ChildProcess.make(serve.command, serve.args, {
+    detached: false,
+    extendEnv: true,
+    stdin: "inherit",
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+};
 
 // One run of the server, until it exits or a stop is requested. A stop sends it SIGTERM and waits
 // for it to flush and exit.

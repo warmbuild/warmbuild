@@ -18,7 +18,7 @@ on:
         description: Xcode version to select (e.g. 27.2); empty keeps the runner's default
         required: false
       suite:
-        description: "'e2e' (fill and hit against the dev stage), 'worktrees' (cache keys across checkouts and DerivedData paths on one runner) or 'crash' (an app that crashes in its tests, symbolicated in the CI report)"
+        description: "'e2e' (fill and hit against the dev stage, and the single binary), 'binary' (only the single binary: built, signed, served and installed with install.sh), 'worktrees' (cache keys across checkouts and DerivedData paths on one runner) or 'crash' (an app that crashes in its tests, symbolicated in the CI report)"
         required: false
         default: e2e
 
@@ -37,8 +37,42 @@ env:
   XCODEGEN_SHA256: 4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
 
 jobs:
-  fill:
+  # The binary install.sh downloads, built here as the release script builds it on the owner's Mac.
+  binary:
     if: inputs.suite != 'worktrees' && inputs.suite != 'crash'
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          node-version-file: .node-version
+          cache: true
+          run-install: false
+      - run: vp install --frozen-lockfile
+      - name: Build the arm64 binary
+        run: scripts/build-binary.sh darwin arm64 "$RUNNER_TEMP/binaries"
+      - name: It is signed and serves the cache
+        run: |
+          codesign --verify --verbose "$RUNNER_TEMP/binaries/warmbuild-darwin-arm64"
+          scripts/smoke-binary.sh "$RUNNER_TEMP/binaries/warmbuild-darwin-arm64"
+      - name: install.sh installs it on a PATH without Node.js
+        run: |
+          cd "$RUNNER_TEMP/binaries"
+          python3 -m http.server 8765 --bind 127.0.0.1 > /dev/null 2>&1 &
+          sleep 1
+          home="$RUNNER_TEMP/home"
+          mkdir -p "$home"
+          cd "$home"
+          # The PATH below has no node: the install must not need one.
+          env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin sh -c '! command -v node'
+          env -i HOME="$home" PATH=/usr/bin:/bin:/usr/sbin:/sbin SHELL=/bin/zsh \
+            WARMBUILD_DOWNLOAD_URL=http://127.0.0.1:8765 WARMBUILD_INTERACTIVE=0 \
+            sh "$GITHUB_WORKSPACE/apps/web/ui/public/install.sh"
+          "$home/.warmbuild/bin/warmbuild" --version
+
+  fill:
+    if: inputs.suite != 'worktrees' && inputs.suite != 'crash' && inputs.suite != 'binary'
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 30
     steps:

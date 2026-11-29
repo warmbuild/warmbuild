@@ -41,6 +41,13 @@ if ! grep -q "id=\"v${version//./-}\"" "$changelog"; then
   exit 1
 fi
 
+# install.sh downloads a binary per Mac architecture, signed ad hoc after the injection, which
+# needs macOS's codesign: so the release is made on a Mac.
+if [ "$(uname -s)" != "Darwin" ]; then
+  echo "publish from a Mac: the warmbuild binaries are signed with codesign" >&2
+  exit 1
+fi
+
 pnpm --dir "$root" --filter @warmbuild/client build:action
 # The bundle that ships is the one CI checked: a rebuild that differs from the committed
 # action/client (other dependencies on this machine, a local change) stops here.
@@ -51,6 +58,12 @@ fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+
+# The binaries are built before anything is tagged or pushed, so a failed build publishes nothing.
+binaries=()
+for arch in arm64 x64; do
+  "$root/scripts/build-binary.sh" darwin "$arch" "$work/binaries"
+done
 
 if ! gh repo view "$repo" > /dev/null 2>&1; then
   gh repo create "$repo" --public --description "Warmbuild: remote compilation cache for Xcode on GitHub Actions"
@@ -107,20 +120,27 @@ git tag -f -a "$major" -m "$major → v$version"
 git push --quiet origin HEAD:main "v$version"
 git push --quiet --force origin "refs/tags/$major"
 
-# The installer's download: the single-file CLI and its SHA-256, as release assets.
+# The installer's download: a self-contained binary per Mac architecture, and for Node.js (Homebrew,
+# npx, the self-update of installs from before the binaries) the single-file bundle, each with its
+# SHA-256, as release assets.
 assets="$work/assets"
 mkdir -p "$assets"
+for arch in arm64 x64; do
+  cp "$work/binaries/warmbuild-darwin-$arch.gz" "$work/binaries/warmbuild-darwin-$arch.gz.sha256" "$assets/"
+  binaries+=("$assets/warmbuild-darwin-$arch.gz" "$assets/warmbuild-darwin-$arch.gz.sha256")
+done
 cp action/client/warmbuild.mjs "$assets/warmbuild.mjs"
 (cd "$assets" && shasum -a 256 warmbuild.mjs 2> /dev/null || sha256sum warmbuild.mjs) > "$assets/warmbuild.mjs.sha256.tmp"
 awk '{print $1 "  warmbuild.mjs"}' "$assets/warmbuild.mjs.sha256.tmp" > "$assets/warmbuild.mjs.sha256"
 rm "$assets/warmbuild.mjs.sha256.tmp"
 if gh release view "v$version" --repo "$repo" > /dev/null 2>&1; then
   # Never replaces a published file: installed clients checked their copy against it.
-  gh release upload "v$version" --repo "$repo" "$assets/warmbuild.mjs" "$assets/warmbuild.mjs.sha256"
+  gh release upload "v$version" --repo "$repo" "$assets/warmbuild.mjs" "$assets/warmbuild.mjs.sha256" \
+    "${binaries[@]}"
 else
   gh release create "v$version" --repo "$repo" --verify-tag --title "v$version" \
     --notes "Warmbuild v$version (warmbuild $source_sha). What changed: https://warmbuild.dev/docs/changelog/#v${version//./-}. Install the CLI on a Mac: see install.sh; the Action: warmbuild/action@$major." \
-    "$assets/warmbuild.mjs" "$assets/warmbuild.mjs.sha256"
+    "$assets/warmbuild.mjs" "$assets/warmbuild.mjs.sha256" "${binaries[@]}"
 fi
 sha256="$(awk '{print $1}' "$assets/warmbuild.mjs.sha256")"
 echo "published $repo v$version ($major) at $(git rev-parse HEAD), warmbuild.mjs sha256 $sha256"

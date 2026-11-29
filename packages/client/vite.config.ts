@@ -6,6 +6,19 @@ import { defineConfig } from "vite-plus";
 const path = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const protos = path("./src/protos");
 const dist = path("./dist");
+// `build:binary` bundles the input of the single binary (scripts/build-binary.sh): a Node single
+// executable application runs only CommonJS, and its `require` already loads node's modules.
+const forBinary = process.env.WARMBUILD_BINARY === "1";
+const bundleFormat = forBinary
+  ? { outDir: path("./dist-binary"), format: "cjs" as const }
+  : {
+      outDir: dist,
+      format: "esm" as const,
+      // The bundled CommonJS dependencies (grpc-js, protobufjs) call `require`, which ESM lacks.
+      banner: {
+        js: "#!/usr/bin/env node\nimport { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
+      },
+    };
 
 const protoFiles = readdirSync(protos)
   .filter((f) => f.endsWith(".proto"))
@@ -20,8 +33,7 @@ export default defineConfig({
   // `vp pack` bundles the CLI into one ESM file, dist/warmbuild.mjs, that runs on Node 20 and later.
   pack: {
     entry: { warmbuild: path("./src/cli.ts") },
-    outDir: dist,
-    format: "esm",
+    ...bundleFormat,
     platform: "node",
     target: "node20",
     minify: true,
@@ -36,10 +48,6 @@ export default defineConfig({
       __WARMBUILD_PROTOS__: JSON.stringify(
         Object.fromEntries(protoFiles.map((f) => [f, readFileSync(`${protos}/${f}`, "utf8")])),
       ),
-    },
-    // The bundled CommonJS dependencies (grpc-js, protobufjs) call `require`, which ESM lacks.
-    banner: {
-      js: "#!/usr/bin/env node\nimport { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
     },
     copy: [{ from: protos, to: dist }],
     hooks: {

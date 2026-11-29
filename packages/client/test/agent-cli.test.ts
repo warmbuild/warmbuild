@@ -6,7 +6,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { ConfigProvider, Console, Effect, Layer, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import { FetchHttpClient } from "effect/http";
-import { bundleHash, devPaths, writeReady, writeXcconfig } from "../src/Dev.ts";
+import { programHash, devPaths, writeReady, writeXcconfig } from "../src/Dev.ts";
 import { devStatus, devStop, devWait } from "../src/DevCommands.ts";
 import {
   EXIT_ERROR,
@@ -206,7 +206,7 @@ describe("wait", () => {
     return Effect.gen(function* () {
       writeFileSync(paths.pid, String(process.pid));
       yield* writeXcconfig(paths, true);
-      yield* writeReady(paths, { pid: process.pid, bundle: yield* bundleHash(paths) });
+      yield* writeReady(paths, { pid: process.pid, bundle: yield* programHash(paths) });
       const { out, console } = capture();
       const code = yield* devWait(5_000, { pollMs: 20, answers: () => Effect.succeed(true) }).pipe(
         Effect.provideService(Console.Console, console),

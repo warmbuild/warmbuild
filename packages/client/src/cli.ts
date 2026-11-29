@@ -60,6 +60,7 @@ import { defaultRoots } from "./derived-data.ts";
 import { collect } from "./Report.ts";
 import { HISTORY_JOBS, readHistory } from "./report-history.ts";
 import { environmentNotice, type History, markdown } from "./report-summary.ts";
+import { selfCommand } from "./program.ts";
 import { runInTerminal, spawnDetached } from "./run-command.ts";
 import { testsCommand } from "./selection/command.ts";
 import { githubRepository } from "./selection/Git.ts";
@@ -264,8 +265,8 @@ const startCiServer = Effect.fn("startCiServer")(function* (flags: CiServerFlags
   for (const file of [flags.socket, flags.dir, flags.pid, flags.log]) {
     yield* fileSystem.makeDirectory(paths.resolve(file, ".."), { recursive: true });
   }
-  const args = [...process.execArgv, process.argv[1]!, "supervise", ...serveArgs(flags)];
-  yield* spawnDetached(process.execPath, [...args, "--pid", flags.pid], flags.log);
+  const supervisor = selfCommand(["supervise", ...serveArgs(flags), "--pid", flags.pid]);
+  yield* spawnDetached(supervisor.command, supervisor.args, flags.log);
   if (yield* waitForServer(flags.socket, CI_SERVER_START_TIMEOUT)) return;
   yield* Console.error(`warmbuild: the server did not start in time; see ${flags.log}`);
   yield* setExitCode(EXIT_TIMEOUT);
