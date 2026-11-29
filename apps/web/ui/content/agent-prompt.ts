@@ -24,33 +24,3 @@ If a warmbuild command fails, \`warmbuild stop\` turns it off and builds run as 
 
 /** The whole prompt, as copied and as served at /prompt.txt. */
 export const agentPrompt = () => `${PROMPT_TITLE}\n\n${PROMPT_BODY}\n`;
-
-/** What the tab shows under the title before it is expanded: the start of the body. */
-export const promptPreview = () => PROMPT_BODY;
-
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-
-/** The install box's copy icon, as on the other tabs. */
-const COPY_ICON =
-  '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" ' +
-  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5V3.25c0-' +
-  ".97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 " +
-  "5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-" +
-  '1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg>';
-
-/**
- * The hero's Prompt tab: the title, the body fading out after two lines, and a row with "View
- * full prompt" (a link to /prompt.txt that prompt-view.ts turns into an inline toggle) and "Copy
- * prompt", which copies the whole text.
- */
-export const promptPanelHtml = () =>
-  `<div class="install-panel prompt-panel" id="install-prompt" role="tabpanel" ` +
-  `aria-labelledby="install-tab-prompt" hidden>` +
-  `<div class="prompt-text" id="prompt-text" tabindex="0">` +
-  `<p class="prompt-title">${escapeHtml(PROMPT_TITLE)}</p>` +
-  `<p class="prompt-body">${escapeHtml(promptPreview())}</p></div>` +
-  `<div class="prompt-foot">` +
-  `<a class="prompt-view" href="${PROMPT_PATH}" aria-controls="prompt-text">View full prompt</a>` +
-  `<button type="button" class="btn prompt-copy" data-variant="ghost" data-size="sm" ` +
-  `data-copy="${escapeHtml(agentPrompt())}" aria-label="Copy prompt">${COPY_ICON}` +
-  `<span aria-hidden="true">Copy prompt</span></button></div></div>`;

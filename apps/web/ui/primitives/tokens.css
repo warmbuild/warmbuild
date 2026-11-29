@@ -1,34 +1,25 @@
-/* Warmbuild design tokens and base styles, shared by the landing page and the dashboard.
-   Neutral gray scale in ten steps, one accent (ember), semantic colours, a 4px spacing scale,
-   6-8px radii and hairline borders. Light by default, dark by system preference or data-theme. */
-@import "@fontsource-variable/geist/wght.css";
+/* Warmbuild design tokens and base styles, shared by the landing page, the docs and the dashboard.
+   A warm gray scale in ten steps (paper in light, soot in dark), one accent (ember), semantic
+   colours, a 4px spacing scale, 6-8px radii and hairline borders. Light or dark by system
+   preference or data-theme. Text is Instrument Sans, as on the landing page; code is Geist Mono. */
+@import "../landing/fonts.css";
 @import "@fontsource-variable/geist-mono/wght.css";
-
-@font-face {
-  /* Metric-matched fallback so the swap to Geist does not shift the layout. */
-  font-family: "Geist Fallback";
-  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Helvetica");
-  ascent-override: 92%;
-  descent-override: 27%;
-  line-gap-override: 0%;
-  size-adjust: 105%;
-}
 
 :root {
   color-scheme: light;
-  --gray-1: #fcfcfc;
-  --gray-2: #f7f7f7;
-  --gray-3: #f0f0f0;
-  --gray-4: #e8e8e8;
-  --gray-5: #e0e0e0;
-  --gray-6: #c7c7c7;
-  --gray-7: #a3a3a3;
-  --gray-8: #6b6b6b;
-  --gray-9: #5c5c5c;
-  --gray-10: #171717;
+  --gray-1: #fdfbf8;
+  --gray-2: #f8f4ef;
+  --gray-3: #f1ebe4;
+  --gray-4: #e9e2d9;
+  --gray-5: #e0d7cc;
+  --gray-6: #c8bcae;
+  --gray-7: #a49686;
+  --gray-8: #6f6257;
+  --gray-9: #5a4e44;
+  --gray-10: #1c1714;
 
-  --bg: #fafafa;
-  --surface: #ffffff;
+  --bg: #faf7f3;
+  --surface: #fffdfa;
   --surface-2: var(--gray-2);
   --hover: var(--gray-3);
   --border: var(--gray-5);
@@ -38,9 +29,9 @@
   --text-3: var(--gray-8);
   --inverse: #ffffff;
 
-  --accent: #ea580c;
-  --accent-text: #c2410c;
-  --accent-soft: #fff1e8;
+  --accent: #e2470d;
+  --accent-text: #b8380a;
+  --accent-soft: #fdeee4;
   /* Warmth: ember is work that came from the cache, gray is work that compiled. */
   --warm: var(--accent);
   --warm-text: var(--accent-text);
@@ -63,7 +54,7 @@
   --k-waiting: #6250d6;
   --k-other: #a3a3a3;
 
-  --sans: "Geist Variable", "Geist Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sans: "Instrument Text", "Instrument Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --s-1: 4px;
@@ -97,22 +88,22 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --gray-1: #0f0f0f;
-    --gray-2: #161616;
-    --gray-3: #1d1d1d;
-    --gray-4: #242424;
-    --gray-5: #2e2e2e;
-    --gray-6: #404040;
-    --gray-7: #5c5c5c;
-    --gray-8: #8f8f8f;
-    --gray-9: #a8a8a8;
-    --gray-10: #ededed;
-    --bg: #0a0a0a;
-    --surface: #0f0f0f;
-    --inverse: #0a0a0a;
-    --accent: #f97316;
-    --accent-text: #fb923c;
-    --accent-soft: #2a160a;
+    --gray-1: #12100e;
+    --gray-2: #171412;
+    --gray-3: #1e1a17;
+    --gray-4: #25201c;
+    --gray-5: #2f2924;
+    --gray-6: #433a33;
+    --gray-7: #5f554c;
+    --gray-8: #938779;
+    --gray-9: #b3a99f;
+    --gray-10: #f5f1ec;
+    --bg: #0b0908;
+    --surface: #12100e;
+    --inverse: #0b0908;
+    --accent: #ff5b1f;
+    --accent-text: #ff8a4c;
+    --accent-soft: #2a140b;
     --cold: var(--gray-7);
     --success: #4ade80;
     --success-soft: #0c2416;
@@ -133,22 +124,22 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --gray-1: #0f0f0f;
-  --gray-2: #161616;
-  --gray-3: #1d1d1d;
-  --gray-4: #242424;
-  --gray-5: #2e2e2e;
-  --gray-6: #404040;
-  --gray-7: #5c5c5c;
-  --gray-8: #8f8f8f;
-  --gray-9: #a8a8a8;
-  --gray-10: #ededed;
-  --bg: #0a0a0a;
-  --surface: #0f0f0f;
-  --inverse: #0a0a0a;
-  --accent: #f97316;
-  --accent-text: #fb923c;
-  --accent-soft: #2a160a;
+  --gray-1: #12100e;
+  --gray-2: #171412;
+  --gray-3: #1e1a17;
+  --gray-4: #25201c;
+  --gray-5: #2f2924;
+  --gray-6: #433a33;
+  --gray-7: #5f554c;
+  --gray-8: #938779;
+  --gray-9: #b3a99f;
+  --gray-10: #f5f1ec;
+  --bg: #0b0908;
+  --surface: #12100e;
+  --inverse: #0b0908;
+  --accent: #ff5b1f;
+  --accent-text: #ff8a4c;
+  --accent-soft: #2a140b;
   --cold: var(--gray-7);
   --success: #4ade80;
   --success-soft: #0c2416;
@@ -189,6 +180,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: absolute; left: var(--s-4); top: -48px; z-index: 50; padding: var(--s-2) var(--s-3); background: var(--text); color: var(--inverse); border-radius: var(--r-sm); font-weight: 500; text-decoration: none; }
 .skip:focus { top: var(--s-3); }
+/* The flame mark (content/flame-mark.ts): squares by heat, from the red rim to the white-hot core. */
+.flame { overflow: visible; }
+.flame .h0 { fill: transparent; }
+.flame .h1 { fill: #d23a0c; }
+.flame .h2 { fill: #ff6a1f; }
+.flame .h3 { fill: #ffab45; }
+.flame .h4 { fill: #fff1c9; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }

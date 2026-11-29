@@ -1,11 +1,13 @@
 /* App shell: a 56px header with the logo and account controls, then a centred page column. */
-.shell-bar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: saturate(1.4) blur(8px); border-bottom: 1px solid var(--border); }
+/* Glass over the page, with the ember hairline the landing page's header carries. */
+.shell-bar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: saturate(1.4) blur(20px); backdrop-filter: saturate(1.4) blur(20px); border-bottom: 1px solid var(--border); }
+.shell-bar::before { content: ""; position: absolute; left: 20%; right: 20%; top: 0; height: 1px; background: linear-gradient(90deg, transparent, #ff7a33, #ffc067, #ff7a33, transparent); opacity: 0.7; }
 .shell-bar-in, .shell-main { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 var(--s-6); }
 .shell-bar-in { display: flex; align-items: center; gap: var(--s-3); height: 56px; }
 .shell-main { padding-top: var(--s-8); padding-bottom: var(--s-16); }
 .shell-sep { width: 1px; height: 20px; background: var(--border-strong); transform: rotate(18deg); flex-shrink: 0; }
 .logo { display: inline-flex; align-items: center; gap: var(--s-2); font-weight: 600; font-size: var(--t-lg); letter-spacing: -0.02em; text-decoration: none; color: var(--text); flex-shrink: 0; }
-.logo svg { width: 22px; height: 22px; color: var(--accent); }
+.logo svg { width: 20px; height: 22px; filter: drop-shadow(0 0 6px rgb(255 110 40 / 0.45)); }
 .shell-nav { flex: 0 1 220px; min-width: 0; }
 .page-head { display: flex; align-items: flex-end; gap: var(--s-4); flex-wrap: wrap; margin-bottom: var(--s-6); }
 .page-head-main { flex: 1 1 320px; min-width: 0; display: grid; gap: var(--s-2); }

@@ -1,12 +1,10 @@
 // The text that agents and crawlers read: Markdown twins, head tags, robots and llms.txt.
 import { describe, expect, it } from "vitest";
-import {
-  BENCHMARKS,
-  benchmarksHtml,
-  benchmarksText,
-  heroProofHtml,
-} from "../ui/content/benchmarks.ts";
-import { llmsFullTxt, llmsTxt, sitemapXml } from "../ui/content/landing.ts";
+import { BENCHMARKS, benchmarksText } from "../ui/content/benchmarks.ts";
+import { llmsFullTxt, llmsTxt, renderLanding, sitemapXml } from "../ui/content/landing.ts";
+import { raceHtml } from "../ui/content/race.ts";
+import { scoreboardHtml } from "../ui/content/scoreboard.ts";
+import landing from "../ui/index.html?raw";
 import { pageMarkdown } from "../ui/content/markdown.ts";
 import { seoHead } from "../ui/content/seo.ts";
 import guide from "../ui/guides/fresh-runner-twice-as-fast/index.html?raw";
@@ -106,15 +104,15 @@ describe("agent files", () => {
   });
 
   it("publishes benchmarks as medians with their range, and says what they leave out", () => {
-    const html = benchmarksHtml();
+    const html = scoreboardHtml();
     const text = benchmarksText();
     for (const bench of BENCHMARKS) {
       const without = `${bench.withoutS.median} s (${bench.withoutS.min}–${bench.withoutS.max})`;
-      expect(html).toContain(`${bench.withoutS.median} s`);
+      expect(html).toContain(`>${bench.project}</a>`);
       expect(text).toContain(without);
     }
-    expect(html).toContain("can differ by a factor of two");
     expect(html).toContain("the best case for a cache");
+    expect(html).toContain("not packages, asset catalogs or linking");
     expect(html).toContain("https://github.com/warmbuild/bench");
     expect(`${html}${text}`.toLowerCase()).not.toContain("up to");
   });
@@ -140,12 +138,20 @@ describe("the benchmarks guide", () => {
     expect(guide.toLowerCase()).not.toContain("up to");
   });
 
-  it("puts one range under the hero, from the lowest to the highest card figure", () => {
-    const proof = heroProofHtml();
+  it("puts one range on the landing page, from the lowest to the highest figure", () => {
+    const page = renderLanding(landing);
+    const keysStart = page.indexOf('<ul class="keys"');
+    const keys = page.slice(keysStart, page.indexOf("</ul>", keysStart));
     const figures = BENCHMARKS.map((bench) => bench.speedup.median.toFixed(1)).toSorted();
-    expect(proof).toContain(`${figures[0]}–${figures.at(-1)}×`);
-    expect(proof).toContain('href="#benchmarks"');
-    for (const bench of BENCHMARKS) expect(proof).not.toContain(bench.project);
-    expect(proof.toLowerCase()).not.toContain("up to");
+    expect(keys).toContain(`>${figures[0]}–${figures.at(-1)}×</b>`);
+    expect(keys.toLowerCase()).not.toContain("up to");
+  });
+
+  it("races IceCubes on its measured medians", () => {
+    const html = raceHtml();
+    const iceCubes = BENCHMARKS.find((bench) => bench.project === "IceCubes")!;
+    expect(html).toContain(`data-seconds="${iceCubes.withoutS.median}"`);
+    expect(html).toContain(`data-seconds="${iceCubes.cachedS.median}"`);
+    expect(html).toContain(`${iceCubes.speedup.median.toFixed(1)}× faster`);
   });
 });

@@ -20,3 +20,8 @@ declare namespace Cloudflare {
     mainModule: typeof import("../src/worker.ts");
   }
 }
+
+declare module "*.svg?raw" {
+  const source: string;
+  export default source;
+}
