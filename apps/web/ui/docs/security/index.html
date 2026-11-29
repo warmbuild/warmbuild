@@ -24,6 +24,7 @@
           <p class="label">Reference</p>
           <h1 id="page-title">Security and write rules</h1>
         </header>
+        <!--glance:security-->
         <section id="security" aria-labelledby="security-title">
           <h2 id="security-title">Security and privacy</h2>
           <ul>
@@ -38,11 +39,13 @@
         <section id="rules" aria-labelledby="rules-title">
           <h2 id="rules-title">Write rules</h2>
           <p>
-            A CI run writes to the cache when a rule matches its repository and ref; every other run only reads. With no
-            rules, each repository’s default branch writes. Pull requests and Macs never write. Account admins edit the
-            rules on the dashboard’s <em>Write rules</em> tab: <code>@default</code> is the repository’s default branch and
-            <code>*</code> matches anything, e.g. <code>owner/app</code> on <code>refs/heads/release/*</code>.
+            A CI run writes to the cache when a rule matches its repository and ref; every other run only reads.
           </p>
+          <ul>
+            <li><b>Default:</b> with no rules, each repository’s default branch writes.</li>
+            <li><b>Never write:</b> pull requests and Macs.</li>
+            <li><b>Editing:</b> account admins edit the rules on the dashboard’s <em>Write rules</em> tab. <code>@default</code> is the repository’s default branch and <code>*</code> matches anything, e.g. <code>owner/app</code> on <code>refs/heads/release/*</code>.</li>
+          </ul>
         </section>
 
         <!--docs-pager:security-->

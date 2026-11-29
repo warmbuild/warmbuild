@@ -3,6 +3,7 @@
 import { MACOS_PRICES } from "@warmbuild/api/ci-checkup";
 import { footer, icons, topbar } from "./chrome.ts";
 import { docsPager, docsToc } from "./docs-pages.ts";
+import { GLANCES, type Glance, type GlanceStep } from "./glance.ts";
 import { ACTION_VERSION, MCP_URL, SETUP, SITE, SUPPORT_EMAIL, type SetupBlock } from "./setup.ts";
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -42,31 +43,67 @@ export const codeBlock = (code: string, name: string, added: ReadonlyArray<numbe
 const title = (b: SetupBlock, heading: "h2" | "h3" | "none") =>
   heading === "none" ? "" : `<${heading} class="setup-title">${esc(b.title)}</${heading}>`;
 
-const block = (b: SetupBlock, heading: "h2" | "h3" | "none") =>
+// "none" leaves the intro out, on a docs page whose glance block already says it (glance.ts).
+const intro = (b: SetupBlock, shown: boolean) =>
+  shown ? `<p class="text" data-size="md" data-tone="muted">${inline(b.intro)}</p>` : "";
+
+const block = (b: SetupBlock, heading: "h2" | "h3" | "none", withIntro = true) =>
   `<div class="setup-item" id="${b.id}">` +
   `<div class="setup-text">${title(b, heading)}` +
-  `<p class="text" data-size="md" data-tone="muted">${inline(b.intro)}</p>` +
+  intro(b, withIntro) +
   `<ul class="setup-notes">${b.notes.map((n) => `<li class="text" data-size="sm">${inline(n)}</li>`).join("")}</ul></div>` +
   codeBlock(b.code, b.file, b.added, `Copy: ${b.title}`) +
   `</div>`;
 
-const setupBlock = (id: string, untitled: boolean) => {
+/** The flags after a docs marker's id: `:untitled` drops the title, `:no-intro` the intro. */
+const setupBlock = (id: string, flags: string) => {
   const found = SETUP.find((b) => b.id === id);
   if (!found) throw new Error(`no setup block "${id}"`);
-  return block(found, untitled ? "none" : "h2");
+  const names = flags.split(":");
+  const heading = names.includes("untitled") ? "none" : "h2";
+  return block(found, heading, !names.includes("no-intro"));
+};
+
+const glanceCode = (step: GlanceStep) => {
+  if (!step.code) return "";
+  return codeBlock(step.code.code, step.code.name, [], `Copy: ${step.code.name}`);
+};
+
+const glanceStep = (step: GlanceStep) => `<li><p>${inline(step.text)}</p>${glanceCode(step)}</li>`;
+
+const glanceFigure = (glance: Glance) =>
+  glance.figure
+    ? `<p class="glance-figure"><b>${esc(glance.figure.value)}</b> ` +
+      `<span>${inline(glance.figure.text)}</span></p>`
+    : "";
+
+/** The block under a docs page's title: what you do, then what you get (content/glance.ts). */
+export const glanceHtml = (slug: string) => {
+  const glance = GLANCES[slug];
+  if (!glance) throw new Error(`no glance for the docs page "${slug}"`);
+  return (
+    `<section class="glance" aria-label="At a glance">` +
+    `<div class="glance-do"><p class="glance-label"><b>What you do</b></p>` +
+    `<ol class="glance-steps">${glance.steps.map(glanceStep).join("")}</ol></div>` +
+    `<div class="glance-get"><p class="glance-label"><b>What you get</b></p>` +
+    `${glanceFigure(glance)}<p class="glance-outcome">${inline(glance.outcome)}</p></div>` +
+    `</section>`
+  );
 };
 
 /**
  * Replaces `<!--setup-->` (every block, h3 titles), `<!--setup:docs:ID-->` (one block, h2 title;
- * `:untitled` without one), the docs sidebar and pager, and the shared chrome.
+ * `:untitled` without one, `:no-intro` without its intro), `<!--glance:SLUG-->`, the docs sidebar
+ * and pager, and the shared chrome.
  */
 export const renderSetup = (html: string) =>
   html
     .replace(/<!--topbar:([^>]*?)-->/, (_, path: string) => topbar(path))
     .replace(/<!--docs-toc:([\w-]*)-->/, (_, slug: string) => docsToc(slug))
     .replace(/<!--docs-pager:([\w-]*)-->/, (_, slug: string) => docsPager(slug))
-    .replace(/<!--setup:docs:([\w-]+)(:untitled)?-->/g, (_, id: string, untitled?: string) =>
-      setupBlock(id, untitled !== undefined),
+    .replace(/<!--glance:([\w-]*)-->/, (_, slug: string) => glanceHtml(slug))
+    .replace(/<!--setup:docs:([\w-]+)((?::[\w-]+)*)-->/g, (_, id: string, flags: string) =>
+      setupBlock(id, flags),
     )
     .replace("<!--footer-->", footer())
     .replace("<!--icons-->", icons())

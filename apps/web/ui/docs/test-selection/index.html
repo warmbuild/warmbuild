@@ -24,17 +24,15 @@
           <p class="label">Features</p>
           <h1 id="page-title">Test selection</h1>
         </header>
+        <!--glance:test-selection-->
         <section id="selection" aria-labelledby="page-title">
-          <p>
-            With <code>select-tests: true</code>, pull requests run only the tests their change can reach. Pushes to the
-            default branch run everything, so a test that selection skipped and that would have failed is found one push
-            later; the dashboard counts those misses and names the pull request.
-          </p>
           <ul>
-            <li>The Action exports the arguments in <code>$WARMBUILD_ONLY_TESTING</code>; pass them to <code>xcodebuild test</code>. Empty means run everything.</li>
-            <li>Changes to the project, a package manifest, resources or many files at once run everything.</li>
-            <li><code>select-tests-always</code> lists tests to run on every pull request; <code>select-tests-ignore</code> lists paths that never affect tests.</li>
-            <li>On a Mac, <code>xcodebuild test … $(warmbuild tests --changed)</code> does the same for your local diff.</li>
+            <li><b>Turn it on:</b> <code>select-tests: true</code> on the Action. Pull requests then run only the tests their change can reach.</li>
+            <li><b>Run them:</b> the Action exports the arguments in <code>$WARMBUILD_ONLY_TESTING</code>; pass them to <code>xcodebuild test</code>. Empty means run everything.</li>
+            <li><b>Pushes run everything:</b> pushes to the default branch run every test, so a test that selection skipped and that would have failed is found one push later. The dashboard counts those misses and names the pull request.</li>
+            <li><b>When it runs everything:</b> changes to the project, a package manifest, resources or many files at once.</li>
+            <li><b>Tuning:</b> <code>select-tests-always</code> lists tests to run on every pull request; <code>select-tests-ignore</code> lists paths that never affect tests.</li>
+            <li><b>On a Mac:</b> <code>xcodebuild test … $(warmbuild tests --changed)</code> does the same for your local diff.</li>
           </ul>
         </section>
 

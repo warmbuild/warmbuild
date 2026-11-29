@@ -25,32 +25,33 @@
           <h1 id="docs-title">Set up Warmbuild</h1>
           <p class="lead">
             A remote compilation cache for Xcode 26 and 27: GitHub Actions and your Macs share what
-            earlier builds compiled. Each part works on its own; start with CI.
+            earlier builds compiled. Each part works on its own.
           </p>
-          <nav class="docs-cards" aria-label="Start here">
-            <a href="/docs/ci/"><b>CI: the GitHub Action</b><span>One step before xcodebuild. No secret to paste.</span></a>
-            <a href="/docs/mac/"><b>Mac: the CLI</b><span>One install command; local builds read what CI compiled.</span></a>
-            <a href="/docs/test-selection/"><b>Test selection</b><span>Pull requests run the tests their change reaches.</span></a>
-            <a href="/docs/ci-report/"><b>The CI report</b><span>Where each job’s time went, with findings.</span></a>
-          </nav>
         </section>
+        <!--glance:-->
+        <nav class="docs-cards" aria-label="Start here">
+          <a href="/docs/ci/"><b>CI: the GitHub Action</b><span>One step before xcodebuild. No secret to paste.</span></a>
+          <a href="/docs/mac/"><b>Mac: the CLI</b><span>One install command; local builds read what CI compiled.</span></a>
+          <a href="/docs/test-selection/"><b>Test selection</b><span>Pull requests run the tests their change reaches.</span></a>
+          <a href="/docs/ci-report/"><b>The CI report</b><span>Where each job’s time went, with findings.</span></a>
+        </nav>
         <section id="start" aria-labelledby="start-title">
           <h2 id="start-title">Before you start</h2>
           <ul>
-            <li><a href="/auth/github/login?next=%2Fapp%2F">Sign in with GitHub</a> and install the Warmbuild GitHub App on the user or organisation that owns the repositories. It asks for metadata, organisation members and your email address; never for code.</li>
-            <li>New accounts are approved when they install the App. While an account waits for approval, the cache answers “not approved” and builds run as before. Nothing fails.</li>
-            <li>Xcode 26 or later on the runner or Mac. GitHub-hosted <code>macos-26</code> runners have it.</li>
+            <li><b>The GitHub App:</b> <a href="/auth/github/login?next=%2Fapp%2F">sign in with GitHub</a> and install it on the user or organisation that owns the repositories. It asks for metadata, organisation members and your email address; never for code.</li>
+            <li><b>Approval:</b> new accounts are approved when they install the App. Until then the cache answers “not approved” and builds run as before. Nothing fails.</li>
+            <li><b>Xcode 26 or later</b> on the runner or Mac. GitHub-hosted <code>macos-26</code> runners have it.</li>
           </ul>
         </section>
         <section id="how" aria-labelledby="how-title">
           <h2 id="how-title">How it works</h2>
           <ul>
-            <li>Xcode 26’s compilation caching talks to a local service through <code>COMPILATION_CACHE_REMOTE_SERVICE_PATH</code>. Warmbuild’s client is that service: it keeps a local tier on the machine and fetches the rest from Warmbuild in batches.</li>
-            <li>On CI, the Action starts the client and exports <code>XCODE_XCCONFIG_FILE</code>, so every later <code>xcodebuild</code> in the job uses it. An xcconfig the job already set is included, not replaced.</li>
-            <li>On a Mac, <code>warmbuild start</code> runs the client as a LaunchAgent, gives the Xcode app the settings through launchd, and links every worktree of the repository, so a build in any worktree gets CI’s results for the files it has not changed.</li>
-            <li>Next to each cache entry, Warmbuild stores a bundle of the objects it names, so a hit is usually one read instead of one per object.</li>
-            <li>Every object is addressed by the SHA-256 of its contents and checked when it is read. A mismatch is a miss, and Xcode compiles that file itself.</li>
-            <li>An entry is served for 7 days after it was written and everything is deleted after 14, so the cache follows what your branches build now.</li>
+            <li><b>Xcode’s own caching:</b> Xcode 26’s compilation caching talks to a local service through <code>COMPILATION_CACHE_REMOTE_SERVICE_PATH</code>. Warmbuild’s client is that service: it keeps a local tier on the machine and fetches the rest from Warmbuild in batches.</li>
+            <li><b>On CI:</b> the Action starts the client and exports <code>XCODE_XCCONFIG_FILE</code>, so every later <code>xcodebuild</code> in the job uses it. An xcconfig the job already set is included, not replaced.</li>
+            <li><b>On a Mac:</b> <code>warmbuild start</code> runs the client as a LaunchAgent and gives the Xcode app the settings through launchd. It links every worktree of the repository, so a build in any worktree gets CI’s results for the files it has not changed.</li>
+            <li><b>Bundles:</b> next to each cache entry, Warmbuild stores a bundle of the objects it names, so a hit is usually one read instead of one per object.</li>
+            <li><b>Integrity:</b> every object is addressed by the SHA-256 of its contents and checked when it is read. A mismatch is a miss, and Xcode compiles that file itself.</li>
+            <li><b>Retention:</b> an entry is served for 7 days after it was written, and everything is deleted after 14, so the cache follows what your branches build now.</li>
           </ul>
         </section>
 

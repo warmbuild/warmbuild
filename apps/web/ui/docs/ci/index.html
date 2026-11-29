@@ -24,18 +24,22 @@
           <p class="label">Get started</p>
           <h1 id="page-title">CI: the GitHub Action</h1>
         </header>
-        <div class="setup"><!--setup:docs:ci:untitled--></div>
+        <!--glance:ci-->
+        <section>
+          <h2>Details</h2>
+          <div class="setup"><!--setup:docs:ci:untitled:no-intro--></div>
+        </section>
         <section id="badge" aria-labelledby="badge-title">
           <h2 id="badge-title">README badge</h2>
           <p>
-            A public repository can show in its README how much of its build the cache serves: the share of compile
-            tasks served from the cache over the repository’s builds in the last 14 days, such as
+            A public repository can show in its README how much of its build the cache serves, such as
             <em>warmbuild | 94% cached</em>. Replace <code>owner/repo</code> with the repository:
           </p>
 <pre data-code="README.md">
 [![Warmbuild]({{SITE}}/badge/owner/repo.svg)]({{SITE}}/checkup/?repo=owner/repo)
 </pre>
           <ul>
+            <li>The figure is the share of compile tasks served from the cache over the repository’s builds in the last 14 days.</li>
             <li>Only builds whose GitHub OIDC token said the repository is public count. A private repository, or one without builds yet, shows <em>no builds yet</em>, and the badge says nothing more about it.</li>
             <li>The number is at most an hour old. The link opens the repository’s CI checkup.</li>
           </ul>
