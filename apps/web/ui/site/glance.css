@@ -51,6 +51,7 @@
 
 /* The number sits in its own column, so a step's text and command line up under each other. */
 .glance-steps li {
+  max-width: none;
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr);
   column-gap: var(--s-3);
@@ -73,6 +74,7 @@
 }
 
 .prose .glance-steps p {
+  max-width: none;
   grid-column: 2;
   align-self: center;
   color: var(--text);
@@ -81,12 +83,33 @@
 
 /* A command is a one-line terminal strip: the copy button beside the code, no title bar. The
    file name stays in the markup for the Markdown twin and screen readers. */
+/* Inside the panel a strip is a shade of the panel in either theme, not the dark terminal the
+   rest of the docs use: a black slab on the light panel reads as a hole. */
 .prose .glance .code {
   grid-column: 2;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+  align-items: center;
   border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 4%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text);
+}
+
+.prose .glance .code .k,
+.prose .glance .code-bar [data-copy] {
+  color: var(--text-3);
+}
+
+.prose .glance .code .s {
+  color: var(--accent-text);
+}
+
+/* Inline code in a step matches the strips: the same shade, so the panel holds one code style. */
+.prose .glance :not(pre) > code {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 6%, var(--surface));
+  color: var(--text);
 }
 
 .prose .glance .code pre {
