@@ -1,4 +1,5 @@
 import type { CiReport, DayStats, Insights, JobRow, Stats as StatsData, Tenant } from "@warmbuild/api";
+import { changeText, clock, speedupOf } from "@warmbuild/api/speedup";
 import { useMemo, useState } from "react";
 import {
   Badge,
@@ -193,6 +194,24 @@ const ciHref = (tenantId: string, repository: string) => `#/t/${tenantId}/ci/${r
 const tests = (j: JobRow) =>
   j.failed > 0 ? <Badge tone="error" dot>{j.failed} failed</Badge> : j.passed > 0 ? <Text as="span" size="sm" tone="muted">{count(j.passed)} passed</Text> : <Text as="span" size="sm" tone="muted">–</Text>;
 
+// A job's time against the same job's runs before the cache (speedup.ts), as two lines.
+function JobTime({ job, earlier }: { readonly job: JobRow; readonly earlier: ReadonlyArray<JobRow> }) {
+  const speedup = speedupOf(job, earlier);
+  if (!speedup) return <>{duration(job.wallMs)}</>;
+  switch (speedup.kind) {
+    case "compared":
+      return <TwoLine top={`${clock(speedup.beforeMs)} → ${clock(speedup.afterMs)}`} bottom={changeText(speedup.beforeMs, speedup.afterMs)} />;
+    case "no-baseline":
+      return <TwoLine top={clock(speedup.afterMs)} bottom="no before yet" />;
+    case "cold":
+      break;
+  }
+  return <TwoLine top={clock(speedup.wallMs)} bottom="before the cache" />;
+}
+
+// The jobs the dashboard shows, each with the jobs before it (the list is newest first).
+const SHOWN_JOBS = 6;
+
 function LatestJobs({ repository, tenantId, insights, error, onRetry }: {
   readonly repository: string;
   readonly tenantId: string;
@@ -214,7 +233,7 @@ function LatestJobs({ repository, tenantId, insights, error, onRetry }: {
         ) : (
           <Table
             caption={`Latest CI jobs in ${repository}`}
-            rows={insights.jobs.slice(0, 6)}
+            rows={insights.jobs.slice(0, SHOWN_JOBS)}
             rowKey={(j) => j.id}
             columns={[
               {
@@ -228,7 +247,12 @@ function LatestJobs({ repository, tenantId, insights, error, onRetry }: {
                   />
                 ),
               },
-              { key: "time", header: "Time", numeric: true, cell: (j) => duration(j.wallMs) },
+              {
+                key: "time",
+                header: "Before → after",
+                numeric: true,
+                cell: (j) => <JobTime job={j} earlier={insights.jobs.slice(insights.jobs.indexOf(j) + 1)} />,
+              },
               { key: "cache", header: "Cache", numeric: true, cell: (j) => <HitRate hits={j.cacheHits} misses={j.cacheMisses} /> },
               { key: "tests", header: "Tests", shrink: true, hideOnMobile: true, cell: tests },
             ]}
