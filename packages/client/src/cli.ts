@@ -210,6 +210,17 @@ const askYesNo = (question: string) =>
     return /^\s*(y|yes)?\s*$/i.test(answer);
   }).pipe(Effect.orElseSucceed(() => false));
 
+// One of several accounts, by number or name; undefined for an empty or unknown answer.
+const askTenant = (tenants: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const terminal = yield* Terminal.Terminal;
+    const listed = tenants.map((tenant, index) => `  ${index + 1}. ${tenant}`).join("\n");
+    yield* terminal.display(`You have access to several accounts:\n${listed}\nWhich one? `);
+    const answer = (yield* terminal.readLine).trim();
+    const byNumber = tenants[Number(answer) - 1];
+    return byNumber ?? tenants.find((tenant) => tenant === answer);
+  }).pipe(Effect.orElseSucceed(() => undefined));
+
 // ---- serve, supervise, daemon: the server processes
 
 const serveCommand = Command.make(
@@ -595,11 +606,16 @@ const signIn = (flags: {
   readonly write: boolean;
 }) =>
   Effect.gen(function* () {
+    const interactive = process.stdin.isTTY === true && process.stdout.isTTY === true;
+    const terminal = yield* Terminal.Terminal;
+    const chooseTenant = (tenants: ReadonlyArray<string>) =>
+      askTenant(tenants).pipe(Effect.provideService(Terminal.Terminal, terminal));
     yield* login({
       web: flags.web.replace(/\/$/, ""),
       tenant: Option.getOrUndefined(flags.tenant),
       write: flags.write,
       repositories: yield* macRepositories,
+      ...(interactive ? { chooseTenant } : {}),
     });
   }).pipe(Effect.catch((error) => reportFailure(error.message)));
 

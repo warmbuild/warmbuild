@@ -20,6 +20,9 @@ export interface LoginOptions {
   // GitHub repositories (owner/name) this Mac builds: a teammate who is no member of the account
   // gets read access to those GitHub lists them as a collaborator on.
   readonly repositories?: ReadonlyArray<string>;
+  // Picks one of several accounts after the GitHub sign-in, so the code is not entered again;
+  // undefined (no terminal, or no answer) fails with the list to pass as --tenant.
+  readonly chooseTenant?: (tenants: ReadonlyArray<string>) => Effect.Effect<string | undefined>;
 }
 
 const GITHUB = "https://github.com";
@@ -158,8 +161,8 @@ type IssuedToken = LoginAnswer & {
   readonly expiresAt: number;
 };
 
-// The GitHub token for a Warmbuild API token.
-const requestApiToken = (web: string, githubToken: string, options: LoginOptions) =>
+// The GitHub token for a Warmbuild API token: the server's answer, unchanged.
+const postLogin = (web: string, githubToken: string, options: LoginOptions) =>
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
     const request = HttpClientRequest.post(`${web}/api/cli/login`).pipe(
@@ -167,15 +170,32 @@ const requestApiToken = (web: string, githubToken: string, options: LoginOptions
     );
     const response = yield* client.execute(request);
     const answer = yield* decodeJson(response, LoginAnswer);
+    return { answer, status: response.status };
+  });
+
+const severalAccounts = (tenants: ReadonlyArray<string>) =>
+  fail(`you have access to several accounts; pass --tenant with one of: ${tenants.join(", ")}`);
+
+// The account to sign in to when the server lists several: asked once, with the same GitHub
+// token, so the device code is never entered for nothing.
+const pickTenant = (tenants: ReadonlyArray<string>, options: LoginOptions) =>
+  Effect.gen(function* () {
+    if (!options.chooseTenant) return yield* severalAccounts(tenants);
+    const chosen = yield* options.chooseTenant(tenants);
+    if (chosen === undefined || !tenants.includes(chosen)) return yield* severalAccounts(tenants);
+    return chosen;
+  });
+
+const requestApiToken = (web: string, githubToken: string, options: LoginOptions) =>
+  Effect.gen(function* () {
+    let { answer, status } = yield* postLogin(web, githubToken, options);
     if (answer._tag === "ChooseTenant") {
-      const tenants = answer.tenants?.join(", ");
-      return yield* fail(
-        `you have access to several accounts; pass --tenant with one of: ${tenants}`,
-      );
+      const tenant = yield* pickTenant(answer.tenants ?? [], options);
+      ({ answer, status } = yield* postLogin(web, githubToken, { ...options, tenant }));
     }
-    const ok = response.status >= 200 && response.status < 300;
+    const ok = status >= 200 && status < 300;
     if (!ok || !answer.token) {
-      return yield* fail(answer.message ?? `login failed (${response.status})`);
+      return yield* fail(answer.message ?? `login failed (${status})`);
     }
     return answer as IssuedToken;
   });
