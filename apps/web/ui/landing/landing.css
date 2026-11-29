@@ -327,123 +327,38 @@
 
 /* Fire ---------------------------------------------------------------------------------------- */
 
-/* A fire rising from below: tongues that overlap into one blaze over a bed of embers, each
-   pointed at the tip, white-hot at its root and red where it thins out, flickering on its own
-   clock. Blurred and grainy like a film still. */
+/* Tongues of light rising from below, blurred and grainy like a film still. */
 .tongues {
   position: absolute;
   inset: -10% -10% 0;
   display: flex;
   justify-content: center;
   align-items: flex-end;
+  gap: 1.5vw;
   pointer-events: none;
 }
 
-/* The bed the tongues rise from. */
-.tongues::before {
-  content: "";
-  position: absolute;
-  left: 20%;
-  right: 20%;
-  bottom: -6%;
-  height: 26%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, #ff8a2a, #e2470d 55%, transparent);
-  filter: blur(36px);
-  opacity: 0.85;
+.tongues i {
+  width: 9vw;
+  max-width: 130px;
+  height: calc(var(--h) * 1vh);
+  border-radius: 50% 50% 40% 40% / 70% 70% 30% 30%;
+  background: linear-gradient(0deg, #ff3d0e 0%, #ff6a1f 35%, #ffb04a 65%, transparent 100%);
+  filter: blur(28px);
+  opacity: 0.9;
+  transform-origin: 50% 100%;
 }
 
 .tongues i {
-  position: relative;
-  width: 10vw;
-  max-width: 150px;
-  margin: 0 -1.6vw;
-  height: calc(var(--h) * 1vh);
-  border-radius: 50% 50% 46% 46% / 88% 88% 12% 12%;
-  background: linear-gradient(
-    0deg,
-    #ffcf7a 0%,
-    #ff9a35 22%,
-    #ff6a1f 45%,
-    #d23a0c 72%,
-    transparent 100%
-  );
-  filter: blur(20px);
-  opacity: 0.9;
-  transform-origin: 50% 100%;
-  animation:
-    lick var(--d) ease-in-out infinite alternate,
-    flicker calc(var(--d) * 0.37) steps(3) infinite;
-}
-
-/* The white-hot root of each tongue. */
-.tongues i::after {
-  content: "";
-  position: absolute;
-  left: 28%;
-  right: 28%;
-  bottom: 0;
-  height: 32%;
-  border-radius: 50% 50% 40% 40% / 80% 80% 20% 20%;
-  background: #ffd27a;
-  filter: blur(14px);
-  opacity: 0.85;
+  animation: lick var(--d) ease-in-out infinite alternate;
 }
 
 @keyframes lick {
   0% {
-    transform: scale(1, var(--a)) skewX(-6deg) translateX(-6px);
-  }
-  50% {
-    transform: scale(0.92, calc((var(--a) + var(--b)) / 2)) skewX(3deg) translateX(4px);
+    transform: scaleY(var(--a)) skewX(-4deg);
   }
   100% {
-    transform: scale(1.04, var(--b)) skewX(6deg) translateX(-2px);
-  }
-}
-
-@keyframes flicker {
-  0% { opacity: 0.9; }
-  33% { opacity: 0.72; }
-  66% { opacity: 0.95; }
-}
-
-/* Sparks: pixel squares, the mark's own, that rise off the fire and fade. */
-.sparks {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.sparks i {
-  position: absolute;
-  left: var(--x);
-  bottom: 8%;
-  width: var(--s);
-  height: var(--s);
-  border-radius: 1px;
-  background: #ffcf7a;
-  box-shadow: 0 0 6px #ff9a35;
-  opacity: 0;
-  animation: rise-spark var(--t) linear var(--w) infinite;
-}
-
-@keyframes rise-spark {
-  0% {
-    opacity: 0;
-    transform: translate(0, 0);
-  }
-  10% {
-    opacity: 1;
-  }
-  70% {
-    background: #ff6a1f;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--dx), -62vh);
-    background: #d23a0c;
+    transform: scaleY(var(--b)) skewX(5deg);
   }
 }
 
@@ -470,8 +385,7 @@
 .hero-shade {
   position: absolute;
   inset: 0;
-  /* Dark at the sides and the top, open at the bottom, where the fire burns. */
-  background: radial-gradient(80% 75% at 50% 75%, transparent 40%, var(--bg) 92%);
+  background: radial-gradient(70% 60% at 50% 45%, transparent, var(--bg) 85%);
 }
 
 .hero-copy,
@@ -511,9 +425,7 @@
   margin-top: 16px;
   font: 11px var(--mono);
   letter-spacing: 0.02em;
-  color: #e8dfd6;
-  /* Small type over the fire: a soft shadow keeps it readable on the bright tongues. */
-  text-shadow: 0 1px 6px rgb(0 0 0 / 0.7);
+  color: #b5a99d;
 }
 
 /* Section heads ------------------------------------------------------------------------------- */
@@ -2704,8 +2616,7 @@
   }
 
   .tongues i {
-    width: 18vw;
-    margin: 0 -3vw;
+    width: 16vw;
   }
 
   .screen {
@@ -2818,16 +2729,5 @@
   .btn-light,
   .btn-glass {
     transition: none;
-  }
-}
-
-/* Without motion the fire stands still and the sparks stay out. */
-@media (prefers-reduced-motion: reduce) {
-  .tongues i {
-    animation: none;
-  }
-
-  .sparks {
-    display: none;
   }
 }
