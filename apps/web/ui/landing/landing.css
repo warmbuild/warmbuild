@@ -350,7 +350,22 @@
   border-radius: 50%;
   background: radial-gradient(closest-side, #ff8a2a, #e2470d 55%, transparent);
   filter: blur(36px);
-  opacity: 0.85;
+  opacity: 0.6;
+}
+
+/* The live fire (landing/fire.ts): a small canvas stretched over the section's lower part and
+   blurred, so its cells melt into tongues. While it burns, the static tongues step aside. */
+.tongues .fire {
+  position: absolute;
+  left: 14%;
+  bottom: 0;
+  width: 72%;
+  height: 92%;
+  filter: blur(12px);
+}
+
+.tongues[data-live] i {
+  display: none;
 }
 
 .tongues i {
@@ -360,14 +375,7 @@
   margin: 0 -1.6vw;
   height: calc(var(--h) * 1vh);
   border-radius: 50% 50% 46% 46% / 88% 88% 12% 12%;
-  background: linear-gradient(
-    0deg,
-    #ffcf7a 0%,
-    #ff9a35 22%,
-    #ff6a1f 45%,
-    #d23a0c 72%,
-    transparent 100%
-  );
+  background: linear-gradient(0deg, #ffb04a 0%, #ff6a1f 35%, #d23a0c 70%, transparent 100%);
   filter: blur(20px);
   opacity: 0.9;
   transform-origin: 50% 100%;
@@ -385,9 +393,9 @@
   bottom: 0;
   height: 32%;
   border-radius: 50% 50% 40% 40% / 80% 80% 20% 20%;
-  background: #ffd27a;
+  background: #ffb04a;
   filter: blur(14px);
-  opacity: 0.85;
+  opacity: 0.5;
 }
 
 @keyframes lick {

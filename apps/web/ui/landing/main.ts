@@ -3,6 +3,7 @@ import "./landing.css";
 import "../site/site.ts";
 import { track } from "../site/track.ts";
 import { playAgentTerminal } from "./agent-terminal.ts";
+import { lightFires } from "./fire.ts";
 import { burnFlames } from "./flame-burn.ts";
 import { prefersReducedMotion } from "./motion.ts";
 import { fitDesk, playRace } from "./race.ts";
@@ -38,6 +39,7 @@ const race = document.querySelector<HTMLElement>("[data-race]");
 if (race) fitDesk(race);
 if (!prefersReducedMotion()) {
   burnFlames();
+  lightFires();
   if (race) playRace(race);
   const agentTerminal = document.querySelector<HTMLElement>("[data-agent-terminal]");
   if (agentTerminal) playAgentTerminal(agentTerminal);
