@@ -533,10 +533,10 @@
   margin: 0;
   padding: 1.1%;
   border-radius: 24px;
-  background: linear-gradient(#2a2523, #121010);
+  background: #1c1917;
   box-shadow:
     0 0 0 1px rgb(255 255 255 / 0.09),
-    0 40px 90px -40px rgb(255 90 30 / 0.5);
+    0 40px 80px -40px rgb(0 0 0 / 0.8);
 }
 
 .screen-fit {
@@ -555,7 +555,7 @@
   width: 1200px;
   height: 720px;
   transform-origin: 0 0;
-  background: radial-gradient(90% 70% at 50% 115%, #ff7a2e, #a3320b 35%, #3a1408 65%, #140806 90%);
+  background: #1d1a18;
 }
 
 .desk::after {
@@ -576,8 +576,7 @@
   gap: 20px;
   height: 30px;
   padding: 0 16px;
-  background: rgb(20 10 6 / 0.35);
-  backdrop-filter: blur(20px);
+  background: rgb(0 0 0 / 0.25);
   font-size: 13px;
   color: #f4ece4;
 }
@@ -663,9 +662,6 @@
   pointer-events: none;
 }
 
-.tw[data-run="warm"] .tw-top span {
-  color: #ffc38f;
-}
 
 .tw-body {
   padding: 18px 20px 20px;
@@ -673,7 +669,8 @@
   color: #ece5de;
 }
 
-/* The compile tasks: a square each, empty until it is compiled (ember) or downloaded (amber). */
+/* The compile tasks: a square each, empty until it is done. Gray when it was compiled, ember when
+   it came from the cache: the colour says where the work came from, as on the dashboard. */
 .tw-tasks {
   display: grid;
   grid-template-columns: repeat(24, 1fr);
@@ -684,17 +681,15 @@
 .tw-tasks i {
   aspect-ratio: 1;
   border-radius: 3px;
-  background: var(--ember);
+  background: #8c837b;
 }
 
 .tw[data-run="warm"] .tw-tasks i {
-  background: var(--amber);
-  box-shadow: 0 0 8px rgb(255 174 52 / 0.35);
+  background: #ff6a1f;
 }
 
 .tw-tasks i[data-off] {
   background: rgb(255 255 255 / 0.07);
-  box-shadow: none;
 }
 
 .tw-log {
@@ -780,9 +775,6 @@
   color: #ffc38f;
 }
 
-.tw[data-run="warm"][data-running] .tw-clock {
-  text-shadow: 0 0 18px rgb(255 150 60 / 0.55);
-}
 
 .tw-result {
   grid-area: 2 / 1 !important;
@@ -842,13 +834,12 @@
 }
 
 .tw-tasks i {
-  transition: background-color 0.5s, box-shadow 0.5s;
+  transition: background-color 0.5s;
 }
 
-/* A square that just finished burns white-hot, then cools to its colour. */
+/* A square that just finished shows light for a moment, then settles to its colour. */
 .tw-tasks i[data-fresh] {
-  background: #fff1c9;
-  box-shadow: 0 0 10px rgb(255 220 150 / 0.9);
+  background: #f5f1ec;
   transition: none;
 }
 
@@ -889,19 +880,8 @@
   75% { content: "..."; }
 }
 
-/* The build that finished first glows; the warm window is lit from inside the whole time. */
-.tw[data-run="warm"] {
-  background:
-    radial-gradient(120% 60% at 50% 120%, rgb(255 110 40 / 0.16), transparent 70%),
-    rgb(24 20 18 / 0.94);
-}
 
-.tw[data-run="warm"][data-done] {
-  box-shadow:
-    0 0 0 1px rgb(255 160 80 / 0.55),
-    0 0 40px -4px rgb(255 120 40 / 0.55),
-    0 40px 80px rgb(0 0 0 / 0.55);
-}
+
 
 .tw[data-run="warm"][data-done] .tw-result b {
   animation: pop 0.5s var(--ease);
@@ -1455,13 +1435,11 @@
   flex-direction: column;
 }
 
-.agents /* The agents terminal: one line per printed line, and a row of squares per worktree build. */
-.agents .win {
-  background:
-    radial-gradient(120% 50% at 50% 115%, rgb(255 110 40 / 0.14), transparent 70%),
-    rgb(20 17 15 / 0.96);
+.agents .win-term {
+  flex: 1;
 }
 
+/* The agents terminal: one line per printed line, and a row of squares per worktree build. */
 .wt-line {
   display: block;
   min-height: 1.85em;
@@ -1483,7 +1461,7 @@
   height: 9px;
   border-radius: 2px;
   background: #4a4440;
-  transition: background-color 0.3s, box-shadow 0.3s;
+  transition: background-color 0.3s;
 }
 
 .wt-squares i[data-warm] {
@@ -1492,11 +1470,6 @@
 
 .wt-squares i[data-off] {
   background: #2a2522;
-  box-shadow: none;
-}
-
-.win-term {
-  flex: 1;
 }
 
 .ways {
