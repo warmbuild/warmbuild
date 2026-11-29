@@ -42,6 +42,7 @@ const fakeApp = Layer.succeed(GitHubApp, {
   permissions: () => Effect.succeed({}),
   actionsWorkflows: () => Effect.succeed(undefined),
   dispatchWorkflow: () => Effect.succeed("refused"),
+  openPullRequest: () => Effect.fail(new GitHubError({ message: "not in this test" })),
 });
 const subjects: Array<SubjectStats> = [];
 const stats = Layer.succeed(UsageStats, {

@@ -18,7 +18,7 @@ import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { cacheFill, fillCache } from "./cache-fill.ts";
-import { githubRepositories, repositoryWorkflows } from "./ci-setup.ts";
+import { githubRepositories, openSetupPullRequest, repositoryWorkflows } from "./ci-setup.ts";
 import { WebEnv } from "./env.ts";
 import { GitHub, GitHubApp } from "./GitHub.ts";
 import { growth, GrowthSource } from "./Growth.ts";
@@ -290,6 +290,15 @@ const AccountLive = HttpApiBuilder.group(
           const user = yield* CurrentUser;
           const { tenant, role } = yield* tenantFor(store, user, params.tenantId);
           return yield* repositoryWorkflows(tenant, { user, role }, query.repository).pipe(Effect.provideService(GitHubApp, app));
+        }),
+      )
+      .handle("openSetupPullRequest", ({ params, payload }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const { tenant, role } = yield* tenantFor(store, user, params.tenantId);
+          return yield* openSetupPullRequest(tenant, { user, role }, payload.repository, actionRef(env)).pipe(
+            Effect.provideService(GitHubApp, app),
+          );
         }),
       )
       .handle("cacheFill", ({ params, query }) =>
