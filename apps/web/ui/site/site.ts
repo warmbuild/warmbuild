@@ -49,12 +49,29 @@ const CHECK_ICON =
   '<path pathLength="1" d="M3.5 8.5l3 3 6-7"/></svg>';
 const copyTimers = new WeakMap<HTMLButtonElement, number>();
 
+/**
+ * The older copy path, for pages served over plain http (a preview on the local network), where
+ * the browser gives no Clipboard API: a hidden field, selected and copied.
+ */
+const copyThroughSelection = (text: string) => {
+  const field = document.createElement("textarea");
+  field.value = text;
+  field.setAttribute("readonly", "");
+  field.style.position = "fixed";
+  field.style.opacity = "0";
+  document.body.append(field);
+  field.select();
+  const copied = document.execCommand("copy");
+  field.remove();
+  return copied;
+};
+
 const writeClipboard = async (text: string) => {
   try {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
-    return false;
+    return copyThroughSelection(text);
   }
 };
 
