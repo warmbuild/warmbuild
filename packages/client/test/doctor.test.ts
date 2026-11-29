@@ -18,6 +18,10 @@ import { FetchHttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 import { devPaths, linkRepo, seenBuildsPath, writeXcconfig } from "../src/Dev.ts";
 import {
+  agoText,
+  type CiFill,
+  ciFillLines,
+  ciFillState,
   diagnose,
   firstProblem,
   inTmp,
@@ -69,6 +73,18 @@ const byId = (checks: ReadonlyArray<{ id: string }>, id: string) =>
   checks.find((c) => c.id === id) as
     | { id: string; ok: boolean; detail: string; fix?: string; skipped?: boolean }
     | undefined;
+
+const XCODE_26_1 = "Xcode 26.1 Build version 17B55";
+
+const CI_FILL: CiFill = {
+  id: 7,
+  sha: "0123abcd4567",
+  ref: "refs/heads/main",
+  createdAt: 1_700_000_000_000,
+  xcode: XCODE_26_1,
+  hits: 90,
+  misses: 10,
+};
 
 describe("doctor", () => {
   it.live("names what stops the cache, each with its fix", () =>
@@ -234,6 +250,8 @@ describe("doctor", () => {
         ref: "refs/heads/main",
         createdAt: Date.now() - 3600_000,
         xcode: "Xcode 26.1 Build version 17B55",
+        hits: 90,
+        misses: 10,
       };
       const checks = yield* diagnose({
         paths,
@@ -272,6 +290,95 @@ describe("doctor", () => {
       expect(byId(none, "version")).toMatchObject({ ok: false, fix: "warmbuild update" });
     }).pipe(Effect.provide(services)),
   );
+
+  it.live("decides what start says about CI's fill", () =>
+    Effect.gen(function* () {
+      const dir = app();
+      const fill = { ...CI_FILL, createdAt: Date.now() };
+      const ask = (signedIn: boolean, lookUp: () => Effect.Effect<CiFill | undefined, unknown>) =>
+        ciFillState({
+          checkout: dir,
+          signedIn,
+          timeout: "1 second",
+          lookUp,
+          xcode: Effect.succeed(XCODE_26_1),
+        });
+      const filled = () => Effect.succeed(fill);
+      expect(
+        yield* ciFillState({ checkout: undefined, signedIn: true, timeout: "1 second" }),
+      ).toEqual({ kind: "no-checkout" });
+      expect(yield* ask(true, filled)).toEqual({ kind: "not-on-github", checkout: dir });
+      git(dir, "remote", "add", "origin", "https://github.com/acme/app.git");
+      expect(yield* ask(false, filled)).toEqual({ kind: "signed-out", repository: "acme/app" });
+      expect(yield* ask(true, filled)).toEqual({
+        kind: "filled",
+        repository: "acme/app",
+        fill,
+        mine: XCODE_26_1,
+      });
+      expect(yield* ask(true, () => Effect.succeed(undefined))).toEqual({
+        kind: "unfilled",
+        repository: "acme/app",
+        mine: XCODE_26_1,
+      });
+      const offline = yield* ask(true, () => Effect.fail(new Error("fetch failed")));
+      expect(offline).toEqual({
+        kind: "unreachable",
+        repository: "acme/app",
+        reason: "fetch failed",
+      });
+      const hanging = yield* ask(true, () => Effect.never);
+      expect(hanging.kind).toBe("unreachable");
+    }).pipe(Effect.provide(services)),
+  );
+
+  it("says whether CI has filled the cache for this Xcode", () => {
+    const now = CI_FILL.createdAt + 3 * 3600_000;
+    const repository = "acme/app";
+    expect(
+      ciFillLines({ kind: "filled", repository, fill: CI_FILL, mine: XCODE_26_1 }, now),
+    ).toEqual([
+      "CI has filled the cache for acme/app with Xcode 26.1 (17B55), as this Mac has " +
+        "(main at 0123abcd, 3 h ago, its own hit rate 90%).",
+    ]);
+    const other = ciFillLines(
+      { kind: "filled", repository, fill: CI_FILL, mine: "Xcode 27.1 Build version 18A10" },
+      now,
+    );
+    expect(other).toHaveLength(2);
+    expect(other[0]).toContain("not with this Mac's Xcode 27.1 (18A10)");
+    expect(other[0]).toContain("a different Xcode version never hits");
+    const unknownXcode = ciFillLines(
+      { kind: "filled", repository, fill: CI_FILL, mine: undefined },
+      now,
+    );
+    expect(unknownXcode[1]).toContain("Could not read this Mac's Xcode");
+    const unfilled = ciFillLines({ kind: "unfilled", repository, mine: XCODE_26_1 }, now);
+    expect(unfilled).toEqual([
+      "CI has not filled the cache for acme/app yet: builds compile locally until it does.",
+      "The GitHub Action warmbuild/action@v1 fills it on a push to the default branch, building " +
+        "with Xcode 26.1 (17B55), as this Mac has; a different Xcode version never hits.",
+    ]);
+    expect(ciFillLines({ kind: "signed-out", repository }, now)[0]).toContain("warmbuild login");
+    expect(ciFillLines({ kind: "unreachable", repository, reason: "timed out" }, now)[0]).toContain(
+      "offline? timed out",
+    );
+    expect(ciFillLines({ kind: "not-on-github", checkout: "/x" }, now)[0]).toContain(
+      "no GitHub remote",
+    );
+    expect(ciFillLines({ kind: "no-checkout" }, now)).toEqual([]);
+    const noLookups = { ...CI_FILL, hits: 0, misses: 0 };
+    expect(
+      ciFillLines({ kind: "filled", repository, fill: noLookups, mine: XCODE_26_1 }, now)[0],
+    ).not.toContain("hit rate");
+  });
+
+  it("says how long ago", () => {
+    const now = 1_000_000_000_000;
+    expect(agoText(now - 60_000, now)).toBe("under an hour ago");
+    expect(agoText(now - 5 * 3600_000, now)).toBe("5 h ago");
+    expect(agoText(now - 3 * 86_400_000, now)).toBe("3 days ago");
+  });
 
   it("helpers", () => {
     expect(inTmp("/private/tmp/x")).toBe(true);
