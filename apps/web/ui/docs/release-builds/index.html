@@ -24,12 +24,12 @@
           <p class="label">Features</p>
           <h1 id="page-title">Release and archive builds</h1>
         </header>
+        <!--glance:release-builds-->
         <section id="archive" aria-labelledby="archive-title">
           <h2 id="archive-title">Release and archive builds</h2>
           <p>
-            The Action’s settings reach every configuration, so <code>xcodebuild archive</code> (Release, whole-module
-            Swift) uses the cache when the archive job runs the Action. What it can save is smaller than for Debug, and
-            part of it is still unmeasured; this section says which part.
+            The Action’s settings reach every configuration, so <code>xcodebuild archive</code> (Release,
+            whole-module Swift) uses the cache when the archive job runs the Action. It saves less than in Debug.
           </p>
           <ul>
             <li><b>What is cached:</b> the same compile tasks as in Debug: Swift (one task per module and architecture when compiling whole-module), C and Objective-C files, and explicit module builds. Linking, dSYMs, asset catalogs, storyboards, scripts, signing and the copy into the <code>.xcarchive</code> run every time.</li>
@@ -38,10 +38,15 @@
             <li><b>Whole-module means whole-module misses:</b> a change to any file of a module compiles that whole module again. Swift packages, frameworks and other modules the change did not touch can hit; an app that is one large module gains little after a change, and fully on a re-run of the same commit.</li>
             <li><b>Same toolchain:</b> the archive must run on the same Xcode as the job that wrote, like every build.</li>
           </ul>
+          <h3>Not measured yet</h3>
+          <ul>
+            <li>How many tasks a real archive hits.</li>
+            <li>Whether a plain Release build fills everything an archive needs.</li>
+            <li>Whether runners with different core counts share whole-module entries.</li>
+          </ul>
           <p>
-            Not measured yet: how many tasks a real archive hits, whether a plain Release build fills everything an archive
-            needs, and whether runners with different core counts share whole-module entries. The job summary counts the
-            cache’s hits and misses, so the first two archives after a Release build has written show where you stand.
+            The job summary counts the cache’s hits and misses, so the first two archives after a Release build has
+            written show where you stand.
           </p>
         </section>
 

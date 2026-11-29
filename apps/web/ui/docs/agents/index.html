@@ -24,58 +24,65 @@
           <p class="label">Get started</p>
           <h1 id="page-title">Coding agents and MCP</h1>
         </header>
+        <!--glance:agents-->
         <div class="setup"><!--setup:docs:agents--></div>
         <section id="agent-setup" aria-labelledby="agent-setup-title">
           <h2 id="agent-setup-title">Set it up from an agent</h2>
           <p>
-            An agent asked to set up Warmbuild for a repository can follow these steps in order. Two of them need a
-            person, and the agent hands those over: installing the GitHub App, and entering the sign-in code. On
-            anything but a Mac (Linux, a cloud agent), skip steps 2 to 4 and do the CI step.
+            An agent can follow these steps in order. Two need a person, and the agent hands them over: installing
+            the GitHub App and entering the sign-in code. On anything but a Mac (Linux, a cloud agent), skip steps 2
+            to 4.
           </p>
           <ol>
             <li>
               <p>
-                Ask the person to sign in at <a href="/app/">{{SITE}}/app/</a> with GitHub and install the Warmbuild
-                GitHub App on the account that owns the repository. The App reads metadata, never code. Nothing else
-                works until it is installed.
+                <b>Ask for the GitHub App.</b> The person signs in at <a href="/app/">{{SITE}}/app/</a> with GitHub
+                and installs the Warmbuild GitHub App on the account that owns the repository. The App reads
+                metadata, never code. Nothing else works until it is installed.
               </p>
             </li>
             <li>
-              <p>Install the CLI in the repository root. It needs macOS, Xcode 26 or 27 and Node 22.15 or newer, and installs to <code>~/.warmbuild/bin</code> without sudo, with the <code>warmbuild</code> command linked into <code>~/.local/bin</code>.</p>
+              <p><b>Install the CLI</b> in the repository root.</p>
 <pre data-code="Terminal">
 curl -fsSL {{SITE}}/install.sh | sh -s -- --add-to-path
 # or: brew install warmbuild/tap/warmbuild
 </pre>
+              <ul>
+                <li>Needs macOS, Xcode 26 or 27 and Node 22.15 or newer.</li>
+                <li>Installs to <code>~/.warmbuild/bin</code> without sudo and links <code>warmbuild</code> into <code>~/.local/bin</code>.</li>
+              </ul>
             </li>
             <li>
-              <p>
-                Sign in. <code>warmbuild login</code> prints a GitHub URL and a code and waits up to 15 minutes for a person
-                to enter it: run it in the background and show the person both. Without a person, set <code>WARMBUILD_TOKEN</code>
-                to an API token created in the dashboard’s settings; tokens only read unless an account admin gives them
-                write access. Never read or print the token.
-              </p>
+              <p><b>Sign in.</b> <code>warmbuild login</code> prints a GitHub URL and a code:</p>
+              <ul>
+                <li>Run it in the background and show the person both. It waits up to 15 minutes for them to enter the code.</li>
+                <li>Without a person, set <code>WARMBUILD_TOKEN</code> to an API token from the dashboard’s settings. Tokens only read unless an account admin gives them write access.</li>
+                <li>Never read or print the token.</li>
+              </ul>
             </li>
             <li>
-              <p>Start the cache once in any checkout; it covers every worktree of the repository, including later ones.</p>
+              <p><b>Start the cache</b> once, in any checkout. It covers every worktree of the repository, including later ones.</p>
 <pre data-code="Terminal">
 warmbuild start
 XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig" xcodebuild build -scheme App
 warmbuild status
 </pre>
-              <p>
-                <code>XCODE_XCCONFIG_FILE</code> reaches every target, Swift packages included. <code>warmbuild status</code>
-                shows the hit rate of the last build; if it is low, <code>warmbuild doctor</code> says why. Until CI has
-                filled the cache (step 5), a build here finds little in it.
-              </p>
+              <ul>
+                <li><code>XCODE_XCCONFIG_FILE</code> reaches every target, Swift packages included.</li>
+                <li><code>warmbuild status</code> shows the hit rate of the last build; if it is low, <code>warmbuild doctor</code> says why.</li>
+                <li>Until CI has filled the cache (step 5), a build here finds little in it.</li>
+              </ul>
             </li>
             <li>
               <p>
-                On CI, edit the workflows that already exist; don’t add a new one. In every job that runs
-                <code>xcodebuild</code> on macOS, add the step after the checkout and before the first
-                <code>xcodebuild</code>, and give the job (or the workflow) <code>id-token: write</code>, keeping
-                the permissions it has. Leave <code>runs-on</code> and the <code>xcodebuild</code> lines as they are.
-                The job signs in with its GitHub OIDC token, so there is no secret.
+                <b>Add the Action on CI.</b> Edit the workflows that already exist; don’t add a new one. In every job
+                that runs <code>xcodebuild</code> on macOS:
               </p>
+              <ul>
+                <li>add the step after the checkout and before the first <code>xcodebuild</code>;</li>
+                <li>give the job (or the workflow) <code>id-token: write</code>, keeping the permissions it has. The job signs in with its GitHub OIDC token, so there is no secret;</li>
+                <li>leave <code>runs-on</code> and the <code>xcodebuild</code> lines as they are.</li>
+              </ul>
 <pre data-code=".github/workflows/build.yml">
 permissions:
   id-token: write
@@ -90,17 +97,17 @@ jobs:
 </pre>
               <p>
                 Open a pull request with the change. Pushes to the default branch fill the cache and everything else
-                reads it, so the pull request’s own build finds the cache empty; once it is merged and the default
-                branch has built, later pull requests hit. Each job’s summary shows its hits and misses.
+                reads it, so the pull request’s own build finds it empty. Once it is merged and the default branch has
+                built, later pull requests hit. Each job’s summary shows its hits and misses.
               </p>
             </li>
             <li>
               <p>
-                Install the skill (<a href="#agents">above</a>), so later sessions know the <code>warmbuild</code>
+                <b>Install the skill</b> (<a href="#agents">above</a>), so later sessions know the <code>warmbuild</code>
                 commands: the Claude Code command, or the AGENTS.md snippet for other agents.
               </p>
             </li>
-            <li><p>If a <code>warmbuild</code> command fails, <code>warmbuild stop</code> turns it off and builds run as before.</p></li>
+            <li><p><b>If a command fails,</b> <code>warmbuild stop</code> turns it off and builds run as before.</p></li>
           </ol>
         </section>
         <section id="scripting" aria-labelledby="scripting-title">
@@ -153,7 +160,7 @@ warmbuild status --json          # exit 0 on, 1 off
           <p>
             Agents that cannot run the CLI (Claude on the web and desktop, cloud agents) read the same CI reports through
             Warmbuild’s remote MCP server. Add its URL as a remote server; the first call opens a sign-in with the same
-            GitHub account as the dashboard, and the agent then reads what you can: your accounts, and repositories shared with you through team access. Every tool only reads.
+            GitHub account as the dashboard, and the agent then reads what you can: your accounts, and repositories shared with you through team access.
           </p>
           <p><code>{{MCP_URL}}</code></p>
           <ul>
@@ -162,11 +169,14 @@ warmbuild status --json          # exit 0 on, 1 off
             <li><b>Cursor:</b> in <code>~/.cursor/mcp.json</code>, <code>{"mcpServers": {"warmbuild": {"url": "{{MCP_URL}}"}}}</code>.</li>
             <li><b>Codex:</b> in <code>~/.codex/config.toml</code>, <code>[mcp_servers.warmbuild]</code> with <code>url = "{{MCP_URL}}"</code>, then <code>codex mcp login warmbuild</code>.</li>
           </ul>
-          <p>
-            Tools: <code>list_repositories</code>; <code>latest_ci_report</code> for a repository, branch or pull request (where the minutes went, cache hits and misses, failed and flaky tests, findings);
-            <code>why_cache_miss</code> for a target; <code>tests</code> (slow, flaky or failing); <code>pr_test_selection</code> (what a pull request ran and why); <code>build_insights</code>; and <code>ci_checkup</code>, the <a href="/checkup/">CI checkup</a> of any public repository, read from GitHub.
-            Results are short: names, durations and counts, never source or logs. Access lasts an hour and renews for 30 days.
-          </p>
+          <p>Every tool only reads:</p>
+          <ul>
+            <li><code>list_repositories</code>: the repositories you can read.</li>
+            <li><code>latest_ci_report</code> for a repository, branch or pull request: where the minutes went, cache hits and misses, failed and flaky tests, findings.</li>
+            <li><code>why_cache_miss</code> for a target; <code>tests</code>: slow, flaky or failing; <code>pr_test_selection</code>: what a pull request ran and why; <code>build_insights</code>.</li>
+            <li><code>ci_checkup</code>: the <a href="/checkup/">CI checkup</a> of any public repository, read from GitHub.</li>
+          </ul>
+          <p>Results are short: names, durations and counts, never source or logs. Access lasts an hour and renews for 30 days.</p>
         </section>
 
         <!--docs-pager:agents-->

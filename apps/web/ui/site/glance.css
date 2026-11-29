@@ -1,0 +1,178 @@
+/* The glance block under a docs page's title (content/glance.ts): one rounded panel, the steps
+   on the left and the outcome on the right, lit by an ember glow from the outcome's corner. The
+   steps carry ember numbers like the landing's (landing.css .step-n), and their commands are
+   one-line terminal strips. Narrow screens stack the two halves. */
+
+.prose > .glance {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 0;
+  border-radius: 18px;
+  background:
+    radial-gradient(
+      420px 260px at 100% 0%,
+      color-mix(in srgb, var(--accent) 13%, transparent),
+      transparent 70%
+    ),
+    var(--surface);
+  box-shadow:
+    0 0 0 1px var(--border),
+    inset 0 1px 0 rgb(255 255 255 / 0.04),
+    0 24px 48px -32px rgb(0 0 0 / 0.5);
+}
+
+.glance-do,
+.glance-get {
+  display: grid;
+  align-content: start;
+  gap: var(--s-4);
+  min-width: 0;
+  padding: var(--s-6);
+}
+
+.glance-get {
+  border-left: 1px solid var(--border);
+}
+
+.prose .glance-label {
+  font: 500 11px / 1 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.prose .glance-label b {
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.glance-steps {
+  display: grid;
+  gap: var(--s-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: glance-step;
+}
+
+/* The number sits in its own column, so a step's text and command line up under each other. */
+.glance-steps li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  column-gap: var(--s-3);
+  row-gap: var(--s-2);
+  counter-increment: glance-step;
+}
+
+.glance-steps li::before {
+  content: counter(glance-step);
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+  font: 500 12px / 1 var(--mono);
+  color: var(--accent-text);
+}
+
+.prose .glance-steps p {
+  grid-column: 2;
+  align-self: center;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+/* A command is a one-line terminal strip: the copy button beside the code, no title bar. The
+   file name stays in the markup for the Markdown twin and screen readers. */
+.prose .glance .code {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  border-radius: 10px;
+}
+
+.prose .glance .code pre {
+  grid-row: 1;
+  grid-column: 1;
+  padding: 9px 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+/* A one-line command wraps rather than scrolls: in one look, the whole of it must show. A YAML
+   snippet keeps its lines, since wrapping would break its indentation. */
+.prose .glance .code:has(.ln:only-child) pre code {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.prose .glance .code .ln {
+  padding: 0 var(--s-3);
+}
+
+.prose .glance .code-bar {
+  grid-row: 1;
+  grid-column: 2;
+  height: 40px;
+  padding: 0 var(--s-1);
+  border: 0;
+  background: none;
+}
+
+.prose .glance .code-bar::before {
+  content: none;
+}
+
+.prose .glance .code-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The measured figure: the one large number on the page, in the landing's mono. */
+.prose .glance-figure {
+  display: grid;
+  gap: var(--s-2);
+  line-height: 1.5;
+}
+
+.prose .glance-figure b {
+  font: 500 clamp(32px, 4vw, 40px) / 1 var(--mono);
+  letter-spacing: -0.04em;
+  color: var(--accent-text);
+}
+
+.prose .glance-figure span {
+  font-size: var(--t-sm);
+  color: var(--text-3);
+}
+
+.prose .glance-outcome {
+  color: var(--text);
+  font-size: var(--t-lg);
+  line-height: 1.55;
+}
+
+@media (max-width: 760px) {
+  .prose > .glance {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .glance-do,
+  .glance-get {
+    padding: var(--s-5) var(--s-4);
+  }
+
+  .glance-get {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}
