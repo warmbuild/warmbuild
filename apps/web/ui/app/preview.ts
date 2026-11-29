@@ -100,8 +100,11 @@ let tokens: Array<ApiToken> = empty
 let rules: Array<WriteRule> = empty ? [] : [{ repository: "*", ref: "@default" }, { repository: "acme-ios/app", ref: "refs/heads/release/*" }];
 
 const REPO = "acme-ios/app";
+// The oldest jobs ran before the cache was filled: they are the dashboard's "before".
+const FIRST_WARM_JOB = 30;
 const job = (i: number): JobRow => {
-  const compile = 180_000 + ((i * 7919) % 240_000);
+  const cold = i >= FIRST_WARM_JOB;
+  const compile = (cold ? 420_000 : 180_000) + ((i * 7919) % 240_000);
   const tests = 90_000 + ((i * 104_729) % 120_000);
   const split = { compile, cache: 20_000 + (i % 4) * 9000, assets: 25_000, link: 14_000, scripts: 8000, other: 12_000, tests, waiting: 45_000 + (i % 3) * 15_000, outside: 60_000 };
   const pr = i % 3 === 0 ? null : 1200 - i;
@@ -109,7 +112,7 @@ const job = (i: number): JobRow => {
     id: 5000 - i, createdAt: NOW - i * 5 * 3600_000, workflow: i % 4 === 0 ? "Release" : "CI", job: i % 4 === 0 ? "archive" : "build-and-test",
     runId: String(9_000_000 + i), runAttempt: 1, ref: pr === null ? "refs/heads/main" : `refs/pull/${pr}/merge`, sha: `${(0xabcdef12 + i).toString(16)}aa9f00`,
     event: pr === null ? "push" : "pull_request", pr, wallMs: Object.values(split).reduce((a, b) => a + b, 0), split,
-    cacheHits: 3000 + (i % 5) * 200, cacheMisses: 200 + (i % 7) * 90, passed: 640 - (i % 4), failed: i % 6 === 0 ? 2 : 0, flaky: i % 5 === 0 ? 1 : 0,
+    cacheHits: cold ? 0 : 3000 + (i % 5) * 200, cacheMisses: cold ? 3400 : 200 + (i % 7) * 90, passed: 640 - (i % 4), failed: i % 6 === 0 ? 2 : 0, flaky: i % 5 === 0 ? 1 : 0,
   };
 };
 

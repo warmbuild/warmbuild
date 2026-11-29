@@ -29,12 +29,14 @@ const answerOrNull = <A, E, R>(missing: string, question: Effect.Effect<A, E, R>
     ),
   );
 
-// The type-check times of the same functions unchanged, and what the jobs ran on.
+// The type-check times of the same functions unchanged, what the jobs ran on, and how long they
+// took.
 const earlierJobs = Effect.gen(function* () {
   const insights = yield* (yield* Transport).insights(undefined, HISTORY_JOBS);
   return {
     typecheckBaselines: insights.typecheck?.baselines ?? [],
     environment: insights.environment ?? null,
+    jobs: insights.jobs,
   };
 });
 
@@ -64,6 +66,7 @@ export const readHistory = Effect.fn("readHistory")(function* (report: CiReport)
   const history: History = {
     typecheckBaselines: earlier?.typecheckBaselines ?? null,
     environment: earlier?.environment ?? null,
+    earlierJobs: earlier?.jobs ?? null,
     branchFailures: failures,
     repositoryUrl: yield* repositoryUrl,
   };

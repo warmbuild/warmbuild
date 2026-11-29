@@ -9,6 +9,13 @@ import {
   type EnvironmentView,
 } from "@warmbuild/api/Environment";
 import { findings, seconds, timeSplit, type Finding } from "@warmbuild/api/Findings";
+import {
+  clock,
+  comparedText,
+  speedupOf,
+  type Speedup,
+  type TimedJob,
+} from "@warmbuild/api/speedup";
 import type { TypecheckBaseline } from "@warmbuild/api/Typecheck";
 import { failedTestsMarkdown } from "./failed-tests-summary.ts";
 import { typecheckMarkdown } from "./typecheck/Summary.ts";
@@ -26,6 +33,8 @@ export interface History {
   readonly branchFailures?: BranchFailures | null | undefined;
   // https://github.com/owner/repo, for links to those runs.
   readonly repositoryUrl?: string | null | undefined;
+  // The repository's earlier jobs, newest first, for this job's time before the cache.
+  readonly earlierJobs?: ReadonlyArray<TimedJob> | null | undefined;
 }
 
 const SPLIT_LABELS: Readonly<Record<string, string>> = {
@@ -45,6 +54,8 @@ const MIN_ROW_MS = 500;
 const MIN_RESOLVE_MS = 1000;
 const ITEMS_PER_FINDING = 5;
 
+const sumOf = (values: ReadonlyArray<number>) => values.reduce((total, value) => total + value, 0);
+
 const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 
 // Against the jobs before it: a new Xcode, runner image or Simulator runtime, and what it means
@@ -60,6 +71,47 @@ export const environmentNotice = (report: CiReport, history: History | null): st
     before: history?.environment?.recentHitRate ?? null,
     testCache: !!report.testCache,
   });
+};
+
+const timedJobOf = (report: CiReport): TimedJob => ({
+  workflow: report.job.workflow,
+  job: report.job.job,
+  wallMs: report.finishedAt - report.startedAt,
+  cacheHits: sumOf(report.builds.map((build) => build.cacheHits)),
+  cacheMisses: sumOf(report.builds.map((build) => build.cacheMisses)),
+});
+
+// Which runs "before" is, in the summary's words.
+const baselineSource = (jobs: number) => {
+  const runs = jobs === 1 ? "the one earlier run" : `the median of ${jobs} earlier runs`;
+  return `${runs} of this job that took nothing from the cache (the run that filled it counts)`;
+};
+
+const speedupLine = (speedup: Speedup, jobsKnown: boolean): string => {
+  switch (speedup.kind) {
+    case "compared":
+      return `**${comparedText(speedup)}**, against ${baselineSource(speedup.baselineJobs)}.`;
+    case "no-baseline":
+      if (!jobsKnown) return `${clock(speedup.afterMs)}. Earlier runs were not read, so no before.`;
+      return (
+        `${clock(speedup.afterMs)}. No before yet: no earlier run of this job compiled without ` +
+        "the cache, so there is nothing to compare with."
+      );
+    case "cold":
+      break;
+  }
+  return (
+    `${clock(speedup.wallMs)}, with nothing from the cache: this is a "before" run, and the ` +
+    "next runs that hit the cache are compared with it."
+  );
+};
+
+// This job's time against the same job before the cache, at the top: the figure a reader wants.
+const speedupSection = (report: CiReport, history: History | null) => {
+  const earlier = history?.earlierJobs;
+  const speedup = speedupOf(timedJobOf(report), earlier ?? []);
+  if (!speedup) return [];
+  return ["### Before → after", "", speedupLine(speedup, earlier != null), ""];
 };
 
 const timeTable = (report: CiReport) => {
@@ -109,8 +161,6 @@ const PLANNING_RULES: ReadonlySet<string> = new Set([
 const MIN_HIT_RATE_FOR_PLANNING_LINE = 0.8;
 // …and only once planning is most of what the Compile row holds.
 const MIN_PLANNING_SHARE = 0.5;
-
-const sumOf = (values: ReadonlyArray<number>) => values.reduce((total, value) => total + value, 0);
 
 const planningTaskMs = (build: CiReport["builds"][number]) =>
   sumOf(build.rules.filter((rule) => PLANNING_RULES.has(rule.rule)).map((rule) => rule.taskMs));
@@ -204,6 +254,7 @@ export const markdown = (
   history: History | null = null,
 ): string =>
   [
+    ...speedupSection(report, history),
     ...timeTable(report),
     ...noticeSection(report, history),
     ...cacheSection(report),
