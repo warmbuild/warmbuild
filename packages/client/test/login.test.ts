@@ -101,6 +101,41 @@ describe("warmbuild login", () => {
     }).pipe(Effect.provide(services())),
   );
 
+  it.live("asks which account after the GitHub sign-in, so the code is entered once", () =>
+    Effect.gen(function* () {
+      polls = 0;
+      const offered: Array<ReadonlyArray<string>> = [];
+      const lines: Array<string> = [];
+      yield* login({
+        web: base,
+        github: base,
+        minIntervalMs: 5,
+        chooseTenant: (tenants) => {
+          offered.push(tenants);
+          return Effect.succeed("me");
+        },
+      }).pipe(capture(lines));
+      expect(offered).toEqual([["acme", "me"]]);
+      expect(lines.filter((line) => line.includes("ABCD-1234"))).toHaveLength(1);
+      expect(seen.at(-1)).toEqual({ githubToken: "ghu_user", tenant: "me" });
+      expect(yield* readCredentials()).toMatchObject({ tenant: "me" });
+    }).pipe(Effect.provide(services())),
+  );
+
+  it.live("does not sign in to an account the server did not offer", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(
+        login({
+          web: base,
+          github: base,
+          minIntervalMs: 5,
+          chooseTenant: () => Effect.succeed("someone-else"),
+        }).pipe(capture([])),
+      );
+      expect(error.message).toMatch(/--tenant with one of: acme, me/);
+    }).pipe(Effect.provide(services())),
+  );
+
   it.live("runs the device flow and stores the token privately", () =>
     Effect.gen(function* () {
       polls = 0;
