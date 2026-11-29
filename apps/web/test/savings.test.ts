@@ -31,6 +31,9 @@ describe("savings estimate", () => {
   it("treats empty or negative input as zero", () => {
     const savings = estimateSavings({ buildMinutes: Number.NaN, jobsPerDay: -3, perMinute: 0 });
     expect(savings).toEqual({
+      minutesBefore: 0,
+      minutesAfter: 0,
+      builds: 0,
       minutesPerBuild: 0,
       minutesSaved: 0,
       runnerDollarsSaved: 0,

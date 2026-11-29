@@ -76,7 +76,7 @@
 
 /* Header -------------------------------------------------------------------------------------- */
 
-/* A floating glass bar with a warm hairline along its top edge. */
+/* A floating glass bar, lit from inside by the logo's flame. */
 .bar {
   position: fixed;
   top: 14px;
@@ -1455,7 +1455,47 @@
   flex-direction: column;
 }
 
-.agents .win-term {
+.agents /* The agents terminal: one line per printed line, and a row of squares per worktree build. */
+.agents .win {
+  background:
+    radial-gradient(120% 50% at 50% 115%, rgb(255 110 40 / 0.14), transparent 70%),
+    rgb(20 17 15 / 0.96);
+}
+
+.wt-line {
+  display: block;
+  min-height: 1.85em;
+  transition: opacity 0.25s;
+}
+
+.wt-line[data-off] {
+  opacity: 0;
+}
+
+.wt-squares {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: -1px;
+}
+
+.wt-squares i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: #4a4440;
+  transition: background-color 0.3s, box-shadow 0.3s;
+}
+
+.wt-squares i[data-warm] {
+  background: #ff6a1f;
+}
+
+.wt-squares i[data-off] {
+  background: #2a2522;
+  box-shadow: none;
+}
+
+.win-term {
   flex: 1;
 }
 
@@ -2119,29 +2159,157 @@
   }
 }
 
-/* The savings calculator under the plans (content/savings.ts): two inputs, the runner price as a
-   line that opens to edit, one headline figure, and the sum behind "How we calculate". */
+/* The savings calculator under the plans (content/savings.ts): two sliders and the runner price
+   on the left; on the right, lit like the warm build window, the hours and money a month and one
+   build drawn as squares, today and with Warmbuild. */
 .calc {
   display: grid;
-  gap: var(--s-4);
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   margin-top: var(--s-6);
-  padding: var(--s-6);
-  border: 1px solid var(--border);
   border-radius: var(--r-panel);
-  background: var(--surface);
+  background: linear-gradient(#171412, #110f0e);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.07);
+  overflow: hidden;
 }
 
 .calc-title {
-  margin: 0;
-  font: 500 20px / 1.2 var(--display);
+  margin: 0 0 var(--s-2);
+  font: 600 22px / 1.2 var(--display);
   letter-spacing: -0.02em;
 }
 
 .calc-in {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s-4);
-  max-width: 640px;
+  align-content: start;
+  gap: var(--s-6);
+  padding: var(--s-8);
+}
+
+.calc-slider {
+  display: grid;
+  gap: var(--s-3);
+  color: var(--text-2);
+}
+
+.calc-slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+
+.calc-slider-head b {
+  font: 600 28px / 1 var(--display);
+  letter-spacing: -0.02em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The track fills with ember up to the thumb (--fill, set by landing/savings.ts). */
+.calc-slider input {
+  width: 100%;
+  height: 6px;
+  margin: 0;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #ff6a1f var(--fill, 20%), #3a332e var(--fill, 20%));
+  appearance: none;
+  cursor: pointer;
+}
+
+.calc-slider input::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #f5f1ec;
+  box-shadow: 0 0 0 4px rgb(255 106 31 / 0.25), 0 2px 8px rgb(0 0 0 / 0.5);
+  appearance: none;
+}
+
+.calc-slider input::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: #f5f1ec;
+  box-shadow: 0 0 0 4px rgb(255 106 31 / 0.25), 0 2px 8px rgb(0 0 0 / 0.5);
+}
+
+.calc-out {
+  display: grid;
+  align-content: start;
+  gap: var(--s-5);
+  padding: var(--s-8);
+  background:
+    radial-gradient(120% 60% at 50% 120%, rgb(255 110 40 / 0.18), transparent 70%),
+    rgb(255 255 255 / 0.02);
+  box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.06);
+}
+
+.calc-big,
+.calc-net {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  color: var(--text-2);
+}
+
+.calc-big b {
+  font: 600 clamp(48px, 6vw, 72px) / 1 var(--display);
+  letter-spacing: -0.04em;
+  color: #ff8a4c;
+}
+
+.calc-net b {
+  font: 600 30px / 1.1 var(--display);
+  letter-spacing: -0.03em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-builds {
+  display: grid;
+  gap: var(--s-3);
+  padding-top: var(--s-5);
+  border-top: 1px solid rgb(255 255 255 / 0.07);
+}
+
+.calc-build {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr) 4.5em;
+  align-items: center;
+  gap: var(--s-3);
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+.calc-build b {
+  justify-self: end;
+  font: 500 13px var(--mono);
+  color: var(--text);
+}
+
+.calc-build[data-warm] b {
+  color: #ff8a4c;
+}
+
+.calc-squares {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.calc-squares i {
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: #2a2522;
+}
+
+.calc-squares i[data-on] {
+  background: #5a524c;
+}
+
+.calc-build[data-warm] .calc-squares i[data-on] {
+  background: #ff6a1f;
 }
 
 .calc-field {
@@ -2207,15 +2375,7 @@
 }
 
 /* The one result: what a month saves, in the accent, as large as the plans' prices. */
-.calc-headline {
-  margin: var(--s-2) 0 0;
-  padding-top: var(--s-4);
-  border-top: 1px solid var(--border);
-  font: 500 clamp(26px, 4vw, 36px) / 1.15 var(--display);
-  letter-spacing: -0.03em;
-  color: var(--ember-text);
-  font-variant-numeric: tabular-nums;
-}
+
 
 .calc-how summary {
   color: var(--text-2);
@@ -2251,12 +2411,47 @@
   line-height: 1.5;
 }
 
-@media (max-width: 720px) {
+/* On a phone the worktree rows must fit without scrolling: smaller type and squares. */
+@media (max-width: 760px) {
+  .agents .win-term {
+    padding: 14px;
+    font-size: 10.5px;
+  }
+
+  .wt-squares {
+    gap: 2px;
+  }
+
+  .wt-squares i {
+    width: 6px;
+    height: 6px;
+    border-radius: 1px;
+  }
+}
+
+@media (max-width: 860px) {
   .calc {
-    padding: var(--s-4);
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .calc-in,
+  .calc-out {
+    padding: var(--s-5);
+  }
+
+  .calc-out {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+
+  .calc-build {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .calc-squares {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
   .calc-how dl {
     grid-template-columns: minmax(0, 1fr);
   }

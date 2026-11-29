@@ -206,20 +206,9 @@ CartStore.removeLast() <u>:61</u></code></pre>
           <h2 id="agents-title">Agents start cold. Warmbuild makes them warm.<span>Every worktree reads the same cache as CI, so an agent’s first build compiles only its change.</span></h2>
         </header>
         <div class="agents">
-          <div class="win">
-            <div class="win-top"><i></i><i></i><i></i><span>shop — zsh</span></div>
-            <pre class="win-term" tabindex="0" aria-label="Example output of warmbuild status and why-miss"><code><span class="t-c">$</span> warmbuild status
-<span class="t-d">Warmbuild</span>   1.13.1, on (read-only)
-<span class="t-d">Repository</span>  ~/src/shop and 4 worktrees
-<span class="t-d">Last build</span>  12 s ago, all worktrees
-            <span class="t-h">1,840 hits</span>, 31 misses
-            <span class="t-h">hit rate 98%</span>
-
-<span class="t-c">$</span> warmbuild why-miss Checkout
-<span class="t-d">Checkout</span>    31 misses: OTHER_SWIFT_FLAGS
-            differs from the build CI filled
-<span class="t-d">Fix</span>         move -D DEBUG_MENU to a
-            Debug-only xcconfig</code></pre>
+          <div class="win" data-agent-terminal>
+            <div class="win-top"><i></i><i></i><i></i><span>shop — zsh — 5 worktrees</span></div>
+            <!--agent-terminal-->
           </div>
           <ul class="ways" data-reveal>
             <li class="card">
