@@ -84,3 +84,10 @@ export const home = optionalVariable("HOME");
 export const loginShell = optionalVariable("SHELL");
 // The Xcode xcrun and xcodebuild use, instead of the one xcode-select chose.
 export const developerDir = optionalVariable("DEVELOPER_DIR");
+
+// How the CLI prints: plain text, without colour or animation, when NO_COLOR or CI is set or the
+// terminal is dumb (terminal-output.ts); COLORTERM says whether it takes 24-bit colour.
+export const noColor = optionalVariable("NO_COLOR");
+export const continuousIntegration = optionalVariable("CI");
+export const terminalType = optionalVariable("TERM");
+export const colorTerm = optionalVariable("COLORTERM");

@@ -65,11 +65,13 @@ import { localMissCostMs, rememberColdBuild } from "./cold-builds.ts";
 import {
   type CiFillState,
   type Check,
-  ciFillLines,
+  checkLines,
+  ciFillNotices,
   ciFillState,
   diagnose,
+  type DoctorProgress,
+  doctorSummary,
   firstProblem,
-  formatChecks,
   lowHitRate,
 } from "./Doctor.ts";
 import { estimatedSavedMs } from "./saved-line.ts";
@@ -101,17 +103,31 @@ import { outputIfSucceeds, spawnDetached } from "./run-command.ts";
 import {
   ensureXcconfigInProfile,
   type ProfileChoice,
-  profileLines,
+  profileNotices,
+  xcconfigExport,
 } from "./shell-profile.ts";
 import { xcodeRestartLine } from "./xcode-restart.ts";
 import { selftest } from "./Selftest.ts";
 import {
   formatStatus,
-  projectList,
+  projectLines,
   STATUS_SCHEMA_VERSION,
   type StatusReport,
   statusJson,
 } from "./status-report.ts";
+import {
+  type Field,
+  fieldLines,
+  headerLine,
+  type Notice,
+  noticesLines,
+  Output,
+  printLines,
+  type Style,
+  type Wait,
+  waiting,
+  waitingWith,
+} from "./terminal-output.ts";
 import { supervise } from "./Supervisor.ts";
 import { addProjectSetup } from "./TeamCommands.ts";
 import { update, updateDue } from "./Update.ts";
@@ -612,6 +628,9 @@ export interface WaitOptions {
   readonly answers?: (socket: string) => Effect.Effect<boolean>;
   // The process launchd runs for the LaunchAgent, before it wrote its pid file.
   readonly launchdPid?: LaunchdPid;
+  // Told what it waits for on every poll past `noticeMs` (start's spinner). Without it the notice
+  // is printed once.
+  readonly slowStart?: (starting: Starting) => Effect.Effect<void>;
 }
 
 type LaunchdPid = () => Effect.Effect<
@@ -626,19 +645,28 @@ const WAIT_DEAD_MS = 120_000;
 const WAIT_NOTICE_MS = 30_000;
 const WAIT_POLL_MS = 500;
 
-// Says what start waits for: launchd's process (booting, not yet in the pid file) or the daemon
-// that has not answered yet, and how loaded the Mac is, so a long wait is not a blind one.
-const stillStarting = (launchd: number | undefined, daemon: number | undefined) => {
-  const load = loadavg()[0]?.toFixed(0) ?? "?";
-  const what =
+// What start waits for: launchd's process (booting, not yet in the pid file) or the daemon that
+// has not answered yet, and how loaded the Mac is, so a long wait is not a blind one.
+export interface Starting {
+  readonly what: string;
+  readonly load: string;
+}
+
+const startingOf = (launchd: number | undefined, daemon: number | undefined): Starting => ({
+  what:
     daemon === undefined && launchd !== undefined
       ? `launchd started it (pid ${launchd}), and it has not finished booting`
-      : "it has not answered yet";
-  return (
-    `warmbuild: the cache server is still starting: ${what}; this Mac is busy ` +
-    `(load ${load}). Waiting for it…`
-  );
-};
+      : "it has not answered yet",
+  load: loadavg()[0]?.toFixed(0) ?? "?",
+});
+
+const stillStarting = (starting: Starting) =>
+  `warmbuild: the cache server is still starting: ${starting.what}; this Mac is busy ` +
+  `(load ${starting.load}). Waiting for it…`;
+
+// The spinner's line: the load first, so a narrow terminal cuts the least of it.
+export const stillStartingLabel = (starting: Starting) =>
+  `Still starting (load ${starting.load}): ${starting.what}…`;
 
 const noLaunchdPid: LaunchdPid = () => Effect.succeed(undefined);
 
@@ -677,9 +705,12 @@ export const waitForDaemon = Effect.fn("waitForDaemon")(function* (
     if (ready) return "ready" as const;
     if (now - seenAt > deadMs) return "dead" as const;
     if (now - started > maxMs) return "starting" as const;
-    if (!noticed && now - started > noticeMs) {
+    const slow = now - started > noticeMs;
+    const starting = startingOf(alive.launchd, alive.daemon);
+    if (slow && options.slowStart) yield* options.slowStart(starting);
+    if (slow && !options.slowStart && !noticed) {
       noticed = true;
-      yield* Console.log(stillStarting(alive.launchd, alive.daemon));
+      yield* Console.log(stillStarting(starting));
     }
     yield* Effect.sleep(pollMs);
   }
@@ -756,19 +787,55 @@ const decideToAdd = (
     return yes;
   });
 
-const manualLines = (plans: ReadonlyArray<Plan>) =>
+const manualNotices = (plans: ReadonlyArray<Plan>): ReadonlyArray<Notice> =>
   plans.flatMap((plan) =>
     plan.kind === "manual"
       ? [
-          `${plan.project}: ${plan.reason}. To use Warmbuild without XCODE_XCCONFIG_FILE, base ` +
-            "its configurations on an xcconfig (Project > Info > Configurations) that contains: " +
-            INCLUDE_LINE,
+          {
+            mark: "warn",
+            text:
+              `${plan.project}: ${plan.reason}. To use Warmbuild without XCODE_XCCONFIG_FILE, ` +
+              "base its configurations on an xcconfig (Project > Info > Configurations) that " +
+              `contains: ${INCLUDE_LINE}`,
+          } satisfies Notice,
         ]
       : [],
   );
 
-// Brings the include line into this checkout's projects, as `choice` says. Returns the lines to
-// print.
+const suggestIncludeNotice = (what: string): Notice => ({
+  mark: "warn",
+  text: "Builds here need XCODE_XCCONFIG_FILE. Without it:",
+  command: "warmbuild start --add-include",
+  note: `(adds ${INCLUDE_LINE} to ${what})`,
+});
+
+const overrideNotices = (state: IncludeState): ReadonlyArray<Notice> =>
+  harmfulOverrides(state.overrides).map((override) => ({
+    mark: "warn",
+    text:
+      `${override.file} sets ${override.names.join(", ")} for the project or its targets, ` +
+      "which wins over the include: without XCODE_XCCONFIG_FILE, builds use those values.",
+  }));
+
+// What the project's include covers, said first.
+const includingNotice = (state: IncludeState, xcconfig: string): Notice => {
+  const through = state.including.join(", ");
+  if (state.packages.length === 0) {
+    const text =
+      `Project: includes Warmbuild through ${through}; xcodebuild needs no environment ` +
+      "variable.";
+    return { mark: "ok", text };
+  }
+  return {
+    mark: "ok",
+    text: `Project: includes Warmbuild through ${through}, for the project's own targets only.`,
+    more: [packagesNote(state.packages, xcconfig)],
+  };
+};
+
+type IncludeState = Effect.Success<ReturnType<typeof ensureProjectInclude>>;
+
+// Brings the include line into this checkout's projects, as `choice` says. Returns what to say.
 const projectInclude = (
   paths: DevPaths,
   checkout: string,
@@ -777,7 +844,7 @@ const projectInclude = (
   ask: Ask | undefined,
 ) =>
   Effect.gen(function* () {
-    const lines: Array<string> = [];
+    const notices: Array<Notice> = [];
     const found = yield* ensureProjectInclude(checkout, paths.xcconfig, { add: false });
     let state = found;
     if (found.todo.length) {
@@ -788,39 +855,20 @@ const projectInclude = (
       if (add) {
         const setup = yield* addProjectSetup(checkout, paths);
         state = setup.include;
-        lines.push(addedLine(state.changed, setup.stepFiles));
+        notices.push({ mark: "ok", text: addedLine(state.changed, setup.stepFiles) });
         if (found.todo.some((plan) => plan.project.endsWith("project.yml"))) {
-          lines.push("XcodeGen: run xcodegen once so the project picks it up.");
+          const text = "XcodeGen: run xcodegen once so the project picks it up.";
+          notices.push({ mark: "warn", text, command: "xcodegen" });
         }
       } else if (!declinedBefore) {
-        lines.push(
-          "Builds here need XCODE_XCCONFIG_FILE. Without it: warmbuild start --add-include " +
-            `(adds ${INCLUDE_LINE} to ${what}).`,
-        );
+        notices.push(suggestIncludeNotice(what));
       }
     }
-    lines.push(...manualLines(state.manual));
-    if (state.including.length) {
-      for (const override of harmfulOverrides(state.overrides)) {
-        lines.push(
-          `${override.file} sets ${override.names.join(", ")} for the project or its targets, ` +
-            "which wins over the include: without XCODE_XCCONFIG_FILE, builds use those values.",
-        );
-      }
-      const through = state.including.join(", ");
-      if (state.packages.length) {
-        lines.unshift(
-          `Project: includes Warmbuild through ${through}, for the project's own targets only.`,
-          packagesNote(state.packages, paths.xcconfig),
-        );
-      } else {
-        lines.unshift(
-          `Project: includes Warmbuild through ${through}; xcodebuild needs no environment ` +
-            "variable.",
-        );
-      }
-    }
-    return { lines, included: state.including.length > 0, packages: state.packages };
+    notices.push(...manualNotices(state.manual));
+    const included = state.including.length > 0;
+    if (included) notices.push(...overrideNotices(state));
+    const first = included ? [includingNotice(state, paths.xcconfig)] : [];
+    return { notices: [...first, ...notices], included, packages: state.packages };
   });
 
 const noCheckoutLine = (known: number) =>
@@ -879,7 +927,7 @@ const startWithoutAgent = (
 const otherWorktrees = (count: number) =>
   count > 0 ? `${count} other worktree${count === 1 ? "" : "s"}` : "future worktrees";
 
-const printRepository = (
+const repositoryFields = (
   checkout: string,
   repo: Repo,
   linked: {
@@ -887,47 +935,58 @@ const printRepository = (
     readonly projects: ReadonlyMap<string, string>;
     readonly conflicts: ReadonlyArray<string>;
   },
+  style: Style,
 ) =>
   Effect.gen(function* () {
     const shared = yield* Effect.filter(linked.worktrees, (worktree) =>
       sharesRepository(worktree, repo),
     );
-    yield* Console.log(
-      `Repository: ${checkout} and its ${otherWorktrees(shared.length - 1)}, each as ` +
-        `${SOURCE_ROOT} like CI`,
-    );
-    const projects =
-      projectList(linked.projects) || "none found yet (the daemon looks again every few seconds)";
-    yield* Console.log(`Projects: ${projects}`);
-    if (linked.conflicts.length) {
-      yield* Console.log(
-        "Not mapped (one name at two places, as many worktrees each): " +
-          linked.conflicts.join(", "),
-      );
-    }
+    const sharing = `and its ${otherWorktrees(shared.length - 1)}, each as ${SOURCE_ROOT} like CI`;
+    const projects = projectLines(linked.projects, style);
+    const conflicts = linked.conflicts.length
+      ? [
+          style.warn("Not mapped (one name at two places, as many worktrees each): ") +
+            linked.conflicts.join(", "),
+        ]
+      : [];
+    const fields: ReadonlyArray<Field> = [
+      { label: "Repository", value: [checkout, style.dim(sharing)] },
+      {
+        label: "Projects",
+        value: [
+          ...(projects.length
+            ? projects
+            : ["none found yet (the daemon looks again every few seconds)"]),
+          ...conflicts,
+        ],
+      },
+    ];
+    return fields;
   });
 
 // Xcode reads XCODE_XCCONFIG_FILE from launchd (the daemon set it); xcodebuild in a shell reads
 // it from the shell's profile, which `start` edits only as the user chose.
-const printXcconfigAdvice = (
+const xcconfigAdvice = (
   paths: DevPaths,
   include: { readonly included: boolean; readonly packages: ReadonlyArray<string> },
   options: StartOptions,
 ) =>
   Effect.gen(function* () {
     if (include.included && include.packages.length === 0) {
-      yield* Console.log(
-        "Xcode and xcodebuild read it through the project. Optional, for other projects: " +
-          `export XCODE_XCCONFIG_FILE="${paths.xcconfig}"`,
-      );
-      return;
+      const advice: Notice = {
+        mark: "ok",
+        text: "Xcode and xcodebuild read it through the project. Optional, for other projects:",
+        command: xcconfigExport(paths.xcconfig),
+      };
+      return [advice];
     }
     const choice = options.profile ?? "print";
     const outcome = yield* ensureXcconfigInProfile(paths.xcconfig, choice, options.ask);
-    for (const line of yield* profileLines(outcome, paths.xcconfig)) yield* Console.log(line);
-    if (!isMac) return;
+    const shells = yield* profileNotices(outcome, paths.xcconfig);
+    if (!isMac) return shells;
     const restart = yield* xcodeRestartLine(paths);
-    if (restart) yield* Console.log(restart);
+    const xcode: ReadonlyArray<Notice> = restart ? [{ mark: "warn", text: restart }] : [];
+    return [...shells, ...xcode];
   });
 
 export interface StartOptions {
@@ -956,24 +1015,42 @@ const startDaemon = (paths: DevPaths, options: StartOptions, start: ReadonlyArra
   });
 
 const reportNotReady = (paths: DevPaths, ready: "starting" | "dead") =>
-  Console.log(
-    ready === "starting"
-      ? "warmbuild: the cache server is still starting; it turns the cache on by itself when " +
-          `it is ready (warmbuild status shows it). See ${paths.log}`
-      : `warmbuild: the cache server did not start; builds run without it. See ${paths.log}`,
-  );
+  Effect.gen(function* () {
+    const { style } = yield* Output;
+    const notice: Notice =
+      ready === "starting"
+        ? {
+            mark: "warn",
+            text:
+              "warmbuild: the cache server is still starting; it turns the cache on by itself " +
+              `when it is ready (warmbuild status shows it). See ${paths.log}`,
+          }
+        : {
+            mark: "fail",
+            text:
+              "warmbuild: the cache server did not start; builds run without it. See " +
+              paths.log,
+          };
+    yield* printLines(noticesLines(style, [notice]));
+  });
 
-const printAccount = Effect.gen(function* () {
+// The account as a field, or what to do without one.
+const accountParts = Effect.gen(function* () {
   const account = yield* readAccount();
   const now = yield* Clock.currentTimeMillis;
-  if (!account || account.expiresAt < now) {
-    yield* Console.log("Not signed in: builds use only this Mac's cache. Run: warmbuild login");
-  } else {
-    yield* Console.log(`Account: ${account.tenant}`);
+  if (account && account.expiresAt >= now) {
+    const field: Field = { label: "Account", value: account.tenant };
+    return { fields: [field], notices: [] };
   }
+  const notice: Notice = {
+    mark: "warn",
+    text: "Not signed in: builds use only this Mac's cache. Run:",
+    command: "warmbuild login",
+  };
+  return { fields: [], notices: [notice] };
 });
 
-const NO_INCLUDE = { lines: [], included: false, packages: [] };
+const NO_INCLUDE = { notices: [], included: false, packages: [] };
 
 // start asks while the daemon starts; past this it says it could not tell, rather than wait.
 const START_CI_TIMEOUT = "4 seconds";
@@ -991,16 +1068,48 @@ const lookUpCiFill = (checkout: string | undefined) =>
     ),
   );
 
-const printCiFill = (fiber: Fiber.Fiber<CiFillState | undefined>) =>
+const ciFillOf = (fiber: Fiber.Fiber<CiFillState | undefined>) =>
   Effect.gen(function* () {
-    const state = yield* Fiber.join(fiber);
-    if (!state) return;
-    const now = yield* Clock.currentTimeMillis;
-    for (const line of ciFillLines(state, now)) yield* Console.log(line);
+    const state = yield* waiting(
+      "Asking Warmbuild whether CI has filled the cache…",
+      Fiber.join(fiber),
+    );
+    if (!state) return [];
+    return ciFillNotices(state, yield* Clock.currentTimeMillis);
   });
+
+const pathNotices = (paths: DevPaths) =>
+  Effect.gen(function* () {
+    const onPath = ((yield* searchPath) ?? "").split(":").includes(paths.bin);
+    if (onPath) return [];
+    const text = `The warmbuild command: add ${paths.bin} to PATH, or call ${paths.command}`;
+    return [{ mark: "warn", text } satisfies Notice];
+  });
+
+// The daemon started (or already running) and serving, or why not.
+// In a terminal a slow start shows what it waits for in the spinner, kept current; plain output
+// prints the notice once.
+const startAndWait = (
+  paths: DevPaths,
+  options: StartOptions,
+  start: ReadonlyArray<string>,
+  wait: Wait,
+) =>
+  Effect.gen(function* () {
+    if (!(yield* startDaemon(paths, options, start))) return "refused" as const;
+    const slowStart = (starting: Starting) => wait.relabel(stillStartingLabel(starting));
+    return yield* waitForDaemon(paths, wait.animates ? { slowStart } : {});
+  });
+
+const STARTING_LABEL = "Starting the cache server…";
+
+// "Warmbuild is on (read-only)."
+const onHeader = (write: boolean) =>
+  ({ state: "on", title: "Warmbuild is", rest: ` (${modeName(write)}).` }) as const;
 
 // Turns the cache on and says what it did; the exit code.
 const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
+  const { style } = yield* Output;
   const paths = yield* currentDevPaths;
   yield* makePrivateDirectory(paths.home);
   const installed = yield* install(paths);
@@ -1010,8 +1119,10 @@ const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
   // A quiet start prints none of it, so it asks nothing.
   const ciFill = options.quiet ? undefined : yield* Effect.forkChild(lookUpCiFill(checkout));
 
-  if (!(yield* startDaemon(paths, options, installed.launcher))) return EXIT_ERROR;
-  const ready = yield* waitForDaemon(paths);
+  const ready = yield* waitingWith(STARTING_LABEL, (wait) =>
+    startAndWait(paths, options, installed.launcher, wait),
+  );
+  if (ready === "refused") return EXIT_ERROR;
   if (ready !== "ready") {
     yield* reportNotReady(paths, ready);
     return ready === "starting" ? EXIT_TIMEOUT : EXIT_ERROR;
@@ -1021,10 +1132,14 @@ const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
   const slots = yield* assignSlots(paths, linked.worktrees);
   yield* writeXcconfig(paths, true, linked.projects, slots);
 
-  yield* Console.log(`Warmbuild is on (${modeName(options.write)}).`);
-  yield* printAccount;
-  if (checkout && repo) yield* printRepository(checkout, repo, linked);
-  yield* Console.log(`xcconfig: ${paths.xcconfig}`);
+  const account = yield* accountParts;
+  const repository = checkout && repo ? yield* repositoryFields(checkout, repo, linked, style) : [];
+  const xcconfig: Field = { label: "xcconfig", value: style.dim(paths.xcconfig) };
+  yield* printLines([
+    headerLine(style, onHeader(options.write)),
+    "",
+    ...fieldLines(style, [...account.fields, ...repository, xcconfig]),
+  ]);
   // Every other worktree gets its local include from the daemon's next scan; these at once.
   yield* syncLinkedIncludes(linked.worktrees, paths.xcconfig, new Map());
   const choice = options.include ?? "suggest";
@@ -1032,14 +1147,14 @@ const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
     checkout && repo
       ? yield* projectInclude(paths, checkout, repo.root, choice, options.ask)
       : NO_INCLUDE;
-  for (const line of include.lines) yield* Console.log(line);
-  yield* Console.log("");
-  yield* printXcconfigAdvice(paths, include, options);
-  const onPath = ((yield* searchPath) ?? "").split(":").includes(paths.bin);
-  if (!onPath) {
-    yield* Console.log(`The warmbuild command: add ${paths.bin} to PATH, or call ${paths.command}`);
-  }
-  if (ciFill) yield* printCiFill(ciFill);
+  const notices = [
+    ...account.notices,
+    ...include.notices,
+    ...(yield* xcconfigAdvice(paths, include, options)),
+    ...(yield* pathNotices(paths)),
+    ...(ciFill ? yield* ciFillOf(ciFill) : []),
+  ];
+  if (notices.length) yield* printLines(["", ...noticesLines(style, notices)]);
   return EXIT_OK;
 });
 
@@ -1062,20 +1177,34 @@ export const devStart = Effect.fn("devStart")(function* (options: StartOptions) 
   return code;
 });
 
-const OFF_LINE =
-  "Warmbuild is off: builds run without the cache. warmbuild start turns it back on.";
+const OFF_HEADER = {
+  state: "off",
+  title: "Warmbuild is",
+  rest: ": builds run without the cache. warmbuild start turns it back on.",
+} as const;
 const QUIET_OFF_LINE = "Warmbuild: off";
+
+const STOPPING_LABEL = "Stopping the cache (the server finishes its uploads)…";
+
+const turnOff = (paths: DevPaths) =>
+  Effect.gen(function* () {
+    yield* stopRunning(paths);
+    if (isMac) {
+      yield* removeIfPresent(yield* agentPlistPath);
+      yield* launchctl(["unsetenv", "XCODE_XCCONFIG_FILE"]);
+    }
+    yield* writeXcconfig(paths, false);
+    yield* removeIfPresent(paths.pid);
+  });
 
 export const devStop = Effect.fn("devStop")(function* (options: { readonly quiet?: boolean } = {}) {
   const paths = yield* currentDevPaths;
-  yield* stopRunning(paths);
-  if (isMac) {
-    yield* removeIfPresent(yield* agentPlistPath);
-    yield* launchctl(["unsetenv", "XCODE_XCCONFIG_FILE"]);
+  if (options.quiet) {
+    yield* turnOff(paths);
+    return yield* Console.log(QUIET_OFF_LINE);
   }
-  yield* writeXcconfig(paths, false);
-  yield* removeIfPresent(paths.pid);
-  yield* Console.log(options.quiet ? QUIET_OFF_LINE : OFF_LINE);
+  yield* waiting(STOPPING_LABEL, turnOff(paths));
+  yield* Console.log(headerLine((yield* Output).style, OFF_HEADER));
 });
 
 // ---- wait
@@ -1280,23 +1409,40 @@ const statusReport = Effect.fn("statusReport")(function* (
 // `warmbuild status || warmbuild start`.
 export const devStatus = Effect.fn("devStatus")(function* (options: StatusOptions) {
   const paths = yield* currentDevPaths;
-  const report = yield* statusReport(paths, options);
-  const lines = options.json ? [statusJson(report)] : formatStatus(report, (yield* home) ?? "");
-  yield* Effect.forEach(lines, (line) => Console.log(line), { discard: true });
+  if (options.json) {
+    const report = yield* statusReport(paths, options);
+    yield* Console.log(statusJson(report));
+    return report.running ? EXIT_OK : EXIT_ERROR;
+  }
+  const report = yield* waiting("Reading the cache's state…", statusReport(paths, options));
+  const { style } = yield* Output;
+  yield* printLines(formatStatus(report, (yield* home) ?? "", style));
   return report.running ? EXIT_OK : EXIT_ERROR;
 });
+
+// Each check is printed as soon as it is known; in a terminal a spinner names the one running.
+const diagnoseShowingProgress = (paths: DevPaths, network: boolean) =>
+  Effect.gen(function* () {
+    const { style } = yield* Output;
+    const progress: DoctorProgress = {
+      step: waiting,
+      found: (checks) => printLines(checkLines(checks, style)),
+    };
+    const checks = yield* diagnose({ paths, cwd: process.cwd(), network, progress });
+    yield* printLines(["", doctorSummary(checks, style)]);
+    return checks;
+  });
 
 export const devDoctor = Effect.fn("devDoctor")(function* (options: {
   readonly json: boolean;
   readonly offline: boolean;
 }) {
   const paths = yield* currentDevPaths;
-  const checks = yield* diagnose({ paths, cwd: process.cwd(), network: !options.offline });
-  if (options.json) {
-    yield* Console.log(JSON.stringify(checks, null, 2));
-  } else {
-    for (const line of formatChecks(checks)) yield* Console.log(line);
-  }
+  const network = !options.offline;
+  const checks = options.json
+    ? yield* diagnose({ paths, cwd: process.cwd(), network })
+    : yield* diagnoseShowingProgress(paths, network);
+  if (options.json) yield* Console.log(JSON.stringify(checks, null, 2));
   return checks.some((check) => !check.ok && !check.skipped) ? EXIT_ERROR : EXIT_OK;
 });
 

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { Effect, FileSystem } from "effect";
 import { home, loginShell, xcodeXcconfigFile } from "./environment-variables.ts";
 import { readTextIfPresent } from "./files.ts";
+import type { Notice } from "./terminal-output.ts";
 
 // XCODE_XCCONFIG_FILE for xcodebuild in new shells. Apps (Xcode) get it from launchd, where the
 // daemon sets it with `launchctl setenv`; a shell gets its environment from the terminal app, which
@@ -74,22 +75,25 @@ export const ensureXcconfigInProfile = Effect.fn("ensureXcconfigInProfile")(func
 });
 
 // What `start` says about shells: nothing when this shell already has the variable.
-export const profileLines = Effect.fn("profileLines")(function* (
+export const profileNotices = Effect.fn("profileNotices")(function* (
   outcome: ProfileOutcome,
   xcconfig: string,
 ) {
   const inThisShell = (yield* xcodeXcconfigFile) === xcconfig;
-  const thisShell = inThisShell ? [] : [`In this shell: ${xcconfigExport(xcconfig)}`];
+  const command = xcconfigExport(xcconfig);
+  const thisShell: ReadonlyArray<Notice> = inThisShell
+    ? []
+    : [{ mark: "warn", text: "In this shell:", command }];
   if (outcome.kind === "added") {
-    return [`xcodebuild: new shells use the cache (added to ${outcome.profile}).`, ...thisShell];
+    const text = `xcodebuild: new shells use the cache (added to ${outcome.profile}).`;
+    return [{ mark: "ok", text } satisfies Notice, ...thisShell];
   }
   if (outcome.kind === "present") {
-    return inThisShell
-      ? []
-      : [`xcodebuild: new shells use the cache (${outcome.profile}).`, ...thisShell];
+    if (inThisShell) return [];
+    const text = `xcodebuild: new shells use the cache (${outcome.profile}).`;
+    return [{ mark: "ok", text } satisfies Notice, ...thisShell];
   }
-  return [
-    `xcodebuild in a shell: add this line to ${outcome.profile} (new shells pick it up):`,
-    `  ${xcconfigExport(xcconfig)}`,
-  ];
+  const text =
+    `xcodebuild in a shell: add this line to ${outcome.profile} (new shells pick it up):`;
+  return [{ mark: "warn", text, command } satisfies Notice];
 });

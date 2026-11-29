@@ -9,7 +9,8 @@ import { ConfigProvider, Console, Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { afterAll, beforeAll } from "vitest";
 import { readCredentials, SecretStore } from "../src/Credentials.ts";
-import { login } from "../src/Login.ts";
+import { login, tenantQuestion } from "../src/Login.ts";
+import { plainStyle, richStyle } from "../src/terminal-output.ts";
 
 const body = (req: IncomingMessage) =>
   new Promise<string>((r) => {
@@ -156,4 +157,18 @@ describe("warmbuild login", () => {
       expect(readFileSync(credentialsFile, "utf8")).not.toContain("ghu_user");
     }).pipe(Effect.provide(services())),
   );
+});
+
+describe("the account question", () => {
+  it("numbers the accounts, aligned, and asks which one", () => {
+    expect(tenantQuestion(["acme", "me"], plainStyle)).toBe(
+      "You have access to several accounts:\n  1. acme\n  2. me\nWhich one? ",
+    );
+    const many = Array.from({ length: 10 }, (_, index) => `t${index}`);
+    expect(tenantQuestion(many, plainStyle).split("\n").slice(1, 3)).toEqual([
+      "   1. t0",
+      "   2. t1",
+    ]);
+    expect(tenantQuestion(["acme"], richStyle("256"))).toContain("\x1b[1m\x1b[38;5;166m1.");
+  });
 });

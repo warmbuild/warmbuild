@@ -62,7 +62,7 @@ import {
 } from "./exit-codes.ts";
 import { exists, readTextIfPresent, removeIfPresent } from "./files.ts";
 import { linkSourceRoot, SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
-import { login } from "./Login.ts";
+import { login, tenantQuestion } from "./Login.ts";
 import { exitProcess, isAlive, sendSignal, setExitCode } from "./process-signals.ts";
 import { defaultRoots } from "./derived-data.ts";
 import { collect } from "./Report.ts";
@@ -80,6 +80,7 @@ import { serve } from "./Server.ts";
 import type { StatName } from "./Stats.ts";
 import { DEFAULT_URL, DEFAULT_WEB } from "./service-urls.ts";
 import { supervise } from "./Supervisor.ts";
+import { layer as terminalOutput, Output } from "./terminal-output.ts";
 import { devInit, teamMessage, webUrl } from "./TeamCommands.ts";
 import { testCacheCommand } from "./testcache/test-cache-command.ts";
 import { restorePackages, savePackages } from "./package-cache.ts";
@@ -214,8 +215,8 @@ const askYesNo = (question: string) =>
 const askTenant = (tenants: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const terminal = yield* Terminal.Terminal;
-    const listed = tenants.map((tenant, index) => `  ${index + 1}. ${tenant}`).join("\n");
-    yield* terminal.display(`You have access to several accounts:\n${listed}\nWhich one? `);
+    const { style } = yield* Output;
+    yield* terminal.display(tenantQuestion(tenants, style));
     const answer = (yield* terminal.readLine).trim();
     const byNumber = tenants[Number(answer) - 1];
     return byNumber ?? tenants.find((tenant) => tenant === answer);
@@ -507,8 +508,10 @@ const printSavings = (storeDir: string, build: FinishedBuild) =>
     yield* rememberColdBuild(storeDir, build);
     const missCostMs = yield* localMissCostMs(storeDir);
     const savedMs = estimatedSavedMs(build.hits, missCostMs);
-    const line = savedLine({ hits: build.hits, misses: build.misses, estimatedSavedMs: savedMs });
-    if (line !== undefined) yield* Console.error(`warmbuild: ${line}`);
+    const style = (yield* Output).errorStyle;
+    const savings = { hits: build.hits, misses: build.misses, estimatedSavedMs: savedMs };
+    const line = savedLine(savings, style);
+    if (line !== undefined) yield* Console.error(`${style.dim("warmbuild:")} ${line}`);
   });
 
 const finishedBuild = (
@@ -923,7 +926,7 @@ const root = Command.make("warmbuild").pipe(
 root.pipe(
   Command.run({ version: VERSION }),
   Effect.catchIf(isShowHelp, (help) => exitWith(helpExitCode(help))),
-  Effect.provide([SecretStore.layer, FetchHttpClient.layer]),
+  Effect.provide([SecretStore.layer, FetchHttpClient.layer, terminalOutput]),
   Effect.provide(NodeServices.layer),
   NodeRuntime.runMain,
 );

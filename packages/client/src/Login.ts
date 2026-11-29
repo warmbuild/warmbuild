@@ -1,6 +1,7 @@
 import { Clock, Console, Effect, Schema } from "effect";
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http";
 import { credentialsPath, saveCredentials, SecretStore } from "./Credentials.ts";
+import { markGlyph, Output, type Style, waiting } from "./terminal-output.ts";
 
 // GitHub's device flow for the Warmbuild GitHub App, then a Warmbuild API token for one account,
 // read-only unless `write` is set. The GitHub token is used once and not kept.
@@ -186,12 +187,16 @@ const pickTenant = (tenants: ReadonlyArray<string>, options: LoginOptions) =>
     return chosen;
   });
 
+const SIGNING_IN = "Signing in to Warmbuild…";
+
+// The spinner runs only while the server answers: the account question is asked between.
 const requestApiToken = (web: string, githubToken: string, options: LoginOptions) =>
   Effect.gen(function* () {
-    let { answer, status } = yield* postLogin(web, githubToken, options);
+    let { answer, status } = yield* waiting(SIGNING_IN, postLogin(web, githubToken, options));
     if (answer._tag === "ChooseTenant") {
       const tenant = yield* pickTenant(answer.tenants ?? [], options);
-      ({ answer, status } = yield* postLogin(web, githubToken, { ...options, tenant }));
+      const chosen = { ...options, tenant };
+      ({ answer, status } = yield* waiting(SIGNING_IN, postLogin(web, githubToken, chosen)));
     }
     const ok = status >= 200 && status < 300;
     if (!ok || !answer.token) {
@@ -220,15 +225,35 @@ const signedInMessage = Effect.fnUntraced(function* (issued: IssuedToken, write:
   );
 });
 
+// The question `login` asks in a terminal when the server lists several accounts; the numbers
+// stand out, as the code does: they are what the user types.
+export const tenantQuestion = (tenants: ReadonlyArray<string>, style: Style) => {
+  const width = String(tenants.length).length;
+  const listed = tenants.map((tenant, index) => {
+    const number = `${String(index + 1).padStart(width)}.`;
+    return `  ${style.strong(style.accent(number))} ${tenant}`;
+  });
+  return `You have access to several accounts:\n${listed.join("\n")}\nWhich one? `;
+};
+
+// The code stands out: it is what the user types into GitHub.
+const deviceCodeLine = (device: DeviceCode, style: Style) =>
+  `Open ${device.verification_uri} and enter the code ` +
+  style.strong(style.accent(device.user_code ?? ""));
+
 export const login = Effect.fn("login")(function* (options: LoginOptions) {
+  const { style } = yield* Output;
   const github = options.github ?? GITHUB;
   const config = yield* fetchCliConfig(options.web);
   const clientId = config.githubClientId;
   if (!clientId) return yield* fail("this Warmbuild stage has no GitHub App configured yet");
   const device = yield* requestDeviceCode(github, clientId);
-  yield* Console.log(`Open ${device.verification_uri} and enter the code ${device.user_code}`);
+  yield* Console.log(deviceCodeLine(device, style));
   const minIntervalMs = options.minIntervalMs ?? MIN_POLL_INTERVAL_MS;
-  const githubToken = yield* waitForGithubToken(github, clientId, device, minIntervalMs);
+  const githubToken = yield* waiting(
+    "Waiting for GitHub…",
+    waitForGithubToken(github, clientId, device, minIntervalMs),
+  );
   const issued = yield* requestApiToken(options.web, githubToken, options);
   yield* saveCredentials({
     token: issued.token,
@@ -236,5 +261,6 @@ export const login = Effect.fn("login")(function* (options: LoginOptions) {
     expiresAt: issued.expiresAt,
     cacheUrl: config.cacheUrl,
   });
-  yield* Console.log(yield* signedInMessage(issued, options.write ?? false));
+  const signedIn = yield* signedInMessage(issued, options.write ?? false);
+  yield* Console.log(`${markGlyph(style, "ok")} ${signedIn}`);
 }, Effect.mapError(loginFailure));

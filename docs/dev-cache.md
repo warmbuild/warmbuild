@@ -45,7 +45,8 @@ Run it again to update: it replaces the CLI and restarts the cache on the new ve
 directory, once the cache is set up). A copy is `install.sh` in the Action repository.
 
 `login` prints `Open https://github.com/login/device and enter the code XXXX-XXXX`, then
-`Signed in to <account>. The token is in the macOS Keychain (service warmbuild) (read-only, until …)`.
+`✓ Signed in to <account>. The token is in the macOS Keychain (service warmbuild) (read-only, until …)`;
+in a terminal a spinner shows `Waiting for GitHub…` meanwhile.
 With several accounts it asks for `--tenant <account>`.
 
 `start` asks once, in a terminal:
@@ -57,17 +58,25 @@ Add export XCODE_XCCONFIG_FILE="/Users/you/.warmbuild/warmbuild.xcconfig" to ~/.
 and prints:
 
 ```
-Warmbuild is on (read-only).
-Account: <account>
-Repository: /Users/you/src/your-app and its 12 other worktrees, each as /tmp/warmbuild/src like CI
-Projects: App (ios), AppKit (Packages/AppKit)
-xcconfig: /Users/you/.warmbuild/warmbuild.xcconfig
-…
-xcodebuild: new shells use the cache (added to ~/.zshrc).
-In this shell: export XCODE_XCCONFIG_FILE="/Users/you/.warmbuild/warmbuild.xcconfig"
-Xcode was opened before Warmbuild started: quit and reopen it once, so its builds use the cache.
-CI has filled the cache for acme/app with Xcode 27.2 (17C52), as this Mac has (main at 0123abcd, 3 h ago, its own hit rate 97%).
+● Warmbuild is on (read-only).
+
+  Account     <account>
+  Repository  /Users/you/src/your-app
+              and its 12 other worktrees, each as /tmp/warmbuild/src like CI
+  Projects    App (ios)
+              AppKit (Packages/AppKit)
+  xcconfig    /Users/you/.warmbuild/warmbuild.xcconfig
+
+  ✓ xcodebuild: new shells use the cache (added to ~/.zshrc).
+  ! In this shell:
+      export XCODE_XCCONFIG_FILE="/Users/you/.warmbuild/warmbuild.xcconfig"
+  ! Xcode was opened before Warmbuild started: quit and reopen it once, so its builds use the cache.
+  ✓ CI has filled the cache for acme/app with Xcode 27.2 (17C52), as this Mac has (main at 0123abcd, 3 h ago, its own hit rate 97%).
 ```
+
+In a terminal the state is coloured, secondary text is dimmed and a spinner runs while `start`
+waits for the cache server. Piped, in CI, with `NO_COLOR` or `TERM=dumb` the CLI prints this same
+text without colour or animation.
 
 - **The profile line.** Xcode gets `XCODE_XCCONFIG_FILE` from launchd (below); a shell gets its
   environment from the terminal app, so `xcodebuild` in a shell needs the line in the login shell's
@@ -327,30 +336,34 @@ for the last build. The format (illustrative numbers; yours depend on the projec
 built):
 
 ```
-Warmbuild 1.11.0: on (read-only), pid 4242
-Account: acme (token until 2/10/2027)
-Source root: /tmp/warmbuild/src → /Users/you/src/your-app (for #filePath and the debugger; keys do not depend on it)
-Projects: App (ios), AppKit (Packages/AppKit)
-Last build (12 s ago), all worktrees: hits 1840 (1795 from Warmbuild, 45 local), misses 31, hit rate 98%, down 412.6 MB, up 0.0 MB, failed requests 2 (network 2)
-  1,840 of 1,871 compile tasks from the cache, about −4 min (estimate)
-  why a target missed: warmbuild why-miss <target> compares it with the CI jobs that built it
-Worktrees: 13, 2 built since the cache started
-  ~/src/your-app: 12 s ago, hits 1840, misses 31, hit rate 98%
-  ~/src/your-app-feature: 6 min ago, hits 1702, misses 169, hit rate 91%
-Local tier: 6.2 GB in ~/.warmbuild/store (measured 4 min ago); last GC 40 min ago
-  cap 10 GiB, disk 84 GiB free (warmbuild gc shrinks it now)
-Disk per worktree (DerivedData): 48.1 GB in 13 worktrees
-  ~/src/your-app: 6.3 GB
-  ~/src/your-app-feature: 5.9 GB
-  …
-  and 8 more
+● Warmbuild 1.11.0: on (read-only), pid 4242
+
+  Account      acme (token until 2/10/2027)
+  Source root  /tmp/warmbuild/src → /Users/you/src/your-app
+               for #filePath and the debugger; keys do not depend on it
+  Projects     App (ios)
+               AppKit (Packages/AppKit)
+  Last build   12 s ago, all worktrees
+               hits 1840 (1795 from Warmbuild, 45 local), misses 31, hit rate 98%
+               down 412.6 MB, up 0.0 MB, failed requests 2 (network 2)
+  Saved        1,840 of 1,871 compile tasks from the cache, about −4 min (estimate)
+               why a target missed: warmbuild why-miss <target> compares it with the CI jobs that built it
+  Worktrees    13, 2 built since the cache started
+               ~/src/your-app: 12 s ago, hits 1840, misses 31, hit rate 98%
+               ~/src/your-app-feature: 6 min ago, hits 1702, misses 169, hit rate 91%
+  Local tier   6.2 GB in ~/.warmbuild/store (measured 4 min ago); last GC 40 min ago
+               cap 10 GiB, disk 84 GiB free (warmbuild gc shrinks it now)
+  DerivedData  48.1 GB in 13 worktrees
+               ~/src/your-app: 6.3 GB
+               ~/src/your-app-feature: 5.9 GB
+               …
 ```
 
 - **Failed requests** are counted by reason: `network` (offline, timed out), `token` (not signed
   in, token expired or revoked: `warmbuild login`), `key` (the server rejected a key or body),
   `account` (not approved yet, quota used up, Warmbuild switched off) and `server` (an error
   answer). A failed request is a miss from Warmbuild; the build goes on with this Mac's cache.
-- **Local tier** is the server's store, shared by every worktree. **Disk per worktree** is each
+- **Local tier** is the server's store, shared by every worktree. **DerivedData** is each
   worktree's DerivedData: Xcode's default folders whose project is in the worktree, and any
   `-derivedDataPath` the daemon saw its builds use (a folder two worktrees share counts for both).
   The daemon measures both with `du` every 10 minutes, in the background, so `status` stays quick;
@@ -405,15 +418,17 @@ lookups and fewer than half hit, `status` adds the likely cause and its fix (`di
 JSON):
 
 ```
-Why: xcodebuild ran with -derivedDataPath /tmp/dd (under /tmp): compilations that use the project's C modules, and the Swift code importing them, never hit there.
-  fix: Drop -derivedDataPath (Xcode's default works) or use a folder in your home directory, …
-  (warmbuild doctor runs every check)
+  ! Why: xcodebuild ran with -derivedDataPath /tmp/dd (under /tmp): compilations that use the project's C modules, and the Swift code importing them, never hit there.
+    fix: Drop -derivedDataPath (Xcode's default works) or use a folder in your home directory, …
+    (warmbuild doctor runs every check)
 ```
 
 ## Why a build misses: `warmbuild doctor`
 
-Runs every check and prints `ok` or `!!` with the fix for each (exit 1 when something is wrong;
-`--offline` skips Warmbuild and GitHub, `--json` for scripts):
+Runs every check and prints `✓`, `!` (needs action) or `✗` (the cache is off) with the fix for
+each, a command on a line of its own; `–` is a check it could not run. In a terminal each check
+resolves in place behind a spinner. Exit 1 when something is wrong; `--offline` skips Warmbuild
+and GitHub, `--json` for scripts:
 
 | Check | Fix it prints |
 | --- | --- |
@@ -464,11 +479,11 @@ the same keys. Misses come from keys that differ from CI's:
   `generic/platform=iOS Simulator`; the Xcode app builds for the selected simulator's architecture.
   Fill the configurations and destinations developers use (a second `xcodebuild` in the fill job).
 - **The checkout is not mapped.** Its repository must be linked (`warmbuild start` there once) and
-  its project must be in `Projects:`; a name listed as not mapped is at two places in as many worktrees.
+  its project must be in `Projects`; a name listed as not mapped is at two places in as many worktrees.
 - **DerivedData or the worktree under `/tmp`.** Use a folder in your home directory or Xcode's
   default DerivedData.
-- **CI has not built `main` since the change**, or the account is not approved yet (`Account:`
-  line, and `failed requests` on the last build).
+- **CI has not built `main` since the change**, or the account is not approved yet (`Account`
+  field, and `failed requests` on the last build).
 
 ## Everyday commands
 

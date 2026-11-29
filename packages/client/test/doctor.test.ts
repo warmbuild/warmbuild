@@ -20,9 +20,13 @@ import { devPaths, linkRepo, seenBuildsPath, writeXcconfig } from "../src/Dev.ts
 import {
   agoText,
   type CiFill,
-  ciFillLines,
+  type CiFillState,
+  type Check,
+  checkLines,
+  ciFillNotices,
   ciFillState,
   diagnose,
+  formatChecks,
   firstProblem,
   inTmp,
   lowHitRate,
@@ -30,6 +34,7 @@ import {
   xcodeLabel,
 } from "../src/Doctor.ts";
 import { INCLUDE_LINE } from "../src/ProjectInclude.ts";
+import { noticesLines, plainStyle } from "../src/terminal-output.ts";
 import { compareVersions, readUpdateState, update, updateDue } from "../src/Update.ts";
 import { VERSION } from "../src/Version.ts";
 
@@ -108,6 +113,30 @@ describe("doctor", () => {
         fix: expect.stringContaining("--add-include"),
       });
       expect(firstProblem(checks)?.id).toBe("server");
+    }).pipe(Effect.provide(services)),
+  );
+
+  it.live("reports each step's checks as they are found, in the order it returns them", () =>
+    Effect.gen(function* () {
+      const steps: Array<string> = [];
+      const found: Array<string> = [];
+      const checks = yield* diagnose({
+        paths: devPaths(temp()),
+        cwd: app(),
+        network: false,
+        answers: () => Effect.succeed(false),
+        xcodeDerivedData: Effect.succeed(undefined),
+        progress: {
+          step: (label, run) =>
+            Effect.andThen(
+              Effect.sync(() => steps.push(label)),
+              run,
+            ),
+          found: (more) => Effect.sync(() => found.push(...more.map((check) => check.id))),
+        },
+      });
+      expect(found).toEqual(checks.map((check) => check.id));
+      expect(steps[0]).toBe("Checking the cache server…");
     }).pipe(Effect.provide(services)),
   );
 
@@ -335,42 +364,93 @@ describe("doctor", () => {
   it("says whether CI has filled the cache for this Xcode", () => {
     const now = CI_FILL.createdAt + 3 * 3600_000;
     const repository = "acme/app";
-    expect(
-      ciFillLines({ kind: "filled", repository, fill: CI_FILL, mine: XCODE_26_1 }, now),
-    ).toEqual([
-      "CI has filled the cache for acme/app with Xcode 26.1 (17B55), as this Mac has " +
+    const linesOf = (state: CiFillState) => noticesLines(plainStyle, ciFillNotices(state, now));
+    expect(linesOf({ kind: "filled", repository, fill: CI_FILL, mine: XCODE_26_1 })).toEqual([
+      "  ✓ CI has filled the cache for acme/app with Xcode 26.1 (17B55), as this Mac has " +
         "(main at 0123abcd, 3 h ago, its own hit rate 90%).",
     ]);
-    const other = ciFillLines(
-      { kind: "filled", repository, fill: CI_FILL, mine: "Xcode 27.1 Build version 18A10" },
-      now,
-    );
+    const other = linesOf({
+      kind: "filled",
+      repository,
+      fill: CI_FILL,
+      mine: "Xcode 27.1 Build version 18A10",
+    });
     expect(other).toHaveLength(2);
-    expect(other[0]).toContain("not with this Mac's Xcode 27.1 (18A10)");
+    expect(other[0]).toMatch(/^  ! .*not with this Mac's Xcode 27.1 \(18A10\)/);
     expect(other[0]).toContain("a different Xcode version never hits");
-    const unknownXcode = ciFillLines(
-      { kind: "filled", repository, fill: CI_FILL, mine: undefined },
-      now,
+    expect(other[1]).toBe(
+      "    Use the same Xcode as CI (xcode-select -s), or move CI to Xcode 27.1 (18A10).",
     );
-    expect(unknownXcode[1]).toContain("Could not read this Mac's Xcode");
-    const unfilled = ciFillLines({ kind: "unfilled", repository, mine: XCODE_26_1 }, now);
-    expect(unfilled).toEqual([
-      "CI has not filled the cache for acme/app yet: builds compile locally until it does.",
-      "The GitHub Action warmbuild/action@v1 fills it on a push to the default branch, building " +
-        "with Xcode 26.1 (17B55), as this Mac has; a different Xcode version never hits.",
+    const unknownXcode = linesOf({ kind: "filled", repository, fill: CI_FILL, mine: undefined });
+    expect(unknownXcode[1]).toContain("– Could not read this Mac's Xcode");
+    expect(linesOf({ kind: "unfilled", repository, mine: XCODE_26_1 })).toEqual([
+      "  ! CI has not filled the cache for acme/app yet: builds compile locally until it does.",
+      "    The GitHub Action warmbuild/action@v1 fills it on a push to the default branch, " +
+        "building with Xcode 26.1 (17B55), as this Mac has; a different Xcode version never hits.",
     ]);
-    expect(ciFillLines({ kind: "signed-out", repository }, now)[0]).toContain("warmbuild login");
-    expect(ciFillLines({ kind: "unreachable", repository, reason: "timed out" }, now)[0]).toContain(
+    expect(linesOf({ kind: "signed-out", repository })).toEqual([
+      "  ! CI cache: not signed in, so whether CI has filled it for acme/app is unknown and " +
+        "nothing from CI hits. Run:",
+      "      warmbuild login",
+    ]);
+    expect(linesOf({ kind: "unreachable", repository, reason: "timed out" })[0]).toContain(
       "offline? timed out",
     );
-    expect(ciFillLines({ kind: "not-on-github", checkout: "/x" }, now)[0]).toContain(
-      "no GitHub remote",
-    );
-    expect(ciFillLines({ kind: "no-checkout" }, now)).toEqual([]);
+    expect(linesOf({ kind: "not-on-github", checkout: "/x" })[0]).toContain("no GitHub remote");
+    expect(linesOf({ kind: "no-checkout" })).toEqual([]);
     const noLookups = { ...CI_FILL, hits: 0, misses: 0 };
     expect(
-      ciFillLines({ kind: "filled", repository, fill: noLookups, mine: XCODE_26_1 }, now)[0],
+      linesOf({ kind: "filled", repository, fill: noLookups, mine: XCODE_26_1 })[0],
     ).not.toContain("hit rate");
+  });
+
+  it("prints each check with its mark, and a fix as a command to copy or as an instruction", () => {
+    const checks: ReadonlyArray<Check> = [
+      {
+        id: "server",
+        ok: false,
+        detail: "The cache server is not running.",
+        fix: "warmbuild start   (in your repository)",
+      },
+      { id: "account", ok: true, detail: "Signed in to acme." },
+      {
+        id: "derived-data",
+        ok: false,
+        detail: "DerivedData is under /tmp.",
+        fix: "Xcode > Settings > Locations > Derived Data: Default",
+      },
+      {
+        id: "mapped",
+        ok: false,
+        detail: "App is not mapped.",
+        fix: "warmbuild status lists the projects; check out main",
+      },
+      { id: "ci", ok: false, detail: "CI filled a commit this checkout lacks.", fix: "git fetch" },
+      {
+        id: "version",
+        ok: true,
+        skipped: true,
+        detail: "Could not check the latest release: offline",
+      },
+    ];
+    expect(formatChecks(checks)).toEqual([
+      "  ✗ The cache server is not running.",
+      "      warmbuild start",
+      "      (in your repository)",
+      "  ✓ Signed in to acme.",
+      "  ! DerivedData is under /tmp.",
+      "    fix: Xcode > Settings > Locations > Derived Data: Default",
+      "  ! App is not mapped.",
+      "    fix: warmbuild status lists the projects; check out main",
+      "  ! CI filled a commit this checkout lacks.",
+      "      git fetch",
+      "  – Could not check the latest release: offline",
+      "",
+      "4 problems found.",
+    ]);
+    expect(checkLines([{ id: "account", ok: true, detail: "Signed in." }])).toEqual([
+      "  ✓ Signed in.",
+    ]);
   });
 
   it("says how long ago", () => {

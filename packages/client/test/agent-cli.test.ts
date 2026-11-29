@@ -23,6 +23,10 @@ import {
   StatusReport,
   statusJson,
 } from "../src/status-report.ts";
+import { richStyle } from "../src/terminal-output.ts";
+
+// The text a terminal shows, without its colour codes.
+const withoutEscapes = (line: string) => line.replace(/\x1b\[[0-9;]*m/g, "");
 
 const temp = () => realpathSync(mkdtempSync(join(tmpdir(), "wb-agent-")));
 
@@ -120,32 +124,51 @@ describe("status --json", () => {
     expect(Schema.decodeUnknownSync(StatusReport)(parsed)).toEqual(report);
   });
 
-  it("prints the text from the same report", () => {
-    const lines = formatStatus(report, "/Users/you");
-    expect(lines[0]).toBe("Warmbuild 1.13.0: on (read-only), pid 4242");
-    expect(lines).toContain("Projects: App (ios), Kit (.)");
-    expect(lines).toContain(
-      "Last build (12 s ago), all worktrees: hits 9 (7 from Warmbuild, 2 local), misses 1, hit " +
-        "rate 90%, down 12.3 MB, up 0.0 MB, failed requests 3 (network 2, token 1)",
-    );
-    expect(lines).toContain("  9 of 10 compile tasks from the cache, about \u22122 s (estimate)");
-    expect(lines).toContain("  ~/src/app: 12 s ago, hits 9, misses 1, hit rate 90%");
-    expect(lines).toContain(
-      "  1 worktree without a socket of their own: their builds count only in the total",
-    );
+  it("prints the text from the same report: a header, then fields in a column", () => {
+    expect(formatStatus(report, "/Users/you")).toEqual([
+      "● Warmbuild 1.13.0: on (read-only), pid 4242",
+      "",
+      `  Account      acme (token until ${new Date(NOW + 86_400_000).toLocaleDateString()})`,
+      "  Source root  /tmp/warmbuild/src → /Users/you/src/app",
+      "               for #filePath and the debugger; keys do not depend on it",
+      "  Projects     App (ios)",
+      "               Kit (.)",
+      "  Last build   12 s ago, all worktrees",
+      "               hits 9 (7 from Warmbuild, 2 local), misses 1, hit rate 90%",
+      "               down 12.3 MB, up 0.0 MB, failed requests 3 (network 2, token 1)",
+      "  Saved        9 of 10 compile tasks from the cache, about \u22122 s (estimate)",
+      "               why a target missed: warmbuild why-miss <target> compares it with the CI " +
+        "jobs that built it",
+      "  Worktrees    2, 1 built since the cache started",
+      "               ~/src/app: 12 s ago, hits 9, misses 1, hit rate 90%",
+      "               1 worktree without a socket of their own: their builds count only in the " +
+        "total",
+      "  Local tier   6.3 GB in ~/.warmbuild/store (measured 3 min ago); last GC: none yet",
+      "  DerivedData  4.2 GB in 1 worktree",
+      "               ~/src/app: 4.2 GB",
+    ]);
   });
 
-  it("shows the local tier, the disk per worktree and where to ask why a target missed", () => {
-    const lines = formatStatus(report, "/Users/you");
-    expect(lines).toContain(
-      "  why a target missed: warmbuild why-miss <target> compares it with the CI jobs that " +
-        "built it",
-    );
-    expect(lines).toContain(
-      "Local tier: 6.3 GB in ~/.warmbuild/store (measured 3 min ago); last GC: none yet",
-    );
-    expect(lines).toContain("Disk per worktree (DerivedData): 4.2 GB in 1 worktree");
-    expect(lines).toContain("  ~/src/app: 4.2 GB");
+  it("says when the cache is off, and why, with the fix as a command", () => {
+    const off: StatusReport = {
+      ...report,
+      running: false,
+      pid: null,
+      diagnosis: {
+        id: "server",
+        detail: "The cache server is not running: builds run without the cache.",
+        fix: "warmbuild start   (in your repository)",
+      },
+    };
+    const lines = formatStatus(off, "/Users/you");
+    expect(lines[0]).toBe("○ Warmbuild: off, builds run without the cache (warmbuild start)");
+    expect(lines.slice(-5)).toEqual([
+      "",
+      "  ! Why: The cache server is not running: builds run without the cache.",
+      "      warmbuild start",
+      "      (in your repository)",
+      "    (warmbuild doctor runs every check)",
+    ]);
   });
 
   it("shows the local tier's cap, the free disk space and a warning when the disk is low", () => {
@@ -162,10 +185,12 @@ describe("status --json", () => {
     };
     const lines = formatStatus(swept, "/Users/you");
     expect(lines).toContain(
-      "Local tier: 6.3 GB in ~/.warmbuild/store (measured 3 min ago); last GC 2 min ago",
+      "  Local tier   6.3 GB in ~/.warmbuild/store (measured 3 min ago); last GC 2 min ago",
     );
-    expect(lines).toContain("  cap 10 GiB, disk 4 GiB free (warmbuild gc shrinks it now)");
-    expect(lines.join("\n")).toContain("  warning: only 4 GiB free on the disk");
+    expect(lines).toContain(
+      "               cap 10 GiB, disk 4 GiB free (warmbuild gc shrinks it now)",
+    );
+    expect(lines.join("\n")).toContain("\n  ! warning: only 4 GiB free on the disk");
     expect(formatStatus(report, "/Users/you").join("\n")).not.toContain("warmbuild gc shrinks");
   });
 
@@ -176,8 +201,14 @@ describe("status --json", () => {
       localTier: { ...report.localTier, bytes: null, measuredAt: null },
     };
     const lines = formatStatus(unmeasured, "/Users/you");
-    expect(lines.join("\n")).toContain("Local tier: ~/.warmbuild/store, not measured yet");
-    expect(lines.join("\n")).not.toContain("Disk per worktree");
+    expect(lines.join("\n")).toContain("Local tier   ~/.warmbuild/store, not measured yet");
+    expect(lines.join("\n")).not.toContain("DerivedData");
+  });
+
+  it("styles the same text in a terminal, and only styles it", () => {
+    const rich = formatStatus(report, "/Users/you", richStyle("256"));
+    expect(rich.map(withoutEscapes)).toEqual(formatStatus(report, "/Users/you"));
+    expect(rich[0]).toContain("\x1b[38;5;166m");
   });
 
   it.live("reports a cache that is off with exit 1, in the schema", () =>
