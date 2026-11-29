@@ -30,6 +30,32 @@
             release; <code>warmbuild doctor</code> on a Mac says whether a newer one is out.
           </p>
 
+          <h2 id="v1-14-0">1.14.0</h2>
+          <p><b>Upgrading:</b> the Mac installer no longer needs Node.js. Run it again and it replaces the old
+            install with a single binary.</p>
+          <h3>Mac</h3>
+          <ul>
+            <li><b>One binary, no Node.js.</b> The CLI ships as <code>warmbuild-darwin-arm64</code> and
+              <code>warmbuild-darwin-x64</code>; the installer downloads the one for this Mac and checks its
+              SHA-256.</li>
+            <li><b><code>start</code> sets <code>XCODE_XCCONFIG_FILE</code> for new shells</b> and names Xcode only
+              when it has to be reopened once.</li>
+            <li><b><code>start</code> says whether CI has filled the cache</b> for this repository and this Mac's
+              Xcode version, or that builds compile locally until it does.</li>
+            <li><b>A build ends with what the cache saved</b>: <code>warmbuild run</code> prints
+              “N of M compile tasks from the cache” as its last line, and <code>warmbuild status</code> shows the
+              same for the last build.</li>
+          </ul>
+          <h3>CI and the dashboard</h3>
+          <ul>
+            <li><b>Before → after</b> leads the job summary and the dashboard: the job's time against the median of
+              its earlier runs that took nothing from the cache.</li>
+            <li><b>Fill the cache now</b> from the dashboard: setup adds <code>workflow_dispatch</code> to the
+              workflows that run the Action, so the first fill needs no push.</li>
+            <li><b>The setup checklist stays until the first warm run</b>, not the first build.</li>
+            <li><b>Set up CI opens the pull request itself</b> with the App's permissions.</li>
+          </ul>
+
           <h2 id="v1-13-1">1.13.1</h2>
           <h3>Tests</h3>
           <ul>
