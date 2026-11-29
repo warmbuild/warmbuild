@@ -13,13 +13,22 @@ const repository = (fullName: string, ownerId: string, isPrivate: boolean): AppR
   private: isPrivate,
   defaultBranch: "main",
 });
+const CI_YML =
+  "on: [push, workflow_dispatch]\njobs:\n  b:\n    runs-on: macos-26\n    steps:\n" +
+  "      - uses: warmbuild/action@v1\n      - run: xcodebuild\n";
 const github = {
   repos: new Map([
     ["acme500/ios", repository("acme500/iOS", "500", true)],
     ["acme500/site", repository("acme500/site", "500", false)],
     ["someone/else", repository("someone/else", "999", false)],
   ]),
-  files: new Map([["acme500/site", [{ path: ".github/workflows/ci.yml", text: "on: push\n" }]]]),
+  files: new Map([["acme500/site", [{ path: ".github/workflows/ci.yml", text: CI_YML }]]]),
+  workflows: [
+    { name: "CI", path: ".github/workflows/ci.yml" },
+    { name: "Lint", path: ".github/workflows/lint.yml" },
+  ],
+  permissions: { actions: "write", metadata: "read" } as Record<string, string>,
+  dispatched: [] as Array<string>,
   collaborators: new Set(["acme500/site:bob"]),
   down: false,
 };
@@ -35,6 +44,14 @@ const fakeApp = Layer.succeed(GitHubApp, {
     failWhenDown(() => (installationId === "inst-500" ? [...github.repos.values()] : [])),
   workflowFiles: (_installationId, name) =>
     failWhenDown(() => github.files.get(name.toLowerCase())),
+  permissions: () => failWhenDown(() => github.permissions),
+  actionsWorkflows: () =>
+    failWhenDown(() => (github.permissions.actions ? github.workflows : undefined)),
+  dispatchWorkflow: (_installationId, name, path, ref) =>
+    failWhenDown(() => {
+      github.dispatched.push(`${name} ${path} ${ref}`);
+      return "started" as const;
+    }),
 });
 
 const app = makeApp(testEnv, {
@@ -76,7 +93,7 @@ describe("setting up CI", () => {
       repository: "acme500/site",
       defaultBranch: "main",
       readable: true,
-      files: [{ path: ".github/workflows/ci.yml", text: "on: push\n" }],
+      files: [{ path: ".github/workflows/ci.yml", text: CI_YML }],
     });
   });
 
@@ -108,5 +125,62 @@ describe("setting up CI", () => {
     } finally {
       github.down = false;
     }
+  });
+});
+
+const fill = (name: string) =>
+  `/api/tenants/500/github/fill?repository=${encodeURIComponent(name)}`;
+
+describe("filling the cache now", () => {
+  it("finds the workflows that run the Action and says the App may start them", async () => {
+    const response = await alice("GET", fill("acme500/site"));
+    expect(response.body).toEqual({
+      repository: "acme500/site",
+      defaultBranch: "main",
+      canDispatch: true,
+      blocked: null,
+      workflows: [{ name: "CI", path: ".github/workflows/ci.yml" }],
+    });
+  });
+
+  it("starts them on the default branch for an admin", async () => {
+    github.dispatched = [];
+    const response = await alice("POST", "/api/tenants/500/github/fill", {
+      repository: "acme500/site",
+    });
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      started: [{ name: "CI", path: ".github/workflows/ci.yml" }],
+      withoutTrigger: [],
+    });
+    expect(github.dispatched).toEqual(["acme500/site .github/workflows/ci.yml main"]);
+  });
+
+  it("says why it cannot, without the Actions permission or for a member", async () => {
+    const granted = github.permissions;
+    github.permissions = { metadata: "read" };
+    try {
+      const response = await alice("GET", fill("acme500/site"));
+      expect(response.body).toEqual(
+        expect.objectContaining({
+          canDispatch: false,
+          blocked: "permission",
+          workflows: [{ name: ".github/workflows/ci.yml", path: ".github/workflows/ci.yml" }],
+        }),
+      );
+      const post = await alice("POST", "/api/tenants/500/github/fill", {
+        repository: "acme500/site",
+      });
+      expect(post.status).toBe(403);
+    } finally {
+      github.permissions = granted;
+    }
+    expect((await bob("GET", fill("acme500/site"))).body).toEqual(
+      expect.objectContaining({ canDispatch: false, blocked: "role" }),
+    );
+    const byMember = await bob("POST", "/api/tenants/500/github/fill", {
+      repository: "acme500/site",
+    });
+    expect(byMember.status).toBe(403);
   });
 });

@@ -17,6 +17,7 @@ import { markMilestone, recordEvent } from "@warmbuild/backend/Events";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
+import { cacheFill, fillCache } from "./cache-fill.ts";
 import { githubRepositories, repositoryWorkflows } from "./ci-setup.ts";
 import { WebEnv } from "./env.ts";
 import { GitHub, GitHubApp } from "./GitHub.ts";
@@ -289,6 +290,26 @@ const AccountLive = HttpApiBuilder.group(
           const user = yield* CurrentUser;
           const { tenant, role } = yield* tenantFor(store, user, params.tenantId);
           return yield* repositoryWorkflows(tenant, { user, role }, query.repository).pipe(Effect.provideService(GitHubApp, app));
+        }),
+      )
+      .handle("cacheFill", ({ params, query }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const { tenant, role } = yield* tenantFor(store, user, params.tenantId);
+          return yield* cacheFill(tenant, { user, role }, query.repository).pipe(
+            Effect.provideService(GitHubApp, app),
+            Effect.provideService(CiReports, reports),
+          );
+        }),
+      )
+      .handle("fillCache", ({ params, payload }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const { tenant, role } = yield* tenantFor(store, user, params.tenantId);
+          return yield* fillCache(tenant, { user, role }, payload.repository).pipe(
+            Effect.provideService(GitHubApp, app),
+            Effect.provideService(CiReports, reports),
+          );
         }),
       )
       .handle("crash", ({ params }) =>

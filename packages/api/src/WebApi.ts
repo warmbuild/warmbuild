@@ -439,6 +439,31 @@ export const RepositoryWorkflows = Schema.Struct({
 });
 export type RepositoryWorkflows = typeof RepositoryWorkflows.Type;
 
+// A workflow the dashboard can start on the default branch to fill the cache.
+export const FillWorkflow = Schema.Struct({ name: Schema.String, path: Schema.String });
+export type FillWorkflow = typeof FillWorkflow.Type;
+
+// What "Fill the cache now" can do for a repository.
+export const CacheFill = Schema.Struct({
+  repository: Schema.String,
+  defaultBranch: Schema.String,
+  // False while the GitHub App lacks the Actions (read and write) permission, or the user is no
+  // admin of the account: the dashboard then says how to start the workflow on GitHub.
+  canDispatch: Schema.Boolean,
+  // Why canDispatch is false, for the dashboard's words.
+  blocked: Schema.NullOr(Schema.Literals(["permission", "role"])),
+  // The workflows that run the Action: by the names its CI reports carry, or by their files.
+  workflows: Schema.Array(FillWorkflow),
+});
+export type CacheFill = typeof CacheFill.Type;
+
+export const CacheFillResult = Schema.Struct({
+  started: Schema.Array(FillWorkflow),
+  // Workflows whose file on the default branch has no `workflow_dispatch` trigger yet.
+  withoutTrigger: Schema.Array(FillWorkflow),
+});
+export type CacheFillResult = typeof CacheFillResult.Type;
+
 export const Redeemed = Schema.Struct({ tenant: Schema.String, repository: Schema.String, expiresAt: Schema.Number, webUrl: Schema.String });
 
 export interface UserClaims {
@@ -544,6 +569,20 @@ export class AccountGroup extends HttpApiGroup.make("account")
       query: { repository: Schema.String },
       success: RepositoryWorkflows,
       error: [NotFound, GitHubUnavailable],
+    }),
+    // Whether the dashboard can start the repository's Warmbuild workflows on its default branch.
+    HttpApiEndpoint.get("cacheFill", "/api/tenants/:tenantId/github/fill", {
+      params: TenantParams,
+      query: { repository: Schema.String },
+      success: CacheFill,
+      error: [NotFound, GitHubUnavailable],
+    }),
+    // Starts them, so a run that may write fills the cache. Admins of the account only.
+    HttpApiEndpoint.post("fillCache", "/api/tenants/:tenantId/github/fill", {
+      params: TenantParams,
+      payload: Schema.Struct({ repository: Schema.String.check(Schema.isMaxLength(201)) }),
+      success: CacheFillResult,
+      error: [NotFound, Forbidden, Invalid, GitHubUnavailable],
     }),
     // One crash of one job's report, with its full symbolicated text.
     HttpApiEndpoint.get("crash", "/api/tenants/:tenantId/ci-reports/:reportId/crashes/:index", {

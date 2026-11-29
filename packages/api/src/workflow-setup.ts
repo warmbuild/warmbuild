@@ -13,7 +13,8 @@ import { addedLines, unifiedDiff } from "./unified-diff.ts";
 // Plans the change that puts the Warmbuild Action into a repository's GitHub workflows: in every
 // job that builds with Xcode on macOS, one step before the build (after the checkout and any Xcode
 // selection, since the Action reads which Xcode is selected), and `id-token: write` so the Action
-// can sign in with the job's OIDC token. The file is edited as text, never re-serialised, so its
+// can sign in with the job's OIDC token. The workflow also gets a `workflow_dispatch` trigger, so
+// the dashboard's "Fill the cache now" can start it on the default branch. The file is edited as text, never re-serialised, so its
 // comments, quoting and layout stay as they are and the diff shows only the added lines.
 
 export interface WorkflowFile {
@@ -46,6 +47,8 @@ export interface WorkflowPlan {
   readonly path: string;
   // Only the jobs that build with Xcode, or call a workflow that does.
   readonly jobs: ReadonlyArray<JobPlan>;
+  // What a reader should know about the workflow as a whole: its triggers.
+  readonly notes: ReadonlyArray<string>;
   // The file after the change; the input when nothing changes.
   readonly text: string;
   // 1-based lines of `text` that are new or changed.
@@ -204,6 +207,13 @@ const isSetupStep = (step: YAMLMap) =>
   SETUP_ACTION.test(usesOf(step)) || SETUP_COMMAND.test(runOf(step));
 const isWarmbuildStep = (step: YAMLMap) => WARMBUILD_ACTION.test(usesOf(step));
 
+/** Whether a workflow file has a job that runs the Warmbuild Action. */
+export const runsWarmbuild = (text: string): boolean => {
+  const root = mapOf(parseDocument(text).contents);
+  if (!root) return false;
+  return jobsOf(root).some((job) => stepsOf(job).some(isWarmbuildStep));
+};
+
 const triggersOf = (root: YAMLMap): ReadonlyArray<string> => {
   const on = valueOf(root, "on");
   if (isMap(on)) return on.items.flatMap((pair) => stringsIn(pair.key));
@@ -211,6 +221,12 @@ const triggersOf = (root: YAMLMap): ReadonlyArray<string> => {
 };
 
 const isReusable = (root: YAMLMap) => triggersOf(root).includes("workflow_call");
+
+// The trigger that lets the dashboard start the workflow (GitHub's workflow dispatch API).
+const DISPATCH = "workflow_dispatch";
+// The events whose runs on the default branch may write the cache (the cache API's WRITE_EVENTS,
+// less workflow_dispatch: a dispatch is started by hand, so it is no steady writer).
+const WRITING_EVENTS: ReadonlySet<string> = new Set(["push", "schedule", "merge_group"]);
 
 // ---- Which runner a job gets ----
 
@@ -304,7 +320,7 @@ const indentOf = (text: string, root: YAMLMap): number => {
 };
 
 // The column of a block sequence item's dash, and of the item's keys.
-const itemColumns = (text: string, item: YAMLMap) => {
+const itemColumns = (text: string, item: Node) => {
   const content = startOf(item);
   const lineStart = lineStartOf(text, content);
   const dash = text.lastIndexOf("-", content);
@@ -496,6 +512,63 @@ const permissionsFor = (
   };
 };
 
+// ---- Triggers ----
+
+const DISPATCH_ADDED =
+  "`workflow_dispatch` goes into `on:`, so the dashboard's Fill the cache now can start the " +
+  "workflow on the default branch.";
+const DISPATCH_MANUAL =
+  "Add `workflow_dispatch` to `on:` by hand, so the dashboard's Fill the cache now can start " +
+  "the workflow.";
+const NO_WRITING_EVENT =
+  "The workflow does not run on pushes, so none of its runs writes the cache by itself: Fill " +
+  "the cache now on the dashboard starts it on the default branch, and that run fills it.";
+
+// Jobs whose workflow gets the trigger: the ones that run the Action after the change.
+const DISPATCHED: ReadonlySet<JobStatus> = new Set(["add", "set-up", "calls"]);
+
+interface TriggerOutcome {
+  readonly edits: ReadonlyArray<Edit>;
+  readonly notes: ReadonlyArray<string>;
+}
+
+// `workflow_dispatch` appended to `on:` in whichever form the file writes it.
+const dispatchEdit = (text: string, on: Node): Edit | undefined => {
+  if (isScalar(on)) {
+    return { start: startOf(on), end: endOf(on), text: `[${stringOf(on)}, ${DISPATCH}]` };
+  }
+  if (isSeq(on) && on.flow) {
+    const bracket = text.lastIndexOf("]", endOf(on));
+    const separator = on.items.length > 0 ? ", " : "";
+    return { start: bracket, end: bracket, text: `${separator}${DISPATCH}` };
+  }
+  if (isSeq(on) && on.items.length > 0) {
+    const columns = itemColumns(text, nodeOf(on.items[0]) ?? on);
+    return insertLines(text, afterLastLine(text, endOf(on)), [
+      `${spaces(columns.dash)}- ${DISPATCH}`,
+    ]);
+  }
+  if (isBlockMap(on)) {
+    const column = columnOf(text, startOf(nodeOf(on.items[0]?.key) ?? on));
+    return insertLines(text, afterLastLine(text, endOf(on)), [`${spaces(column)}${DISPATCH}:`]);
+  }
+  return undefined;
+};
+
+const writingNotes = (triggers: ReadonlyArray<string>) =>
+  triggers.some((trigger) => WRITING_EVENTS.has(trigger)) ? [] : [NO_WRITING_EVENT];
+
+const triggerOutcome = (context: Context, jobs: ReadonlyArray<JobPlan>): TriggerOutcome => {
+  const triggers = triggersOf(context.root);
+  const dispatched = jobs.some((job) => DISPATCHED.has(job.status));
+  if (!dispatched || isReusable(context.root)) return { edits: [], notes: [] };
+  if (triggers.includes(DISPATCH)) return { edits: [], notes: writingNotes(triggers) };
+  const on = valueOf(context.root, "on");
+  const edit = on === undefined ? undefined : dispatchEdit(context.text, on);
+  if (!edit) return { edits: [], notes: [DISPATCH_MANUAL, ...writingNotes(triggers)] };
+  return { edits: [edit], notes: [DISPATCH_ADDED, ...writingNotes(triggers)] };
+};
+
 // ---- Jobs ----
 
 const outcome = (
@@ -589,10 +662,12 @@ const applyEdits = (text: string, edits: ReadonlyArray<Edit>): string => {
 const unchanged = (
   file: WorkflowFile,
   jobs: ReadonlyArray<JobPlan>,
+  notes: ReadonlyArray<string>,
   error?: string,
 ): WorkflowPlan => ({
   path: file.path,
   jobs,
+  notes,
   text: file.text,
   added: [],
   patch: "",
@@ -618,7 +693,7 @@ const planParsed = (
   options: PlanOptions,
   xcodeCallees: ReadonlySet<string>,
 ): WorkflowPlan => {
-  if (!parsed.root) return unchanged(parsed.file, [], parsed.error);
+  if (!parsed.root) return unchanged(parsed.file, [], [], parsed.error);
   const text = parsed.file.text;
   const context: Context = {
     text,
@@ -628,15 +703,14 @@ const planParsed = (
     xcodeCallees,
   };
   const outcomes = jobsOf(parsed.root).flatMap((job) => planJob(job, context) ?? []);
-  const after = applyEdits(
-    text,
-    outcomes.flatMap((job) => job.edits),
-  );
   const jobs = outcomes.map((job) => job.plan);
-  if (after === text) return unchanged(parsed.file, jobs);
+  const trigger = triggerOutcome(context, jobs);
+  const after = applyEdits(text, [...outcomes.flatMap((job) => job.edits), ...trigger.edits]);
+  if (after === text) return unchanged(parsed.file, jobs, trigger.notes);
   return {
     path: parsed.file.path,
     jobs,
+    notes: trigger.notes,
     text: after,
     added: addedLines(text, after),
     patch: unifiedDiff(parsed.file.path, text, after),
@@ -678,6 +752,7 @@ on:
   push:
     branches: [${options.defaultBranch}]
   pull_request:
+  workflow_dispatch:
 permissions:
   id-token: write
   contents: read

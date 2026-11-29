@@ -11,7 +11,8 @@ import type { Role } from "./Store.ts";
 
 const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 
-const unavailable = (error: GitHubError) => new GitHubUnavailable({ message: error.message });
+export const unavailable = (error: GitHubError) =>
+  new GitHubUnavailable({ message: error.message });
 
 const installationOf = (tenant: TenantRow) =>
   tenant.installation_id
@@ -54,9 +55,15 @@ const mayRead = (
   );
 };
 
-export const repositoryWorkflows = Effect.fn("repositoryWorkflows")(function* (
+export interface Access {
+  readonly user: UserClaims;
+  readonly role: Role;
+}
+
+// One of the account's repositories that the user may read, with the installation that sees it.
+export const readableRepository = Effect.fn("readableRepository")(function* (
   tenant: TenantRow,
-  access: { readonly user: UserClaims; readonly role: Role },
+  access: Access,
   name: string,
 ) {
   // One answer for a repository that does not exist and one the user may not read.
@@ -72,6 +79,16 @@ export const repositoryWorkflows = Effect.fn("repositoryWorkflows")(function* (
     Effect.mapError(unavailable),
   );
   if (!allowed) return yield* notFound;
+  return { installationId, repository };
+});
+
+export const repositoryWorkflows = Effect.fn("repositoryWorkflows")(function* (
+  tenant: TenantRow,
+  access: Access,
+  name: string,
+) {
+  const app = yield* GitHubApp;
+  const { installationId, repository } = yield* readableRepository(tenant, access, name);
   const files = yield* app
     .workflowFiles(installationId, repository.fullName, repository.defaultBranch)
     .pipe(Effect.mapError(unavailable));

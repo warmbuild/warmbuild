@@ -1,4 +1,4 @@
-import { githubHeaders, importAppKey, installationToken } from "@warmbuild/backend/GitHubApp";
+import { appJwt, githubHeaders, importAppKey, installationToken } from "@warmbuild/backend/GitHubApp";
 import { Context, Effect, Layer, Schema } from "effect";
 
 export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError", { message: Schema.String }) {}
@@ -123,6 +123,16 @@ export interface WorkflowFile {
   readonly text: string;
 }
 
+// A workflow as GitHub Actions knows it: `name` is its `name:`, or its path when it has none.
+export interface ActionsWorkflow {
+  readonly name: string;
+  readonly path: string;
+}
+
+// What GitHub said to a workflow dispatch: started, or the workflow on that ref has no
+// `workflow_dispatch` trigger (422), or the App may not start it (403, 404).
+export type DispatchOutcome = "started" | "no-trigger" | "refused";
+
 // The installation's repositories are listed up to this many pages of 100: more than any account
 // sets up from one screen, and few enough requests for one dashboard load.
 const MAX_REPOSITORY_PAGES = 5;
@@ -146,6 +156,16 @@ const DirectoryEntryJson = Schema.Struct({
   size: Schema.Number,
 });
 const DirectoryJson = Schema.Array(DirectoryEntryJson);
+const InstallationJson = Schema.Struct({
+  permissions: Schema.Record(Schema.String, Schema.String),
+});
+const ActionsWorkflowsJson = Schema.Struct({
+  workflows: Schema.Array(Schema.Struct({ name: Schema.String, path: Schema.String, state: Schema.String })),
+});
+// A repository with more workflows than one page is rare; the first 100 are enough to find the
+// ones that run the Action.
+const WORKFLOWS_PER_PAGE = 100;
+const fileNameOf = (path: string) => path.split("/").at(-1) ?? path;
 
 const repositoryView = (json: typeof RepositoryJson.Type): AppRepository => ({
   fullName: json.full_name,
@@ -184,6 +204,23 @@ export class GitHubApp extends Context.Service<
       repository: string,
       ref: string,
     ) => Effect.Effect<ReadonlyArray<WorkflowFile> | undefined, GitHubError>;
+    // What the account granted the installation: `{ actions: "write", contents: "read", … }`.
+    // An App's new permissions count only once the account accepts them.
+    readonly permissions: (
+      installationId: string,
+    ) => Effect.Effect<Readonly<Record<string, string>>, GitHubError>;
+    // The repository's active workflows. Undefined without the Actions permission.
+    readonly actionsWorkflows: (
+      installationId: string,
+      repository: string,
+    ) => Effect.Effect<ReadonlyArray<ActionsWorkflow> | undefined, GitHubError>;
+    // Starts a workflow on a branch (the Actions write permission).
+    readonly dispatchWorkflow: (
+      installationId: string,
+      repository: string,
+      path: string,
+      ref: string,
+    ) => Effect.Effect<DispatchOutcome, GitHubError>;
   }
 >()("warmbuild/GitHubApp") {
   static readonly live = (options: { readonly appId: string; readonly privateKey: string }) => {
@@ -199,6 +236,16 @@ export class GitHubApp extends Context.Service<
       return token;
     };
     const request = async (installationId: string, path: string) => fetch(`https://api.github.com${path}`, { headers: githubHeaders(await tokenFor(installationId)) });
+    const post = async (installationId: string, path: string, body: unknown) =>
+      fetch(`https://api.github.com${path}`, {
+        method: "POST",
+        headers: { ...githubHeaders(await tokenFor(installationId)), "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const appToken = async () => {
+      key ??= importAppKey(options.privateKey);
+      return appJwt(options.appId, await key);
+    };
     const readRaw = async (installationId: string, path: string) => {
       const token = await tokenFor(installationId);
       const headers = { ...githubHeaders(token), accept: "application/vnd.github.raw+json" };
@@ -256,6 +303,34 @@ export class GitHubApp extends Context.Service<
           const wanted = entries.filter(isWorkflowEntry).slice(0, MAX_WORKFLOW_FILES);
           return Promise.all(wanted.map((entry) => readWorkflow(installationId, repository, entry.path, ref)));
         }),
+      permissions: (installationId) =>
+        call(async () => {
+          const path = `/app/installations/${encodeURIComponent(installationId)}`;
+          const response = await fetch(`https://api.github.com${path}`, { headers: githubHeaders(await appToken()) });
+          if (!response.ok) throw new Error(`GitHub /app/installations ${response.status}`);
+          return Schema.decodeUnknownSync(InstallationJson)(await response.json()).permissions;
+        }),
+      actionsWorkflows: (installationId, repository) =>
+        call(async () => {
+          const path = `/repos/${encodePath(repository)}/actions/workflows?per_page=${WORKFLOWS_PER_PAGE}`;
+          const response = await request(installationId, path);
+          if (response.status === 403 || response.status === 404) return undefined;
+          if (!response.ok) throw new Error(`GitHub actions/workflows ${response.status}`);
+          const body = Schema.decodeUnknownSync(ActionsWorkflowsJson)(await response.json());
+          return body.workflows
+            .filter((workflow) => workflow.state === "active")
+            .map((workflow) => ({ name: workflow.name, path: workflow.path }));
+        }),
+      dispatchWorkflow: (installationId, repository, path, ref) =>
+        call(async () => {
+          const workflow = encodeURIComponent(fileNameOf(path));
+          const url = `/repos/${encodePath(repository)}/actions/workflows/${workflow}/dispatches`;
+          const response = await post(installationId, url, { ref });
+          if (response.status === 204) return "started";
+          if (response.status === 422) return "no-trigger";
+          if (response.status === 403 || response.status === 404) return "refused";
+          throw new Error(`GitHub workflow dispatch ${response.status}`);
+        }),
     });
   };
 
@@ -265,5 +340,8 @@ export class GitHubApp extends Context.Service<
     loginOf: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
     repositories: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
     workflowFiles: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
+    permissions: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
+    actionsWorkflows: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
+    dispatchWorkflow: () => Effect.fail(new GitHubError({ message: "the GitHub App key is not configured" })),
   });
 }
