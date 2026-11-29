@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { DISK_MEASURE_EVERY_MS } from "./disk-usage.ts";
 import { SOURCE_ROOT } from "./Flags.ts";
 import { formatBytes, lowDiskWarning } from "./local-tier-gc.ts";
+import { savedLine } from "./saved-line.ts";
 
 // What `warmbuild status` reports. The text and `--json` are both made from one StatusReport, so
 // the JSON has every field the text shows. The JSON is a stable interface for scripts and coding
@@ -50,6 +51,9 @@ const LastBuildStatus = Schema.Struct({
   mbUp: Schema.Number,
   httpFailures: Schema.Number,
   failedRequests: FailedRequests,
+  // The time the hits saved, priced with this Mac's cold builds as the dashboard prices them
+  // (time-saved.ts): an estimate. Null without hits.
+  estimatedSavedMs: Schema.NullOr(Schema.Number),
 });
 
 const LocalTier = Schema.Struct({
@@ -181,7 +185,9 @@ const lastBuildLines = (report: StatusReport) => {
     `(${last.remoteHits} from Warmbuild, ${last.localHits} local), misses ${last.misses}, hit ` +
     `rate ${percentOf(last.hitRate)}, down ${last.mbDown.toFixed(1)} MB, up ` +
     `${last.mbUp.toFixed(1)} MB${failedPart(last)}`;
-  return last.misses > 0 ? [line, WHY_MISS_HINT] : [line];
+  const saved = savedLine(last);
+  const lines = saved === undefined ? [line] : [line, `  ${saved}`];
+  return last.misses > 0 ? [...lines, WHY_MISS_HINT] : lines;
 };
 
 type BuiltWorktree = StatusReport["worktrees"][number] & {

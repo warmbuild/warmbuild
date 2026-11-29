@@ -1,8 +1,6 @@
 import type { DayStats, Stats } from "@warmbuild/api";
+import { COLD_MISSES_PER_HIT, msPerMiss, timeSavedMs } from "@warmbuild/api/time-saved";
 import { Context, Effect, Layer } from "effect";
-
-// A build with misses but almost no hits shows what a miss costs; without one, this.
-const DEFAULT_MS_PER_MISS = 200;
 
 // Builds reported by one API token (a developer's Mac): its usage subject is `token:<id>`.
 export interface SubjectStats {
@@ -81,7 +79,7 @@ export class UsageStats extends Context.Service<
           );
           const cold = await query(
             `SELECT SUM(_sample_interval * double18) AS ms, SUM(_sample_interval * double17) AS misses FROM ${ds}
-             WHERE ${where} AND double17 > 0 AND double17 > 4 * double16`,
+             WHERE ${where} AND double17 > 0 AND double17 > ${COLD_MISSES_PER_HIT} * double16`,
           );
           const daysOut: Array<DayStats> = rows.map((r) => ({
             day: String(r.day),
@@ -92,10 +90,11 @@ export class UsageStats extends Context.Service<
             bytesUp: Number(r.bytesUp),
             durationMs: Number(r.durationMs),
           }));
-          const coldMisses = Number(cold[0]?.misses ?? 0);
-          const msPerMiss = coldMisses > 0 ? Number(cold[0]?.ms ?? 0) / coldMisses : DEFAULT_MS_PER_MISS;
+          // A cold build is what time-saved.ts's isColdBuild says, asked in SQL above.
+          const coldTotals = { durationMs: Number(cold[0]?.ms ?? 0), misses: Number(cold[0]?.misses ?? 0) };
+          const missCostMs = msPerMiss(coldTotals);
           const hits = daysOut.reduce((s, d) => s + d.hits, 0);
-          return { available: true, days: daysOut, timeSavedMs: Math.round(hits * msPerMiss) };
+          return { available: true, days: daysOut, timeSavedMs: timeSavedMs(hits, missCostMs) };
         }).pipe(Effect.orElseSucceed(() => ({ available: false, days: [], timeSavedMs: 0 }))),
     });
   };

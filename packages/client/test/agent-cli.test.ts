@@ -99,6 +99,7 @@ const report: StatusReport = {
     mbUp: 0,
     httpFailures: 3,
     failedRequests: { network: 2, token: 1, key: 0, account: 0, server: 0 },
+    estimatedSavedMs: 1800,
   },
   localTier: {
     path: "/Users/you/.warmbuild/store",
@@ -127,6 +128,7 @@ describe("status --json", () => {
       "Last build (12 s ago), all worktrees: hits 9 (7 from Warmbuild, 2 local), misses 1, hit " +
         "rate 90%, down 12.3 MB, up 0.0 MB, failed requests 3 (network 2, token 1)",
     );
+    expect(lines).toContain("  9 of 10 compile tasks from the cache, about \u22122 s (estimate)");
     expect(lines).toContain("  ~/src/app: 12 s ago, hits 9, misses 1, hit rate 90%");
     expect(lines).toContain(
       "  1 worktree without a socket of their own: their builds count only in the total",
