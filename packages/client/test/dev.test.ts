@@ -37,6 +37,7 @@ import {
   writeXcconfig,
   xcconfigEnabled,
   xcodeIdentifier,
+  closedBuild,
 } from "../src/Dev.ts";
 import { writeFileSync } from "node:fs";
 import { statNames } from "../src/Stats.ts";
@@ -303,6 +304,19 @@ describe("last build", () => {
       mbDown: 0,
     });
     expect(t.last!.startedAt).toBe(now);
+  });
+
+  it("hands over the build a quiet gap closed, from its first lookup to its last", () => {
+    const t: Tracker = { changedAt: 0 };
+    track(t, counters({}), 1_000);
+    track(t, counters({ kvMisses: 40 }), 2_000);
+    track(t, counters({ kvMisses: 100, kvLocalHits: 2 }), 12_000);
+    const before = t.last;
+    track(t, counters({ kvMisses: 100, kvLocalHits: 3 }), 14_000);
+    expect(closedBuild(before, t.last)).toBeUndefined();
+    const ended = t.last;
+    track(t, counters({ kvMisses: 100, kvLocalHits: 50 }), 14_000 + IDLE_MS + 1_000);
+    expect(closedBuild(ended, t.last)).toEqual({ hits: 3, misses: 100, durationMs: 12_000 });
   });
 
   it("starts again from zero when the server restarted", () => {

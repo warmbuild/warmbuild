@@ -22,7 +22,15 @@ import { analyticsCommands } from "./AnalyticsCommands.ts";
 import { reportFailure } from "./command-failure.ts";
 import { crashLog, crashSummary, type Uploaded } from "./crash/Summary.ts";
 import { readAccount, SecretStore } from "./Credentials.ts";
-import { currentDevPaths, gitCheckout, readRepos, SLOTS, slotSockets } from "./Dev.ts";
+import { localMissCostMs, rememberColdBuild, type FinishedBuild } from "./cold-builds.ts";
+import {
+  currentDevPaths,
+  gitCheckout,
+  readRepos,
+  SLOTS,
+  slotSockets,
+  summarize,
+} from "./Dev.ts";
 import {
   devDoctor,
   devLink,
@@ -63,11 +71,13 @@ import { environmentNotice, type History, markdown } from "./report-summary.ts";
 import { selfCommand } from "./program.ts";
 import type { ProfileChoice } from "./shell-profile.ts";
 import { runInTerminal, spawnDetached } from "./run-command.ts";
+import { estimatedSavedMs, savedLine } from "./saved-line.ts";
 import { testsCommand } from "./selection/command.ts";
 import { githubRepository } from "./selection/Git.ts";
 import { gcCommand } from "./gc-command.ts";
 import { selftest } from "./Selftest.ts";
 import { serve } from "./Server.ts";
+import type { StatName } from "./Stats.ts";
 import { DEFAULT_URL, DEFAULT_WEB } from "./service-urls.ts";
 import { supervise } from "./Supervisor.ts";
 import { devInit, teamMessage, webUrl } from "./TeamCommands.ts";
@@ -220,7 +230,7 @@ const serveCommand = Command.make(
         tagged: taggedSockets(flags.slots),
         maxBytes,
       };
-      yield* serve(options, exitProcess(0));
+      yield* serve(options, () => exitProcess(0));
     }).pipe(Effect.catchTag("InvalidSize", (error) => reportFailure(error.message))),
 ).pipe(Command.withDescription("Run the cache server in the foreground"));
 
@@ -479,6 +489,35 @@ const cacheSettings = (flags: { readonly socket: string; readonly casPath: strin
 // The server exits the process once it has flushed (Server.ts); this only backs that up.
 const SERVER_EXIT_BACKSTOP = Duration.seconds(150);
 
+// The build's last line: what the cache saved, priced with this machine's cold builds (this one
+// counts when it was cold). On stderr, so a formatter piped to xcodebuild's output keeps it.
+const printSavings = (storeDir: string, build: FinishedBuild) =>
+  Effect.gen(function* () {
+    yield* rememberColdBuild(storeDir, build);
+    const missCostMs = yield* localMissCostMs(storeDir);
+    const savedMs = estimatedSavedMs(build.hits, missCostMs);
+    const line = savedLine({ hits: build.hits, misses: build.misses, estimatedSavedMs: savedMs });
+    if (line !== undefined) yield* Console.error(`warmbuild: ${line}`);
+  });
+
+const finishedBuild = (
+  counters: Readonly<Record<StatName, number>>,
+  durationMs: number,
+): FinishedBuild => {
+  const summary = summarize(counters);
+  return { hits: summary.hits, misses: summary.misses, durationMs };
+};
+
+// What the server runs once it flushed: the savings line, then the build's exit code.
+const endRunBuild =
+  (storeDir: string, buildDurationMs: Ref.Ref<number>, exitWithBuild: Effect.Effect<never>) =>
+  (counters: Readonly<Record<StatName, number>>) =>
+    Effect.gen(function* () {
+      const build = finishedBuild(counters, yield* Ref.get(buildDurationMs));
+      yield* printSavings(storeDir, build);
+      return yield* exitWithBuild;
+    });
+
 const runCommand = Command.make(
   "run",
   {
@@ -498,21 +537,25 @@ const runCommand = Command.make(
       }
       const buildFinished = yield* Deferred.make<void>();
       const buildExitCode = yield* Ref.make(0);
+      const buildDurationMs = yield* Ref.make(0);
       const exitWithBuild = Ref.get(buildExitCode).pipe(Effect.flatMap(exitProcess));
+      const endBuild = endRunBuild(flags.dir, buildDurationMs, exitWithBuild);
       const serverOptions = {
         socket: flags.socket,
         dir: flags.dir,
         url: flags.url,
         readOnly: !flags.write,
       };
-      yield* Effect.forkChild(serve(serverOptions, exitWithBuild, Deferred.await(buildFinished)));
+      yield* Effect.forkChild(serve(serverOptions, endBuild, Deferred.await(buildFinished)));
       const ready = yield* waitForServer(flags.socket, RUN_SERVER_START_TIMEOUT);
       if (!ready) {
         yield* Console.error("warmbuild: cache server did not start; building without the cache");
         return yield* exitProcess(yield* runWithSettings(program, args));
       }
       const settings = yield* cacheSettings(flags);
+      const startedAt = yield* Clock.currentTimeMillis;
       yield* Ref.set(buildExitCode, yield* runWithSettings(program, [...args, ...settings]));
+      yield* Ref.set(buildDurationMs, (yield* Clock.currentTimeMillis) - startedAt);
       yield* Deferred.succeed(buildFinished, undefined);
       yield* Effect.sleep(SERVER_EXIT_BACKSTOP);
       return yield* exitWithBuild;

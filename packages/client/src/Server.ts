@@ -1,4 +1,4 @@
-import { Deferred, Effect, FileSystem, Layer } from "effect";
+import { Deferred, Effect, FileSystem, Layer, type Path } from "effect";
 import { Cas } from "./Cas.ts";
 import { GrpcServer } from "./GrpcServer.ts";
 import { DEFAULT_MAX_BYTES, sweepLocalTier } from "./local-tier-gc.ts";
@@ -6,7 +6,7 @@ import { LocalStore } from "./LocalStore.ts";
 import { preloadLastBuild, preloadListedKeys, rememberBuild } from "./preload.ts";
 import { stopRequested } from "./process-signals.ts";
 import { defaultRemoteOptions, Remote } from "./Remote.ts";
-import { Stats } from "./Stats.ts";
+import { type StatName, Stats } from "./Stats.ts";
 import { CredentialSource, httpTransport, Transport } from "./Transport.ts";
 
 export interface ServeOptions {
@@ -74,12 +74,14 @@ const reportBuild = (startedAt: number) =>
   });
 
 // Serves until `until` completes (by default SIGTERM or SIGINT), then waits for uploads, reports
-// the build, writes the counters and runs `then`. The CLI passes a process exit as `then`: it
-// runs before the layers are released, because releasing them can hang on idle connections, and
-// a server that does not stop holds up the build host.
+// the build, writes the counters and runs `then` with them. The CLI passes a process exit as
+// `then`: it runs before the layers are released, because releasing them can hang on idle
+// connections, and a server that does not stop holds up the build host.
 export const serve = (
   options: ServeOptions,
-  then: Effect.Effect<void> = Effect.void,
+  then: (
+    counters: Readonly<Record<StatName, number>>,
+  ) => Effect.Effect<void, never, FileSystem.FileSystem | Path.Path> = () => Effect.void,
   until: Effect.Effect<void> = untilStopSignal,
   transport?: Layer.Layer<Transport>,
 ) =>
@@ -100,5 +102,5 @@ export const serve = (
     const counters = yield* reportBuild(startedAt);
     yield* writeStats;
     yield* Effect.logInfo(`warmbuild: stopped ${JSON.stringify(counters)}`);
-    yield* then;
+    yield* then(counters);
   }).pipe(Effect.uninterruptible, Effect.provide(serverLayer(options, transport)));

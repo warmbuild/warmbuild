@@ -580,6 +580,18 @@ export const track = (tracker: Tracker, snapshot: Counters, now: number): boolea
   return true;
 };
 
+// The build `track` closed by starting a new one: the daemon only knows a build ended when the
+// next begins. Its duration runs from its first lookup to its last.
+export const closedBuild = (before: LastBuild | undefined, after: LastBuild | undefined) => {
+  if (!before || !after || after.startedAt === before.startedAt) return undefined;
+  const lookups = summarize(before.counters);
+  return {
+    hits: lookups.hits,
+    misses: lookups.misses,
+    durationMs: before.endedAt - before.startedAt,
+  };
+};
+
 export const summarize = (counters: Counters) => {
   const hits = counters.kvLocalHits + counters.kvRemoteHits;
   const lookups = hits + counters.kvMisses;

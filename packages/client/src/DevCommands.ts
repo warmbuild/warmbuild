@@ -5,6 +5,7 @@ import {
   AGENT_LABEL,
   agentPlistPath,
   assignSlots,
+  closedBuild,
   programHash,
   currentDevPaths,
   daemonReady,
@@ -13,6 +14,7 @@ import {
   guiDomain,
   IDLE_MS,
   install,
+  type LastBuild,
   launchAgentPlist,
   launcher,
   launchAgentsDir,
@@ -56,6 +58,7 @@ import {
   measureDiskUsage,
   readDiskUsage,
 } from "./disk-usage.ts";
+import { localMissCostMs, rememberColdBuild } from "./cold-builds.ts";
 import {
   type CiFillState,
   type Check,
@@ -66,6 +69,7 @@ import {
   formatChecks,
   lowHitRate,
 } from "./Doctor.ts";
+import { estimatedSavedMs } from "./saved-line.ts";
 import { home, launchdServiceName, searchPath } from "./environment-variables.ts";
 import { EXIT_ERROR, EXIT_OK, EXIT_TIMEOUT } from "./exit-codes.ts";
 import { exists, removeIfPresent, readTextIfPresent } from "./files.ts";
@@ -337,8 +341,11 @@ const recordCounters = (state: DaemonState, now: number) =>
   Effect.gen(function* () {
     const stats = yield* readStats(state.paths);
     if (!stats) return;
+    const before = state.tracker.last;
     const lastChanged = track(state.tracker, stats, now);
     if (lastChanged && state.tracker.last) yield* writeLastBuild(state.paths, state.tracker.last);
+    const closed = closedBuild(before, state.tracker.last);
+    if (closed) yield* rememberColdBuild(state.paths.store, closed);
     const changed = stats.tags ? trackSlots(state.slotTracker, stats.tags, now) : [];
     if (changed.length === 0) return;
     const owners = slotOwners(state.slots);
@@ -1175,6 +1182,17 @@ const cacheServes = (paths: DevPaths, pid: number | undefined) =>
     return yield* selftestFor(STATUS_SELFTEST_MS)(paths.socket);
   });
 
+// The last build as `status` shows it, with the time its hits saved (an estimate).
+const lastBuildStatus = (last: LastBuild, missCostMs: number) => {
+  const summary = summarize(last.counters);
+  return {
+    startedAt: last.startedAt,
+    endedAt: last.endedAt,
+    ...summary,
+    estimatedSavedMs: estimatedSavedMs(summary.hits, missCostMs),
+  };
+};
+
 const statusReport = Effect.fn("statusReport")(function* (
   paths: DevPaths,
   options: StatusOptions,
@@ -1188,6 +1206,7 @@ const statusReport = Effect.fn("statusReport")(function* (
   const builds = yield* readWorktreeBuilds(paths);
   const last = yield* readLastBuild(paths);
   const summary = last ? summarize(last.counters) : undefined;
+  const missCostMs = yield* localMissCostMs(paths.store);
   // The build to explain: this checkout's last one, else the last one overall.
   const here = yield* gitCheckout(process.cwd());
   const judged: Judged | undefined = (here ? builds[here] : undefined) ?? summary;
@@ -1211,8 +1230,7 @@ const statusReport = Effect.fn("statusReport")(function* (
     conflicts: linked.conflicts,
     unmappable: linked.unmappable,
     worktrees: worktreeStatuses(linked.worktrees, builds, yield* readSlots(paths), usage),
-    lastBuild:
-      last && summary ? { startedAt: last.startedAt, endedAt: last.endedAt, ...summary } : null,
+    lastBuild: last ? lastBuildStatus(last, missCostMs) : null,
     localTier: yield* localTierStatus(paths, usage),
     diagnosis: diagnosis
       ? { id: diagnosis.id, detail: diagnosis.detail, fix: diagnosis.fix ?? null }
