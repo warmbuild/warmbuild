@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { Cause, Clock, Console, Effect, FileSystem, Option, Schedule } from "effect";
+import { Cause, Clock, Console, Effect, Fiber, FileSystem, Option, Schedule } from "effect";
 import { readAccount } from "./Credentials.ts";
 import {
   AGENT_LABEL,
@@ -56,7 +56,16 @@ import {
   measureDiskUsage,
   readDiskUsage,
 } from "./disk-usage.ts";
-import { type Check, diagnose, firstProblem, formatChecks, lowHitRate } from "./Doctor.ts";
+import {
+  type CiFillState,
+  type Check,
+  ciFillLines,
+  ciFillState,
+  diagnose,
+  firstProblem,
+  formatChecks,
+  lowHitRate,
+} from "./Doctor.ts";
 import { home, launchdServiceName, searchPath } from "./environment-variables.ts";
 import { EXIT_ERROR, EXIT_OK, EXIT_TIMEOUT } from "./exit-codes.ts";
 import { exists, removeIfPresent, readTextIfPresent } from "./files.ts";
@@ -922,6 +931,30 @@ const printAccount = Effect.gen(function* () {
 
 const NO_INCLUDE = { lines: [], included: false, packages: [] };
 
+// start asks while the daemon starts; past this it says it could not tell, rather than wait.
+const START_CI_TIMEOUT = "4 seconds";
+
+// Whether CI has filled the cache for this checkout; never fails, so start never fails on it.
+const lookUpCiFill = (checkout: string | undefined) =>
+  Effect.gen(function* () {
+    const account = yield* readAccount();
+    const now = yield* Clock.currentTimeMillis;
+    const signedIn = account !== undefined && account.expiresAt >= now;
+    return yield* ciFillState({ checkout, signedIn, timeout: START_CI_TIMEOUT });
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.as(Effect.logDebug("start: the CI fill lookup failed", cause), undefined),
+    ),
+  );
+
+const printCiFill = (fiber: Fiber.Fiber<CiFillState | undefined>) =>
+  Effect.gen(function* () {
+    const state = yield* Fiber.join(fiber);
+    if (!state) return;
+    const now = yield* Clock.currentTimeMillis;
+    for (const line of ciFillLines(state, now)) yield* Console.log(line);
+  });
+
 // Turns the cache on and says what it did; the exit code.
 const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
   const paths = yield* currentDevPaths;
@@ -930,6 +963,8 @@ const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
   const repo = yield* linkHere(paths, process.cwd());
   const checkout = repo?.checkout;
   if (!checkout) yield* Console.log(noCheckoutLine((yield* readRepos(paths)).length));
+  // A quiet start prints none of it, so it asks nothing.
+  const ciFill = options.quiet ? undefined : yield* Effect.forkChild(lookUpCiFill(checkout));
 
   if (!(yield* startDaemon(paths, options, installed.launcher))) return EXIT_ERROR;
   const ready = yield* waitForDaemon(paths);
@@ -960,6 +995,7 @@ const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
   if (!onPath) {
     yield* Console.log(`The warmbuild command: add ${paths.bin} to PATH, or call ${paths.command}`);
   }
+  if (ciFill) yield* printCiFill(ciFill);
   return EXIT_OK;
 });
 

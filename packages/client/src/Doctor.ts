@@ -1,4 +1,4 @@
-import { Clock, Effect } from "effect";
+import { Clock, type Duration, Effect, Option } from "effect";
 import { type Account, readAccount } from "./Credentials.ts";
 import {
   programHash,
@@ -55,7 +55,7 @@ const GIT_TIMEOUT = "10 seconds";
 const XCODEBUILD_TIMEOUT = "20 seconds";
 const DEFAULTS_TIMEOUT = "5 seconds";
 // The CI lookup is two API calls; past this, doctor skips the check instead of hanging.
-const CI_TIMEOUT = "20 seconds";
+export const CI_TIMEOUT = "20 seconds";
 // How many CI jobs to look through for the last push to the default branch.
 const CI_JOBS = 30;
 // Builds older than this say nothing about how the Mac builds now.
@@ -115,6 +115,9 @@ export interface CiFill {
   readonly ref: string;
   readonly createdAt: number;
   readonly xcode: string;
+  // The fill job's own cache lookups.
+  readonly hits: number;
+  readonly misses: number;
 }
 
 type AccountSummary = Pick<Account, "tenant" | "expiresAt">;
@@ -147,6 +150,8 @@ const lastFillOf = (repository: string) =>
       ref: job.ref,
       createdAt: job.createdAt,
       xcode: stored.report.job.xcode,
+      hits: job.cacheHits,
+      misses: job.cacheMisses,
     };
     return fill;
   });
@@ -154,11 +159,66 @@ const lastFillOf = (repository: string) =>
 export const ciFill = Effect.fn("ciFill")(function* (repository: string) {
   const account = yield* readAccount();
   const base = (yield* warmbuildUrl) || account?.cacheUrl || DEFAULT_URL;
-  return yield* lastFillOf(repository).pipe(
-    Effect.provide(environmentTransport(base)),
-    Effect.timeout(CI_TIMEOUT),
-  );
+  return yield* lastFillOf(repository).pipe(Effect.provide(environmentTransport(base)));
 });
+
+// What `start` and `doctor` know about CI's fill of this checkout's repository.
+export type CiFillState =
+  | { readonly kind: "no-checkout" }
+  | { readonly kind: "not-on-github"; readonly checkout: string }
+  | { readonly kind: "signed-out"; readonly repository: string }
+  | { readonly kind: "unreachable"; readonly repository: string; readonly reason: string }
+  | { readonly kind: "unfilled"; readonly repository: string; readonly mine: string | undefined }
+  | {
+      readonly kind: "filled";
+      readonly repository: string;
+      readonly fill: CiFill;
+      // This Mac's `xcodebuild -version`, when it answered.
+      readonly mine: string | undefined;
+    };
+
+export interface CiFillInput {
+  readonly checkout: string | undefined;
+  readonly signedIn: boolean;
+  // Bounds the CI lookup and xcodebuild -version, each.
+  readonly timeout: Duration.Input;
+  // Seams for tests.
+  readonly lookUp?:
+    | ((repository: string) => Effect.Effect<CiFill | undefined, unknown>)
+    | undefined;
+  readonly xcode?: Effect.Effect<string | undefined> | undefined;
+}
+
+const boundedXcode = (input: CiFillInput) =>
+  (input.xcode ?? localXcode).pipe(
+    Effect.timeoutOption(input.timeout),
+    Effect.map(Option.getOrUndefined),
+  );
+
+export const ciFillState = Effect.fn("ciFillState")(function* (input: CiFillInput) {
+  const checkout = input.checkout;
+  if (!checkout) return { kind: "no-checkout" } satisfies CiFillState;
+  const repository = yield* githubRepository(checkout);
+  if (!repository) return { kind: "not-on-github", checkout } satisfies CiFillState;
+  if (!input.signedIn) return { kind: "signed-out", repository } satisfies CiFillState;
+  const lookUp = (input.lookUp ?? ciFill)(repository).pipe(
+    Effect.timeout(input.timeout),
+    Effect.result,
+  );
+  const [fill, mine] = yield* Effect.all([lookUp, boundedXcode(input)], {
+    concurrency: "unbounded",
+  });
+  if (fill._tag === "Failure") {
+    const reason = messageOf(fill.failure);
+    return { kind: "unreachable", repository, reason } satisfies CiFillState;
+  }
+  if (!fill.success) return { kind: "unfilled", repository, mine } satisfies CiFillState;
+  const state: CiFillState = { kind: "filled", repository, fill: fill.success, mine };
+  return state;
+});
+
+// Cache keys hold Xcode's build version: another build of Xcode never hits.
+export const sameXcode = (mine: string, ci: string) => !ci || xcodeBuild(mine) === xcodeBuild(ci);
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -488,7 +548,7 @@ const derivedDataCheck = (input: DoctorInput, around: Surroundings) =>
 
 const xcodeCheck = (mine: string | undefined, fill: CiFill): Array<Check> => {
   if (!mine) return [];
-  if (fill.xcode && xcodeBuild(mine) !== xcodeBuild(fill.xcode)) {
+  if (!sameXcode(mine, fill.xcode)) {
     const check: Check = {
       id: "xcode",
       ok: false,
@@ -563,30 +623,32 @@ const fillDistanceCheck = (checkout: string, fill: CiFill, now: number) =>
     } satisfies Check;
   });
 
+const ADD_ACTION_FIX =
+  "Add - uses: warmbuild/action@v1 before xcodebuild in the workflow that builds the default " +
+  "branch, and push.";
+
 // CI: its Xcode and the commit it last filled.
-const ciChecks = (input: DoctorInput, around: Surroundings, repository: string) =>
+const ciChecks = (state: CiFillState, around: Surroundings) =>
   Effect.gen(function* () {
-    const lookUp = input.ci ?? ciFill;
-    const fill = yield* lookUp(repository).pipe(Effect.result);
-    if (fill._tag === "Failure") {
-      const detail = `Could not read CI's reports for ${repository}: ${messageOf(fill.failure)}`;
+    if (state.kind === "unreachable") {
+      const detail = `Could not read CI's reports for ${state.repository}: ${state.reason}`;
       return [{ id: "ci", ok: true, skipped: true, detail } satisfies Check];
     }
-    if (!fill.success) {
+    if (state.kind === "unfilled") {
       const check: Check = {
         id: "ci",
         ok: false,
-        detail: `CI has not reported a build of ${repository} yet, so there is nothing to hit.`,
-        fix:
-          "Add - uses: warmbuild/action@v1 before xcodebuild in the workflow that builds the " +
-          "default branch, and push.",
+        detail:
+          `CI has not reported a build of ${state.repository} yet, so there is nothing ` +
+          "to hit.",
+        fix: ADD_ACTION_FIX,
       };
       return [check];
     }
-    const mine = yield* input.xcode ?? localXcode;
-    const xcode = xcodeCheck(mine, fill.success);
+    if (state.kind !== "filled") return [];
+    const xcode = xcodeCheck(state.mine, state.fill);
     if (!around.checkout) return xcode;
-    return [...xcode, yield* fillDistanceCheck(around.checkout, fill.success, around.now)];
+    return [...xcode, yield* fillDistanceCheck(around.checkout, state.fill, around.now)];
   });
 
 const accountOf = (input: DoctorInput) =>
@@ -604,9 +666,16 @@ export const diagnose = Effect.fn("diagnose")(function* (input: DoctorInput) {
   const around = yield* surroundingsOf(input, now);
   const linked = yield* linkedChecks(around);
   const derivedData = yield* derivedDataCheck(input, around);
-  const repository = around.checkout ? yield* githubRepository(around.checkout) : undefined;
-  const askCi = input.network && repository !== undefined && account !== undefined;
-  const ci = askCi ? yield* ciChecks(input, around, repository) : [];
+  const ciState = input.network
+    ? yield* ciFillState({
+        checkout: around.checkout,
+        signedIn: account !== undefined,
+        timeout: CI_TIMEOUT,
+        lookUp: input.ci,
+        xcode: input.xcode,
+      })
+    : undefined;
+  const ci = ciState ? yield* ciChecks(ciState, around) : [];
   const checks: Array<Check> = [
     server,
     ...version,
@@ -662,3 +731,81 @@ const LOW_HIT_RATE = 0.5;
 // A build worth explaining: enough lookups, under half of them hits.
 export const lowHitRate = (hits: number, misses: number) =>
   hits + misses >= MIN_LOOKUPS && hits / (hits + misses) < LOW_HIT_RATE;
+
+// Under this, "N h ago" reads better than "N days ago".
+const DAYS_FROM_HOURS = 48;
+const DAY_MS = 24 * HOUR_MS;
+
+export const agoText = (time: number, now: number) => {
+  const elapsed = Math.max(0, now - time);
+  if (elapsed < HOUR_MS) return "under an hour ago";
+  if (elapsed < DAYS_FROM_HOURS * HOUR_MS) return `${Math.round(elapsed / HOUR_MS)} h ago`;
+  return `${Math.round(elapsed / DAY_MS)} days ago`;
+};
+
+const fillHitRate = (fill: CiFill) => {
+  const lookups = fill.hits + fill.misses;
+  if (lookups === 0) return "";
+  return `, its own hit rate ${Math.round((100 * fill.hits) / lookups)}%`;
+};
+
+const fillWhen = (fill: CiFill, now: number) => {
+  const branch = fill.ref.replace(/^refs\/heads\//, "");
+  const short = fill.sha.slice(0, 8);
+  return `${branch} at ${short}, ${agoText(fill.createdAt, now)}${fillHitRate(fill)}`;
+};
+
+const WHAT_FILLS = "The GitHub Action warmbuild/action@v1 fills it on a push to the default branch";
+
+const filledLines = (repository: string, fill: CiFill, mine: string | undefined, now: number) => {
+  const ci = xcodeLabel(fill.xcode);
+  const when = fillWhen(fill, now);
+  if (!mine) {
+    return [
+      `CI has filled the cache for ${repository} with ${ci} (${when}).`,
+      "Could not read this Mac's Xcode (xcodebuild -version): builds hit only with that " +
+        "same Xcode version.",
+    ];
+  }
+  if (sameXcode(mine, fill.xcode)) {
+    return [`CI has filled the cache for ${repository} with ${ci}, as this Mac has (${when}).`];
+  }
+  return [
+    `CI has filled the cache for ${repository} with ${ci} (${when}), not with this Mac's ` +
+      `${xcodeLabel(mine)}: a different Xcode version never hits, so builds compile locally.`,
+    `Use the same Xcode as CI (xcode-select -s), or move CI to ${xcodeLabel(mine)}.`,
+  ];
+};
+
+const unfilledLines = (repository: string, mine: string | undefined) => {
+  const xcode = mine ? `with ${xcodeLabel(mine)}, as this Mac has` : "with this Mac's Xcode";
+  return [
+    `CI has not filled the cache for ${repository} yet: builds compile locally until it does.`,
+    `${WHAT_FILLS}, building ${xcode}; a different Xcode version never hits.`,
+  ];
+};
+
+// What `start` says about CI's fill: one or two lines, none outside a checkout.
+export const ciFillLines = (state: CiFillState, now: number): ReadonlyArray<string> => {
+  if (state.kind === "no-checkout") return [];
+  if (state.kind === "not-on-github") {
+    return [
+      "CI cache: this repository has no GitHub remote (origin), so CI cannot fill the cache " +
+        "for it; builds use only this Mac's cache.",
+    ];
+  }
+  if (state.kind === "signed-out") {
+    return [
+      `CI cache: not signed in, so whether CI has filled it for ${state.repository} is ` +
+        "unknown and nothing from CI hits. Run: warmbuild login",
+    ];
+  }
+  if (state.kind === "unreachable") {
+    return [
+      `CI cache: could not ask Warmbuild whether CI has filled it for ${state.repository} ` +
+        `(offline? ${state.reason}). warmbuild doctor checks again.`,
+    ];
+  }
+  if (state.kind === "unfilled") return unfilledLines(state.repository, state.mine);
+  return filledLines(state.repository, state.fill, state.mine, now);
+};
