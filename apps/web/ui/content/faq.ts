@@ -54,7 +54,7 @@ export const FAQ: ReadonlyArray<Faq> = [
   {
     id: "faq-requirements",
     q: "What do I need, and which Xcode versions work?",
-    a: "Xcode 26 or 27. On CI: GitHub Actions, on GitHub-hosted `macos-26` runners or your own macOS runners. On a Mac: macOS and Node 22.15 or newer for the CLI. Swift package targets use the cache like the app's own targets (for `xcodebuild` on a Mac, export `XCODE_XCCONFIG_FILE`; `warmbuild start` says when). On Xcode 26, Swift files hit only at the checkout path the cache was filled from (fixed on CI runners), because its Swift compiler crashes on remapped source paths; Xcode 27 hits from any path. Install the Warmbuild GitHub App on the account that owns the repositories; new accounts are approved automatically.",
+    a: "Xcode 26 or 27. On CI: GitHub Actions, on GitHub-hosted `macos-26` runners or your own macOS runners. On a Mac: macOS; the CLI is one binary and needs no Node.js. Swift package targets use the cache like the app's own targets (for `xcodebuild` in a shell, `warmbuild start` offers to add `XCODE_XCCONFIG_FILE` to the shell's profile). On Xcode 26, Swift files hit only at the checkout path the cache was filled from (fixed on CI runners), because its Swift compiler crashes on remapped source paths; Xcode 27 hits from any path. Install the Warmbuild GitHub App on the account that owns the repositories; new accounts are approved automatically.",
   },
   {
     id: "faq-self-hosted",

@@ -3,9 +3,14 @@
 Local Xcode builds read the compiled modules CI wrote on the default branch: a compilation whose key
 CI already produced is fetched instead of compiled. Laptops only read; CI writes.
 
-Needs: Xcode 26+, Node 22.15+, git, and GitHub access to a repository of an approved Warmbuild account
+Needs: macOS, Xcode 26+, git, and GitHub access to a repository of an approved Warmbuild account
 (the user or organisation that installed the Warmbuild GitHub App), or an invite link from its
-admin. See [For a team](#for-a-team).
+admin. See [For a team](#for-a-team). No Node.js: the CLI is one binary.
+
+**Swift compile tasks hit what CI compiled only on Xcode 27.** Xcode 26's Swift compiler crashes on
+remapped source paths, so its Swift keys hold the checkout and DerivedData paths, which differ
+between a CI runner and a Mac: on Xcode 26 a Mac hits CI's Clang modules, and its own earlier
+Swift compiles at the same paths ([Worktrees](#worktrees-and-several-repositories)).
 
 ## Set up (once)
 
@@ -18,10 +23,12 @@ curl -fsSL https://warmbuild.dev/install.sh | sh
 
 That one command:
 
-1. downloads `warmbuild.mjs` from a pinned release of
-   [warmbuild/action](https://github.com/warmbuild/action/releases), checks
-   it against the `warmbuild.mjs.sha256` published beside it, and writes `~/.warmbuild/bin/warmbuild`
-   (no sudo; needs macOS and Node 22.15+, otherwise it stops with a message and installs nothing);
+1. downloads the binary for this Mac, `warmbuild-darwin-arm64.gz` (Apple silicon, also from a
+   shell under Rosetta) or `warmbuild-darwin-x64.gz` (Intel), from a pinned release of
+   [warmbuild/action](https://github.com/warmbuild/action/releases), checks it against the
+   `.sha256` published beside it, and writes it to `~/.warmbuild/bin/warmbuild` (no sudo; a
+   mismatch installs nothing). The binary carries its own Node.js runtime (a Node single
+   executable application), so the Mac needs none;
 2. links `~/.local/bin/warmbuild` to it: the folder for user commands that most shells (and
    Claude Code's installer) already put on PATH, so agents find `warmbuild` with no setup. Only when
    that folder is not on PATH, it offers to add it in `~/.zshrc` (`~/.bash_profile` for bash).
@@ -30,8 +37,9 @@ That one command:
 3. signs you in with a GitHub device code when there is no token yet (in a terminal; otherwise it
    prints `warmbuild login`);
 4. runs `warmbuild start` when it runs inside a git repository: the LaunchAgent, which also starts
-   the cache at every login, and the link for every worktree of this repository. Outside one it
-   prints `cd <your repository> && warmbuild start`.
+   the cache at every login, `XCODE_XCCONFIG_FILE` for Xcode and for new shells (see below), and
+   the link for every worktree of this repository. Outside one it prints
+   `cd <your repository> && warmbuild start`.
 
 Run it again to update: it replaces the CLI and restarts the cache on the new version (from any
 directory, once the cache is set up). A copy is `install.sh` in the Action repository.
@@ -40,7 +48,13 @@ directory, once the cache is set up). A copy is `install.sh` in the Action repos
 `Signed in to <account>. The token is in the macOS Keychain (service warmbuild) (read-only, until …)`.
 With several accounts it asks for `--tenant <account>`.
 
-`start` prints:
+`start` asks once, in a terminal:
+
+```
+Add export XCODE_XCCONFIG_FILE="/Users/you/.warmbuild/warmbuild.xcconfig" to ~/.zshrc, so xcodebuild in new shells uses the cache? [Y/n]
+```
+
+and prints:
 
 ```
 Warmbuild is on (read-only).
@@ -49,7 +63,27 @@ Repository: /Users/you/src/your-app and its 12 other worktrees, each as /tmp/war
 Projects: App (ios), AppKit (Packages/AppKit)
 xcconfig: /Users/you/.warmbuild/warmbuild.xcconfig
 …
+xcodebuild: new shells use the cache (added to ~/.zshrc).
+In this shell: export XCODE_XCCONFIG_FILE="/Users/you/.warmbuild/warmbuild.xcconfig"
+Xcode was opened before Warmbuild started: quit and reopen it once, so its builds use the cache.
+CI has filled the cache for acme/app with Xcode 27.2 (17C52), as this Mac has (main at 0123abcd, 3 h ago, its own hit rate 97%).
 ```
+
+- **The profile line.** Xcode gets `XCODE_XCCONFIG_FILE` from launchd (below); a shell gets its
+  environment from the terminal app, so `xcodebuild` in a shell needs the line in the login shell's
+  profile (`~/.zshrc`, or `~/.bash_profile` for bash). `start` never edits it without a yes:
+  `--add-to-profile` adds it without asking, `--no-modify-profile` (and any `start` without a
+  terminal, or `--quiet`) only prints it. A profile that already sets `XCODE_XCCONFIG_FILE` to
+  anything is left alone. `install.sh` passes the answer it got for PATH: `--add-to-path` adds
+  both, `--no-modify-path` neither.
+- **Reopen Xcode** is said only when Xcode is open and its environment lacks the variable, and
+  only once for that Xcode.
+- **CI's fill.** The last line says whether CI has reported a build of this repository, with which
+  Xcode, and whether that is this Mac's Xcode (the same check as `warmbuild doctor`, at most a few
+  seconds). If CI has not filled it: builds compile locally until it does; the GitHub Action
+  `warmbuild/action@v1` fills it on a push to the default branch, built with the same Xcode version
+  as the Macs (another Xcode version never hits). It also says when it cannot tell: not signed in,
+  offline, or a repository without a GitHub `origin`.
 
 ## For a team
 
@@ -112,9 +146,9 @@ brew "warmbuild"
 ```
 
 `brew bundle` installs it; then, once in the repository, `warmbuild login && warmbuild start`.
-Warmbuild keeps its own copy in `~/.warmbuild` and updates it daily; `brew upgrade` updates
-Homebrew's. The `warmbuild` command runs whichever was installed last, so neither downgrades the
-other.
+The formula runs the bundle `warmbuild.mjs` on Homebrew's `node`, not the binary. Warmbuild keeps
+its own copy in `~/.warmbuild` and updates it daily; `brew upgrade` updates Homebrew's. The
+`warmbuild` command runs whichever was installed last, so neither downgrades the other.
 
 **Coding agents** set it up from the repository's `AGENTS.md` or `CLAUDE.md`: paste
 [`skills/warmbuild/AGENTS-snippet.md`](https://github.com/warmbuild/action/blob/v1/skills/warmbuild/AGENTS-snippet.md).
@@ -123,8 +157,9 @@ with the cache and fall back to a plain build.
 
 ## What `start` sets up
 
-- `~/.warmbuild/bin/warmbuild`: a wrapper that runs `warmbuild.mjs` with an absolute node path
-  (written by the installer, refreshed by `start`).
+- `~/.warmbuild/bin/warmbuild`: the binary (written by the installer, refreshed by `start` and
+  self-update). Started from npm, npx or Homebrew instead, `start` writes there a wrapper that runs
+  `~/.warmbuild/bin/warmbuild.mjs` with an absolute node path.
 - A LaunchAgent (`~/Library/LaunchAgents/com.warmbuild.cache.plist`) runs the cache server on
   `~/.warmbuild/warmbuild.sock`, restarts it when it crashes and starts it at login. It also runs
   `launchctl setenv XCODE_XCCONFIG_FILE ~/.warmbuild/warmbuild.xcconfig` at every login, which is
@@ -188,9 +223,9 @@ modular app, or remote ones) needs `XCODE_XCCONFIG_FILE` for them, include or no
 | `#include? "warmbuild.local.xcconfig"` | yes | no | win over it |
 
 The Xcode app always has `XCODE_XCCONFIG_FILE` (the LaunchAgent sets it through `launchctl setenv`;
-quit and reopen Xcode once after the first `start`). For `xcodebuild`, export it in `~/.zshrc`
-unless the project has no Swift packages. `warmbuild start` and `warmbuild doctor` say which case a
-project is.
+an Xcode that was open before is named once by `start`, to reopen). For `xcodebuild`, `start` offers
+the line in the shell's profile unless the project includes the xcconfig and has no Swift packages.
+`warmbuild start` and `warmbuild doctor` say which case a project is.
 
 **One line in the project.** `start` offers, in a terminal, to add this to the project's own
 xcconfig; `warmbuild start --add-include` adds it without asking:
@@ -223,9 +258,9 @@ xcconfig; `warmbuild start --add-include` adds it without asking:
   others, which cost hits.
 - Declining the question once is remembered per repository (`noInclude` in `~/.warmbuild/config.json`).
 
-**`XCODE_XCCONFIG_FILE`.** Every target, without a repository change: `export
-XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"` in `~/.zshrc` (shells opened before that
-line do not have it), or per build `XCODE_XCCONFIG_FILE=~/.warmbuild/warmbuild.xcconfig xcodebuild …`.
+**`XCODE_XCCONFIG_FILE`.** Every target, without a repository change: the line `start` adds to
+`~/.zshrc` after asking (shells opened before that do not have it; `start` prints the `export` for
+the current one), or per build `XCODE_XCCONFIG_FILE=~/.warmbuild/warmbuild.xcconfig xcodebuild …`.
 The LaunchAgent sets it for the Xcode app (`launchctl setenv`) at every login. If you already had
 your own `XCODE_XCCONFIG_FILE`, add `#include "/Users/you/.warmbuild/warmbuild.xcconfig"` to it.
 
@@ -272,11 +307,24 @@ Limits:
 ## Check it works
 
 ```sh
-xcodebuild -scheme App -destination 'generic/platform=iOS Simulator' clean build
-warmbuild status
+warmbuild run -- xcodebuild -scheme App -destination 'generic/platform=iOS Simulator' clean build
 ```
 
-The format (illustrative numbers; yours depend on the project and on what CI built):
+ends with one line on stderr (so an `xcbeautify` pipe on stdout keeps it):
+
+```
+warmbuild: 1,840 of 1,871 compile tasks from the cache, about −4 min (estimate)
+```
+
+The time is an **estimate**, made the way the dashboard makes it: each hit is a compile task that
+did not run, priced at what a miss costs in a cold build (one with more than four misses per hit:
+its duration over its misses). The CLI prices it with this Mac's last 20 cold builds
+(`cold-builds.json` beside the cache's store), 200 ms a task before the first. Without hits there is no
+time; under a second, the count alone.
+
+After a plain `xcodebuild` (or a build in the Xcode app), `warmbuild status` shows the same line
+for the last build. The format (illustrative numbers; yours depend on the project and on what CI
+built):
 
 ```
 Warmbuild 1.11.0: on (read-only), pid 4242
@@ -284,6 +332,7 @@ Account: acme (token until 2/10/2027)
 Source root: /tmp/warmbuild/src → /Users/you/src/your-app (for #filePath and the debugger; keys do not depend on it)
 Projects: App (ios), AppKit (Packages/AppKit)
 Last build (12 s ago), all worktrees: hits 1840 (1795 from Warmbuild, 45 local), misses 31, hit rate 98%, down 412.6 MB, up 0.0 MB, failed requests 2 (network 2)
+  1,840 of 1,871 compile tasks from the cache, about −4 min (estimate)
   why a target missed: warmbuild why-miss <target> compares it with the CI jobs that built it
 Worktrees: 13, 2 built since the cache started
   ~/src/your-app: 12 s ago, hits 1840, misses 31, hit rate 98%
@@ -325,7 +374,7 @@ release. Fields (times in Unix ms):
 | `checkouts`, `unmappable` | every mapped worktree; worktrees with a space in their path (not mapped) |
 | `repositories`, `projects`, `conflicts` | linked repositories; project name → folder below the checkout root (`""` for the root); names at two places in as many worktrees each (not mapped) |
 | `worktrees[]` | `path`, `counted` (has its own socket), `lastBuild` (`startedAt`, `endedAt`, `hits`, `misses`, `hitRate`) or `null`, `disk` (`bytes`, `derivedData[]`: its DerivedData at the last measurement) or `null` |
-| `lastBuild` | all worktrees together: `startedAt`, `endedAt`, `hits`, `misses`, `hitRate` (0–1), `remoteHits`, `localHits`, `mbDown`, `mbUp`, `httpFailures`, `failedRequests` (`network`, `token`, `key`, `account`, `server`); or `null` |
+| `lastBuild` | all worktrees together: `startedAt`, `endedAt`, `hits`, `misses`, `hitRate` (0–1), `remoteHits`, `localHits`, `mbDown`, `mbUp`, `httpFailures`, `failedRequests` (`network`, `token`, `key`, `account`, `server`), `estimatedSavedMs` (the estimate above; `null` without hits); or `null` |
 | `localTier` | `path`, `bytes` and `measuredAt` (`null` before the first measurement), `lastGcAt` and `maxBytes` (the last sweep and its cap; `null` before the first), `freeBytes` on its disk now, `lowDisk` (below 10 GiB free) |
 | `diagnosis` | `{id, detail, fix}` (see below) or `null` |
 
@@ -338,7 +387,7 @@ release. Fields (times in Unix ms):
 - `warmbuild start --quiet` and `warmbuild stop --quiet` print one line: `Warmbuild: on
   (read-only)`, `Warmbuild: starting, not ready yet (see …)`, `Warmbuild: off, the cache server did
   not start (see …)`, or `Warmbuild: off`. A quiet `start` never asks; it adds the include line only
-  with `--add-include`.
+  with `--add-include`, the profile line only with `--add-to-profile`.
 
 Exit codes, the same for every command:
 
@@ -388,9 +437,10 @@ login token.
 ## Updates
 
 The daemon checks the latest release of the Action repository once a day (after a failed check,
-again an hour later). When it is newer, it downloads `warmbuild.mjs`, checks it against the
-published `warmbuild.mjs.sha256` exactly as `install.sh` does, replaces `~/.warmbuild/bin/warmbuild.mjs`
-and restarts itself on it once no build is running: no `xcodebuild` and no compiler process, and no
+again an hour later). When it is newer, it downloads this Mac's binary
+(`warmbuild-darwin-<arm64|x64>.gz`; an install that runs on node downloads `warmbuild.mjs`),
+checks it against the published `.sha256` exactly as `install.sh` does, replaces
+`~/.warmbuild/bin/warmbuild` (or `warmbuild.mjs`) and restarts itself on it once no build is running: no `xcodebuild` and no compiler process, and no
 cache traffic for 20 s. A build is never cut off; the restart takes a few seconds, during which a
 starting build runs without the cache. It never installs an older version.
 
@@ -429,10 +479,11 @@ the same keys. Misses come from keys that differ from CI's:
 | `warmbuild doctor` | every check for a low hit rate, each with its fix |
 | `warmbuild update` | install the latest release now; the cache restarts on it between builds |
 | `warmbuild start --add-include` | add `#include? "warmbuild.local.xcconfig"` to this project without asking (its own targets; packages need `XCODE_XCCONFIG_FILE`) |
+| `warmbuild start --add-to-profile` | add `export XCODE_XCCONFIG_FILE=…` to the shell's profile without asking (`--no-modify-profile`: never, only print it) |
 | `warmbuild link` | link this repository too (all its worktrees) and point `/tmp/warmbuild/src` here |
 | `warmbuild stop [--quiet]` | turn it off: unloads the LaunchAgent, empties the xcconfig; builds run plain |
 | `warmbuild start [--quiet]` | turn it on again (also after updating) |
-| `warmbuild run -- xcodebuild …` | one build with its own short-lived server, no LaunchAgent |
+| `warmbuild run -- xcodebuild …` | one build with its own short-lived server, no LaunchAgent; ends with the compile tasks from the cache and the time saved (an estimate) |
 | `warmbuild login --write` | account admins only: a token that may upload; then `warmbuild start --write` |
 | `warmbuild init` | once per repository: the include line and the *Warmbuild* build step, to commit |
 | `warmbuild invite` | a message for the team chat: the install line and what it does |
