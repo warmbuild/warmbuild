@@ -1,5 +1,7 @@
+import { loadavg } from "node:os";
 import { resolve } from "node:path";
 import { Cause, Clock, Console, Effect, Fiber, FileSystem, Option, Schedule } from "effect";
+import type { ChildProcessSpawner } from "effect/process";
 import { readAccount } from "./Credentials.ts";
 import {
   AGENT_LABEL,
@@ -19,6 +21,7 @@ import {
   launcher,
   launchAgentsDir,
   launchctl,
+  launchdAgentPid,
   linkRepo,
   ownsPidFile,
   type ProjectScans,
@@ -607,7 +610,15 @@ export interface WaitOptions {
   readonly noticeMs?: number;
   readonly pollMs?: number;
   readonly answers?: (socket: string) => Effect.Effect<boolean>;
+  // The process launchd runs for the LaunchAgent, before it wrote its pid file.
+  readonly launchdPid?: LaunchdPid;
 }
+
+type LaunchdPid = () => Effect.Effect<
+  number | undefined,
+  never,
+  ChildProcessSpawner.ChildProcessSpawner
+>;
 
 // A busy Mac can take minutes to start node, the server and the first scan.
 const WAIT_MAX_MS = 15 * 60_000;
@@ -615,8 +626,32 @@ const WAIT_DEAD_MS = 120_000;
 const WAIT_NOTICE_MS = 30_000;
 const WAIT_POLL_MS = 500;
 
-const STILL_STARTING =
-  "warmbuild: the cache server is still starting (this Mac is busy); waiting for it…";
+// Says what start waits for: launchd's process (booting, not yet in the pid file) or the daemon
+// that has not answered yet, and how loaded the Mac is, so a long wait is not a blind one.
+const stillStarting = (launchd: number | undefined, daemon: number | undefined) => {
+  const load = loadavg()[0]?.toFixed(0) ?? "?";
+  const what =
+    daemon === undefined && launchd !== undefined
+      ? `launchd started it (pid ${launchd}), and it has not finished booting`
+      : "it has not answered yet";
+  return (
+    `warmbuild: the cache server is still starting: ${what}; this Mac is busy ` +
+    `(load ${load}). Waiting for it…`
+  );
+};
+
+const noLaunchdPid: LaunchdPid = () => Effect.succeed(undefined);
+
+// Whether a daemon is alive: the one in the pid file, or the process launchd started for the
+// LaunchAgent. On a loaded Mac the latter can take minutes to boot and write the pid file, and
+// counting only the pid file made start give up on a daemon that was on its way.
+const daemonAlive = (paths: DevPaths, launchdPid: LaunchdPid) =>
+  Effect.gen(function* () {
+    const daemon = yield* runningPid(paths);
+    const launchd = yield* launchdPid();
+    const launchdAlive = launchd !== undefined && (yield* isAlive(launchd));
+    return { daemon, launchd: launchdAlive ? launchd : undefined };
+  });
 
 // Waits for the daemon's ready signal for as long as a daemon is alive to give it. Gives up after
 // `maxMs`, or when no daemon has been running for `deadMs`.
@@ -629,20 +664,22 @@ export const waitForDaemon = Effect.fn("waitForDaemon")(function* (
   const noticeMs = options.noticeMs ?? WAIT_NOTICE_MS;
   const pollMs = options.pollMs ?? WAIT_POLL_MS;
   const answers = options.answers ?? selftestFor(SELFTEST_MS);
+  const launchdPid = options.launchdPid ?? (isMac ? launchdAgentPid : noLaunchdPid);
   const bundle = yield* programHash(paths);
   const started = yield* Clock.currentTimeMillis;
   let seenAt = started;
   let noticed = false;
   while (true) {
     const now = yield* Clock.currentTimeMillis;
-    if ((yield* runningPid(paths)) !== undefined) seenAt = now;
+    const alive = yield* daemonAlive(paths, launchdPid);
+    if (alive.daemon !== undefined || alive.launchd !== undefined) seenAt = now;
     const ready = (yield* daemonReady(paths, bundle)) && (yield* answers(paths.socket));
     if (ready) return "ready" as const;
     if (now - seenAt > deadMs) return "dead" as const;
     if (now - started > maxMs) return "starting" as const;
     if (!noticed && now - started > noticeMs) {
       noticed = true;
-      yield* Console.log(STILL_STARTING);
+      yield* Console.log(stillStarting(alive.launchd, alive.daemon));
     }
     yield* Effect.sleep(pollMs);
   }
