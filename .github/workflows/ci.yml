@@ -43,3 +43,9 @@ jobs:
           vp run --filter @warmbuild/client build:action
           git diff --exit-code -- action/client || { echo "::error::run vp run --filter @warmbuild/client build:action and commit action/client"; exit 1; }
       - run: vp test
+      # The single binary (a Node.js single executable application) for Linux: the same bundle,
+      # injection and self-invocation as the Mac's, which only the macOS e2e can run.
+      - name: The single binary builds and serves the cache
+        run: |
+          scripts/build-binary.sh linux x64 "$RUNNER_TEMP/binaries"
+          scripts/smoke-binary.sh "$RUNNER_TEMP/binaries/warmbuild-linux-x64"

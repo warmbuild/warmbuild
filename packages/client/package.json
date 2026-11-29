@@ -12,7 +12,8 @@
     "build": "vp pack",
     "typecheck": "tsc -p .",
     "test": "vp test",
-    "build:action": "WARMBUILD_ACTION=1 vp pack"
+    "build:action": "WARMBUILD_ACTION=1 vp pack",
+    "build:binary": "WARMBUILD_BINARY=1 vp pack"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",

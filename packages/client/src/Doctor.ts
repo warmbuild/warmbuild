@@ -1,7 +1,7 @@
 import { Clock, Effect } from "effect";
 import { type Account, readAccount } from "./Credentials.ts";
 import {
-  bundleHash,
+  programHash,
   type DevPaths,
   type Linked,
   readLastBuild,
@@ -180,7 +180,7 @@ const serverCheck = (input: DoctorInput) =>
           : "The cache server runs but does not answer.";
       return { id: "server", ok: false, detail, fix: NOT_ANSWERING_FIX } satisfies Check;
     }
-    if ((yield* readRunningHash(paths)) !== (yield* bundleHash(paths))) {
+    if ((yield* readRunningHash(paths)) !== (yield* programHash(paths))) {
       return {
         id: "server",
         ok: false,

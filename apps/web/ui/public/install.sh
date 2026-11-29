@@ -1,9 +1,10 @@
 #!/bin/sh
 # Installs (or updates) the Warmbuild cache for local Xcode builds, in one command:
 #   curl -fsSL https://warmbuild.dev/install.sh | sh
-# 1. Downloads warmbuild.mjs from a pinned release of warmbuild/action (or, while that
-#    release is not published yet, the latest one), checks it against the SHA-256 published beside
-#    it, and installs it to ~/.warmbuild/bin. No sudo.
+# 1. Downloads the warmbuild binary for this Mac (Apple silicon or Intel; it carries its own
+#    Node.js, so none is needed) from a pinned release of warmbuild/action (or, while that release
+#    is not published yet, the latest one), checks it against the SHA-256 published beside it, and
+#    installs it to ~/.warmbuild/bin. No sudo.
 # 2. Links ~/.local/bin/warmbuild to it, the user command folder most shells already have on PATH.
 #    Only when that folder is not on PATH, it adds it to your shell profile: asks first in a
 #    terminal, otherwise only prints the line (--add-to-path adds it without asking,
@@ -66,21 +67,19 @@ if [ "$(uname -s)" != "Darwin" ] && [ "${WARMBUILD_ANY_OS:-}" != "1" ]; then
   fail "Warmbuild's local cache is for macOS with Xcode 26 or newer; this is $(uname -s)."
 fi
 
-if ! command -v node > /dev/null 2>&1; then
-  fail "Node.js 22.15 or newer is required and was not found. Install it (https://nodejs.org, or: brew install node) and run this again."
+case "$(uname -m)" in
+  arm64 | aarch64) arch=arm64 ;;
+  x86_64) arch=x64 ;;
+  *) fail "no warmbuild binary for $(uname -m)" ;;
+esac
+# A shell under Rosetta reports x86_64 on Apple silicon; the native binary runs faster.
+if [ "$arch" = "x64" ] && [ "$(sysctl -n sysctl.proc_translated 2> /dev/null || echo 0)" = "1" ]; then
+  arch=arm64
 fi
-# Objects travel compressed with zstd, which node:zlib has from 22.15: an older Node could not
-# read what CI wrote.
-node_new_enough="$(node -p '
-  const [major, minor] = process.versions.node.split(".").map(Number);
-  major > 22 || (major === 22 && minor >= 15) ? 1 : 0' 2> /dev/null || echo 0)"
-if [ "$node_new_enough" != "1" ]; then
-  fail "Node.js 22.15 or newer is required; found $(node --version). Update it (https://nodejs.org, or: brew upgrade node) and run this again."
-fi
-# The real path, so a version manager's per-shell shim does not end up in the wrapper.
-node_path="$(node -p 'require("fs").realpathSync(process.execPath)')"
+asset="warmbuild-darwin-$arch.gz"
 
 command -v curl > /dev/null 2>&1 || fail "curl is required."
+command -v gzip > /dev/null 2>&1 || fail "gzip is required."
 if command -v shasum > /dev/null 2>&1; then
   sha256() { shasum -a 256 "$1" | awk '{print $1}'; }
 elif command -v sha256sum > /dev/null 2>&1; then
@@ -93,23 +92,25 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
 printf 'Downloading warmbuild %s…\n' "$version"
-# The bundle and its checksum always come from the same release.
+# The binary and its checksum always come from the same release.
 pinned=1
-if ! curl -fsSL --retry 3 -o "$tmp/warmbuild.mjs.sha256" "$base/warmbuild.mjs.sha256"; then
+if ! curl -fsSL --retry 3 -o "$tmp/$asset.sha256" "$base/$asset.sha256"; then
   printf 'warmbuild %s is not published yet; installing the latest release\n' "$version"
   base="$latest"
   version="(latest release)"
   pinned=0
-  curl -fsSL --retry 3 -o "$tmp/warmbuild.mjs.sha256" "$base/warmbuild.mjs.sha256" || fail "could not download $base/warmbuild.mjs.sha256"
+  curl -fsSL --retry 3 -o "$tmp/$asset.sha256" "$base/$asset.sha256" || fail "could not download $base/$asset.sha256"
 fi
-curl -fsSL --retry 3 -o "$tmp/warmbuild.mjs" "$base/warmbuild.mjs" || fail "could not download $base/warmbuild.mjs"
-expected="$(awk '{print $1}' "$tmp/warmbuild.mjs.sha256")"
-actual="$(sha256 "$tmp/warmbuild.mjs")"
+curl -fsSL --retry 3 -o "$tmp/$asset" "$base/$asset" || fail "could not download $base/$asset"
+expected="$(awk '{print $1}' "$tmp/$asset.sha256")"
+actual="$(sha256 "$tmp/$asset")"
 case "$expected" in
   *[!0-9a-f]* | "") fail "the published checksum is not a SHA-256" ;;
 esac
 [ ${#expected} -eq 64 ] || fail "the published checksum is not a SHA-256"
-[ "$expected" = "$actual" ] || fail "checksum mismatch for warmbuild.mjs (expected $expected, got $actual); nothing was installed"
+[ "$expected" = "$actual" ] || fail "checksum mismatch for $asset (expected $expected, got $actual); nothing was installed"
+gzip -dc "$tmp/$asset" > "$tmp/warmbuild" || fail "could not unpack $asset; nothing was installed"
+chmod 755 "$tmp/warmbuild"
 
 # Set up before this run: the cache was started here once (an update restarts it).
 was_set_up=0
@@ -121,11 +122,10 @@ mkdir -p "$bin"
 # The home holds the compiled results of private source: this user's only.
 chmod 700 "$home" 2> /dev/null || true
 # Replace atomically: a running server keeps its open file until `warmbuild start` restarts it.
-cp "$tmp/warmbuild.mjs" "$bin/warmbuild.mjs.new"
-mv -f "$bin/warmbuild.mjs.new" "$bin/warmbuild.mjs"
-printf '#!/bin/sh\nexec "%s" "%s" "$@"\n' "$node_path" "$bin/warmbuild.mjs" > "$bin/warmbuild.new"
-chmod 755 "$bin/warmbuild.new"
+# The binary replaces the node wrapper of an older install, and that install's bundle goes.
+cp "$tmp/warmbuild" "$bin/warmbuild.new"
 mv -f "$bin/warmbuild.new" "$bin/warmbuild"
+rm -f "$bin/warmbuild.mjs"
 printf 'Installed warmbuild %s (sha256 %s) to %s/warmbuild\n' "$version" "$actual" "$bin"
 
 # A link, not a copy: updates replace the files in $bin, and the link keeps pointing at them.

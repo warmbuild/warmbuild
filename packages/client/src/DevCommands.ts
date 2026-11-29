@@ -5,7 +5,7 @@ import {
   AGENT_LABEL,
   agentPlistPath,
   assignSlots,
-  bundleHash,
+  programHash,
   currentDevPaths,
   daemonReady,
   type DevPaths,
@@ -14,6 +14,7 @@ import {
   IDLE_MS,
   install,
   launchAgentPlist,
+  launcher,
   launchAgentsDir,
   launchctl,
   linkRepo,
@@ -294,7 +295,7 @@ const noticeNewBundle = (state: DaemonState, now: number) =>
   Effect.gen(function* () {
     if (state.restartPending || now - state.bundleCheckedAt <= BUNDLE_CHECK_MS) return;
     state.bundleCheckedAt = now;
-    const installed = yield* bundleHash(state.paths);
+    const installed = yield* programHash(state.paths);
     if (installed && installed !== state.bundle) state.restartPending = true;
   });
 
@@ -399,11 +400,11 @@ const serveArgs = (
   ...(maxSize === undefined ? [] : ["--max-size", maxSize]),
 ];
 
-const daemonArgs = (paths: DevPaths, write: boolean) => [
-  paths.bundle,
-  "daemon",
-  ...(write ? ["--write"] : []),
-];
+const daemonArgs = (write: boolean) => ["daemon", ...(write ? ["--write"] : [])];
+
+// Starts the installed CLI's daemon in the background, outside launchd.
+const spawnDaemon = (start: ReadonlyArray<string>, paths: DevPaths, write: boolean) =>
+  spawnDetached(start[0]!, [...start.slice(1), ...daemonArgs(write)], paths.log);
 
 // Only this user may read the home.
 const HOME_MODE = 0o700;
@@ -425,7 +426,7 @@ const prepareDaemon = (paths: DevPaths) =>
     yield* fileSystem.writeFileString(paths.pid, String(process.pid)).pipe(Effect.orDie);
     yield* removeIfPresent(paths.ready);
     yield* removeIfPresent(paths.stats);
-    const bundle = yield* bundleHash(paths);
+    const bundle = yield* programHash(paths);
     yield* writeRunningHash(paths, bundle);
     // launchctl setenv does not survive a reboot; the LaunchAgent sets it again at every login.
     if (isMac) yield* launchctl(["setenv", "XCODE_XCCONFIG_FILE", paths.xcconfig]);
@@ -476,8 +477,8 @@ const releaseIfOwner = (paths: DevPaths) =>
 const startNewBundle = (state: DaemonState) =>
   Effect.gen(function* () {
     if ((yield* launchdServiceName) === AGENT_LABEL) return;
-    const args = daemonArgs(state.paths, state.options.write);
-    yield* spawnDetached(process.execPath, args, state.paths.log).pipe(Effect.ignore);
+    const start = launcher(state.paths, process.execPath);
+    yield* spawnDaemon(start, state.paths, state.options.write).pipe(Effect.ignore);
   });
 
 // The LaunchAgent's process: supervises the cache server and keeps the xcconfig, the slots and
@@ -606,7 +607,7 @@ export const waitForDaemon = Effect.fn("waitForDaemon")(function* (
   const noticeMs = options.noticeMs ?? WAIT_NOTICE_MS;
   const pollMs = options.pollMs ?? WAIT_POLL_MS;
   const answers = options.answers ?? selftestFor(SELFTEST_MS);
-  const bundle = yield* bundleHash(paths);
+  const bundle = yield* programHash(paths);
   const started = yield* Clock.currentTimeMillis;
   let seenAt = started;
   let noticed = false;
@@ -782,14 +783,14 @@ const bootstrapAgent = (plistPath: string) =>
 // Loads the LaunchAgent when it is not running as it should; false when launchd refused it.
 const startAgent = (
   paths: DevPaths,
-  node: string,
+  start: ReadonlyArray<string>,
   write: boolean,
   running: number | undefined,
   modeChanged: boolean,
 ) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
-    const plist = launchAgentPlist(paths, node, write);
+    const plist = launchAgentPlist(paths, start, write);
     const path = yield* agentPlistPath;
     const current = (yield* readTextIfPresent(path)) ?? "";
     if (running && current === plist && !modeChanged) return true;
@@ -805,7 +806,7 @@ const startAgent = (
 
 const startWithoutAgent = (
   paths: DevPaths,
-  node: string,
+  start: ReadonlyArray<string>,
   write: boolean,
   running: number | undefined,
   modeChanged: boolean,
@@ -813,7 +814,7 @@ const startWithoutAgent = (
   Effect.gen(function* () {
     if (running && !modeChanged) return;
     if (running) yield* stopRunning(paths);
-    yield* spawnDetached(node, daemonArgs(paths, write), paths.log).pipe(Effect.orDie);
+    yield* spawnDaemon(start, paths, write).pipe(Effect.orDie);
   });
 
 const otherWorktrees = (count: number) =>
@@ -882,17 +883,17 @@ export interface StartOptions {
   readonly quiet?: boolean;
 }
 
-const startDaemon = (paths: DevPaths, options: StartOptions, node: string) =>
+const startDaemon = (paths: DevPaths, options: StartOptions, start: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const running = yield* runningPid(paths);
     // Another mode, or a new version installed since the daemon started: restart it.
     const otherMode = (yield* readMode(paths)).write !== options.write;
     const otherBundle =
-      running !== undefined && (yield* readRunningHash(paths)) !== (yield* bundleHash(paths));
+      running !== undefined && (yield* readRunningHash(paths)) !== (yield* programHash(paths));
     const modeChanged = otherMode || otherBundle;
     yield* writeMode(paths, options.write);
-    if (options.agent) return yield* startAgent(paths, node, options.write, running, modeChanged);
-    yield* startWithoutAgent(paths, node, options.write, running, modeChanged);
+    if (options.agent) return yield* startAgent(paths, start, options.write, running, modeChanged);
+    yield* startWithoutAgent(paths, start, options.write, running, modeChanged);
     return true;
   });
 
@@ -920,12 +921,12 @@ const NO_INCLUDE = { lines: [], included: false, packages: [] };
 const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
   const paths = yield* currentDevPaths;
   yield* makePrivateDirectory(paths.home);
-  const { node } = yield* install(paths);
+  const installed = yield* install(paths);
   const repo = yield* linkHere(paths, process.cwd());
   const checkout = repo?.checkout;
   if (!checkout) yield* Console.log(noCheckoutLine((yield* readRepos(paths)).length));
 
-  if (!(yield* startDaemon(paths, options, node))) return EXIT_ERROR;
+  if (!(yield* startDaemon(paths, options, installed.launcher))) return EXIT_ERROR;
   const ready = yield* waitForDaemon(paths);
   if (ready !== "ready") {
     yield* reportNotReady(paths, ready);
@@ -952,7 +953,7 @@ const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
   yield* printXcconfigAdvice(paths, include);
   const onPath = ((yield* searchPath) ?? "").split(":").includes(paths.bin);
   if (!onPath) {
-    yield* Console.log(`The warmbuild command: add ${paths.bin} to PATH, or call ${paths.wrapper}`);
+    yield* Console.log(`The warmbuild command: add ${paths.bin} to PATH, or call ${paths.command}`);
   }
   return EXIT_OK;
 });
@@ -1225,7 +1226,7 @@ export const devUpdate = Effect.fn("devUpdate")(function* (
     return EXIT_OK;
   }
   yield* Console.log("The cache restarts on it as soon as no build is running…");
-  const hash = yield* bundleHash(paths);
+  const hash = yield* programHash(paths);
   const switched = Effect.gen(function* () {
     if ((yield* readRunningHash(paths)) !== hash) return false;
     return yield* daemonReady(paths, hash);

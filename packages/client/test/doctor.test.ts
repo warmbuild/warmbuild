@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { ConfigProvider, Effect, Layer } from "effect";
@@ -285,12 +286,17 @@ describe("doctor", () => {
 });
 
 describe("self-update", () => {
-  const release = (version: string, bundle: string, checksumOf = bundle) => {
-    const files = new Map<string, string>([
-      [`/r/download/v${version}/warmbuild.mjs`, bundle],
+  const releaseOf = (
+    version: string,
+    asset: string,
+    body: string | Uint8Array,
+    checksumOf: string | Uint8Array = body,
+  ) => {
+    const files = new Map<string, string | Uint8Array>([
+      [`/r/download/v${version}/${asset}`, body],
       [
-        `/r/download/v${version}/warmbuild.mjs.sha256`,
-        `${createHash("sha256").update(checksumOf).digest("hex")}  warmbuild.mjs\n`,
+        `/r/download/v${version}/${asset}.sha256`,
+        `${createHash("sha256").update(checksumOf).digest("hex")}  ${asset}\n`,
       ],
     ]);
     return (async (input: string | URL | Request) => {
@@ -304,6 +310,8 @@ describe("self-update", () => {
       return new Response(body ?? "", { status: body === undefined ? 404 : 200 });
     }) as typeof fetch;
   };
+  const release = (version: string, bundle: string, checksumOf = bundle) =>
+    releaseOf(version, "warmbuild.mjs", bundle, checksumOf);
 
   // The HTTP client on a fake fetch, so no request leaves the test.
   const answering = (fetchImpl: typeof fetch) =>
@@ -320,20 +328,20 @@ describe("self-update", () => {
     Effect.gen(function* () {
       const paths = devPaths(temp());
       mkdirSync(paths.bin, { recursive: true });
-      writeFileSync(paths.bundle, "old");
+      writeFileSync(paths.program, "old");
       expect(
         yield* update(paths, { current: "1.10.0", releases }).pipe(
           answering(release("1.10.0", "same")),
         ),
       ).toEqual({ kind: "current", version: "1.10.0", latest: "1.10.0" });
-      expect(readFileSync(paths.bundle, "utf8")).toBe("old");
+      expect(readFileSync(paths.program, "utf8")).toBe("old");
       const mismatch = yield* Effect.flip(
         update(paths, { current: "1.10.0", releases }).pipe(
           answering(release("1.11.0", "evil", "good")),
         ),
       );
       expect(mismatch.message).toContain("checksum mismatch");
-      expect(readFileSync(paths.bundle, "utf8")).toBe("old");
+      expect(readFileSync(paths.program, "utf8")).toBe("old");
       expect((yield* readUpdateState(paths).pipe(answering(fetch)))?.error).toContain(
         "checksum mismatch",
       );
@@ -342,14 +350,38 @@ describe("self-update", () => {
           answering(release("1.11.0", "new")),
         ),
       ).toMatchObject({ kind: "installed", from: "1.10.0", to: "1.11.0" });
-      expect(readFileSync(paths.bundle, "utf8")).toBe("new");
-      expect(statSync(paths.bundle).mode & 0o777).toBe(0o644);
+      expect(readFileSync(paths.program, "utf8")).toBe("new");
+      expect(statSync(paths.program).mode & 0o777).toBe(0o644);
       // Never back to an older one.
       expect(
         (yield* update(paths, { current: "1.11.0", releases }).pipe(
           answering(release("1.10.0", "older")),
         )).kind,
       ).toBe("current");
+    }),
+  );
+
+  it.live("updates the single binary from this architecture's gzipped asset", () =>
+    Effect.gen(function* () {
+      const paths = devPaths(temp(), "binary");
+      mkdirSync(paths.bin, { recursive: true });
+      writeFileSync(paths.program, "old binary");
+      const asset = `warmbuild-darwin-${process.arch}.gz`;
+      const gzipped = gzipSync("new binary");
+      expect(
+        yield* update(paths, { current: "1.10.0", releases }).pipe(
+          answering(releaseOf("1.11.0", asset, gzipped)),
+        ),
+      ).toMatchObject({ kind: "installed", to: "1.11.0" });
+      expect(readFileSync(paths.program, "utf8")).toBe("new binary");
+      expect(statSync(paths.program).mode & 0o777).toBe(0o755);
+      const broken = yield* Effect.flip(
+        update(paths, { current: "1.11.0", releases }).pipe(
+          answering(releaseOf("1.12.0", asset, "not gzip")),
+        ),
+      );
+      expect(broken.message).toContain("is not a valid download");
+      expect(readFileSync(paths.program, "utf8")).toBe("new binary");
     }),
   );
 
