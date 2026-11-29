@@ -1,6 +1,8 @@
-/* Layout for the static pages (landing, docs). Components come from the primitives' CSS.
-   Near-monochrome: grays and 1px hairlines; the ember accent only marks the logo and focus.
-   Type: Geist for text, Geist Mono for labels and artifacts. Scale 12/13/14/16/18/24/32/56.
+/* Layout for the static pages (landing, docs, guides). Components come from the primitives' CSS.
+   The docs and guides follow the landing (landing/landing.css): dark by default (the theme script
+   in each page), a soot page lit by an ember glow from the top, a floating glass bar lit by
+   the logo's flame, ember mono kickers, rounded panels and code drawn as terminal windows.
+   Type: Instrument Sans for text, Geist Mono for labels and artifacts. Scale 12/13/14/16/18/24/32/56.
    Spacing on an 8px grid (4px only inside small controls). */
 @import "../primitives/tokens.css";
 @import "../primitives/Button.css";
@@ -16,13 +18,6 @@
 @media (max-width: 640px) { :root { --gutter: 16px; } }
 
 .frame { width: 100%; max-width: var(--frame); margin: 0 auto; padding: 0 var(--gutter); }
-/* On wide screens the page reads as one framed column: hairlines down both sides of every section. */
-@media (min-width: 1264px) {
-  main .frame, .foot .frame, .frame.docs { border-inline: 1px solid var(--border); }
-  /* Inside the rails, text starts one step in, on the same line in every block. */
-  .frame.top-in, .frame.docs { padding-inline: calc(var(--gutter) + var(--s-8)); }
-}
-
 .label { font: 400 var(--t-xs) / 1 var(--mono); color: var(--text-3); letter-spacing: 0.02em; }
 .prose :not(pre) > code, .ticks code, .art-cap code, .md :not(pre) > code, .setup-notes code {
   padding: 1px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2);
@@ -33,34 +28,13 @@
 /* Moving between the site's pages cross-fades instead of flashing white, and the header stays put. */
 @media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
 .top { view-transition-name: site-top; }
-.top { position: sticky; top: 0; z-index: 30; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+/* Glass over the page, with the ember hairline the landing page's header carries. */
+.top { position: sticky; top: 0; z-index: 30; background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4); border-bottom: 1px solid var(--border); }
+.top::before { content: ""; position: absolute; left: 20%; right: 20%; top: 0; height: 1px; background: linear-gradient(90deg, transparent, #ff7a33, #ffc067, #ff7a33, transparent); opacity: 0.7; }
 .top-in { display: flex; align-items: center; gap: var(--s-6); height: var(--top-h); }
 .top .logo { font-size: var(--t-md); gap: var(--s-2); }
-.top .logo svg { width: 18px; height: 18px; }
+.top .logo svg { width: 18px; height: 20px; filter: drop-shadow(0 0 6px rgb(255 110 40 / 0.45)); }
 .top .logo span, .foot .logo span { display: inline; }
-/* The logo's flame: an ember outer and a pale core. On the landing it flickers gently all the time;
-   on the other pages, where people read, only when pointed at. Both parts sway from their base,
-   on rhythms that don't line up, so the loop never looks mechanical. */
-.flame { overflow: visible; }
-.flame path { transform-box: fill-box; transform-origin: 50% 100%; }
-.flame-core { fill: #ffc861; }
-@media (prefers-reduced-motion: no-preference) {
-  .landing .top .flame-outer, .logo:hover .flame-outer { animation: flame-sway 3.1s ease-in-out infinite; }
-  .landing .top .flame-core, .logo:hover .flame-core { animation: flame-lick 1.9s ease-in-out infinite; }
-  .logo:hover .flame-outer { animation-duration: 1.4s; }
-  .logo:hover .flame-core { animation-duration: 0.9s; }
-}
-@keyframes flame-sway {
-  0%, 100% { transform: scale(1, 1) skewX(0deg); }
-  30% { transform: scale(0.97, 1.05) skewX(-3deg); }
-  55% { transform: scale(1.02, 0.97) skewX(2deg); }
-  80% { transform: scale(0.98, 1.03) skewX(-1deg); }
-}
-@keyframes flame-lick {
-  0%, 100% { transform: scale(1, 1) translateY(0); opacity: 0.95; }
-  40% { transform: scale(0.9, 1.14) translateY(-0.4px); opacity: 1; }
-  70% { transform: scale(1.06, 0.88) translateY(0.2px); opacity: 0.8; }
-}
 .top-links { display: flex; gap: var(--s-1); }
 .top-links a { padding: 6px var(--s-2); border-radius: var(--r-sm); color: var(--text-2); font-size: var(--t-md); text-decoration: none; }
 .top-links a:hover, .top-links a[aria-current="page"] { color: var(--text); }
@@ -95,7 +69,7 @@ kbd { display: inline-grid; place-items: center; height: 18px; padding: 0 4px; b
 .foot-grid { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: var(--s-8); padding-top: var(--s-12); padding-bottom: var(--s-12); }
 .foot-brand { display: grid; align-content: start; gap: var(--s-3); }
 .foot-brand .logo { font-size: var(--t-md); }
-.foot-brand .logo svg { width: 18px; height: 18px; }
+.foot-brand .logo svg { width: 18px; height: 20px; }
 .foot-brand p { max-width: 32ch; color: var(--text-3); font-size: var(--t-sm); line-height: 1.55; }
 .foot-col { display: grid; align-content: start; gap: var(--s-4); }
 .foot-col ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-2); }
@@ -220,3 +194,77 @@ kbd { display: inline-grid; place-items: center; height: 18px; padding: 0 4px; b
   [data-copy] > svg, [data-copy][data-done="ok"] > .copy-check path { transition: none; }
   [data-copy][data-done] > svg, [data-copy][data-done]::after { animation: none; }
 }
+
+/* The landing's language on the docs and guides ------------------------------------------------ */
+body:has(> .top) {
+  background:
+    radial-gradient(1100px 460px at 50% -160px, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%) no-repeat,
+    var(--bg);
+}
+
+/* The bar floats: the header itself is see-through and the inner row is the glass pill. */
+.top { padding-top: var(--s-3); background: transparent; border-bottom: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.top::before { content: none; }
+.top .top-in {
+  position: relative; width: calc(100% - 2 * var(--gutter)); max-width: calc(var(--frame) - 2 * var(--gutter));
+  height: 60px; padding: 0 10px 0 18px; border-radius: 18px;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  /* The prefixed line first: the CSS minifier keeps only the last of the two. */
+  -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: 0 0 0 1px var(--border), 0 12px 32px -16px rgb(0 0 0 / 0.45);
+}
+@media (max-width: 640px) { .top .top-in { width: calc(100% - 2 * var(--s-2)); } }
+/* The flame in the logo lights the bar from inside, as on the landing; reduced motion holds it. */
+.top .top-in::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(160px 80px at 36px 50%, rgb(255 110 40 / 0.18), transparent 70%);
+  animation: site-firelight 2.4s ease-in-out infinite alternate;
+}
+@keyframes site-firelight { 0% { opacity: 0.75; } 35% { opacity: 1; } 60% { opacity: 0.85; } 100% { opacity: 1; } }
+.top .logo svg { width: 20px; height: 22px; }
+.top .search-btn { border-radius: 10px; }
+.top [data-variant="primary"] { border-radius: 10px; }
+
+/* Page head: an ember mono kicker over a display-sized title, like a landing section. */
+.prose .docs-head .label, .md .label {
+  font: 500 11px / 1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-text);
+}
+.prose h1 { font-size: clamp(36px, 5vw, 52px); letter-spacing: -0.04em; line-height: 1.05; }
+.prose h2, .prose .setup-title { padding-top: var(--s-4); border-top: 0; font-size: 28px; letter-spacing: -0.03em; }
+
+/* The side menu: a hairline rail with an ember mark on the open page. */
+.toc .label, .toc-menu .label { text-transform: uppercase; letter-spacing: 0.1em; font-size: 11px; }
+.toc a[aria-current="page"], .toc-menu .toc-group a[aria-current="page"] {
+  border-left-color: var(--accent); color: var(--text); font-weight: 500;
+}
+
+/* Code reads as a terminal window in both themes: soot, three lights, warm text. */
+body:has(> .top) .code {
+  border: 0; border-radius: 14px; background: #141110; color: #ece5de;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.07), 0 24px 48px -28px rgb(0 0 0 / 0.6);
+}
+body:has(> .top) .code-bar { border-bottom-color: rgb(255 255 255 / 0.06); background: #1f1a17; }
+body:has(> .top) .code-bar::before {
+  content: ""; flex-shrink: 0; width: 10px; height: 10px; margin-right: 34px; border-radius: 50%;
+  background: #ff5f57; box-shadow: 16px 0 #febc2e, 32px 0 #28c840;
+}
+body:has(> .top) .code-name { color: #a89c90; }
+body:has(> .top) .code-bar [data-copy] { color: #a89c90; }
+body:has(> .top) .code .k { color: #b3a99f; }
+body:has(> .top) .code .s { color: #ffad66; }
+body:has(> .top) .code .c { color: #7d7168; }
+.prose :not(pre) > code, .md :not(pre) > code, .setup-notes code {
+  border-color: transparent; background: color-mix(in srgb, var(--accent) 9%, var(--surface-2));
+}
+
+/* Link cards and the pager are separate rounded panels that lift, as the landing's cards do. */
+.docs-cards { gap: var(--s-3); background: none; border: 0; overflow: visible; }
+.docs-cards a, .pager a {
+  border: 0; border-radius: 14px; background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border); transition: translate 0.25s var(--ease), box-shadow 0.25s;
+}
+.docs-cards a:hover, .pager a:hover {
+  background: var(--surface); translate: 0 -2px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--border)), 0 16px 32px -20px rgb(0 0 0 / 0.5);
+}
+.pager { border-top: 0; }

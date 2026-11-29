@@ -1,11 +1,16 @@
 import "./Shell.css";
 import type { ReactNode } from "react";
+import { FLAME_RADIUS, FLAME_SQUARE, FLAME_VIEW_BOX, flameSquares } from "../content/flame-mark.ts";
 
-/** The Warmbuild mark: a flame in one colour. */
+const SQUARES = flameSquares();
+
+/** The Warmbuild mark, the pixel flame of the site, at its first frame (tokens.css colours it). */
 export function FlameMark() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="currentColor" d="M12.3 2c1.3 3.2 5.7 5.2 5.7 9.9A6 6 0 0 1 6 12c0-2.4 1.2-4 2.6-5.1.2 1.7.9 2.8 2.1 3.3-.4-3.2.4-5.9 1.6-8.2Z" />
+    <svg className="flame" viewBox={FLAME_VIEW_BOX} aria-hidden="true">
+      {SQUARES.map(({ x, y, heats }) => (
+        <rect key={`${x}-${y}`} x={x} y={y} width={FLAME_SQUARE} height={FLAME_SQUARE} rx={FLAME_RADIUS} className={`h${heats[0]}`} />
+      ))}
     </svg>
   );
 }

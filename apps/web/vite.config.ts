@@ -89,14 +89,15 @@ const markdownTwins = (): Plugin => ({
 });
 
 // The static pages preload the faces their first screen is drawn in, so text is set in them from the
-// first frame instead of swapping from the fallback. The landing page has its own three (see
-// ui/landing/fonts.css); /docs/ and /guides/ use Geist and Geist Mono.
-const LANDING_FONTS = /\/(bricolage-display|instrument-text|martian-mono)-[\w-]+\.woff2$/;
-const GEIST_FONTS = /\/geist-(mono-)?latin-wght-normal-[\w-]+\.woff2$/;
+// first frame instead of swapping from the fallback. Every page is set in Instrument Sans
+// (ui/landing/fonts.css; Bricolage there is only for the OG image); the landing page adds Martian
+// Mono, /docs/ and /guides/ Geist Mono.
+const LANDING_FONTS = /\/(instrument-text|martian-mono)-[\w-]+\.woff2$/;
+const DOCS_FONTS = /\/(instrument-text-[\w-]+|geist-mono-latin-wght-normal-[\w-]+)\.woff2$/;
 
 const fontsFor = (page: string) => {
   if (page.endsWith("/ui/index.html")) return LANDING_FONTS;
-  return GEIST_FONTS;
+  return DOCS_FONTS;
 };
 
 const preloadFont = (): Plugin => ({

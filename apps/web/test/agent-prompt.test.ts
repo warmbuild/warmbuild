@@ -3,28 +3,24 @@
 import { describe, expect, it } from "vitest";
 import actionYml from "../../../action.yml?raw";
 import installSh from "../ui/public/install.sh?raw";
-import {
-  agentPrompt,
-  PROMPT_PATH,
-  PROMPT_TITLE,
-  promptPanelHtml,
-} from "../ui/content/agent-prompt.ts";
-import { llmsTxt } from "../ui/content/landing.ts";
+import { agentPrompt, PROMPT_PATH, PROMPT_TITLE } from "../ui/content/agent-prompt.ts";
+import { llmsTxt, renderLanding } from "../ui/content/landing.ts";
+import landing from "../ui/index.html?raw";
 
 /** The text a data-copy attribute holds once the browser decodes it. */
 const decode = (text: string) =>
   text.replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)));
 
+/** What the landing page's "Copy the prompt" button copies. */
 const copied = () => {
-  const match = /data-copy="([^"]*)"/.exec(promptPanelHtml());
-  return decode(match?.[1] ?? "");
+  const button = /data-copy="([^"]*)">Copy the prompt</.exec(renderLanding(landing));
+  return decode(button?.[1] ?? "");
 };
 
 describe("the agent prompt", () => {
-  it("is what the Prompt tab copies, starting with its bold first line", () => {
+  it("is what the landing page's button copies, starting with its title line", () => {
     expect(copied()).toBe(agentPrompt());
     expect(agentPrompt().startsWith(`${PROMPT_TITLE}\n`)).toBe(true);
-    expect(promptPanelHtml()).toContain(`href="${PROMPT_PATH}"`);
   });
 
   it("names only inputs the Action has", () => {

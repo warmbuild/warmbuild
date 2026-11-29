@@ -1,13 +1,12 @@
 // Build-time pieces of the landing page that come from data: the diagrams, pricing, the FAQ,
 // JSON-LD, and the agent-facing text files (/llms.txt, /llms-full.txt) and sitemap.
-import { PROMPT_PATH, promptPanelHtml } from "./agent-prompt.ts";
-import { buildGraphSvg, HIT_COUNT, JOB_COUNT, MISS_COUNT } from "./diagrams/build-graph.ts";
-import { testGraphCounts, testGraphSvg } from "./diagrams/test-graph.ts";
-import { worktreesHtml } from "./diagrams/worktrees.ts";
+import { agentPrompt, PROMPT_PATH } from "./agent-prompt.ts";
+import { landingBar } from "./chrome.ts";
+import { raceHtml, raceNote } from "./race.ts";
+import { scoreboardHtml } from "./scoreboard.ts";
+import { testDotsHtml } from "./test-dots.ts";
 import {
   BENCH_REPO,
-  benchmarksHtml,
-  heroProofHtml,
   benchmarksScope,
   benchmarksSummary,
   benchmarksText,
@@ -48,9 +47,11 @@ const planCard = (p: (typeof PLANS)[number]) =>
   `</li>`;
 
 export const pricingHtml = () =>
-  (PRICING_STATUS === "final" ? "" : `<p class="price-status"><span class="ex">Proposed</span>Rates are not final yet and may change before billing starts.</p>`) +
+  (PRICING_STATUS === "final"
+    ? ""
+    : `<p class="price-status"><span class="ex">Proposed</span>Rates are not final yet and may change before billing starts.</p>`) +
   teamRequestNoticesHtml() +
-  `<ul class="plans">${PLANS.map(planCard).join("")}</ul>` +
+  `<ul class="plans" data-reveal>${PLANS.map(planCard).join("")}</ul>` +
   teamRequestHtml() +
   savingsHtml() +
   `<div class="price-foot">` +
@@ -65,7 +66,10 @@ export const pricingHtml = () =>
   `</div></div>`;
 
 export const faqHtml = () =>
-  FAQ.map((f) => `<details class="faq-item" id="${f.id}"><summary><h3>${esc(f.q)}</h3></summary><p>${inline(f.a)}</p></details>`).join("");
+  FAQ.map(
+    (f) =>
+      `<details class="faq-item" id="${f.id}"><summary><h3>${esc(f.q)}</h3></summary><p>${inline(f.a)}</p></details>`,
+  ).join("");
 
 export const jsonLd = () => {
   const app = {
@@ -78,12 +82,21 @@ export const jsonLd = () => {
     operatingSystem: "macOS",
     softwareRequirements: "Xcode 26 or 27; GitHub Actions or macOS",
     publisher: { "@id": `${SITE}/#organization` },
-    offers: PLANS.filter((p) => p.ldPrice !== undefined).map((p) => ({ "@type": "Offer", name: p.name, price: p.ldPrice, priceCurrency: "USD" })),
+    offers: PLANS.filter((p) => p.ldPrice !== undefined).map((p) => ({
+      "@type": "Offer",
+      name: p.name,
+      price: p.ldPrice,
+      priceCurrency: "USD",
+    })),
   };
   const faq = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: FAQ.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: plain(f.a) } })),
+    mainEntity: FAQ.map((f) => ({
+      "@type": "Question",
+      name: f.q,
+      acceptedAnswer: { "@type": "Answer", text: plain(f.a) },
+    })),
   };
   const organization = {
     "@context": "https://schema.org",
@@ -109,7 +122,10 @@ const priceText = () =>
   [
     `${PRICING.headline}${PRICING_STATUS === "final" ? "" : " (Proposed rates, not final.)"}`,
     "",
-    ...PLANS.map((p) => `- ${p.name}: ${p.price} ${p.unit}. ${p.summary} ${p.points.join("; ").replace(/\.$/, "")}.`),
+    ...PLANS.map(
+      (p) =>
+        `- ${p.name}: ${p.price} ${p.unit}. ${p.summary} ${p.points.join("; ").replace(/\.$/, "")}.`,
+    ),
     `- ${TEAM_REQUEST_LLMS}`,
     `- ${ENTERPRISE.name}: ${ENTERPRISE.text}`,
     `- On every plan, unlimited: ${PRICING.included.join(", ")}.`,
@@ -257,22 +273,6 @@ ${GUIDE_PAGES.map((guide) => `  <url><loc>${SITE}${guidePath(guide)}</loc></url>
 </urlset>
 `;
 
-/** The diagrams and the counts printed next to them, so the text always matches the drawing. */
-const renderDiagrams = (html: string) => {
-  const tests = testGraphCounts();
-  return html
-    .replace("<!--diagram:build-graph-->", buildGraphSvg())
-    .replace("<!--diagram:test-graph-->", testGraphSvg())
-    .replace("<!--diagram:worktrees-->", worktreesHtml())
-    .replaceAll("{{GRAPH_JOBS}}", String(JOB_COUNT))
-    .replaceAll("{{GRAPH_HITS}}", String(HIT_COUNT))
-    .replaceAll("{{GRAPH_MISSES}}", String(MISS_COUNT))
-    // After the pull request: main's keys plus one new key for every job its change recompiled.
-    .replaceAll("{{GRAPH_KEYS}}", String(JOB_COUNT + MISS_COUNT))
-    .replaceAll("{{TG_TESTS}}", String(tests.tests))
-    .replaceAll("{{TG_SELECTED}}", String(tests.selected[0]));
-};
-
 /** The case note's figures, so the proof strip and the test-selection figure quote the same numbers. */
 const renderCase = (html: string) =>
   html
@@ -282,13 +282,17 @@ const renderCase = (html: string) =>
 
 /** Replaces the landing page's data placeholders. */
 export const renderLanding = (html: string) =>
-  renderCase(renderDiagrams(html))
+  renderCase(html)
+    .replace("<!--landing-bar-->", landingBar())
+    .replace("<!--race-->", raceHtml())
+    .replace("<!--scoreboard-->", scoreboardHtml())
     .replace("<!--pricing-->", pricingHtml())
     .replace("<!--faq-->", faqHtml())
-    .replace("<!--benchmarks-->", benchmarksHtml())
-    .replace("<!--hero-proof-->", heroProofHtml())
-    .replace("<!--agent-prompt-->", promptPanelHtml())
     .replace("<!--jsonld-->", jsonLd())
+    .replaceAll("{{RACE_NOTE}}", esc(raceNote()))
+    .replaceAll("{{SPEEDUP_RANGE}}", esc(speedupRange()))
+    .replaceAll("{{AGENT_PROMPT}}", esc(agentPrompt()))
+    .replaceAll("{{TEST_DOTS}}", testDotsHtml(CASE.testsTotal, CASE.testsRun))
     .replaceAll("{{PRICING_HEADLINE}}", esc(PRICING.headline))
     .replaceAll("{{PRICING_SUMMARY}}", esc(PRICING.summary))
     .replaceAll("{{TITLE}}", esc(TITLE))
