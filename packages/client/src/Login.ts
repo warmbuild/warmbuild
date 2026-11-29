@@ -187,12 +187,16 @@ const pickTenant = (tenants: ReadonlyArray<string>, options: LoginOptions) =>
     return chosen;
   });
 
+const SIGNING_IN = "Signing in to Warmbuild…";
+
+// The spinner runs only while the server answers: the account question is asked between.
 const requestApiToken = (web: string, githubToken: string, options: LoginOptions) =>
   Effect.gen(function* () {
-    let { answer, status } = yield* postLogin(web, githubToken, options);
+    let { answer, status } = yield* waiting(SIGNING_IN, postLogin(web, githubToken, options));
     if (answer._tag === "ChooseTenant") {
       const tenant = yield* pickTenant(answer.tenants ?? [], options);
-      ({ answer, status } = yield* postLogin(web, githubToken, { ...options, tenant }));
+      const chosen = { ...options, tenant };
+      ({ answer, status } = yield* waiting(SIGNING_IN, postLogin(web, githubToken, chosen)));
     }
     const ok = status >= 200 && status < 300;
     if (!ok || !answer.token) {
@@ -221,6 +225,17 @@ const signedInMessage = Effect.fnUntraced(function* (issued: IssuedToken, write:
   );
 });
 
+// The question `login` asks in a terminal when the server lists several accounts; the numbers
+// stand out, as the code does: they are what the user types.
+export const tenantQuestion = (tenants: ReadonlyArray<string>, style: Style) => {
+  const width = String(tenants.length).length;
+  const listed = tenants.map((tenant, index) => {
+    const number = `${String(index + 1).padStart(width)}.`;
+    return `  ${style.strong(style.accent(number))} ${tenant}`;
+  });
+  return `You have access to several accounts:\n${listed.join("\n")}\nWhich one? `;
+};
+
 // The code stands out: it is what the user types into GitHub.
 const deviceCodeLine = (device: DeviceCode, style: Style) =>
   `Open ${device.verification_uri} and enter the code ` +
@@ -239,10 +254,7 @@ export const login = Effect.fn("login")(function* (options: LoginOptions) {
     "Waiting for GitHub…",
     waitForGithubToken(github, clientId, device, minIntervalMs),
   );
-  const issued = yield* waiting(
-    "Signing in to Warmbuild…",
-    requestApiToken(options.web, githubToken, options),
-  );
+  const issued = yield* requestApiToken(options.web, githubToken, options);
   yield* saveCredentials({
     token: issued.token,
     tenant: issued.tenant,

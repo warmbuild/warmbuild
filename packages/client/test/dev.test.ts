@@ -42,7 +42,7 @@ import {
 } from "../src/Dev.ts";
 import { writeFileSync } from "node:fs";
 import { statNames } from "../src/Stats.ts";
-import { waitForDaemon } from "../src/DevCommands.ts";
+import { type Starting, stillStartingLabel, waitForDaemon } from "../src/DevCommands.ts";
 
 const temp = () => realpathSync(mkdtempSync(join(tmpdir(), "wb-dev-")));
 const git = (cwd: string, ...args: Array<string>) =>
@@ -451,7 +451,38 @@ describe("start on a slow Mac", () => {
         );
         expect(result).toBe("starting");
         expect(lines.join("\n")).toContain(`launchd started it (pid ${process.pid})`);
+        expect(lines.filter((line) => line.includes("still starting"))).toHaveLength(1);
       }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("tells start's spinner what it waits for on every poll, instead of printing", () =>
+    Effect.gen(function* () {
+      const paths = daemonHome();
+      const told: Array<Starting> = [];
+      const lines: Array<string> = [];
+      yield* waitForDaemon(paths, {
+        maxMs: 400,
+        deadMs: 200,
+        noticeMs: 100,
+        pollMs: 50,
+        answers: () => Effect.succeed(true),
+        launchdPid: () => Effect.succeed(process.pid),
+        slowStart: (starting) => Effect.sync(() => told.push(starting)),
+      }).pipe(
+        Effect.provideService(Console.Console, {
+          ...globalThis.console,
+          log: (...args: Array<unknown>) => void lines.push(args.join(" ")),
+        }),
+      );
+      expect(told.length).toBeGreaterThan(1);
+      expect(stillStartingLabel(told[0]!)).toMatch(
+        new RegExp(
+          `^Still starting \\(load \\d+\\): launchd started it \\(pid ${process.pid}\\), ` +
+            "and it has not finished booting…$",
+        ),
+      );
+      expect(lines).toEqual([]);
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.live(

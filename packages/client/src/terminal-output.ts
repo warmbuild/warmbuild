@@ -1,4 +1,4 @@
-import { Clock, Console, Context, Effect, Fiber, Layer, Schedule } from "effect";
+import { Clock, Console, Context, Effect, Fiber, Layer, Ref, Schedule } from "effect";
 import {
   colorTerm,
   continuousIntegration,
@@ -308,10 +308,11 @@ export const spinnerFrame = (style: Style, label: string, elapsedMs: number, col
 
 const writing = (output: OutputShape, text: string) => Effect.sync(() => output.write(text));
 
-const drawFrame = (output: OutputShape, label: string, startedAt: number) =>
+const drawFrame = (output: OutputShape, label: Ref.Ref<string>, startedAt: number) =>
   Effect.gen(function* () {
     const elapsedMs = (yield* Clock.currentTimeMillis) - startedAt;
-    yield* writing(output, spinnerFrame(output.style, label, elapsedMs, output.columns()));
+    const text = yield* Ref.get(label);
+    yield* writing(output, spinnerFrame(output.style, text, elapsedMs, output.columns()));
   });
 
 type PrintingMethod = "log" | "info" | "warn" | "error";
@@ -348,7 +349,7 @@ const clearingConsole = (inner: Console.Console, output: OutputShape): Console.C
 };
 
 // Hides the cursor and draws frames in a fiber of their own until `stopFrames`.
-const startFrames = (output: OutputShape, label: string) =>
+const startFrames = (output: OutputShape, label: Ref.Ref<string>) =>
   Effect.gen(function* () {
     const startedAt = yield* Clock.currentTimeMillis;
     yield* writing(output, HIDE_CURSOR);
@@ -359,9 +360,28 @@ const startFrames = (output: OutputShape, label: string) =>
 const stopFrames = (output: OutputShape, frames: Fiber.Fiber<unknown>) =>
   Fiber.interrupt(frames).pipe(Effect.andThen(writing(output, CLEAR_LINE + SHOW_CURSOR)));
 
+// What a waiting effect can tell its spinner.
+export interface Wait {
+  // Whether a spinner runs; without one, a label shows nowhere and the caller prints instead.
+  readonly animates: boolean;
+  // Replaces the label from the next frame on; the elapsed time keeps counting.
+  readonly relabel: (label: string) => Effect.Effect<void>;
+}
+
+const unanimated: Wait = { animates: false, relabel: () => Effect.void };
+
+const waitOf = (label: Ref.Ref<string>): Wait => ({
+  animates: true,
+  relabel: (text) => Ref.set(label, text),
+});
+
 // The line is erased and the cursor shown again however the wait ends: done, failed or
 // interrupted (Ctrl-C).
-const animate = <A, E, R>(output: OutputShape, label: string, effect: Effect.Effect<A, E, R>) =>
+const animate = <A, E, R>(
+  output: OutputShape,
+  label: Ref.Ref<string>,
+  effect: Effect.Effect<A, E, R>,
+) =>
   Effect.acquireUseRelease(
     startFrames(output, label),
     () =>
@@ -371,11 +391,18 @@ const animate = <A, E, R>(output: OutputShape, label: string, effect: Effect.Eff
     (frames) => stopFrames(output, frames),
   );
 
-// Runs `effect` with a spinner and `label` (and the time it takes) on the line, which is erased
-// when it ends: what the caller prints next takes its place. Without a terminal it only runs it.
-export const waiting = <A, E, R>(label: string, effect: Effect.Effect<A, E, R>) =>
+// Runs `use` with a spinner and `label` (and the time it takes) on the line, which is erased when
+// it ends: what the caller prints next takes its place. Without a terminal it only runs it.
+export const waitingWith = <A, E, R>(
+  label: string,
+  use: (wait: Wait) => Effect.Effect<A, E, R>,
+) =>
   Effect.gen(function* () {
     const output = yield* Output;
-    if (!output.animates) return yield* effect;
-    return yield* animate(output, label, effect);
+    if (!output.animates) return yield* use(unanimated);
+    const current = yield* Ref.make(label);
+    return yield* animate(output, current, use(waitOf(current)));
   });
+
+export const waiting = <A, E, R>(label: string, effect: Effect.Effect<A, E, R>) =>
+  waitingWith(label, () => effect);

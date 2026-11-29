@@ -124,7 +124,9 @@ import {
   Output,
   printLines,
   type Style,
+  type Wait,
   waiting,
+  waitingWith,
 } from "./terminal-output.ts";
 import { supervise } from "./Supervisor.ts";
 import { addProjectSetup } from "./TeamCommands.ts";
@@ -626,6 +628,9 @@ export interface WaitOptions {
   readonly answers?: (socket: string) => Effect.Effect<boolean>;
   // The process launchd runs for the LaunchAgent, before it wrote its pid file.
   readonly launchdPid?: LaunchdPid;
+  // Told what it waits for on every poll past `noticeMs` (start's spinner). Without it the notice
+  // is printed once.
+  readonly slowStart?: (starting: Starting) => Effect.Effect<void>;
 }
 
 type LaunchdPid = () => Effect.Effect<
@@ -640,19 +645,28 @@ const WAIT_DEAD_MS = 120_000;
 const WAIT_NOTICE_MS = 30_000;
 const WAIT_POLL_MS = 500;
 
-// Says what start waits for: launchd's process (booting, not yet in the pid file) or the daemon
-// that has not answered yet, and how loaded the Mac is, so a long wait is not a blind one.
-const stillStarting = (launchd: number | undefined, daemon: number | undefined) => {
-  const load = loadavg()[0]?.toFixed(0) ?? "?";
-  const what =
+// What start waits for: launchd's process (booting, not yet in the pid file) or the daemon that
+// has not answered yet, and how loaded the Mac is, so a long wait is not a blind one.
+export interface Starting {
+  readonly what: string;
+  readonly load: string;
+}
+
+const startingOf = (launchd: number | undefined, daemon: number | undefined): Starting => ({
+  what:
     daemon === undefined && launchd !== undefined
       ? `launchd started it (pid ${launchd}), and it has not finished booting`
-      : "it has not answered yet";
-  return (
-    `warmbuild: the cache server is still starting: ${what}; this Mac is busy ` +
-    `(load ${load}). Waiting for it…`
-  );
-};
+      : "it has not answered yet",
+  load: loadavg()[0]?.toFixed(0) ?? "?",
+});
+
+const stillStarting = (starting: Starting) =>
+  `warmbuild: the cache server is still starting: ${starting.what}; this Mac is busy ` +
+  `(load ${starting.load}). Waiting for it…`;
+
+// The spinner's line: the load first, so a narrow terminal cuts the least of it.
+export const stillStartingLabel = (starting: Starting) =>
+  `Still starting (load ${starting.load}): ${starting.what}…`;
 
 const noLaunchdPid: LaunchdPid = () => Effect.succeed(undefined);
 
@@ -691,9 +705,12 @@ export const waitForDaemon = Effect.fn("waitForDaemon")(function* (
     if (ready) return "ready" as const;
     if (now - seenAt > deadMs) return "dead" as const;
     if (now - started > maxMs) return "starting" as const;
-    if (!noticed && now - started > noticeMs) {
+    const slow = now - started > noticeMs;
+    const starting = startingOf(alive.launchd, alive.daemon);
+    if (slow && options.slowStart) yield* options.slowStart(starting);
+    if (slow && !options.slowStart && !noticed) {
       noticed = true;
-      yield* Console.log(stillStarting(alive.launchd, alive.daemon));
+      yield* Console.log(stillStarting(starting));
     }
     yield* Effect.sleep(pollMs);
   }
@@ -1070,10 +1087,18 @@ const pathNotices = (paths: DevPaths) =>
   });
 
 // The daemon started (or already running) and serving, or why not.
-const startAndWait = (paths: DevPaths, options: StartOptions, start: ReadonlyArray<string>) =>
+// In a terminal a slow start shows what it waits for in the spinner, kept current; plain output
+// prints the notice once.
+const startAndWait = (
+  paths: DevPaths,
+  options: StartOptions,
+  start: ReadonlyArray<string>,
+  wait: Wait,
+) =>
   Effect.gen(function* () {
     if (!(yield* startDaemon(paths, options, start))) return "refused" as const;
-    return yield* waitForDaemon(paths);
+    const slowStart = (starting: Starting) => wait.relabel(stillStartingLabel(starting));
+    return yield* waitForDaemon(paths, wait.animates ? { slowStart } : {});
   });
 
 const STARTING_LABEL = "Starting the cache server…";
@@ -1094,7 +1119,9 @@ const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
   // A quiet start prints none of it, so it asks nothing.
   const ciFill = options.quiet ? undefined : yield* Effect.forkChild(lookUpCiFill(checkout));
 
-  const ready = yield* waiting(STARTING_LABEL, startAndWait(paths, options, installed.launcher));
+  const ready = yield* waitingWith(STARTING_LABEL, (wait) =>
+    startAndWait(paths, options, installed.launcher, wait),
+  );
   if (ready === "refused") return EXIT_ERROR;
   if (ready !== "ready") {
     yield* reportNotReady(paths, ready);

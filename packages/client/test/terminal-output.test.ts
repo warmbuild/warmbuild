@@ -13,6 +13,7 @@ import {
   type TerminalFacts,
   terminalMode,
   waiting,
+  waitingWith,
 } from "../src/terminal-output.ts";
 
 const TERMINAL: TerminalFacts = {
@@ -169,6 +170,29 @@ describe("waiting", () => {
       );
       expect(interrupted.written.at(-1)).toBe("\r\x1b[2K\x1b[?25h");
     }),
+  );
+
+  it.live("draws the new label once the effect changes it", () =>
+    Effect.gen(function* () {
+      const { written, output } = recorder(true);
+      yield* waitingWith("Starting…", (wait) =>
+        Effect.gen(function* () {
+          yield* Effect.sleep("250 millis");
+          yield* wait.relabel("Still starting: load 312…");
+          yield* Effect.sleep("250 millis");
+        }),
+      ).pipe(Effect.provideService(Output, output));
+      const frames = written.filter((text) => text.includes("tarting"));
+      expect(frames[0]).toContain("Starting…");
+      expect(frames.at(-1)).toContain("Still starting: load 312…");
+    }),
+  );
+
+  it.effect("tells the effect that nothing animates without a terminal", () =>
+    Effect.gen(function* () {
+      const animates = yield* waitingWith("Starting…", (wait) => Effect.succeed(wait.animates));
+      expect(animates).toBe(false);
+    }).pipe(Effect.provideService(Output, recorder(false).output)),
   );
 
   it.live("erases the spinner before a line the effect prints", () =>
