@@ -527,6 +527,7 @@ const jobRow = (id: number, createdAt: number, r: CiReport) => ({
     flaky: sum(r.tests.map((t) => t.flaky)),
     cacheable: jobCacheability(r.builds)?.cacheable ?? null,
     uncacheable: jobCacheability(r.builds)?.uncacheable ?? null,
+    uploadedBytes: r.cache?.bytesUp ?? null,
 });
 
 export const insightsOf = (repository: string, rows: ReadonlyArray<{ readonly id: number; readonly createdAt: number; readonly report: CiReport }>) => {
