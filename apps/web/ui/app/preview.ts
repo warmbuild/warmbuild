@@ -8,6 +8,9 @@
 //   ?preview=empty    no accounts, no tokens, no reports, nothing in the admin lists
 //   ?preview=error    every call after /api/me fails
 //   ?preview=loading  every call after /api/me never answers
+//   ?preview=first-run   the setup pull request ran against an empty cache; nothing filled it yet
+//   ?preview=filled      a push to main filled the cache; no run read from it yet
+//   ?preview=first-warm  the first pull request that read the cache, 7:58 → 3:41
 import type { ApiToken, CiReport, DayStats, Developer, Insights, Invite, InviteLink, JobRow, Me, Tenant, WriteRule } from "@warmbuild/api";
 import { type Crash, crashGroups, crashSignature } from "@warmbuild/api/Crashes";
 import { Effect } from "effect";
@@ -194,6 +197,36 @@ jobs:
   { path: ".github/workflows/lint.yml", text: "on: pull_request\njobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - run: swiftlint\n" },
 ];
 
+// The way to the first warm run, for the ?preview=first-run, filled and first-warm scenarios.
+const SETUP_SCENARIOS = ["first-run", "filled", "first-warm"];
+const setup = SETUP_SCENARIOS.includes(scenario);
+const setupJob = (index: number, options: { pr: number | null; minutes: number; hits: number; uploaded: number }): JobRow => ({
+  ...job(index + 1),
+  id: 100 - index,
+  createdAt: NOW - index * 3 * 3600_000,
+  workflow: "CI",
+  job: "build-and-test",
+  ref: options.pr === null ? "refs/heads/main" : `refs/pull/${options.pr}/merge`,
+  event: options.pr === null ? "push" : "pull_request",
+  pr: options.pr,
+  wallMs: options.minutes * 60_000,
+  cacheHits: options.hits,
+  cacheMisses: options.hits > 0 ? 40 : 3400,
+  uploadedBytes: options.uploaded,
+});
+const fillRun = (index: number) => setupJob(index, { pr: null, minutes: 7 + 58 / 60, hits: 0, uploaded: 1.4 * GB });
+const setupPullRequest = (index: number) => setupJob(index, { pr: 12, minutes: 8 + 5 / 60, hits: 0, uploaded: 0 });
+const setupJobs = (): Array<JobRow> => {
+  if (scenario === "first-run") return [setupPullRequest(0)];
+  if (scenario === "filled") return [fillRun(0), setupPullRequest(1)];
+  return [setupJob(0, { pr: 13, minutes: 3 + 41 / 60, hits: 3360, uploaded: 0 }), fillRun(1), setupPullRequest(2)];
+};
+const setupDays: Array<DayStats> = [{
+  day: new Date(NOW).toISOString().slice(0, 10), builds: setup ? setupJobs().length : 0,
+  hits: setup ? setupJobs().reduce((sum, row) => sum + row.cacheHits, 0) : 0, misses: 3400,
+  bytesDown: 0, bytesUp: scenario === "first-run" ? 0 : 1.4 * GB, durationMs: 20 * 60_000,
+}];
+
 const insights: Insights = {
   crashes: empty ? [] : crashGroups(crashRows),
   repository: REPO,
@@ -264,7 +297,7 @@ let invites: Array<Invite> = empty
 
 const client = {
   account: {
-    team: () => answer(() => ({ statsAvailable: true, developers })),
+    team: () => answer(() => ({ statsAvailable: true, developers: setup ? developers.map((d) => ({ ...d, builds: 0 })) : developers })),
     revokeDeveloper: ({ params }: { params: { userId: string } }) => answer(() => void (developers = developers.map((d) => (d.userId === params.userId ? { ...d, revoked: true } : d)))),
     restoreDeveloper: ({ params }: { params: { userId: string } }) => answer(() => void (developers = developers.map((d) => (d.userId === params.userId ? { ...d, revoked: false } : d)))),
     invites: () => answer(() => invites),
@@ -285,7 +318,7 @@ const client = {
       ),
     redeemInviteLink: ({ params }: P) => answer(() => ({ code: "iosdevweekly", creditCents: 10_000, tenant: { ...tenant(params.tenantId), status: "approved" as const, inviteCode: "iosdevweekly" } })),
     tenant: ({ params }: P) => answer(() => tenant(params.tenantId)),
-    stats: () => answer(() => ({ available: true, days: empty ? [] : days, timeSavedMs: empty ? 0 : 41 * 3600_000 })),
+    stats: () => answer(() => ({ available: true, days: empty ? [] : setup ? setupDays : days, timeSavedMs: empty || setup ? 0 : 41 * 3600_000 })),
     tokens: () => answer(() => tokens),
     createToken: ({ payload }: P & { payload: { name: string; canWrite: boolean; expiresInDays: number | null } }) =>
       answer(() => {
@@ -296,8 +329,8 @@ const client = {
     revokeToken: ({ params }: P) => answer(() => void (tokens = tokens.filter((t) => t.id !== params.tokenId))),
     rules: () => answer(() => ({ rules })),
     setRules: ({ payload }: P & { payload: { rules: Array<WriteRule> } }) => answer(() => ((rules = [...payload.rules]), { rules })),
-    repositories: () => answer(() => (empty ? [] : [{ repository: REPO, reports: 36, lastAt: NOW }, { repository: `acme-ios/${LONG}`, reports: 2, lastAt: NOW - DAY }])),
-    insights: () => answer(() => insights, 500),
+    repositories: () => answer(() => (empty ? [] : setup ? [{ repository: REPO, reports: setupJobs().length, lastAt: NOW }] : [{ repository: REPO, reports: 36, lastAt: NOW }, { repository: `acme-ios/${LONG}`, reports: 2, lastAt: NOW - DAY }])),
+    insights: () => answer(() => (setup ? { ...insights, jobs: setupJobs(), findings: [], selection: null } : insights), 500),
     githubRepositories: () =>
       answer(() => [
         { fullName: REPO, private: false, defaultBranch: "main" },
