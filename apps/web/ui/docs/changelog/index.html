@@ -30,6 +30,21 @@
             release; <code>warmbuild doctor</code> on a Mac says whether a newer one is out.
           </p>
 
+          <h2 id="v1-14-1">1.14.1</h2>
+          <h3>Mac</h3>
+          <ul>
+            <li><b>Calmer terminal output.</b> <code>start</code>, <code>status</code>, <code>doctor</code>,
+              <code>login</code> and <code>stop</code> print a header with the cache's state, fields in a column
+              with one project or worktree per line, and ✓ / ! / ✗ items with the commands to run on lines of their
+              own. A spinner with the elapsed time shows while a command waits, and <code>doctor</code> resolves each
+              check in place. Piped, in CI, with <code>NO_COLOR</code> or <code>TERM=dumb</code> the same text prints
+              without colour or animation.</li>
+            <li><b><code>start</code> waits for a daemon that is still booting</b> on a loaded Mac, instead of saying
+              the cache server did not start, and says what it waits for and the load.</li>
+            <li><b><code>login</code> asks which account</b> after the GitHub sign-in when you belong to several,
+              so the code is never entered for nothing.</li>
+          </ul>
+
           <h2 id="v1-14-0">1.14.0</h2>
           <p><b>Upgrading:</b> the Mac installer no longer needs Node.js. Run it again and it replaces the old
             install with a single binary.</p>
