@@ -61,6 +61,7 @@ import { collect } from "./Report.ts";
 import { HISTORY_JOBS, readHistory } from "./report-history.ts";
 import { environmentNotice, type History, markdown } from "./report-summary.ts";
 import { selfCommand } from "./program.ts";
+import type { ProfileChoice } from "./shell-profile.ts";
 import { runInTerminal, spawnDetached } from "./run-command.ts";
 import { testsCommand } from "./selection/command.ts";
 import { githubRepository } from "./selection/Git.ts";
@@ -272,9 +273,23 @@ const startCiServer = Effect.fn("startCiServer")(function* (flags: CiServerFlags
   yield* setExitCode(EXIT_TIMEOUT);
 });
 
+// --add-to-profile and --no-modify-profile, as install.sh's --add-to-path and --no-modify-path.
+interface ProfileFlags {
+  readonly addToProfile: boolean;
+  readonly noModifyProfile: boolean;
+}
+
+const profileChoice = (flags: ProfileFlags, interactive: boolean): ProfileChoice => {
+  if (flags.noModifyProfile) return "print";
+  if (flags.addToProfile) return "add";
+  return interactive ? "ask" : "print";
+};
+
 const startOnThisMac = (flags: {
   readonly write: boolean;
   readonly addInclude: boolean;
+  readonly addToProfile: boolean;
+  readonly noModifyProfile: boolean;
   readonly noAgent: boolean;
   readonly quiet: boolean;
 }) =>
@@ -287,6 +302,7 @@ const startOnThisMac = (flags: {
       agent: !flags.noAgent && process.platform === "darwin",
       quiet: flags.quiet,
       include: includeChoice,
+      profile: profileChoice(flags, interactive),
       ask: (question) =>
         askYesNo(question).pipe(Effect.provideService(Terminal.Terminal, terminal)),
     });
@@ -300,6 +316,17 @@ const addIncludeFlag = Flag.Boolean("add-include").pipe(
       "without asking: the project's own targets then need no XCODE_XCCONFIG_FILE (Swift " +
       "package targets still do)",
   ),
+);
+const addToProfileFlag = Flag.Boolean("add-to-profile").pipe(
+  Flag.withDefault(false),
+  Flag.withDescription(
+    "Add export XCODE_XCCONFIG_FILE=… to the login shell's profile (~/.zshrc or " +
+      "~/.bash_profile) without asking, so xcodebuild in new shells uses the cache",
+  ),
+);
+const noModifyProfileFlag = Flag.Boolean("no-modify-profile").pipe(
+  Flag.withDefault(false),
+  Flag.withDescription("Never edit the shell's profile; print the XCODE_XCCONFIG_FILE line"),
 );
 const noAgentFlag = Flag.Boolean("no-agent").pipe(
   Flag.withDefault(false),
@@ -324,6 +351,8 @@ const startCommand = Command.make(
     log,
     write,
     addInclude: addIncludeFlag,
+    addToProfile: addToProfileFlag,
+    noModifyProfile: noModifyProfileFlag,
     noAgent: noAgentFlag,
     quiet,
   },

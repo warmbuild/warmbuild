@@ -80,5 +80,7 @@ export const searchPath = optionalVariable("PATH");
 // The xcconfig xcodebuild reads in this shell, beside the project's own.
 export const xcodeXcconfigFile = optionalVariable("XCODE_XCCONFIG_FILE");
 export const home = optionalVariable("HOME");
+// The login shell, whose profile `start` offers to set XCODE_XCCONFIG_FILE in.
+export const loginShell = optionalVariable("SHELL");
 // The Xcode xcrun and xcodebuild use, instead of the one xcode-select chose.
 export const developerDir = optionalVariable("DEVELOPER_DIR");
