@@ -19,14 +19,17 @@
   display: flex;
   gap: var(--s-2);
 }
+/* The field and its button share one radius, the one the site header's controls use. */
 .checkup-row .input {
   flex: 1;
   height: 40px;
+  border-radius: 10px;
   font-family: var(--mono);
   font-size: var(--t-md);
 }
 .checkup-row .btn {
   height: 40px;
+  border-radius: 10px;
   flex-shrink: 0;
 }
 .checkup-token summary,

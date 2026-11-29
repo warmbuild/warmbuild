@@ -1,6 +1,7 @@
 // Build-time pieces of the landing page that come from data: the diagrams, pricing, the FAQ,
 // JSON-LD, and the agent-facing text files (/llms.txt, /llms-full.txt) and sitemap.
 import { agentTerminalHtml } from "./agent-terminal.ts";
+import { setupOutcomeHtml } from "./setup-outcome.ts";
 import { agentPrompt, PROMPT_PATH } from "./agent-prompt.ts";
 import { landingBar } from "./chrome.ts";
 import { raceHtml, raceNote } from "./race.ts";
@@ -287,6 +288,7 @@ export const renderLanding = (html: string) =>
     .replace("<!--landing-bar-->", landingBar())
     .replace("<!--race-->", raceHtml())
     .replace("<!--agent-terminal-->", agentTerminalHtml())
+    .replace("<!--setup-outcome-->", setupOutcomeHtml())
     .replace("<!--scoreboard-->", scoreboardHtml())
     .replace("<!--pricing-->", pricingHtml())
     .replace("<!--faq-->", faqHtml())

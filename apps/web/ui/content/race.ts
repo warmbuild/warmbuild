@@ -55,7 +55,7 @@ export const clockText = (seconds: number) => {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 };
 
-const raceBench = (): Benchmark => {
+export const raceBench = (): Benchmark => {
   const bench = BENCHMARKS.find((entry) => entry.project === RACE_PROJECT);
   if (!bench) throw new Error(`The race needs the ${RACE_PROJECT} benchmark`);
   return bench;

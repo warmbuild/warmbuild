@@ -107,8 +107,9 @@
       <section id="setup" class="sec" aria-labelledby="setup-title">
         <header class="head">
           <p class="kicker">Setup</p>
-          <h2 id="setup-title">Three steps, about five minutes.<span>Your code and your xcodebuild commands stay as they are. The first push to the default branch fills the cache; every build after it starts warm.</span></h2>
+          <h2 id="setup-title">Three steps today. Faster builds from the next push.<span>About five minutes. Your code and your xcodebuild commands stay as they are.</span></h2>
         </header>
+        <p class="setup-label">What you do</p>
         <ol class="setup" data-reveal>
           <li class="card">
             <span class="step-n">1</span>
@@ -132,6 +133,11 @@
             <a class="more" href="/docs/mac/">Mac setup</a>
           </li>
         </ol>
+        <!--setup-outcome-->
+        <div class="setup-cta">
+          <a class="btn-light" data-size="lg" href="/app/" data-cta>Start with the GitHub App</a>
+          <button type="button" class="btn-glass" data-copy="{{AGENT_PROMPT}}">Or copy a prompt for your agent</button>
+        </div>
         <p class="assure"><b>A build never fails because of Warmbuild.</b> If the cache is slow or unreachable, Xcode compiles as usual. Remove the step, or run <code>warmbuild stop</code>, and builds run plain.</p>
       </section>
 
