@@ -57,7 +57,7 @@ const SETUP_GLANCE: Glance = {
       code: { name: ".github/workflows/build.yml", code: ACTION_STEP },
     },
     {
-      text: "Optional, on a Mac (Node 22.15 or newer): install the CLI in the repository.",
+      text: "Optional, on a Mac: install the CLI in the repository (one binary, no Node.js).",
       code: { name: "Terminal", code: INSTALL_COMMAND },
     },
   ],
@@ -92,7 +92,7 @@ const CI_GLANCE: Glance = {
 const MAC_GLANCE: Glance = {
   steps: [
     {
-      text: "In the repository, run the installer. It needs macOS and Node 22.15 or newer.",
+      text: "In the repository, run the installer. It needs macOS; the CLI is one binary, no Node.js.",
       code: { name: "Terminal", code: INSTALL_COMMAND },
     },
     {
