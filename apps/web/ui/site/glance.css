@@ -1,21 +1,15 @@
 /* The glance block under a docs page's title (content/glance.ts): one rounded panel, the steps
-   on the left and the outcome on the right, lit by an ember glow from the outcome's corner. The
-   steps carry ember numbers like the landing's (landing.css .step-n), and their commands are
-   one-line terminal strips. Narrow screens stack the two halves. */
+   over the full width (so a command fits on one line), then the outcome below them. The steps
+   carry ember numbers like the landing's (landing.css .step-n), and their commands are one-line
+   terminal strips. */
 
 .prose > .glance {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
   border-radius: 18px;
-  background:
-    radial-gradient(
-      420px 260px at 100% 0%,
-      color-mix(in srgb, var(--accent) 13%, transparent),
-      transparent 70%
-    ),
-    var(--surface);
+  background: var(--surface);
   box-shadow:
     0 0 0 1px var(--border),
     inset 0 1px 0 rgb(255 255 255 / 0.04),
@@ -32,7 +26,7 @@
 }
 
 .glance-get {
-  border-left: 1px solid var(--border);
+  border-top: 1px solid var(--border);
 }
 
 .prose .glance-label {
@@ -103,12 +97,16 @@
   line-height: 1.6;
 }
 
-/* A one-line command wraps rather than scrolls: in one look, the whole of it must show. A YAML
-   snippet keeps its lines, since wrapping would break its indentation. */
+/* A one-line command stays on one line, as it is typed. Where a column is too narrow for it, it
+   scrolls and its end fades; a YAML snippet keeps its lines anyway. */
+.prose .glance .code:has(.ln:only-child) pre {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+  scrollbar-width: none;
+}
+
 .prose .glance .code:has(.ln:only-child) pre code {
-  min-width: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  white-space: pre;
 }
 
 .prose .glance .code .ln {
