@@ -1,43 +1,47 @@
-// The terminal in the agents section: `warmbuild status` on a repository where four coding agents
-// each work in their own worktree. Every worktree's first build reads the cache CI filled, so each
-// row fills with warm squares. The figures are an illustration, not a measured run; the page's
-// measured numbers live in the benchmarks. landing/agent-terminal.ts prints it line by line.
+// The terminal in the agents section: `warmbuild status` on a repository where coding agents each
+// work in their own worktree, and every worktree's first build read the cache CI filled. The
+// figures are an illustration, not a measured run; the page's measured numbers live in the
+// benchmarks. The lines are the CLI's own layout (packages/client/test/landing-terminal.test.ts
+// renders them with `formatStatus`), minus the fields an agent does not need here.
+// landing/agent-terminal.ts prints them line by line.
 
-/** Squares per worktree row: one per sixteenth of the build's compile tasks. */
-export const WORKTREE_SQUARES = 16;
+import { ACTION_VERSION } from "./setup.ts";
 
-interface WorktreeBuild {
-  readonly name: string;
-  readonly seconds: number;
-  readonly hitPercent: number;
-}
+/** The CLI's version without the tag's "v": the Action and the CLI share one version. */
+const CLI_VERSION = ACTION_VERSION.replace(/^v/, "");
 
-const WORKTREES: ReadonlyArray<WorktreeBuild> = [
-  { name: "main", seconds: 52, hitPercent: 98 },
-  { name: "agent/checkout-fix", seconds: 58, hitPercent: 97 },
-  { name: "agent/search-v2", seconds: 47, hitPercent: 99 },
-  { name: "agent/onboarding", seconds: 64, hitPercent: 94 },
-  { name: "agent/dark-mode", seconds: 55, hitPercent: 98 },
+/** What `warmbuild status` prints for the sample, in order; the test checks each line. */
+export const STATUS_SAMPLE_LINES: ReadonlyArray<string> = [
+  `● Warmbuild ${CLI_VERSION}: on (read-only), pid 4182`,
+  "",
+  "  Account      ana (token until 2/18/2027)",
+  "  Last build   2 min ago, all worktrees",
+  "               hits 1840 (1795 from Warmbuild, 45 local), misses 31, hit rate 98%",
+  "  Saved        1,840 of 1,871 compile tasks from the cache, about −4 min (estimate)",
+  "  Worktrees    5, 5 built since the cache started",
+  "               ~/src/shop: 2 min ago, hits 1840, misses 31, hit rate 98%",
+  "               ~/src/checkout-fix: 6 min ago, hits 1812, misses 59, hit rate 97%",
+  "               ~/src/search-v2: 9 min ago, hits 1853, misses 18, hit rate 99%",
+  "               ~/src/onboarding: 14 min ago, hits 1760, misses 111, hit rate 94%",
+  "               ~/src/dark-mode: 21 min ago, hits 1834, misses 37, hit rate 98%",
 ];
 
-const NAME_WIDTH = Math.max(...WORKTREES.map((worktree) => worktree.name.length)) + 2;
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
-const clock = (seconds: number) =>
-  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+// The field labels dimmed; the state, the hit rates and the savings lit, as in a terminal.
+const LABEL = /^( {2}[A-Z][a-z]+(?: [a-z]+)? +)/;
+const HIT_RATE = /(hit rate \d+%)$/;
+const STATE = /^● /;
+const SAVED_TASKS = /([\d,]+)( of [\d,]+ compile tasks)/;
+const SAVED_TIME = /(−\d+ min)/;
 
-/** A row's squares: warm for the share that came from the cache, the rest compiled. */
-const squaresHtml = (hitPercent: number) => {
-  const warm = Math.round((hitPercent / 100) * WORKTREE_SQUARES);
-  return Array.from({ length: WORKTREE_SQUARES }, (_, index) =>
-    index < warm ? "<i data-warm></i>" : "<i></i>",
-  ).join("");
-};
-
-const rowHtml = (worktree: WorktreeBuild) =>
-  `<span class="wt-line" data-line>` +
-  `<span class="t-d">${worktree.name.padEnd(NAME_WIDTH)}</span>` +
-  `<span class="wt-squares" aria-hidden="true">${squaresHtml(worktree.hitPercent)}</span>` +
-  ` ${clock(worktree.seconds)}  <span class="t-h">${worktree.hitPercent}%</span></span>`;
+const styledLine = (text: string) =>
+  escapeHtml(text)
+    .replace(STATE, '<span class="t-c">●</span> ')
+    .replace(LABEL, '<span class="t-d">$1</span>')
+    .replace(HIT_RATE, '<span class="t-h">$1</span>')
+    .replace(SAVED_TASKS, '<span class="t-h">$1</span>$2')
+    .replace(SAVED_TIME, '<span class="t-h">$1</span>');
 
 const line = (html: string) => `<span class="wt-line" data-line>${html}</span>`;
 
@@ -45,16 +49,5 @@ export const agentTerminalHtml = () =>
   `<pre class="win-term" tabindex="0" aria-label="Example output of warmbuild status for five ` +
   `worktrees"><code>` +
   line(`<span class="t-c">$</span> warmbuild status`) +
-  line(`<span class="t-d">Warmbuild</span>   1.13.1, on (read-only)`) +
-  line(`<span class="t-d">Repository</span>  ~/src/shop, 5 worktrees, one cache`) +
-  line("") +
-  line(`<span class="t-d">${"First build".padEnd(NAME_WIDTH)}</span>` +
-    `<span class="t-d">from the cache</span>`) +
-  WORKTREES.map(rowHtml).join("") +
-  line("") +
-  line(`<span class="t-d">Last build</span>  <span class="t-h">1,840 hits</span>, 31 misses`) +
-  line("") +
-  line(`<span class="t-c">$</span> warmbuild why-miss Checkout`) +
-  line(`<span class="t-d">Checkout</span>    OTHER_SWIFT_FLAGS differs from CI`) +
-  line(`<span class="t-d">Fix</span>         move -D DEBUG_MENU to Debug.xcconfig`) +
+  STATUS_SAMPLE_LINES.map((text) => line(styledLine(text))).join("") +
   `</code></pre>`;
