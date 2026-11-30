@@ -320,6 +320,8 @@ export const AuditEntry = Schema.Struct({
   id: Schema.Number,
   at: Schema.Number,
   adminId: Schema.String,
+  // Null when the entry was written by GitHub ("github") or by auto-approval ("auto").
+  adminLogin: Schema.NullOr(Schema.String),
   action: Schema.String,
   tenantId: Schema.NullOr(Schema.String),
   detail: Schema.String,

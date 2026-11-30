@@ -48,6 +48,8 @@ const AuditRow = Schema.Struct({
   id: Schema.Number,
   at: Schema.Number,
   admin_id: Schema.String,
+  // The admin's GitHub login, when they signed in to the dashboard; null for "github" and "auto".
+  admin_login: Schema.NullOr(Schema.String),
   action: Schema.String,
   tenant_id: Schema.NullOr(Schema.String),
   detail: Schema.String,
@@ -259,7 +261,8 @@ export class Store extends Context.Service<
             SqlSchema.findAll({
               Request: Schema.Number,
               Result: AuditRow,
-              execute: (n) => sql`SELECT * FROM admin_audit ORDER BY at DESC, id DESC LIMIT ${n}`,
+              execute: (n) => sql`SELECT a.*, u.login AS admin_login FROM admin_audit a
+                LEFT JOIN users u ON u.id = a.admin_id ORDER BY a.at DESC, a.id DESC LIMIT ${n}`,
             })(limit),
           ),
       };

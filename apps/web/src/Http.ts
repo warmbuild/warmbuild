@@ -442,7 +442,7 @@ const AdminLive = HttpApiBuilder.group(
       .handle("audit", () =>
         requireAdmin.pipe(
           Effect.andThen(store.auditLog(200).pipe(Effect.catch(storeDown))),
-          Effect.map((rows) => rows.map((r) => ({ id: r.id, at: r.at, adminId: r.admin_id, action: r.action, tenantId: r.tenant_id, detail: r.detail }))),
+          Effect.map((rows) => rows.map((r) => ({ id: r.id, at: r.at, adminId: r.admin_id, adminLogin: r.admin_login, action: r.action, tenantId: r.tenant_id, detail: r.detail }))),
         ),
       );
   }),
