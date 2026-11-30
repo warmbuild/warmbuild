@@ -22,7 +22,7 @@ import { analyticsCommands } from "./AnalyticsCommands.ts";
 import { reportFailure } from "./command-failure.ts";
 import { crashLog, crashSummary, type Uploaded } from "./crash/Summary.ts";
 import { readAccount, SecretStore } from "./Credentials.ts";
-import { localMissCostMs, rememberColdBuild, type FinishedBuild } from "./cold-builds.ts";
+import { localMissCostMs, rememberColdBuild } from "./cold-builds.ts";
 import {
   currentDevPaths,
   gitCheckout,
@@ -71,7 +71,14 @@ import { environmentNotice, type History, markdown } from "./report-summary.ts";
 import { selfCommand } from "./program.ts";
 import type { ProfileChoice } from "./shell-profile.ts";
 import { runInTerminal, spawnDetached } from "./run-command.ts";
-import { estimatedSavedMs, savedLine } from "./saved-line.ts";
+import {
+  buildLogCounts,
+  countedLookups,
+  runLookups,
+  type RunLookups,
+  runSummaryLine,
+} from "./run-summary.ts";
+import { estimatedSavedMs } from "./saved-line.ts";
 import { testsCommand } from "./selection/command.ts";
 import { githubRepository } from "./selection/Git.ts";
 import { gcCommand } from "./gc-command.ts";
@@ -503,32 +510,43 @@ const SERVER_EXIT_BACKSTOP = Duration.seconds(150);
 
 // The build's last line: what the cache saved, priced with this machine's cold builds (this one
 // counts when it was cold). On stderr, so a formatter piped to xcodebuild's output keeps it.
-const printSavings = (storeDir: string, build: FinishedBuild) =>
+const printSavings = (storeDir: string, lookups: RunLookups, durationMs: number) =>
   Effect.gen(function* () {
-    yield* rememberColdBuild(storeDir, build);
+    const counted = countedLookups(lookups);
+    yield* rememberColdBuild(storeDir, { ...counted, durationMs });
     const missCostMs = yield* localMissCostMs(storeDir);
-    const savedMs = estimatedSavedMs(build.hits, missCostMs);
+    const savedMs = estimatedSavedMs(counted.hits, missCostMs);
     const style = (yield* Output).errorStyle;
-    const savings = { hits: build.hits, misses: build.misses, estimatedSavedMs: savedMs };
-    const line = savedLine(savings, style);
-    if (line !== undefined) yield* Console.error(`${style.dim("warmbuild:")} ${line}`);
+    const line = runSummaryLine(lookups, savedMs, style);
+    yield* Console.error(`${style.dim("warmbuild:")} ${line}`);
   });
 
-const finishedBuild = (
-  counters: Readonly<Record<StatName, number>>,
-  durationMs: number,
-): FinishedBuild => {
-  const summary = summarize(counters);
-  return { hits: summary.hits, misses: summary.misses, durationMs };
-};
+// The build `run` started: its arguments, where and when it started, how long it took.
+interface RunBuild {
+  readonly args: ReadonlyArray<string>;
+  readonly cwd: string;
+  readonly startedAt: number;
+  readonly durationMs: number;
+}
+
+// The server's lookups; when it was asked nothing, the build log's.
+const lookupsOfBuild = (counters: Readonly<Record<StatName, number>>, build: RunBuild) =>
+  Effect.gen(function* () {
+    const summary = summarize(counters);
+    const server = { hits: summary.hits, misses: summary.misses };
+    if (server.hits + server.misses > 0) return runLookups(server, undefined);
+    const fromLog = yield* buildLogCounts(build.args, build.cwd, build.startedAt);
+    return runLookups(server, fromLog);
+  });
 
 // What the server runs once it flushed: the savings line, then the build's exit code.
 const endRunBuild =
-  (storeDir: string, buildDurationMs: Ref.Ref<number>, exitWithBuild: Effect.Effect<never>) =>
+  (storeDir: string, runBuild: Ref.Ref<RunBuild>, exitWithBuild: Effect.Effect<never>) =>
   (counters: Readonly<Record<StatName, number>>) =>
     Effect.gen(function* () {
-      const build = finishedBuild(counters, yield* Ref.get(buildDurationMs));
-      yield* printSavings(storeDir, build);
+      const build = yield* Ref.get(runBuild);
+      const lookups = yield* lookupsOfBuild(counters, build);
+      yield* printSavings(storeDir, lookups, build.durationMs);
       return yield* exitWithBuild;
     });
 
@@ -551,9 +569,10 @@ const runCommand = Command.make(
       }
       const buildFinished = yield* Deferred.make<void>();
       const buildExitCode = yield* Ref.make(0);
-      const buildDurationMs = yield* Ref.make(0);
+      const cwd = process.cwd();
+      const runBuild = yield* Ref.make<RunBuild>({ args, cwd, startedAt: 0, durationMs: 0 });
       const exitWithBuild = Ref.get(buildExitCode).pipe(Effect.flatMap(exitProcess));
-      const endBuild = endRunBuild(flags.dir, buildDurationMs, exitWithBuild);
+      const endBuild = endRunBuild(flags.dir, runBuild, exitWithBuild);
       const serverOptions = {
         socket: flags.socket,
         dir: flags.dir,
@@ -569,7 +588,8 @@ const runCommand = Command.make(
       const settings = yield* cacheSettings(flags);
       const startedAt = yield* Clock.currentTimeMillis;
       yield* Ref.set(buildExitCode, yield* runWithSettings(program, [...args, ...settings]));
-      yield* Ref.set(buildDurationMs, (yield* Clock.currentTimeMillis) - startedAt);
+      const durationMs = (yield* Clock.currentTimeMillis) - startedAt;
+      yield* Ref.set(runBuild, { args, cwd, startedAt, durationMs });
       yield* Deferred.succeed(buildFinished, undefined);
       yield* Effect.sleep(SERVER_EXIT_BACKSTOP);
       return yield* exitWithBuild;

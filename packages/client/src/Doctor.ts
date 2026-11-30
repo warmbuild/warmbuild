@@ -427,13 +427,16 @@ const timeOf = (time: number) => new Date(time).toLocaleTimeString();
 
 const newestFirst = (builds: ReadonlyArray<SeenBuild>) => [...builds].reverse();
 
+// A build that asked the daemon's server nothing without the xcconfig. A build with the cache
+// settings on its command line (`warmbuild run`) asks a server of its own and needs no xcconfig.
+const missedXcconfig = (build: SeenBuild) =>
+  build.asked === false && build.xcconfigEnv === false && build.settingsInArgs !== true;
+
 // Did builds use the Warmbuild xcconfig?
 const xcconfigCheck = (around: Surroundings): Check => {
   const { checkout, projectIncludes, shellEnv, packages, harmful, paths, tilde } = around;
   const xcconfig = paths.xcconfig;
-  const unasked = newestFirst(around.recentSeen).find(
-    (build) => build.asked === false && build.xcconfigEnv === false,
-  );
+  const unasked = newestFirst(around.recentSeen).find(missedXcconfig);
   const lastHere = checkout
     ? newestFirst(around.recentSeen).find((build) => build.worktree === checkout)
     : undefined;
@@ -478,7 +481,8 @@ const xcconfigCheck = (around: Surroundings): Check => {
         "launchd)",
     };
   }
-  if (checkout && projectIncludes && lastHere?.xcconfigEnv === false && packages.length) {
+  const lastHereMissed = lastHere?.xcconfigEnv === false && lastHere.settingsInArgs !== true;
+  if (checkout && projectIncludes && lastHereMissed && packages.length) {
     return {
       id: "xcconfig",
       ok: false,

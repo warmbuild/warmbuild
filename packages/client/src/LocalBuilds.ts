@@ -17,10 +17,15 @@ export interface RunningBuild {
   readonly derivedData?: string | undefined;
   // Whether XCODE_XCCONFIG_FILE was in its environment (undefined when ps could not tell).
   readonly xcconfigEnv?: boolean | undefined;
+  // Whether the cache settings were on its command line (`warmbuild run`, or the Action): such a
+  // build needs neither the xcconfig nor the daemon's socket.
+  readonly settingsInArgs?: boolean | undefined;
 }
 
 const PS_LINE = /^\s*(\d+)\s+(.*)$/;
 const XCODEBUILD = /(^|\/)xcodebuild$/;
+
+const SERVICE_PATH_ARGUMENT = "COMPILATION_CACHE_REMOTE_SERVICE_PATH=";
 
 const flagValue = (args: ReadonlyArray<string>, flag: string) => {
   const at = args.indexOf(flag);
@@ -40,6 +45,7 @@ export const parseXcodebuild = (
     pid: Number(match[1]),
     project: flagValue(args, "-workspace") ?? flagValue(args, "-project"),
     derivedData: flagValue(args, "-derivedDataPath"),
+    settingsInArgs: args.some((arg) => arg.startsWith(SERVICE_PATH_ARGUMENT)),
   };
 };
 
