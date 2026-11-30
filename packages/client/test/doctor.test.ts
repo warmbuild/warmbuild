@@ -188,6 +188,22 @@ describe("doctor", () => {
     }).pipe(Effect.provide(services)),
   );
 
+  it.live("outside a repository, does not claim a project includes the xcconfig", () =>
+    Effect.gen(function* () {
+      const checks = yield* diagnose({
+        paths: devPaths(temp()),
+        cwd: temp(),
+        network: false,
+        answers: () => Effect.succeed(false),
+        xcodeDerivedData: Effect.succeed(undefined),
+      });
+      expect(byId(checks, "xcconfig")).toMatchObject({
+        skipped: true,
+        detail: expect.stringContaining("Not in a repository"),
+      });
+    }).pipe(Effect.provide(services)),
+  );
+
   it.live("reports each step's checks as they are found, in the order it returns them", () =>
     Effect.gen(function* () {
       const steps: Array<string> = [];

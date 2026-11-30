@@ -573,13 +573,29 @@ const xcconfigCheck = (around: Surroundings): Check => {
       fix: `Remove those settings, or export XCODE_XCCONFIG_FILE="${xcconfig}" (it wins over them)`,
     };
   }
+  if (shellEnv) {
+    return {
+      id: "xcconfig",
+      ok: true,
+      detail: "XCODE_XCCONFIG_FILE points at the Warmbuild xcconfig in this shell.",
+    };
+  }
+  if (!checkout) {
+    return {
+      id: "xcconfig",
+      ok: true,
+      skipped: true,
+      detail:
+        "Not in a repository, so no project to check: run warmbuild doctor in your checkout to " +
+        "see whether its builds use the Warmbuild xcconfig.",
+    };
+  }
   return {
     id: "xcconfig",
     ok: true,
-    detail: shellEnv
-      ? "XCODE_XCCONFIG_FILE points at the Warmbuild xcconfig in this shell."
-      : "The project includes the Warmbuild xcconfig, and it has no Swift packages the include " +
-        "would miss.",
+    detail:
+      "The project includes the Warmbuild xcconfig, and it has no Swift packages the include " +
+      "would miss.",
   };
 };
 
