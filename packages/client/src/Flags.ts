@@ -101,10 +101,10 @@ export const XCODES_THAT_CRASH_ON_MAPPED_SOURCES = ["2600"];
 const SWIFT_MAPS_KIND = "$(WARMBUILD_SWIFT_MAPS_FOR_XCODE_$(XCODE_VERSION_MAJOR):default=all)";
 
 // The xcodebuild build settings that route Xcode's compilation cache through the server.
-// `sourceRoot` is where the workspace is mapped: SOURCE_ROOT when linkSourceRoot succeeded.
-// Without it the workspace keeps its real path: builds still hit across runs in the same
-// directory, and #filePath stays correct. With `projects` (a developer's Mac) each build maps its
-// own checkout, found from SRCROOT (checkoutSettings), instead of `workspace`.
+// `sourceRoot` is where the workspace is mapped (SOURCE_ROOT). Without it the workspace keeps its
+// real path: builds still hit across runs in the same directory, not from another machine. With
+// `projects` (a developer's Mac) each build maps its own checkout, found from SRCROOT
+// (checkoutSettings), instead of `workspace`.
 export const xcodebuildSettings = (options: {
   readonly socket: string;
   readonly casPath: string;
@@ -158,3 +158,30 @@ export const xcodebuildSettings = (options: {
     "CLANG_MODULES_BUILD_SESSION_FILE=",
   ];
 };
+
+type BuildSettingsOptions = {
+  readonly socket: string;
+  readonly casPath: string;
+  readonly workspace: string;
+};
+
+// The settings for one build that maps `workspace` to `root` (`flags --link` on CI, `run` on a
+// Mac), and whether `root` now links to it. The map does not depend on the link: CI's keys hold
+// `root`, so a build that maps anywhere else misses every compile of the project's own sources.
+// The link only lets #filePath, the debugger and tests that read files beside their sources find
+// them; when it fails (a sandbox that may not write to /tmp, another user's /tmp/warmbuild) the
+// build still hits, and the caller says what the link points at instead.
+export const linkedBuildSettings = Effect.fn("linkedBuildSettings")(function* (
+  options: BuildSettingsOptions,
+  root: string = SOURCE_ROOT,
+) {
+  const link = yield* linkSourceRoot(options.workspace, root);
+  const settings = xcodebuildSettings({ ...options, sourceRoot: root });
+  return { settings, link };
+});
+
+// What a build whose link failed is told: its keys still match CI's, its source paths do not.
+export const unlinkedWarning = (reason: string, root: string = SOURCE_ROOT) =>
+  `warmbuild: could not link ${root} to this checkout (${reason}). The cache still hits ` +
+  `(keys map the checkout to ${root}), but #filePath, the debugger and tests that read files ` +
+  `beside their sources look in ${root}, which is not this checkout.`;

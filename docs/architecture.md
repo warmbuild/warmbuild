@@ -144,8 +144,10 @@ is one R2 bucket, `warmbuild-store-<region>-<stage>`, bound as `STORE_<REGION>`.
   checkout to `/tmp/warmbuild/src` (and build products to `/tmp/warmbuild/derived/…`), and the
   Action / `warmbuild run` symlinks `/tmp/warmbuild/src` to the checkout. `#filePath`, `#file` and
   debug info then name real files, so tests that read or write next to their sources work. A stale
-  link is replaced; a real directory at that path is never touched (the mapping is then skipped and
-  keys depend on the checkout path). Xcode's own project prefix mapping is off: it maps the project
+  link is replaced; a real directory at that path is never touched. The mapping never depends on
+  the link: when it cannot be made (a sandbox that may not write to `/tmp`, another user's folder)
+  the build still maps the checkout and hits what CI filled, and only `#filePath` and the debugger
+  look in `/tmp/warmbuild/src` (#178). Xcode's own project prefix mapping is off: it maps the project
   to a path that does not exist. One build per machine at a time: two concurrent checkouts on one
   Mac would fight over the link.
 - **Xcode 26 and Swift.** The Swift compiler of Xcode 26 (6.2 and 6.3) crashes while it records a

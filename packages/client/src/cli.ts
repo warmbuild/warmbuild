@@ -41,11 +41,7 @@ import {
   devWait,
   runDaemon,
 } from "./DevCommands.ts";
-import {
-  DEFAULT_MAX_BYTES,
-  formatBytes,
-  maxBytesFrom,
-} from "./local-tier-gc.ts";
+import { DEFAULT_MAX_BYTES, formatBytes, maxBytesFrom } from "./local-tier-gc.ts";
 import {
   githubActionsSet,
   githubRepository as githubRepositoryVariable,
@@ -61,7 +57,7 @@ import {
   isShowHelp,
 } from "./exit-codes.ts";
 import { exists, readTextIfPresent, removeIfPresent } from "./files.ts";
-import { linkSourceRoot, SOURCE_ROOT, xcodebuildSettings } from "./Flags.ts";
+import { linkedBuildSettings, SOURCE_ROOT, unlinkedWarning, xcodebuildSettings } from "./Flags.ts";
 import { login, tenantQuestion } from "./Login.ts";
 import { exitProcess, isAlive, sendSignal, setExitCode } from "./process-signals.ts";
 import { defaultRoots } from "./derived-data.ts";
@@ -443,17 +439,17 @@ const stopCommand = Command.make(
 
 // ---- flags and run: xcodebuild with the cache
 
-// Links SOURCE_ROOT to the workspace and returns the root to map it to; on failure the workspace
-// keeps its own path.
-const sourceRootFor = (workspacePath: string) =>
+// The settings of a build that maps `workspace` to SOURCE_ROOT, after linking it there. A failed
+// link is reported, but the map stays: without it no compile of the checkout's sources hits CI.
+const linkedSettings = (options: {
+  readonly socket: string;
+  readonly casPath: string;
+  readonly workspace: string;
+}) =>
   Effect.gen(function* () {
-    const link = yield* linkSourceRoot(workspacePath);
-    if (link.linked) return SOURCE_ROOT;
-    yield* Console.error(
-      `warmbuild: could not link ${SOURCE_ROOT} (${link.reason}); cache keys will depend on ` +
-        "the checkout path",
-    );
-    return undefined;
+    const { settings, link } = yield* linkedBuildSettings(options);
+    if (!link.linked) yield* Console.error(unlinkedWarning(link.reason));
+    return settings;
   });
 
 const flagsCommand = Command.make(
@@ -468,14 +464,12 @@ const flagsCommand = Command.make(
   },
   (flags) =>
     Effect.gen(function* () {
-      const workspacePath = resolve(flags.workspace);
-      const sourceRoot = flags.link ? yield* sourceRootFor(workspacePath) : undefined;
-      const settings = xcodebuildSettings({
+      const options = {
         socket: flags.socket,
         casPath: flags.casPath,
-        workspace: workspacePath,
-        sourceRoot,
-      });
+        workspace: resolve(flags.workspace),
+      };
+      const settings = flags.link ? yield* linkedSettings(options) : xcodebuildSettings(options);
       yield* Console.log(settings.join("\n"));
     }),
 ).pipe(Command.withDescription("Print the xcodebuild settings, one per line"));
@@ -496,12 +490,10 @@ const cacheSettings = (flags: { readonly socket: string; readonly casPath: strin
   Effect.gen(function* () {
     // CI maps the repository root, so map the checkout, not the directory the build starts in.
     const checkout = (yield* gitCheckout(process.cwd())) ?? process.cwd();
-    const sourceRoot = yield* sourceRootFor(checkout);
-    return xcodebuildSettings({
+    return yield* linkedSettings({
       socket: flags.socket,
       casPath: flags.casPath,
       workspace: checkout,
-      sourceRoot,
     });
   });
 
@@ -826,8 +818,7 @@ const waitCommand = Command.make(
       Flag.withDefault(DEFAULT_WAIT_SECONDS),
     ),
   },
-  (flags) =>
-    devWait(Math.max(0, flags.timeout) * 1000).pipe(Effect.flatMap(exitWith)),
+  (flags) => devWait(Math.max(0, flags.timeout) * 1000).pipe(Effect.flatMap(exitWith)),
 ).pipe(
   Command.withDescription(
     `Block until the cache serves builds: exit 0 when it does, ${EXIT_TIMEOUT} on --timeout, 1 ` +

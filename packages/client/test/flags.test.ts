@@ -109,7 +109,7 @@ describe("xcodebuild settings", () => {
       }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("keeps the workspace's own path when the link failed", () =>
+  it.effect("keeps the workspace's own path without --link", () =>
     Effect.gen(function* () {
       expect(settings(undefined).WARMBUILD_SWIFT_MAPS_all).not.toContain(
         "/Users/runner/work/app/app",
