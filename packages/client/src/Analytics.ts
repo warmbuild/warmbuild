@@ -298,6 +298,19 @@ const targetJob = (stored: StoredCiReport, target: string): TargetJob | undefine
 
 const COMPARED_FIELDS = ["xcode", "runner", "ref", "event", "sha"] as const;
 
+// Every target of a job is ranked, not only the 15 a report shows.
+const ALL_TARGETS = Number.MAX_SAFE_INTEGER;
+
+const missCost = (target: TargetTotals) => target.cacheMisses * Math.max(1, target.compileMs);
+
+// The targets of one job that missed the cache, the costliest first: misses weighted by their
+// compile time, so a big target with a few misses comes before a tiny one with many.
+export const missingTargets = (stored: StoredCiReport, limit: number) =>
+  reportView(stored, ALL_TARGETS)
+    .targets.filter((target) => target.cacheMisses > 0)
+    .sort((a, b) => missCost(b) - missCost(a))
+    .slice(0, limit);
+
 export const targetHistory = (target: string, reports: ReadonlyArray<StoredCiReport>) => {
   const newestFirst = [...reports].sort((a, b) => b.createdAt - a.createdAt);
   const jobs = newestFirst.flatMap((stored) => targetJob(stored, target) ?? []);

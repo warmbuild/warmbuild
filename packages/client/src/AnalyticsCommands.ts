@@ -1,3 +1,4 @@
+import type { StoredCiReport } from "@warmbuild/api";
 import { Console, Effect, Layer, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import {
@@ -6,6 +7,7 @@ import {
   formatFindings,
   formatReport,
   formatTargetHistory,
+  missingTargets,
   reportView,
   targetHistory,
 } from "./Analytics.ts";
@@ -24,6 +26,8 @@ import { CredentialSource, httpTransport, Transport, TransportError } from "./Tr
 // docs/dev-cache.md.
 
 const DEFAULT_URL = "https://cache.warmbuild.dev";
+// Without a target, why-miss names this many of the newest job's missing targets.
+const CANDIDATES = 5;
 // Every command is a few requests; a stuck one must not hang the terminal.
 const REQUEST_TIMEOUT = "60 seconds";
 // Jobs the server returns at most per insights request.
@@ -174,7 +178,11 @@ export const whyMissCommand = Command.make(
   "why-miss",
   {
     target: Argument.String("target").pipe(
-      Argument.withDescription("A build target as warmbuild report lists it"),
+      Argument.withDescription(
+        "A build target as warmbuild report lists it (default: the newest job's target whose " +
+          "misses cost the most compile time)",
+      ),
+      Argument.optional,
     ),
     repo: repoFlag,
     jobs: Flag.Int("jobs").pipe(
@@ -197,7 +205,13 @@ export const whyMissCommand = Command.make(
           (job) => transport.ciReportById(job.id),
           { concurrency: REPORT_CONCURRENCY },
         );
-        const history = targetHistory(options.target, reports);
+        const candidates = candidatesOf(reports);
+        const target = Option.getOrUndefined(options.target) ?? candidates[0]?.name;
+        if (target === undefined) {
+          return yield* printNoMisses(options.json, insights.repository);
+        }
+        if (Option.isNone(options.target)) yield* announcePick(target, candidates);
+        const history = { ...targetHistory(target, reports), candidates };
         yield* print(options.json, history, () =>
           formatTargetHistory(history, insights.repository),
         );
@@ -209,6 +223,35 @@ export const whyMissCommand = Command.make(
       "job without misses",
   ),
 );
+
+// The newest job's targets that missed, the costliest first.
+const candidatesOf = (reports: ReadonlyArray<StoredCiReport>) => {
+  const newest = [...reports].sort((a, b) => b.createdAt - a.createdAt)[0];
+  if (!newest) return [];
+  return missingTargets(newest, CANDIDATES).map((target) => ({
+    name: target.name,
+    hits: target.cacheHits,
+    misses: target.cacheMisses,
+    compileMs: target.compileMs,
+  }));
+};
+
+type Candidate = ReturnType<typeof candidatesOf>[number];
+
+const announcePick = (target: string, candidates: ReadonlyArray<Candidate>) => {
+  const others = candidates.slice(1).map((candidate) => candidate.name);
+  const then = others.length > 0 ? ` (then ${others.join(", ")})` : "";
+  return Console.error(
+    `warmbuild: no target given; ${target} missed the most compile time in the newest job${then}`,
+  );
+};
+
+const printNoMisses = (asJson: boolean, repository: string) => {
+  const none = { target: null, jobs: [], lastFullHit: null, changed: [], candidates: [] };
+  return print(asJson, none, () => [
+    `${repository}: the newest CI job had no cache misses; name a target to see its history`,
+  ]);
+};
 
 interface InsightsFlags {
   readonly repo: Option.Option<string>;
