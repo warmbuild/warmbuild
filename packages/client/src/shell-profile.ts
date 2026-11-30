@@ -24,9 +24,18 @@ export type ProfileOutcome =
 export const profileFor = (shell: string | undefined, homeDirectory: string) =>
   shell?.endsWith("/bash") ? join(homeDirectory, ".bash_profile") : join(homeDirectory, ".zshrc");
 
+// Every file the login shell reads at start that may already set the variable, the profile that
+// `start` writes to last. zsh reads ~/.zshenv and ~/.zprofile before ~/.zshrc.
+export const startupFilesFor = (shell: string | undefined, homeDirectory: string) => {
+  const profile = profileFor(shell, homeDirectory);
+  if (shell?.endsWith("/bash")) return [profile];
+  return [join(homeDirectory, ".zshenv"), join(homeDirectory, ".zprofile"), profile];
+};
+
 export const xcconfigExport = (xcconfig: string) => `export XCODE_XCCONFIG_FILE="${xcconfig}"`;
 
-// Any assignment counts, so a value the user chose stays theirs.
+// Any assignment counts, so a value the user chose stays theirs: indented (inside an `if`), with
+// or without `export`, and with any value ("$HOME/.warmbuild/…" as well as the absolute path).
 const XCCONFIG_ASSIGNMENT = /^\s*(export\s+)?XCODE_XCCONFIG_FILE=/m;
 
 export const setsXcconfig = (profileText: string) => XCCONFIG_ASSIGNMENT.test(profileText);
@@ -39,9 +48,21 @@ const tildePath = (path: string, homeDirectory: string) =>
 
 const currentProfile = Effect.gen(function* () {
   const homeDirectory = (yield* home) ?? homedir();
-  const profile = profileFor(yield* loginShell, homeDirectory);
-  return { profile, shown: tildePath(profile, homeDirectory) };
+  const shell = yield* loginShell;
+  const profile = profileFor(shell, homeDirectory);
+  return {
+    profile,
+    startupFiles: startupFilesFor(shell, homeDirectory),
+    shown: (path: string) => tildePath(path, homeDirectory),
+  };
 });
+
+const fileSetsXcconfig = (path: string) =>
+  Effect.map(readTextIfPresent(path), (text) => setsXcconfig(text ?? ""));
+
+// The first of the shell's start-up files that sets XCODE_XCCONFIG_FILE.
+const fileSettingXcconfig = (files: ReadonlyArray<string>) =>
+  Effect.map(Effect.filter(files, fileSetsXcconfig), (setting) => setting[0]);
 
 const appendBlock = (profile: string, xcconfig: string) =>
   Effect.gen(function* () {
@@ -56,22 +77,26 @@ const agreed = (choice: ProfileChoice, question: string, ask: Ask | undefined) =
   return ask(question);
 };
 
-// Adds the export line to the login shell's profile when it sets no XCODE_XCCONFIG_FILE yet and
-// the choice allows it.
+// Adds the export line to the login shell's profile when none of its start-up files sets
+// XCODE_XCCONFIG_FILE yet and the choice allows it.
 export const ensureXcconfigInProfile = Effect.fn("ensureXcconfigInProfile")(function* (
   xcconfig: string,
   choice: ProfileChoice,
   ask?: Ask,
 ) {
-  const { profile, shown } = yield* currentProfile;
-  const text = (yield* readTextIfPresent(profile)) ?? "";
-  if (setsXcconfig(text)) return { kind: "present", profile: shown } satisfies ProfileOutcome;
-  const question = `Add ${xcconfigExport(xcconfig)} to ${shown}, so xcodebuild in new shells uses the cache?`;
+  const { profile, startupFiles, shown } = yield* currentProfile;
+  const setting = yield* fileSettingXcconfig(startupFiles);
+  if (setting !== undefined) {
+    return { kind: "present", profile: shown(setting) } satisfies ProfileOutcome;
+  }
+  const question =
+    `Add ${xcconfigExport(xcconfig)} to ${shown(profile)}, so xcodebuild in new shells uses ` +
+    "the cache?";
   if (!(yield* agreed(choice, question, ask))) {
-    return { kind: "not-added", profile: shown } satisfies ProfileOutcome;
+    return { kind: "not-added", profile: shown(profile) } satisfies ProfileOutcome;
   }
   yield* appendBlock(profile, xcconfig);
-  return { kind: "added", profile: shown } satisfies ProfileOutcome;
+  return { kind: "added", profile: shown(profile) } satisfies ProfileOutcome;
 });
 
 // What `start` says about shells: nothing when this shell already has the variable.
