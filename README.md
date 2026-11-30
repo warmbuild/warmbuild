@@ -77,7 +77,7 @@ replays it when its inputs have not changed. It passes only a few environment va
 `HOME`, `CI`, `*_TOKEN`, …) to the script, so run commands that need secrets with `vp exec`.
 
 The macOS e2e (`.github/workflows/e2e-macos.yml`) builds `fixtures/ios` against the dev stage
-nightly and on manual dispatch.
+on Blacksmith macOS runners, nightly when main changed and on manual dispatch.
 
 | Doc | |
 | --- | --- |

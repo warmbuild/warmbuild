@@ -6,12 +6,13 @@ name: Archive cache experiment (macOS)
 # checkout path, which reads, archives again, and the job compares Xcode's hits and misses. The
 # fresh runner then edits one app file and archives again, to show what whole-module compilation
 # misses after a small change. Dispatch it from the default branch: other refs only read, so the
-# second runner would find nothing. By hand only: macOS minutes are expensive.
+# second runner would find nothing. By hand only: macOS minutes are expensive. On Blacksmith's
+# macOS 26 image (Xcode 26 selected, Xcode 27 installed) unless `runner` names another label.
 on:
   workflow_dispatch:
     inputs:
       runner:
-        description: Runner image label (e.g. xcode-27); empty means macos-26
+        description: Runner label (e.g. macos-26); empty means blacksmith-6vcpu-macos-26
         required: false
       xcode:
         description: Xcode version to select (e.g. 27.2); empty keeps the runner's default
@@ -31,7 +32,7 @@ env:
 
 jobs:
   fill:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'blacksmith-6vcpu-macos-26' }}
     timeout-minutes: 40
     outputs:
       build-hits: ${{ steps.build.outputs.hits }}
@@ -86,7 +87,7 @@ jobs:
 
   read:
     needs: fill
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'blacksmith-6vcpu-macos-26' }}
     timeout-minutes: 40
     steps:
       # A different checkout path than the fill job: hits must not depend on it.
