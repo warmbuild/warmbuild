@@ -90,6 +90,68 @@ export const TEST_COMPILE_SHARES = [
 /** Orchard's whole test step with Warmbuild warm on the same runner, against 431 s cold. */
 export const TEST_STEP_WARM = { project: "Orchard", coldSec: 431, warmSec: 153 } as const;
 
+/** One kind of task in `-showBuildTimingSummary`, its seconds summed across cores. */
+export interface MacTaskWork {
+  readonly kind: string;
+  readonly withoutS: number;
+  readonly cachedS: number;
+  /** Rounded in the summary we read, so shown with "about". */
+  readonly approximate?: boolean;
+}
+
+/**
+ * One build on a developer's Mac, with and without Warmbuild, measured by the owner on their own
+ * app (private, so it is described, not named). Unlike the fresh-runner figures above, this one is
+ * about the Mac's CPU: a single build is barely faster in wall time, but it does far less work,
+ * which is what several agents or worktrees building at once compete for.
+ */
+/** Swift compiling, the work the cache serves; shown on its own as a detail. */
+export const MAC_SWIFT_COMPILE: MacTaskWork = { kind: "SwiftCompile", withoutS: 251, cachedS: 16 };
+
+export const MAC_BUILD = {
+  app: "a 58-module iOS app",
+  date: "30 November 2026",
+  client: "1.14.2",
+  xcode: "Xcode 27.2",
+  build: "`xcodebuild build-for-testing`, clean DerivedData each time",
+  /** Where the CPU work comes from. */
+  workSource: "every task in `-showBuildTimingSummary`, summed across cores",
+  withoutWallS: 79,
+  cachedWallS: 73,
+  /** Every task of the build: the sum of `tasks` below. */
+  withoutWorkS: 401,
+  cachedWorkS: 164,
+  tasksFromCache: 1393,
+  tasksTotal: 1394,
+  tasks: [
+    MAC_SWIFT_COMPILE,
+    { kind: "SwiftDriver", withoutS: 65, cachedS: 93 },
+    { kind: "SwiftEmitModule", withoutS: 31, cachedS: 1 },
+    { kind: "ExtractAppIntentsMetadata", withoutS: 15, cachedS: 17 },
+    { kind: "Ld (linking)", withoutS: 11, cachedS: 14 },
+    { kind: "Resources", withoutS: 28, cachedS: 23, approximate: true },
+  ] satisfies ReadonlyArray<MacTaskWork>,
+};
+
+/** The Mac's CPU work without Warmbuild over with it, one decimal: "2.4×". */
+export const macWorkRatio = () => `${(MAC_BUILD.withoutWorkS / MAC_BUILD.cachedWorkS).toFixed(1)}×`;
+
+/** "1,393 of 1,394" */
+export const macTasksText = () =>
+  `${MAC_BUILD.tasksFromCache.toLocaleString("en-US")} of ` +
+  `${MAC_BUILD.tasksTotal.toLocaleString("en-US")}`;
+
+/** The Mac measurement in one paragraph, for llms.txt and llms-full.txt. */
+export const macBuildText = () =>
+  `On a Mac (${MAC_BUILD.app}, ${MAC_BUILD.xcode}, client ${MAC_BUILD.client}, ` +
+  `${MAC_BUILD.date}; ${MAC_BUILD.build}): about half the CPU work per build, ` +
+  `${macWorkRatio()} less (${MAC_BUILD.withoutWorkS} s without Warmbuild, ` +
+  `${MAC_BUILD.cachedWorkS} s reading the cache CI filled; ${MAC_BUILD.workSource}); ` +
+  `${macTasksText()} compile tasks came from the cache, and Swift compiling fell from ` +
+  `${MAC_SWIFT_COMPILE.withoutS} s to ${MAC_SWIFT_COMPILE.cachedS} s. Wall time was ` +
+  `${MAC_BUILD.withoutWallS} s and ${MAC_BUILD.cachedWallS} s: one build on a fast Mac is not ` +
+  `much faster; the gain shows when several agents, worktrees or builds run at once.`;
+
 /** Build work the compilation cache does not serve: why every hit is not a tenfold build. */
 const NOT_CACHED =
   "package resolution, asset catalogs, storyboards, script phases, dependency scanning and linking";
@@ -253,7 +315,10 @@ const methodText = () =>
 export const benchmarksText = () => {
   if (BENCHMARKS.length === 0) return "";
   const lines = BENCHMARKS.map(benchLine).join("\n");
-  return `## Measured on public apps\n\n${lines}\n\n${methodText()}\n\n`;
+  return (
+    `## Measured on public apps\n\n${lines}\n\n${methodText()}\n\n` +
+    `## Measured on a Mac\n\n${macBuildText()}\n\n`
+  );
 };
 
 /** One sentence for the FAQ and llms.txt. */

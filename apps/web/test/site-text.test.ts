@@ -1,6 +1,15 @@
 // The text that agents and crawlers read: Markdown twins, head tags, robots and llms.txt.
 import { describe, expect, it } from "vitest";
-import { BENCHMARKS, benchmarksText } from "../ui/content/benchmarks.ts";
+import {
+  BENCHMARKS,
+  benchmarksText,
+  MAC_BUILD,
+  type MacTaskWork,
+  macBuildText,
+  macTasksText,
+  macWorkRatio,
+} from "../ui/content/benchmarks.ts";
+import { macMeasuredHtml } from "../ui/content/mac-build.ts";
 import { llmsFullTxt, llmsTxt, renderLanding, sitemapXml } from "../ui/content/landing.ts";
 import { raceHtml } from "../ui/content/race.ts";
 import { scoreboardHtml } from "../ui/content/scoreboard.ts";
@@ -153,5 +162,39 @@ describe("the benchmarks guide", () => {
     expect(html).toContain(`data-seconds="${iceCubes.withoutS.median}"`);
     expect(html).toContain(`data-seconds="${iceCubes.cachedS.median}"`);
     expect(html).toContain(`${iceCubes.speedup.median.toFixed(1)}× faster`);
+  });
+});
+
+describe("the Mac measurement", () => {
+  const macSection = () => {
+    const page = renderLanding(landing);
+    const start = page.indexOf('<section id="mac"');
+    return page.slice(start, page.indexOf("</section>", start));
+  };
+
+  const sumOf = (pick: (task: MacTaskWork) => number) =>
+    MAC_BUILD.tasks.reduce((total, task) => total + pick(task), 0);
+
+  it("adds its task kinds up to the CPU work it quotes", () => {
+    expect(sumOf((task) => task.withoutS)).toBe(MAC_BUILD.withoutWorkS);
+    expect(sumOf((task) => task.cachedS)).toBe(MAC_BUILD.cachedWorkS);
+    expect(macWorkRatio()).toBe("2.4×");
+  });
+
+  it("puts the same figures on the landing page, the docs table and llms.txt", () => {
+    const section = macSection();
+    const table = macMeasuredHtml();
+    for (const text of [section, table, llmsTxt(), benchmarksText()]) {
+      expect(text).toContain(macTasksText());
+      expect(text).toContain(`${MAC_BUILD.cachedWorkS} s`);
+    }
+    expect(section).toContain("warmbuild start");
+    expect(section).toContain('href="/docs/mac/#mac-measured"');
+  });
+
+  it("never promises a tenfold Mac build", () => {
+    const section = macSection();
+    expect(section).not.toMatch(/\b1\d×/);
+    expect(`${section}${macBuildText()}`.toLowerCase()).not.toContain("faster build");
   });
 });

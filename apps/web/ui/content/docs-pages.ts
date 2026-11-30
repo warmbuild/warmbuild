@@ -37,7 +37,7 @@ export const DOCS_PAGES: ReadonlyArray<DocsPage> = [
     title: "Mac: the CLI",
     description: "One install command, and local builds and every worktree read what CI compiled.",
     group: "Get started",
-    sections: ["mac"],
+    sections: ["mac", "mac-measured"],
   },
   {
     slug: "agents",
