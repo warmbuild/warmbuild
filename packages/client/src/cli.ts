@@ -79,7 +79,6 @@ import { testsCommand } from "./selection/command.ts";
 import { githubRepository } from "./selection/Git.ts";
 import { gcCommand } from "./gc-command.ts";
 import { selftest } from "./Selftest.ts";
-import { serve } from "./Server.ts";
 import type { StatName } from "./Stats.ts";
 import { DEFAULT_URL, DEFAULT_WEB } from "./service-urls.ts";
 import { supervise } from "./Supervisor.ts";
@@ -94,6 +93,14 @@ import { typecheckAnnotations } from "./typecheck/Summary.ts";
 import { VERSION } from "./Version.ts";
 
 export { DEFAULT_URL, DEFAULT_WEB };
+
+// The server (grpc-js, the protos, the local tier) loads only for the commands that run one, so
+// every other command starts without it.
+const serve = (...args: Parameters<typeof import("./Server.ts").serve>) =>
+  Effect.flatMap(
+    Effect.promise(() => import("./Server.ts")),
+    (server) => server.serve(...args),
+  );
 
 // ---- Shared flags
 

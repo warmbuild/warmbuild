@@ -1,6 +1,4 @@
-import * as grpc from "@grpc/grpc-js";
 import { Effect, type FileSystem, type Path, type Scope } from "effect";
-import { loadServices } from "./GrpcServer.ts";
 
 // The all-zero CAS id: never stored, so a healthy server answers NotFound.
 const HEALTH_CHECK_ID = Buffer.alloc(32);
@@ -16,6 +14,13 @@ interface CasClient {
   ) => void;
 }
 
+// grpc-js (with node's http2 and tls) and the proto parser are a large part of the CLI's start-up:
+// they load only when a command asks a server, not for --version, help, or a cache that is off.
+const clientModules = Effect.promise(async () => ({
+  grpc: await import("@grpc/grpc-js"),
+  services: (await import("./GrpcServer.ts")).loadServices,
+}));
+
 const lookUpHealthCheckId = (client: CasClient, timeoutMs: number) =>
   Effect.callback<boolean>((resume) => {
     const request = { casId: { id: HEALTH_CHECK_ID } };
@@ -29,6 +34,7 @@ export const selftest = Effect.fn("selftest")(function* (
   socket: string,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Effect.fn.Return<boolean, never, FileSystem.FileSystem | Path.Path | Scope.Scope> {
+  const { grpc, services: loadServices } = yield* clientModules;
   const services = yield* loadServices;
   const client = yield* Effect.acquireRelease(
     Effect.sync(

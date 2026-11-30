@@ -77,6 +77,9 @@ export const devPaths = (home: string, kind: ProgramKind = programKind) => {
     repos: join(home, "repos.json"),
     // The projects of those repositories, as the daemon last wrote them into the xcconfig.
     projects: join(home, "projects.json"),
+    // The daemon's last scan of those repositories' worktrees: `status` and `doctor` read it
+    // while the daemon runs instead of starting git for every worktree again.
+    linked: join(home, "linked.json"),
     // Settings the user edits: { "autoUpdate": false } turns the daily self-update off.
     config: join(home, "config.json"),
   };
@@ -145,6 +148,8 @@ export const linkRepo = Effect.fn("linkRepo")(function* (paths: DevPaths, dir: s
 });
 
 export interface Linked {
+  // The linked repositories (their common git directories' checkouts), as readRepos gives them.
+  readonly repositories: ReadonlyArray<string>;
   // Every worktree of every linked repository.
   readonly worktrees: ReadonlyArray<string>;
   // PROJECT_NAME → directory below the checkout root, for the xcconfig.
@@ -219,6 +224,38 @@ const forgetGoneWorktrees = (scans: ProjectScans, worktrees: ReadonlyArray<strin
   }
 };
 
+const LinkedFile = Schema.Struct({
+  repositories: Schema.Array(Schema.String),
+  worktrees: Schema.Array(Schema.String),
+  projects: Schema.Record(Schema.String, Schema.String),
+  conflicts: Schema.Array(Schema.String),
+  unmappable: Schema.Array(Schema.String),
+});
+
+export const writeLinked = (paths: DevPaths, linked: Linked) => {
+  const file = { ...linked, projects: Object.fromEntries(linked.projects) };
+  return writeState(paths.linked, JSON.stringify(file));
+};
+
+const readLinked = Effect.fn("readLinked")(function* (paths: DevPaths) {
+  const file = yield* readJsonIfPresent(paths.linked, LinkedFile);
+  if (file === undefined) return undefined;
+  const linked: Linked = { ...file, projects: new Map(Object.entries(file.projects)) };
+  return linked;
+});
+
+// The linked worktrees: the running daemon's last scan (at most a few seconds old), else a scan
+// now. A scan starts git once per repository and once per worktree, which takes minutes on a busy
+// Mac with many worktrees.
+export const linkedWorktrees = Effect.fn("linkedWorktrees")(function* (
+  paths: DevPaths,
+  daemonRuns: boolean,
+) {
+  const saved = daemonRuns ? yield* readLinked(paths) : undefined;
+  if (saved !== undefined) return saved;
+  return yield* scanLinked(paths);
+});
+
 export const scanLinked = Effect.fn("scanLinked")(function* (
   paths: DevPaths,
   scans: ProjectScans = new Map(),
@@ -235,6 +272,7 @@ export const scanLinked = Effect.fn("scanLinked")(function* (
   forgetGoneWorktrees(scans, worktrees);
   const { projects, conflicts } = placeProjects(places.flat());
   const linked: Linked = {
+    repositories: repos,
     worktrees,
     projects,
     conflicts,

@@ -36,7 +36,9 @@ import {
   readStats,
   readWorktreeBuilds,
   runningPid,
+  linkedWorktrees,
   scanLinked,
+  writeLinked,
   type SeenBuild,
   type SlotTable,
   type SlotTracker,
@@ -294,6 +296,7 @@ const rescanWorktrees = (state: DaemonState, now: number) =>
     if (!state.enabled || now - state.scannedAt < SCAN_MS) return;
     state.scannedAt = now;
     const linked = yield* scanLinked(state.paths, state.scans);
+    yield* writeLinked(state.paths, linked);
     state.worktrees = linked.worktrees;
     state.slots = yield* assignSlots(state.paths, state.worktrees);
     yield* writeXcconfig(state.paths, true, linked.projects, state.slots);
@@ -470,6 +473,7 @@ const prepareDaemon = (paths: DevPaths) =>
     yield* fileSystem.writeFileString(paths.pid, String(process.pid)).pipe(Effect.orDie);
     yield* removeIfPresent(paths.ready);
     yield* removeIfPresent(paths.stats);
+    yield* removeIfPresent(paths.linked);
     const bundle = yield* programHash(paths);
     yield* writeRunningHash(paths, bundle);
     // launchctl setenv does not survive a reboot; the LaunchAgent sets it again at every login.
@@ -1126,6 +1130,7 @@ const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
   }
   // A running daemon rescans every few seconds; this makes a new repository count right away.
   const linked = yield* scanLinked(paths);
+  yield* writeLinked(paths, linked);
   const slots = yield* assignSlots(paths, linked.worktrees);
   yield* writeXcconfig(paths, true, linked.projects, slots);
 
@@ -1250,6 +1255,7 @@ export const devLink = Effect.fn("devLink")(function* (dir: string) {
   }
   if (yield* xcconfigEnabled(paths)) {
     const linked = yield* scanLinked(paths);
+    yield* writeLinked(paths, linked);
     const slots = yield* assignSlots(paths, linked.worktrees);
     yield* writeXcconfig(paths, true, linked.projects, slots);
   }
@@ -1366,7 +1372,7 @@ const statusReport = Effect.fn("statusReport")(function* (
   const serving = serves(server);
   const account = yield* readAccount();
   const signedIn = account !== undefined && account.expiresAt > now;
-  const linked = yield* scanLinked(paths);
+  const linked = yield* linkedWorktrees(paths, pidOf(server) !== undefined);
   const builds = yield* readWorktreeBuilds(paths);
   const last = yield* readLastBuild(paths);
   const summary = last ? summarize(last.counters) : undefined;
@@ -1390,7 +1396,7 @@ const statusReport = Effect.fn("statusReport")(function* (
     tokenExpiresAt: signedIn ? account.expiresAt : null,
     sourceRoot: (yield* sourceRootLink) ?? null,
     checkouts: linked.worktrees.filter((worktree) => !linked.unmappable.includes(worktree)),
-    repositories: yield* readRepos(paths),
+    repositories: linked.repositories,
     projects: Object.fromEntries(linked.projects),
     conflicts: linked.conflicts,
     unmappable: linked.unmappable,
