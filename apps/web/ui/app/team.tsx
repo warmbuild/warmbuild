@@ -228,7 +228,9 @@ function Invites({ tenantId, tenantLogin, role }: { readonly tenantId: string; r
                 shrink: true,
                 align: "right",
                 hidden: role !== "admin",
-                cell: (i) => (i.revoked ? null : <Button size="sm" variant="danger" onClick={() => revoke(i)} aria-label={`Revoke the invite for ${i.repository}`}>Revoke</Button>),
+                // Access through a link ends when the link expires, so only a live link has
+                // anything left to revoke.
+                cell: (i) => (!live(i) ? null : <Button size="sm" variant="danger" onClick={() => revoke(i)} aria-label={`Revoke the invite for ${i.repository}`}>Revoke</Button>),
               },
             ]}
           />
