@@ -303,5 +303,7 @@ describe("analytics commands against the cache API Worker", () => {
     expect(findings.repository).toBe("acme/app");
     const insights = await cliJson("insights");
     expect(insights.repository).toBe("acme/app");
+    // tests takes --repo owner/name too with --slow, --flaky or --failing, as the skill says.
+    expect(await cliJson("tests", "--flaky")).toEqual([]);
   });
 });

@@ -123,9 +123,29 @@ const askedRepository = (repo: string) =>
     return yield* githubRepository(repo);
   });
 
-const printTestStats = (repo: string, kind: TestKind, limit: number, asJson: boolean) =>
+// owner/name, as --repo of the other CI report commands takes it.
+const REPOSITORY_NAME = /^[\w-]+\/[\w.-]+$/;
+
+// --repo with --slow, --flaky or --failing: owner/name, or a checkout whose GitHub origin names
+// the repository. A directory of that name wins, so `--repo app/ios` still reads a checkout.
+const statsRepository = (repoFlag: string) =>
   Effect.gen(function* () {
-    const repository = yield* askedRepository(repo);
+    const fileSystem = yield* FileSystem.FileSystem;
+    const isDirectory = yield* fileSystem.exists(repoFlag);
+    if (REPOSITORY_NAME.test(repoFlag) && !isDirectory) return repoFlag;
+    const checkout = yield* repoRoot(repoFlag).pipe(Effect.mapError(notACheckout));
+    return yield* askedRepository(checkout);
+  });
+
+const notACheckout = () =>
+  new TransportError({
+    message: "pass --repo owner/name (this directory is not a git checkout)",
+    unavailable: false,
+  });
+
+const printTestStats = (repoFlag: string, kind: TestKind, limit: number, asJson: boolean) =>
+  Effect.gen(function* () {
+    const repository = yield* statsRepository(repoFlag);
     const inCi = yield* githubActionsSet;
     if (!inCi && !repository) {
       const message = "this checkout has no GitHub origin";
@@ -336,7 +356,9 @@ const flags = {
     Flag.optional,
   ),
   repo: Flag.String("repo").pipe(
-    Flag.withDescription("Repository directory"),
+    Flag.withDescription(
+      "Repository directory; with --slow, --flaky or --failing also owner/name (default: .)",
+    ),
     Flag.withDefault("."),
   ),
   format: Flag.Literals("format", ["xcodebuild", "swift", "json", "markdown"]).pipe(
@@ -458,7 +480,6 @@ const selectTests = (repo: string, options: TestsFlags, format: Format) =>
 
 const runTests = (options: TestsFlags) =>
   Effect.gen(function* () {
-    const repo = yield* repoRoot(options.repo);
     const kinds = STAT_KINDS.filter((kind) => options[kind]);
     if (kinds.length > 1) {
       yield* Console.error("warmbuild: pass one of --slow, --flaky, --failing");
@@ -468,8 +489,9 @@ const runTests = (options: TestsFlags) =>
     const [kind] = kinds;
     if (kind) {
       const flagUrl = Option.getOrUndefined(options.url);
-      return yield* testStatsOf(repo, kind, options.limit, format === "json", flagUrl);
+      return yield* testStatsOf(options.repo, kind, options.limit, format === "json", flagUrl);
     }
+    const repo = yield* repoRoot(options.repo);
     yield* selectTests(repo, options, format);
   }).pipe(
     Effect.catchTags({
