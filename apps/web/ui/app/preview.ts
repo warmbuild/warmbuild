@@ -317,7 +317,11 @@ const client = {
           : { balanceCents: 10_000, entries: [{ id: 1, amountCents: 10_000, reason: "invite", inviteCode: "iosdevweekly", note: "", createdAt: NOW - 12 * DAY, expiresAt: null }] },
       ),
     redeemInviteLink: ({ params }: P) => answer(() => ({ code: "iosdevweekly", creditCents: 10_000, tenant: { ...tenant(params.tenantId), status: "approved" as const, inviteCode: "iosdevweekly" } })),
-    tenant: ({ params }: P) => answer(() => tenant(params.tenantId)),
+    // Like the API, an id that names no account is not found (try #/t/nope).
+    tenant: ({ params }: P) =>
+      params.tenantId === "nope"
+        ? Effect.fail({ _tag: "NotFound", message: "no such tenant" }).pipe(Effect.delay(350))
+        : answer(() => tenant(params.tenantId)),
     stats: () => answer(() => ({ available: true, days: empty ? [] : setup ? setupDays : days, timeSavedMs: empty || setup ? 0 : 41 * 3600_000 })),
     tokens: () => answer(() => tokens),
     createToken: ({ payload }: P & { payload: { name: string; canWrite: boolean; expiresInDays: number | null } }) =>
