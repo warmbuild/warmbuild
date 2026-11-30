@@ -14,6 +14,7 @@ import {
   Option,
   Path,
   Ref,
+  References,
   Terminal,
 } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
@@ -525,6 +526,16 @@ const cacheSettings = (flags: { readonly socket: string; readonly casPath: strin
 // The server exits the process once it has flushed (Server.ts); this only backs that up.
 const SERVER_EXIT_BACKSTOP = Duration.seconds(150);
 
+// `run` shares the terminal with the build: its server's routine lines (listening, flushing, the
+// counters) stay out of it, and the one cache line after the build says how it went. Warnings
+// still show, and --log-level debug or trace still shows everything.
+const quietServer = <A, E, R>(server: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const asked = yield* References.MinimumLogLevel;
+    const level = asked === "Info" ? "Warn" : asked;
+    return yield* Effect.provideService(server, References.MinimumLogLevel, level);
+  });
+
 // The build's last line: what the cache saved, priced with this machine's cold builds (this one
 // counts when it was cold). On stderr, so a formatter piped to xcodebuild's output keeps it.
 const printSavings = (storeDir: string, lookups: RunLookups, durationMs: number) =>
@@ -599,7 +610,8 @@ const runCommand = Command.make(
         url: flags.url,
         readOnly: !flags.write,
       };
-      yield* Effect.forkChild(serve(serverOptions, endBuild, Deferred.await(buildFinished)));
+      const server = serve(serverOptions, endBuild, Deferred.await(buildFinished));
+      yield* Effect.forkChild(quietServer(server));
       const ready = yield* waitForServer(flags.socket, RUN_SERVER_START_TIMEOUT);
       if (!ready) {
         yield* Console.error("warmbuild: cache server did not start; building without the cache");
