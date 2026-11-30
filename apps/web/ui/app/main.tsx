@@ -175,6 +175,7 @@ function TenantView({ me, tenantId, tab, rest }: { readonly me: Me; readonly ten
   const tenant = useLoad(() => call((c) => c.account.tenant({ params: { tenantId } })), [tenantId]);
   const summary = me.tenants.find((t) => t.id === tenantId);
   const role = me.isAdmin ? "admin" : (summary?.role ?? "member");
+  if (tenant.error?.tag === "NotFound") return <UnknownAccount me={me} />;
   if (tenant.error) return <Problem error={tenant.error} onRetry={tenant.reload} />;
   if (!tenant.data) return <SkeletonCard rows={3} label="Loading the account" />;
   const t = tenant.data;
@@ -199,6 +200,7 @@ function TenantView({ me, tenantId, tab, rest }: { readonly me: Me; readonly ten
           <b>Waiting for approval.</b> Until then the cache answers “not approved” and builds run without it. Nothing fails.
         </Callout>
       )}
+      {!t.installed && t.status !== "revoked" && <AppMissing login={t.login} installUrl={me.installUrl} />}
       {t.status === "revoked" && <Callout tone="error">This account’s access is revoked. Builds run without the cache.</Callout>}
       {t.overQuota && (
         <Callout tone="error">
@@ -223,6 +225,37 @@ function TenantView({ me, tenantId, tab, rest }: { readonly me: Me; readonly ten
         <Overview tenant={t} actionRef={me.actionRef} installUrl={me.installUrl} />
       )}
     </Stack>
+  );
+}
+
+// A link to an account that does not exist or that this user is not a member of. Retrying cannot
+// help, so the page offers the accounts the user has instead.
+function UnknownAccount({ me }: { readonly me: Me }) {
+  const first = me.tenants[0];
+  return (
+    <EmptyState
+      icon="inbox"
+      level={2}
+      title="No such account"
+      description="This link points to an account that does not exist or that you are not a member of. An admin of the account can invite you from its Team page."
+      action={first && <LinkButton variant="primary" href={`#/t/${first.id}`}>Open {first.login}</LinkButton>}
+    />
+  );
+}
+
+// The App was uninstalled from the account on GitHub. Without it Warmbuild cannot read the
+// account's repositories, so Set up CI, teammates' GitHub access and the cache fill stop working.
+function AppMissing({ login, installUrl }: { readonly login: string; readonly installUrl: string | null }) {
+  return (
+    <Callout tone="warning">
+      <Stack direction="row" gap={3} justify="between" align="center" wrap>
+        <span>
+          <b>The GitHub App is not installed on {login}.</b> Set up CI, teammates’ access through
+          GitHub and filling the cache need it.
+        </span>
+        {installUrl && <LinkButton size="sm" href={installUrl}><GitHubIcon />Install on GitHub</LinkButton>}
+      </Stack>
+    </Callout>
   );
 }
 
