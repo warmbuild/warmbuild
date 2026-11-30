@@ -46,10 +46,43 @@ const redirect = (location: string, cookies: Array<string> = []) => {
   return new Response(null, { status: 302, headers });
 };
 
-const page = (status: number, title: string, text: string, headers: Record<string, string> = {}) =>
+// The server's own pages (sign-in and invite-link failures) in the dashboard's colours: warm paper
+// in light, soot in dark, one near-black button. Inline, because the page's CSP allows no files.
+const PAGE_STYLE = [
+  ":root{color-scheme:light dark;--bg:#faf7f3;--surface:#fffdfa;--border:#e0d7cc;--text:#1c1714;",
+  "--muted:#5a4e44;--button:#1c1714;--on-button:#fff}",
+  "@media (prefers-color-scheme:dark){:root{--bg:#0b0908;--surface:#12100e;--border:#2f2924;",
+  "--text:#f5f1ec;--muted:#b3a99f;--button:#f5f1ec;--on-button:#0b0908}}",
+  "body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}",
+  "main{max-width:32rem;margin:12vh auto;padding:0 1rem}",
+  ".brand{color:var(--text);font-weight:600;text-decoration:none}",
+  ".card{margin-top:1.5rem;padding:1.5rem;background:var(--surface);border:1px solid var(--border);",
+  "border-radius:8px}",
+  "h1{margin:0 0 .5rem;font-size:1.25rem}p{margin:0;color:var(--muted)}",
+  ".button{display:inline-block;margin-top:1.25rem;padding:.5rem .875rem;border-radius:6px;",
+  "background:var(--button);color:var(--on-button);font-weight:500;text-decoration:none}",
+].join("");
+
+interface PageAction {
+  readonly href: string;
+  readonly label: string;
+}
+
+const SIGN_IN_AGAIN: PageAction = { href: "/auth/github/login", label: "Sign in again" };
+
+const page = (
+  status: number,
+  title: string,
+  text: string,
+  action?: PageAction,
+  headers: Record<string, string> = {},
+) =>
   new Response(
-    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title>` +
-      `<body style="font:16px system-ui;max-width:36rem;margin:4rem auto;padding:0 1rem"><h1>${title}</h1><p>${text}</p><p><a href="/">Warmbuild</a></p>`,
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">` +
+      `<title>${title}</title><style>${PAGE_STYLE}</style>` +
+      `<main><a class="brand" href="/">Warmbuild</a><div class="card"><h1>${title}</h1><p>${text}</p>` +
+      (action ? `<a class="button" href="${action.href}">${action.label}</a>` : "") +
+      `</div></main>`,
     {
       status,
       headers: {
@@ -94,7 +127,8 @@ export const inviteVisit = async (env: Env, request: Request, run: Run) => {
     return page(
       status === "unknown" ? 404 : 410,
       "This invite link can’t be used",
-      `The link ${why}. You can still sign up: install the GitHub App and your account is set up as usual. <a href="/auth/github/login?next=${encodeURIComponent(DASHBOARD)}">Sign up with GitHub</a>`,
+      `The link ${why}. You can still sign up: install the GitHub App and your account is set up as usual.`,
+      { href: `/auth/github/login?next=${encodeURIComponent(DASHBOARD)}`, label: "Sign up with GitHub" },
       { "cache-control": "no-store" },
     );
   }
@@ -167,7 +201,7 @@ export const finishLogin = async (env: Env, request: Request, run: Run) => {
   const code = url.searchParams.get("code");
   const state = await verifyState(env.SESSION_SECRET, url.searchParams.get("state") ?? "");
   if (!code || !state || state.nonce !== readCookie(request, STATE_COOKIE)) {
-    return page(400, "Sign-in expired", 'That sign-in link is no longer valid. <a href="/auth/github/login">Try again</a>.');
+    return page(400, "Sign-in expired", "That sign-in link is no longer valid.", SIGN_IN_AGAIN);
   }
   const secure = env.PUBLIC_URL.startsWith("https:");
   const invite = await verifyInvite(env.SESSION_SECRET, readCookie(request, INVITE_COOKIE));
@@ -196,7 +230,7 @@ export const finishLogin = async (env: Env, request: Request, run: Run) => {
       ...(redeemed ? [cookie(INVITE_COOKIE, "", { maxAge: 0, secure })] : []),
     ]);
   } catch {
-    return page(502, "Sign-in failed", 'GitHub did not complete the sign-in. <a href="/auth/github/login">Try again</a>.');
+    return page(502, "Sign-in failed", "GitHub did not complete the sign-in.", SIGN_IN_AGAIN);
   }
 };
 
