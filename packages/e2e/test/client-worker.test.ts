@@ -301,5 +301,7 @@ describe("analytics commands against the cache API Worker", () => {
     expect(why.changed.map((c: { field: string }) => c.field)).toEqual(["xcode", "sha"]);
     const findings = await cliJson("findings");
     expect(findings.repository).toBe("acme/app");
+    const insights = await cliJson("insights");
+    expect(insights.repository).toBe("acme/app");
   });
 });
