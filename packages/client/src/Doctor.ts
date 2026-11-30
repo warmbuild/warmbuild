@@ -25,7 +25,7 @@ import {
 } from "./ProjectInclude.ts";
 import { outputIfSucceeds } from "./run-command.ts";
 import { githubRepository } from "./selection/Git.ts";
-import { selftest } from "./Selftest.ts";
+import { type LaunchdPid, type ServerState, serverState } from "./server-state.ts";
 import { type Mark, type Notice, noticeLines, plainStyle, type Style } from "./terminal-output.ts";
 import { DEFAULT_URL } from "./service-urls.ts";
 import { environmentTransport, Transport } from "./Transport.ts";
@@ -48,7 +48,7 @@ export interface Check {
   readonly skipped?: boolean;
 }
 
-// A healthy server answers at once; a busy Mac still answers within this.
+// A healthy server answers at once; a server that takes longer runs on a busy Mac.
 const SELFTEST_TIMEOUT_MS = 5000;
 // git answers from local files.
 const GIT_TIMEOUT = "10 seconds";
@@ -130,6 +130,9 @@ export interface DoctorInput {
   readonly network: boolean;
   // Seams for tests.
   readonly answers?: (socket: string) => Effect.Effect<boolean>;
+  readonly launchdPid?: LaunchdPid;
+  // The server's state when the caller already knows it (`status`): not asked again.
+  readonly server?: ServerState;
   readonly xcode?: Effect.Effect<string | undefined>;
   readonly xcodeDerivedData?: Effect.Effect<string | undefined>;
   readonly latest?: Effect.Effect<string, unknown>;
@@ -240,21 +243,42 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 const NOT_ANSWERING_FIX =
   "warmbuild start   (in your repository; the log is ~/.warmbuild/warmbuild.log)";
 
+const NOT_RUNNING_DETAIL = "The cache server is not running: builds run without the cache.";
+const STARTING_FIX = "warmbuild wait   (returns once the cache serves builds)";
+
+const notServingCheck = (state: ServerState): Check =>
+  state.kind === "starting"
+    ? {
+        id: "server",
+        ok: false,
+        detail:
+          `The cache is starting (pid ${state.pid}): builds run without it until its server ` +
+          "answers.",
+        fix: STARTING_FIX,
+      }
+    : { id: "server", ok: false, detail: NOT_RUNNING_DETAIL, fix: NOT_ANSWERING_FIX };
+
+// A slow answer is the Mac's load, not a fault: builds still reach the server.
+const runningDetail = (state: ServerState & { readonly pid: number }) =>
+  state.kind === "slow"
+    ? `The cache server runs (pid ${state.pid}), version ${VERSION}, but took over ` +
+      `${SELFTEST_TIMEOUT_MS / 1000} s to answer: this Mac is busy. Builds still use it.`
+    : `The cache server runs (pid ${state.pid}), version ${VERSION}.`;
+
+const serverStateOf = (input: DoctorInput) =>
+  input.server
+    ? Effect.succeed(input.server)
+    : serverState(input.paths, {
+        timeoutMs: SELFTEST_TIMEOUT_MS,
+        ...(input.answers ? { answers: input.answers } : {}),
+        ...(input.launchdPid ? { launchdPid: input.launchdPid } : {}),
+      });
+
 const serverCheck = (input: DoctorInput) =>
   Effect.gen(function* () {
     const { paths } = input;
-    const pid = yield* runningPid(paths);
-    const answers =
-      input.answers ?? ((socket: string) => Effect.scoped(selftest(socket, SELFTEST_TIMEOUT_MS)));
-    const enabled = yield* xcconfigEnabled(paths);
-    const serving = pid !== undefined && enabled && (yield* answers(paths.socket));
-    if (!serving) {
-      const detail =
-        pid === undefined
-          ? "The cache server is not running: builds run without the cache."
-          : "The cache server runs but does not answer.";
-      return { id: "server", ok: false, detail, fix: NOT_ANSWERING_FIX } satisfies Check;
-    }
+    const state = yield* serverStateOf(input);
+    if (state.kind === "off" || state.kind === "starting") return notServingCheck(state);
     if ((yield* readRunningHash(paths)) !== (yield* programHash(paths))) {
       return {
         id: "server",
@@ -263,8 +287,7 @@ const serverCheck = (input: DoctorInput) =>
         fix: "warmbuild start   (or wait: it restarts on the new version between builds)",
       } satisfies Check;
     }
-    const detail = `The cache server runs (pid ${pid}), version ${VERSION}.`;
-    return { id: "server", ok: true, detail } satisfies Check;
+    return { id: "server", ok: true, detail: runningDetail(state) } satisfies Check;
   });
 
 const latestRelease = Effect.flatMap(releases, latestVersion);

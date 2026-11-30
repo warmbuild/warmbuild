@@ -55,7 +55,7 @@ projects, the last build of all worktrees together and each worktree's own last 
 | Field | |
 | --- | --- |
 | `schemaVersion`, `generatedAt` | `1`; when the report was made (ms) |
-| `running`, `pid` | the server answers and the xcconfig points at it; the daemon's pid or `null` |
+| `running`, `server`, `pid` | the xcconfig points at the daemon's server; `server` is `answers`, `slow` (running but slow to answer on a busy Mac, still on), `starting` or `off`; the daemon's pid or `null` |
 | `version`, `xcconfig` | the CLI version; the xcconfig's path |
 | `mode` | `read-only` or `read-write` |
 | `account`, `tokenExpiresAt` | signed-in account, or `null` |

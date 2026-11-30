@@ -64,6 +64,7 @@ const report: StatusReport = {
   schemaVersion: STATUS_SCHEMA_VERSION,
   generatedAt: NOW,
   running: true,
+  server: "answers",
   pid: 4242,
   version: "1.13.0",
   mode: "read-only",
@@ -153,6 +154,7 @@ describe("status --json", () => {
     const off: StatusReport = {
       ...report,
       running: false,
+      server: "off",
       pid: null,
       diagnosis: {
         id: "server",
@@ -169,6 +171,17 @@ describe("status --json", () => {
       "      (in your repository)",
       "    (warmbuild doctor runs every check)",
     ]);
+  });
+
+  it("names a slow server as running, and a starting one with its pid", () => {
+    const slow = formatStatus({ ...report, server: "slow" }, "/Users/you");
+    expect(slow[0]).toBe(
+      "● Warmbuild 1.13.0: on (read-only), pid 4242, slow to answer (this Mac is busy)",
+    );
+    const starting: StatusReport = { ...report, running: false, server: "starting" };
+    expect(formatStatus(starting, "/Users/you")[0]).toBe(
+      "○ Warmbuild: off, starting (pid 4242); builds run without the cache until it serves",
+    );
   });
 
   it("shows the local tier's cap, the free disk space and a warning when the disk is low", () => {
@@ -222,6 +235,47 @@ describe("status --json", () => {
       expect(status).toMatchObject({ running: false, pid: null, account: null, lastBuild: null });
     }).pipe(Effect.provide(devHome().layer)),
   );
+});
+
+describe("status on a busy Mac", () => {
+  // A live daemon that pointed builds at its socket, whose server does not answer in time.
+  const busyHome = () => {
+    const dev = devHome();
+    writeFileSync(dev.paths.pid, String(process.pid));
+    writeFileSync(dev.paths.socket, "");
+    return dev;
+  };
+  const noAnswer = () => Effect.succeed(false);
+
+  it.live("reports a server that is slow to answer as running, with exit 0", () => {
+    const dev = busyHome();
+    return Effect.gen(function* () {
+      yield* writeXcconfig(dev.paths, true);
+      const { out, console } = capture();
+      const options = { json: true, answers: noAnswer, diagnose: () => Effect.succeed([]) };
+      const code = yield* devStatus(options).pipe(Effect.provideService(Console.Console, console));
+      expect(code).toBe(EXIT_OK);
+      const status = Schema.decodeUnknownSync(StatusReport)(JSON.parse(out.join("\n")));
+      expect(status).toMatchObject({ running: true, server: "slow", pid: process.pid });
+    }).pipe(Effect.provide(dev.layer));
+  });
+
+  it.live("takes the pid from launchd while the daemon boots", () => {
+    const dev = devHome();
+    return Effect.gen(function* () {
+      const { out, console } = capture();
+      const options = {
+        json: true,
+        answers: noAnswer,
+        launchdPid: () => Effect.succeed<number | undefined>(process.pid),
+        diagnose: () => Effect.succeed([]),
+      };
+      const code = yield* devStatus(options).pipe(Effect.provideService(Console.Console, console));
+      expect(code).toBe(EXIT_ERROR);
+      const status = Schema.decodeUnknownSync(StatusReport)(JSON.parse(out.join("\n")));
+      expect(status).toMatchObject({ running: false, server: "starting", pid: process.pid });
+    }).pipe(Effect.provide(dev.layer));
+  });
 });
 
 describe("wait", () => {
