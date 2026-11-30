@@ -9,6 +9,7 @@ import {
   profileFor,
   profileNotices,
   setsXcconfig,
+  startupFilesFor,
 } from "../src/shell-profile.ts";
 import { noticesLines, plainStyle } from "../src/terminal-output.ts";
 import { shouldTell } from "../src/xcode-restart.ts";
@@ -63,6 +64,42 @@ describe("the shell profile line", () => {
       ).toHaveLength(1);
     }).pipe(inHome(home));
   });
+
+  it("reads zsh's ~/.zshenv and ~/.zprofile too, and only the profile for bash", () => {
+    expect(startupFilesFor("/bin/zsh", "/Users/dev")).toEqual([
+      "/Users/dev/.zshenv",
+      "/Users/dev/.zprofile",
+      "/Users/dev/.zshrc",
+    ]);
+    expect(startupFilesFor("/bin/bash", "/Users/dev")).toEqual(["/Users/dev/.bash_profile"]);
+  });
+
+  it("counts an indented assignment inside an if block", () => {
+    const block =
+      'if [ -d "$HOME/.warmbuild" ]; then\n' +
+      '  export XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"\nfi\n';
+    expect(setsXcconfig(block)).toBe(true);
+  });
+
+  it.effect.each([".zshenv", ".zprofile"])(
+    "neither asks nor adds a line when %s already sets the variable",
+    (file) => {
+      const home = mkdtempSync(join(tmpdir(), "wb-profile-"));
+      const block =
+        'if [ -d "$HOME/.warmbuild" ]; then\n' +
+        '  export XCODE_XCCONFIG_FILE="$HOME/.warmbuild/warmbuild.xcconfig"\nfi\n';
+      writeFileSync(join(home, file), block);
+      return Effect.gen(function* () {
+        const questions: Array<string> = [];
+        const outcome = yield* ensureXcconfigInProfile(XCCONFIG, "add", answering(true, questions));
+        expect(outcome).toEqual({ kind: "present", profile: `~/${file}` });
+        const asked = yield* ensureXcconfigInProfile(XCCONFIG, "ask", answering(true, questions));
+        expect(asked.kind).toBe("present");
+        expect(questions).toEqual([]);
+        expect(existsSync(join(home, ".zshrc"))).toBe(false);
+      }).pipe(inHome(home));
+    },
+  );
 
   it.effect("edits nothing when declined, when only printing, or without a terminal", () =>
     Effect.gen(function* () {
