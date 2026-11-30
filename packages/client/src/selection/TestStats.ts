@@ -7,15 +7,15 @@ const seconds = (ms: number) => {
 
 const HEADS: Record<TestKind, string> = {
   slow: "slowest tests (median of the jobs that recorded them)",
-  flaky: "flaky tests (failed, then passed on a retry)",
+  flaky: "flaky tests (passed on a retry, or failed in some jobs and passed in others)",
   failing: "failing tests (failed every run of a job)",
 };
 
 // In how many jobs the test was slow, flaky or failing.
 const jobsText = (kind: TestKind, test: TestStat) => {
   if (kind === "slow") return `${test.jobs} job${test.jobs === 1 ? "" : "s"}`;
-  const matching = kind === "flaky" ? test.flakyJobs : test.failedJobs;
-  return `${matching} of ${test.jobs} jobs`;
+  if (kind === "failing") return `failed in ${test.failedJobs} of ${test.jobs} jobs`;
+  return `retried in ${test.flakyJobs}, failed in ${test.failedJobs} of ${test.jobs} jobs`;
 };
 
 const lastText = (test: TestStat) => {

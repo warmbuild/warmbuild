@@ -64,7 +64,7 @@ export const WhyCacheMiss = readOnly(
 export const Tests = readOnly(
   Tool.make("tests", {
     description:
-      "Tests over a repository's recent CI jobs: slow (by median duration), flaky (failed, then passed on a retry) or failing (failed every run). Reports keep only each run's slowest, failed and flaky tests, so `jobs` counts the jobs where the test was one of those.",
+      "Tests over a repository's recent CI jobs: slow (by median duration), flaky (passed on a retry in a job, or failed in some jobs and passed in others, as build_insights counts them) or failing (failed every run of at least one job; a test can be both flaky and failing). Each test has `jobs`, `flakyJobs` (passed on a retry) and `failedJobs` (failed every run). Reports keep only each run's slowest, failed and flaky tests, so `jobs` counts the jobs where the test was one of those.",
     parameters: Schema.Struct({
       repository: Repository,
       kind: Schema.Literals(TestKinds),

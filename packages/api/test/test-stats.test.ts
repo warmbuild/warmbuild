@@ -32,4 +32,13 @@ describe("test stats", () => {
       expect.objectContaining({ id: "A/Broken/testC()", failedJobs: 2, runs: 2, failures: 2, lastResult: "Failed", lastAt: 2, lastPr: null }),
     ]);
   });
+
+  it("calls a test flaky when it failed in some jobs and passed in others, as the dashboard does", () => {
+    const mixed = [...rows, job(4, 13, [c("A/Broken/testC()", 5)])];
+    expect(testStats(mixed, "flaky", 10).map((t) => [t.id, t.flakyJobs, t.failedJobs, t.jobs])).toEqual([
+      ["A/Broken/testC()", 0, 2, 3],
+      ["A/Flaky/testB()", 1, 0, 1],
+    ]);
+    expect(testStats(mixed, "failing", 10).map((t) => t.id)).toEqual(["A/Broken/testC()"]);
+  });
 });

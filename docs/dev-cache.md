@@ -519,7 +519,7 @@ account's repositories only). The repository defaults to this checkout's GitHub 
 | `warmbuild builds [--branch main] [--limit 20]` | recent CI jobs: duration, cache hits, misses and rate, test results |
 | `warmbuild report [--job <id>]` | one job (default: the newest): time per category, targets by compile time with cache hits and misses, slowest tasks and tests |
 | `warmbuild findings` | the dashboard's findings, with the estimated time per job |
-| `warmbuild tests --slow\|--flaky\|--failing [--limit 20]` | the slowest tests (median and max), tests that failed and then passed on a retry, or tests that failed every run of a job, over the last 60 jobs |
+| `warmbuild tests --slow\|--flaky\|--failing [--limit 20]` | the slowest tests (median and max), tests that passed on a retry or failed in some jobs and passed in others (as the dashboard counts flaky tests), or tests that failed every run of a job, over the last 60 jobs |
 | `warmbuild why-miss <target> [--jobs 10]` | the target's hits and misses in recent jobs, and which of Xcode, runner, ref, event and commit differ from the last job where it had no misses |
 | `warmbuild insights [--local] [--commits 300]` | the modules that recompile most (misses, pull requests, minutes, what recompiles with them) and the parts of a big module that could move into a package, with the share of pull requests (or, with `--local`, commits of this checkout) each would spare and the time it saves |
 
