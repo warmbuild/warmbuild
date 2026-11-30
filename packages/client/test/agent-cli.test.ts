@@ -184,6 +184,13 @@ describe("status --json", () => {
     );
   });
 
+  it("points at doctor when no build has reached the cache yet", () => {
+    const lines = formatStatus({ ...report, lastBuild: null }, "/Users/you");
+    const at = lines.indexOf("  Last build   none seen yet");
+    expect(at).toBeGreaterThan(0);
+    expect(lines[at + 1]).toContain("warmbuild doctor checks that Xcode and xcodebuild reach");
+  });
+
   it("shows the local tier's cap, the free disk space and a warning when the disk is low", () => {
     const GIB = 1024 ** 3;
     const swept: StatusReport = {

@@ -17,7 +17,7 @@ const ToldSchema = Schema.Struct({ pid: Schema.Number });
 const toldPath = (paths: DevPaths) => join(paths.home, "xcode-restart-told.json");
 
 // The pid of the running Xcode app, if any.
-const runningXcode = Effect.gen(function* () {
+export const runningXcode = Effect.gen(function* () {
   const output = yield* outputIfSucceeds("pgrep", ["-x", "Xcode"], { timeout: PGREP_TIMEOUT });
   const pid = Number(output?.trim().split("\n")[0]);
   return Number.isInteger(pid) && pid > 0 ? pid : undefined;
@@ -34,6 +34,20 @@ export const shouldTell = (
   hasVariable: boolean | undefined,
   toldPid: number | undefined,
 ) => pid !== undefined && hasVariable !== true && toldPid !== pid;
+
+export interface XcodeApp {
+  readonly pid: number;
+  // Undefined when ps could not tell.
+  readonly hasVariable: boolean | undefined;
+}
+
+// The running Xcode app and whether it has XCODE_XCCONFIG_FILE; undefined when it is closed.
+export const xcodeApp = Effect.gen(function* () {
+  const pid = yield* runningXcode;
+  if (pid === undefined) return undefined;
+  const app: XcodeApp = { pid, hasVariable: yield* xcconfigEnvOf(pid) };
+  return app;
+});
 
 // The line to print, at most once per running Xcode; undefined when there is nothing to say.
 export const xcodeRestartLine = Effect.fn("xcodeRestartLine")(function* (paths: DevPaths) {

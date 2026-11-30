@@ -435,6 +435,7 @@ and GitHub, `--json` for scripts:
 | The server is not running, or runs an older version than the one installed | `warmbuild start` |
 | The cache is starting | `warmbuild wait` |
 | A newer release is out | `warmbuild update` |
+| launchd gives apps no `XCODE_XCCONFIG_FILE` (the daemon sets it again every minute), or the open Xcode was started before it | `warmbuild start`, or quit and reopen Xcode |
 | Not signed in, or the token expired | `warmbuild login` |
 | Requests to Warmbuild failed in the last build (account not approved, offline; `status` counts them by reason) | read `~/.warmbuild/warmbuild.log` |
 | A recent `xcodebuild` did not use the xcconfig (no `XCODE_XCCONFIG_FILE`, no include, no cache traffic), or this shell and project have neither | `warmbuild start --add-include`, or export `XCODE_XCCONFIG_FILE` |

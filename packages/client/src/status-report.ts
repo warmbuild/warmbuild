@@ -238,9 +238,15 @@ const failedPart = (last: LastBuild) => {
 const WHY_MISS_HINT =
   "why a target missed: warmbuild why-miss <target> compares it with the CI jobs that built it";
 
+const NO_BUILD_HINT =
+  "built since warmbuild start? warmbuild doctor checks that Xcode and xcodebuild reach the cache";
+
 const lastBuildFields = ({ report, style }: Context): ReadonlyArray<Field> => {
   const last = report.lastBuild;
-  if (!last) return [{ label: "Last build", value: "none seen yet" }];
+  if (!last) {
+    // A build only counts once it asks the server: one that never reached it is not seen at all.
+    return [{ label: "Last build", value: ["none seen yet", style.dim(NO_BUILD_HINT)] }];
+  }
   const counts =
     `hits ${last.hits} (${last.remoteHits} from Warmbuild, ${last.localHits} local), misses ` +
     `${last.misses}, hit rate ${percentOf(last.hitRate)}`;

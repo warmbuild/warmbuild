@@ -26,12 +26,14 @@ import {
 import { outputIfSucceeds } from "./run-command.ts";
 import { githubRepository } from "./selection/Git.ts";
 import { type LaunchdPid, type ServerState, serverState } from "./server-state.ts";
+import { launchdXcconfig } from "./launchd-environment.ts";
 import { type Mark, type Notice, noticeLines, plainStyle, type Style } from "./terminal-output.ts";
 import { DEFAULT_URL } from "./service-urls.ts";
 import { environmentTransport, Transport } from "./Transport.ts";
 import { compareVersions, latestVersion, releases } from "./Update.ts";
 import { VERSION } from "./Version.ts";
 import { projectsOf, repoOf } from "./Worktrees.ts";
+import { type XcodeApp, xcodeApp } from "./xcode-restart.ts";
 
 // Why a build's hit rate is low, one check per known cause, each with the exact fix. `warmbuild
 // doctor` prints them all; `warmbuild status` prints the first failing one when the last build hit
@@ -133,6 +135,9 @@ export interface DoctorInput {
   readonly launchdPid?: LaunchdPid;
   // The server's state when the caller already knows it (`status`): not asked again.
   readonly server?: ServerState;
+  // What launchd gives apps, and the running Xcode app (macOS only without these seams).
+  readonly launchdXcconfig?: Effect.Effect<string | undefined>;
+  readonly xcodeApp?: Effect.Effect<XcodeApp | undefined>;
   readonly xcode?: Effect.Effect<string | undefined>;
   readonly xcodeDerivedData?: Effect.Effect<string | undefined>;
   readonly latest?: Effect.Effect<string, unknown>;
@@ -289,6 +294,46 @@ const serverCheck = (input: DoctorInput) =>
     }
     return { id: "server", ok: true, detail: runningDetail(state) } satisfies Check;
   });
+
+// Builds in the Xcode app use the cache: launchd gives apps XCODE_XCCONFIG_FILE, and an open
+// Xcode has it. Only on a Mac, where the Xcode app runs.
+const xcodeAppChecks = (input: DoctorInput) =>
+  Effect.gen(function* () {
+    const seams = input.launchdXcconfig !== undefined && input.xcodeApp !== undefined;
+    if (process.platform !== "darwin" && !seams) return [];
+    if (!(yield* xcconfigEnabled(input.paths))) return [];
+    const given = yield* input.launchdXcconfig ?? launchdXcconfig;
+    if (given !== input.paths.xcconfig) return [launchdMissingCheck(given)];
+    const app = yield* input.xcodeApp ?? xcodeApp;
+    if (app !== undefined && app.hasVariable === false) return [xcodeWithoutVariableCheck(app)];
+    return [{ id: "xcode-app", ok: true, detail: xcodeAppDetail(app) } satisfies Check];
+  });
+
+const xcodeAppDetail = (app: XcodeApp | undefined) =>
+  app === undefined
+    ? "launchd gives the Xcode app the Warmbuild xcconfig when it opens."
+    : `The open Xcode (pid ${app.pid}) builds with the Warmbuild xcconfig.`;
+
+const launchdMissingCheck = (given: string | undefined): Check => ({
+  id: "xcode-app",
+  ok: false,
+  detail:
+    given === undefined
+      ? "launchd gives apps no XCODE_XCCONFIG_FILE: builds in the Xcode app run without the " +
+        "cache."
+      : `launchd gives apps XCODE_XCCONFIG_FILE=${given}, not the Warmbuild xcconfig: builds in ` +
+        "the Xcode app run without the cache.",
+  fix: "warmbuild start   (then quit and reopen Xcode)",
+});
+
+const xcodeWithoutVariableCheck = (app: XcodeApp): Check => ({
+  id: "xcode-app",
+  ok: false,
+  detail:
+    `The open Xcode (pid ${app.pid}) has no XCODE_XCCONFIG_FILE: it was opened before ` +
+    "Warmbuild started, and its builds run without the cache.",
+  fix: "Quit and reopen Xcode.",
+});
 
 const latestRelease = Effect.flatMap(releases, latestVersion);
 
@@ -720,6 +765,7 @@ export const diagnose = Effect.fn("diagnose")(function* (input: DoctorInput) {
   const around = yield* progress.step("Looking at this checkout…", surroundingsOf(input, now));
   const linked = yield* checked("Checking the linked worktrees…", linkedChecks(around));
   const xcconfig = yield* known([xcconfigCheck(around)]);
+  const xcodeAppFound = yield* checked("Checking the Xcode app…", xcodeAppChecks(input));
   const derivedData = yield* checked(
     "Checking DerivedData…",
     Effect.map(derivedDataCheck(input, around), one),
@@ -734,6 +780,7 @@ export const diagnose = Effect.fn("diagnose")(function* (input: DoctorInput) {
     ...requests,
     ...linked,
     ...xcconfig,
+    ...xcodeAppFound,
     ...derivedData,
     ...ci,
   ];
