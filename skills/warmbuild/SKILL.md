@@ -105,7 +105,7 @@ repository defaults to the checkout's GitHub origin; `--repo owner/name` overrid
 | `warmbuild report [--job <id>]` | one job (default newest): time per category, targets by compile time with cache hits and misses, slowest tasks and tests |
 | `warmbuild findings` | the dashboard's findings with estimated time per job |
 | `warmbuild insights [--local]` | which module recompiles most and pulls others with it, and which of its parts could move into a package (share of pull requests spared, time saved) |
-| `warmbuild tests --slow\|--flaky\|--failing [--limit <n>]` | the slowest tests, tests that passed only on a retry, or tests that failed every run, over recent CI jobs |
+| `warmbuild tests --slow\|--flaky\|--failing [--limit <n>]` | the slowest tests, tests that passed on a retry or failed in some jobs and passed in others, or tests that failed every run of a job, over recent CI jobs |
 | `warmbuild why-miss <target> [--jobs <n>]` | a target's hits and misses across recent jobs, and which of Xcode, runner, ref, event and commit differ from the last job without misses; it cannot see inside cache keys |
 
 No shell? Use the MCP server: the same CI report data, read-only, as the tools `list_repositories`,

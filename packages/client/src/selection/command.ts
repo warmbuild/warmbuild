@@ -241,10 +241,14 @@ const SCHEME_FILE = /(^|\/)project\.yml$|\.xcscheme$|\.pbxproj$|\.xctestplan$/;
 
 // The scheme's test targets, and every test target the project declares.
 const schemeOf = (repo: string, head: Tree, scheme: string | undefined) =>
-  withCheckoutFiles(repo, head.paths.filter((path) => SCHEME_FILE.test(path)), (read) => ({
-    scheme: schemeTargets(head.paths, read, scheme),
-    project: scheme ? schemeTargets(head.paths, read).targets : null,
-  }));
+  withCheckoutFiles(
+    repo,
+    head.paths.filter((path) => SCHEME_FILE.test(path)),
+    (read) => ({
+      scheme: schemeTargets(head.paths, read, scheme),
+      project: scheme ? schemeTargets(head.paths, read).targets : null,
+    }),
+  );
 
 interface Outputs {
   readonly out: Option.Option<string>;
@@ -370,7 +374,8 @@ const flags = {
   ),
   flaky: Flag.Boolean("flaky").pipe(
     Flag.withDescription(
-      "Instead: tests that failed and then passed on a retry in recent CI jobs",
+      "Instead: tests that passed on a retry, or failed in some recent CI jobs and passed in " +
+        "others",
     ),
     Flag.withDefault(false),
   ),
