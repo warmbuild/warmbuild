@@ -117,8 +117,14 @@ const stats = Flag.String("stats").pipe(
   Flag.withDescription("Write counters to this JSON file"),
   Flag.optional,
 );
-const pidFile = Flag.String("pid").pipe(Flag.withDefault(join(ciHome, "warmbuild.pid")));
-const log = Flag.String("log").pipe(Flag.withDefault(join(ciHome, "warmbuild.log")));
+const pidFile = Flag.String("pid").pipe(
+  Flag.withDescription("The supervisor's pid file; stop --pid reads it"),
+  Flag.withDefault(join(ciHome, "warmbuild.pid")),
+);
+const log = Flag.String("log").pipe(
+  Flag.withDescription("Append the server's log to this file"),
+  Flag.withDefault(join(ciHome, "warmbuild.log")),
+);
 const slots = Flag.String("slots").pipe(
   Flag.withDescription(
     `Also listen on <dir>/0.sock … ${SLOTS - 1}.sock and count each one's lookups (a developer's ` +
@@ -143,8 +149,14 @@ const maxSize = Flag.String("max-size").pipe(
   ),
   Flag.optional,
 );
-const casPath = Flag.String("cas-path").pipe(Flag.withDefault(join(ciHome, "cas")));
-const workspace = Flag.String("workspace").pipe(Flag.withDefault(process.cwd()));
+const casPath = Flag.String("cas-path").pipe(
+  Flag.withDescription("Xcode's local CAS (COMPILATION_CACHE_CAS_PATH)"),
+  Flag.withDefault(join(ciHome, "cas")),
+);
+const workspace = Flag.String("workspace").pipe(
+  Flag.withDescription("The checkout (default: the current directory)"),
+  Flag.withDefault(process.cwd()),
+);
 const json = Flag.Boolean("json").pipe(Flag.withDefault(false), Flag.withDescription("Print JSON"));
 const quiet = Flag.Boolean("quiet").pipe(
   Flag.withDefault(false),
@@ -273,8 +285,13 @@ const daemonCommand = Command.make("daemon", { url, write }, (flags) =>
 const selftestCommand = Command.make("selftest", { socket }, (flags) =>
   Effect.gen(function* () {
     if (yield* selftest(flags.socket)) return yield* Console.log("ok");
+    yield* Console.error(`warmbuild: no cache server answers on ${flags.socket}`);
     yield* setExitCode(EXIT_ERROR);
   }),
+).pipe(
+  Command.withDescription(
+    "Ask the cache server on --socket for one lookup: print ok and exit 0 when it answers, else 1",
+  ),
 );
 
 // ---- start and stop
@@ -459,6 +476,7 @@ const flagsCommand = Command.make(
     casPath,
     workspace,
     link: Flag.Boolean("link").pipe(
+      Flag.withDefault(false),
       Flag.withDescription(`Link ${SOURCE_ROOT} to the workspace and map it there`),
     ),
   },
@@ -550,7 +568,10 @@ const runCommand = Command.make(
     url,
     casPath,
     write,
-    command: Argument.String("command").pipe(Argument.variadic()),
+    command: Argument.String("command").pipe(
+      Argument.withDescription("The build to run, after --: xcodebuild and its arguments"),
+      Argument.variadic(),
+    ),
   },
   (flags) =>
     Effect.gen(function* () {
@@ -855,7 +876,10 @@ const updateCommand = Command.make("update", {}, () =>
   ),
 );
 
-const directoryArgument = Argument.String("dir").pipe(Argument.withDefault("."));
+const directoryArgument = Argument.String("dir").pipe(
+  Argument.withDescription("A directory in the repository (default: the current one)"),
+  Argument.withDefault("."),
+);
 
 const initCommand = Command.make("init", { dir: directoryArgument }, (flags) =>
   Effect.gen(function* () {
