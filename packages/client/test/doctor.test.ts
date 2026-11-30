@@ -37,6 +37,7 @@ import { INCLUDE_LINE } from "../src/ProjectInclude.ts";
 import { noticesLines, plainStyle } from "../src/terminal-output.ts";
 import { compareVersions, readUpdateState, update, updateDue } from "../src/Update.ts";
 import { VERSION } from "../src/Version.ts";
+import type { XcodeApp } from "../src/xcode-restart.ts";
 
 const temp = () => realpathSync(mkdtempSync(join(tmpdir(), "wb-doctor-")));
 const git = (cwd: string, ...args: Array<string>) =>
@@ -152,6 +153,38 @@ describe("doctor", () => {
         detail: expect.stringContaining("is starting"),
         fix: expect.stringContaining("warmbuild wait"),
       });
+    }).pipe(Effect.provide(services)),
+  );
+
+  it.live("checks that the Xcode app gets the xcconfig from launchd, and has it when open", () =>
+    Effect.gen(function* () {
+      const paths = devPaths(temp());
+      yield* writeXcconfig(paths, true);
+      const run = (launchd: string | undefined, xcode?: XcodeApp) =>
+        diagnose({
+          paths,
+          cwd: app(),
+          network: false,
+          answers: () => Effect.succeed(true),
+          xcodeDerivedData: Effect.succeed(undefined),
+          launchdXcconfig: Effect.succeed(launchd),
+          xcodeApp: Effect.succeed(xcode),
+        }).pipe(Effect.map((checks) => byId(checks, "xcode-app")));
+      expect(yield* run(undefined)).toMatchObject({
+        ok: false,
+        detail: expect.stringContaining("launchd gives apps no XCODE_XCCONFIG_FILE"),
+        fix: expect.stringContaining("warmbuild start"),
+      });
+      expect(yield* run("/elsewhere.xcconfig")).toMatchObject({ ok: false });
+      expect(yield* run(paths.xcconfig, { pid: 77, hasVariable: false })).toMatchObject({
+        ok: false,
+        detail: expect.stringContaining("opened before Warmbuild started"),
+        fix: "Quit and reopen Xcode.",
+      });
+      expect(yield* run(paths.xcconfig, { pid: 77, hasVariable: true })).toMatchObject({
+        ok: true,
+      });
+      expect(yield* run(paths.xcconfig)).toMatchObject({ ok: true });
     }).pipe(Effect.provide(services)),
   );
 

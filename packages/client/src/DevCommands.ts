@@ -109,6 +109,7 @@ import {
   xcconfigExport,
 } from "./shell-profile.ts";
 import { xcodeRestartLine } from "./xcode-restart.ts";
+import { keepXcconfigInLaunchd, launchdOutcomeLine } from "./launchd-environment.ts";
 import { selftest } from "./Selftest.ts";
 import { type LaunchdPid, pidOf, serves, type ServerState, serverState } from "./server-state.ts";
 import {
@@ -411,6 +412,19 @@ const tick = (state: DaemonState) =>
     Effect.catchCause((cause) => Console.error(`warmbuild: ${messageOf(Cause.squash(cause))}`)),
   );
 
+// How often the daemon makes sure launchd gives apps XCODE_XCCONFIG_FILE: an app opened within
+// this long after a failed `launchctl setenv` builds without the cache.
+const LAUNCHD_CHECK = "1 minute";
+
+// launchctl setenv does not survive a reboot; the LaunchAgent's daemon sets it at every login, and
+// again whenever it is missing. In a fiber of its own: launchctl can take long on a busy Mac.
+const keepLaunchdEnvironment = (paths: DevPaths) =>
+  Effect.gen(function* () {
+    const outcome = yield* keepXcconfigInLaunchd(paths.xcconfig);
+    const line = launchdOutcomeLine(outcome, paths.xcconfig);
+    if (line !== undefined) yield* Console.log(line);
+  });
+
 // How often the daemon's disk fiber looks whether a measurement is due.
 const DISK_CHECK = "1 minute";
 
@@ -476,8 +490,6 @@ const prepareDaemon = (paths: DevPaths) =>
     yield* removeIfPresent(paths.linked);
     const bundle = yield* programHash(paths);
     yield* writeRunningHash(paths, bundle);
-    // launchctl setenv does not survive a reboot; the LaunchAgent sets it again at every login.
-    if (isMac) yield* launchctl(["setenv", "XCODE_XCCONFIG_FILE", paths.xcconfig]);
     yield* removeIfPresent(paths.worktreeBuilds);
     return bundle;
   });
@@ -545,6 +557,13 @@ export const runDaemon = Effect.fn("runDaemon")(function* (options: DaemonOption
       yield* Effect.forkScoped(Effect.interruptible(loop));
       const diskLoop = Effect.repeat(measureDiskWhenDue(state), Schedule.spaced(DISK_CHECK));
       yield* Effect.forkScoped(Effect.interruptible(diskLoop));
+      if (isMac) {
+        const launchdLoop = Effect.repeat(
+          keepLaunchdEnvironment(paths),
+          Schedule.spaced(LAUNCHD_CHECK),
+        );
+        yield* Effect.forkScoped(Effect.interruptible(launchdLoop));
+      }
       const { maxSize } = yield* readConfig(paths);
       return yield* supervise(serveArgs(paths, url, options.write, maxSize));
     }),
