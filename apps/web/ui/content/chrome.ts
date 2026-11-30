@@ -56,7 +56,7 @@ export const landingBar = () =>
   `<nav class="bar-links" aria-label="Site">${barLinksHtml()}</nav>` +
   `<div class="bar-side">` +
   `<div class="nav-session" data-session><a class="bar-signin" href="/auth/github/login">Sign in</a></div>` +
-  `<a class="btn-light" href="/app/" data-cta>Get started</a>` +
+  `<a class="btn-light" href="/app/" data-cta data-signed-out-only>Get started</a>` +
   `<details class="bar-more"><summary aria-label="Menu"><i></i><i></i></summary>` +
   `<nav class="bar-sheet" aria-label="Site">${barLinksHtml()}` +
   `<a href="/auth/github/login">Sign in</a></nav></details>` +

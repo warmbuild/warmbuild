@@ -175,6 +175,10 @@ if (/(?:^|;\s*)wb_signed_in=1/.test(document.cookie)) {
           `<details class="menu"><summary aria-label="Account menu for ${login}">${avatar}</summary><div class="menu-pop">` +
           `<div class="menu-head">Signed in as ${login}</div><a href="/app/">Dashboard</a><a href="/docs/">Docs</a><a href="/auth/logout">Sign out</a></div></details>`;
       }
+      // The bar's session slot already shows "Dashboard", so its own call to action would repeat it.
+      for (const element of $$<HTMLElement>("[data-signed-out-only]")) {
+        element.remove();
+      }
       for (const a of $$<HTMLAnchorElement>("[data-cta]")) {
         a.href = "/app/";
         // Same label either way: the header already shows "Pending approval", and a longer label here
