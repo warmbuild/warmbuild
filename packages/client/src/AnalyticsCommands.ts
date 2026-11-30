@@ -173,7 +173,9 @@ export const findingsCommand = Command.make("findings", { repo: repoFlag, json, 
 export const whyMissCommand = Command.make(
   "why-miss",
   {
-    target: Argument.String("target"),
+    target: Argument.String("target").pipe(
+      Argument.withDescription("A build target as warmbuild report lists it"),
+    ),
     repo: repoFlag,
     jobs: Flag.Int("jobs").pipe(
       Flag.withDescription("How many recent jobs to compare"),
@@ -230,17 +232,11 @@ type RemoteInsights = Effect.Success<ReturnType<typeof remoteInsights>>;
 const printRemoteModules = (remote: NonNullable<RemoteInsights>, asJson: boolean) => {
   const view = remote.modules ?? null;
   const data = { repository: remote.repository, modules: view };
-  return print(asJson, data, () =>
-    formatModules(remote.repository, view, null, "pull requests"),
-  );
+  return print(asJson, data, () => formatModules(remote.repository, view, null, "pull requests"));
 };
 
 // --local: the splits from this checkout's history; compile times from CI when it answered.
-const printLocalModules = (
-  checkout: string,
-  remote: RemoteInsights,
-  options: InsightsFlags,
-) =>
+const printLocalModules = (checkout: string, remote: RemoteInsights, options: InsightsFlags) =>
   Effect.gen(function* () {
     // The checkout answers even when the server did not: this is no failure.
     yield* setExitCode(EXIT_OK);

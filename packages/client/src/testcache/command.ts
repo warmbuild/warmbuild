@@ -190,8 +190,9 @@ const newestXctestrun = (derivedData: string) =>
         return { file, mtime: Option.getOrElse(info.mtime, () => new Date(0)).getTime() };
       }),
     );
-    const newestFirst = Order.mapInput(Order.flip(Order.Number), (entry: { mtime: number }) =>
-      entry.mtime,
+    const newestFirst = Order.mapInput(
+      Order.flip(Order.Number),
+      (entry: { mtime: number }) => entry.mtime,
     );
     return Arr.sort(withTimes, newestFirst)[0]?.file;
   });
@@ -214,8 +215,7 @@ const xctestrunFile = (options: TargetFlags) =>
     const file = yield* newestXctestrun(derivedData);
     if (file) return file;
     const message =
-      `no .xctestrun in ${derivedData}/Build/Products: ` +
-      "run xcodebuild build-for-testing first";
+      `no .xctestrun in ${derivedData}/Build/Products: ` + "run xcodebuild build-for-testing first";
     return yield* new TestCacheError({ message });
   });
 
@@ -309,7 +309,10 @@ const printKeys = (options: TargetFlags & { readonly json: boolean }) =>
 
 export const keysCommand = Command.make(
   "keys",
-  { ...common, json: Flag.Boolean("json").pipe(Flag.withDefault(false)) },
+  {
+    ...common,
+    json: Flag.Boolean("json").pipe(Flag.withDefault(false), Flag.withDescription("Print JSON")),
+  },
   printKeys,
 ).pipe(
   Command.withDescription(
