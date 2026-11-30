@@ -93,8 +93,13 @@ export const StatusReport = Schema.Struct({
   schemaVersion: Schema.Literal(STATUS_SCHEMA_VERSION),
   // When the report was made (Unix ms): the reference for every "… ago" in the text.
   generatedAt: Schema.Number,
-  // The cache serves builds: the daemon runs, the xcconfig points at it and its server answers.
+  // The cache serves builds: the daemon runs and the xcconfig points at its server, which answers
+  // or (on a busy Mac) is slow to.
   running: Schema.Boolean,
+  // "answers", "slow" (running, but it did not answer within 2 s), "starting" (the daemon has not
+  // pointed builds at its server yet) or "off".
+  server: Schema.Literals(["answers", "slow", "starting", "off"]),
+  // The daemon's pid (from its pid file, or from launchd while it boots); null when off.
   pid: Schema.NullOr(Schema.Number),
   version: Schema.String,
   mode: Schema.Literals(["read-only", "read-write"]),
@@ -145,18 +150,30 @@ interface Context {
   readonly style: Style;
 }
 
-const headerOf = (report: StatusReport): Header =>
-  report.running
-    ? {
-        state: "on",
-        title: `Warmbuild ${report.version}:`,
-        rest: ` (${report.mode}), pid ${report.pid}`,
-      }
-    : {
-        state: "off",
-        title: "Warmbuild:",
-        rest: ", builds run without the cache (warmbuild start)",
-      };
+const SLOW_NOTE = ", slow to answer (this Mac is busy)";
+
+const headerOf = (report: StatusReport): Header => {
+  if (report.running) {
+    const slow = report.server === "slow" ? SLOW_NOTE : "";
+    return {
+      state: "on",
+      title: `Warmbuild ${report.version}:`,
+      rest: ` (${report.mode}), pid ${report.pid}${slow}`,
+    };
+  }
+  if (report.server === "starting") {
+    return {
+      state: "off",
+      title: "Warmbuild:",
+      rest: `, starting (pid ${report.pid}); builds run without the cache until it serves`,
+    };
+  }
+  return {
+    state: "off",
+    title: "Warmbuild:",
+    rest: ", builds run without the cache (warmbuild start)",
+  };
+};
 
 const accountField = ({ report, style }: Context): Field => ({
   label: "Account",

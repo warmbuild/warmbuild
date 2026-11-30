@@ -380,7 +380,7 @@ release. Fields (times in Unix ms):
 | --- | --- |
 | `schemaVersion` | `1` |
 | `generatedAt` | when the report was made; every "… ago" in the text is relative to it |
-| `running`, `pid` | the cache serves builds (daemon running, xcconfig pointing at it, server answering); the daemon's pid, or `null` when off |
+| `running`, `server`, `pid` | the cache serves builds (daemon running, xcconfig pointing at it); `server` is `answers`, `slow` (running, but it did not answer within 2 s: a busy Mac), `starting` or `off`; the daemon's pid (from its pid file, or launchd's while it boots), or `null` when off |
 | `version`, `mode`, `xcconfig` | the CLI version, `read-only` or `read-write`, the xcconfig's path |
 | `account`, `tokenExpiresAt` | the signed-in account and its token's expiry, or `null` |
 | `sourceRoot` | where `/tmp/warmbuild/src` points, or `null` |
@@ -432,7 +432,8 @@ and GitHub, `--json` for scripts:
 
 | Check | Fix it prints |
 | --- | --- |
-| The server is not running, does not answer, or runs an older version than the one installed | `warmbuild start` |
+| The server is not running, or runs an older version than the one installed | `warmbuild start` |
+| The cache is starting | `warmbuild wait` |
 | A newer release is out | `warmbuild update` |
 | Not signed in, or the token expired | `warmbuild login` |
 | Requests to Warmbuild failed in the last build (account not approved, offline; `status` counts them by reason) | read `~/.warmbuild/warmbuild.log` |

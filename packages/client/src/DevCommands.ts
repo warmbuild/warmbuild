@@ -108,6 +108,7 @@ import {
 } from "./shell-profile.ts";
 import { xcodeRestartLine } from "./xcode-restart.ts";
 import { selftest } from "./Selftest.ts";
+import { type LaunchdPid, pidOf, serves, type ServerState, serverState } from "./server-state.ts";
 import {
   formatStatus,
   projectLines,
@@ -138,7 +139,8 @@ const isMac = process.platform === "darwin";
 // How long a selftest call may take: on a Mac under heavy load (swapping, load average in the
 // hundreds) a healthy server can take seconds to answer.
 const SELFTEST_MS = 10_000;
-// `status` answers at once; a server that takes longer counts as off there.
+// `status` answers at once: a live daemon's server that takes longer is reported as slow to
+// answer, still running.
 const STATUS_SELFTEST_MS = 2000;
 // How often the daemon looks at its server, its counters and the running builds.
 const TICK = "2 seconds";
@@ -633,12 +635,6 @@ export interface WaitOptions {
   // is printed once.
   readonly slowStart?: (starting: Starting) => Effect.Effect<void>;
 }
-
-type LaunchdPid = () => Effect.Effect<
-  number | undefined,
-  never,
-  ChildProcessSpawner.ChildProcessSpawner
->;
 
 // A busy Mac can take minutes to start node, the server and the first scan.
 const WAIT_MAX_MS = 15 * 60_000;
@@ -1276,23 +1272,27 @@ interface Judged {
 export interface StatusOptions {
   readonly json: boolean;
   readonly diagnose?: (network: boolean) => Effect.Effect<ReadonlyArray<Check>>;
+  readonly answers?: (socket: string) => Effect.Effect<boolean>;
+  readonly launchdPid?: LaunchdPid;
 }
 
 // The likely cause when the cache is off or the last build hit little.
+// The server's state is passed on, so the diagnosis does not wait for its answer a second time.
 const diagnosisFor = (
   paths: DevPaths,
   options: StatusOptions,
-  serving: boolean,
+  server: ServerState,
   judged: Judged | undefined,
   httpFailures: number,
 ) =>
   Effect.gen(function* () {
+    const serving = serves(server);
     const lowHits = judged !== undefined && lowHitRate(judged.hits, judged.misses);
     if (serving && !lowHits && httpFailures === 0) return undefined;
     const network = judged !== undefined && serving;
     const run =
       options.diagnose ??
-      ((online: boolean) => diagnose({ paths, cwd: process.cwd(), network: online }));
+      ((online: boolean) => diagnose({ paths, cwd: process.cwd(), network: online, server }));
     const checks = yield* run(network).pipe(Effect.option);
     return checks._tag === "Some" ? firstProblem(checks.value) : undefined;
   });
@@ -1342,13 +1342,6 @@ const localTierStatus = (paths: DevPaths, usage: DiskUsage | undefined) =>
     };
   });
 
-// The cache serves builds: the daemon runs, the xcconfig points at it and its server answers.
-const cacheServes = (paths: DevPaths, pid: number | undefined) =>
-  Effect.gen(function* () {
-    if (pid === undefined || !(yield* xcconfigEnabled(paths))) return false;
-    return yield* selftestFor(STATUS_SELFTEST_MS)(paths.socket);
-  });
-
 // The last build as `status` shows it, with the time its hits saved (an estimate).
 const lastBuildStatus = (last: LastBuild, missCostMs: number) => {
   const summary = summarize(last.counters);
@@ -1365,8 +1358,12 @@ const statusReport = Effect.fn("statusReport")(function* (
   options: StatusOptions,
 ) {
   const now = yield* Clock.currentTimeMillis;
-  const pid = yield* runningPid(paths);
-  const serving = yield* cacheServes(paths, pid);
+  const server = yield* serverState(paths, {
+    timeoutMs: STATUS_SELFTEST_MS,
+    ...(options.answers ? { answers: options.answers } : {}),
+    ...(options.launchdPid ? { launchdPid: options.launchdPid } : {}),
+  });
+  const serving = serves(server);
   const account = yield* readAccount();
   const signedIn = account !== undefined && account.expiresAt > now;
   const linked = yield* scanLinked(paths);
@@ -1378,13 +1375,14 @@ const statusReport = Effect.fn("statusReport")(function* (
   const here = yield* gitCheckout(process.cwd());
   const judged: Judged | undefined = (here ? builds[here] : undefined) ?? summary;
   const httpFailures = summary?.httpFailures ?? 0;
-  const diagnosis = yield* diagnosisFor(paths, options, serving, judged, httpFailures);
+  const diagnosis = yield* diagnosisFor(paths, options, server, judged, httpFailures);
   const usage = yield* readDiskUsage(paths);
   const report: StatusReport = {
     schemaVersion: STATUS_SCHEMA_VERSION,
     generatedAt: now,
     running: serving,
-    pid: serving ? (pid ?? null) : null,
+    server: server.kind,
+    pid: pidOf(server) ?? null,
     version: VERSION,
     mode: modeName((yield* readMode(paths)).write),
     xcconfig: paths.xcconfig,
