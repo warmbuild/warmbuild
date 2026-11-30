@@ -278,6 +278,47 @@ describe("status on a busy Mac", () => {
   });
 });
 
+describe("status reads the daemon's scan", () => {
+  const savedScan = {
+    repositories: ["/Users/you/src/app"],
+    worktrees: ["/Users/you/src/app", "/Users/you/src/app-feature"],
+    projects: { App: "ios" },
+    conflicts: [],
+    unmappable: [],
+  };
+
+  const statusJsonWith = (answers: () => Effect.Effect<boolean>) =>
+    Effect.gen(function* () {
+      const { out, console } = capture();
+      const options = { json: true, answers, diagnose: () => Effect.succeed([]) };
+      yield* devStatus(options).pipe(Effect.provideService(Console.Console, console));
+      return Schema.decodeUnknownSync(StatusReport)(JSON.parse(out.join("\n")));
+    });
+
+  it.live("while the daemon runs, instead of starting git for every worktree", () => {
+    const dev = devHome();
+    writeFileSync(dev.paths.pid, String(process.pid));
+    writeFileSync(dev.paths.linked, JSON.stringify(savedScan));
+    return Effect.gen(function* () {
+      yield* writeXcconfig(dev.paths, true);
+      const status = yield* statusJsonWith(() => Effect.succeed(true));
+      expect(status.repositories).toEqual(savedScan.repositories);
+      expect(status.worktrees.map((worktree) => worktree.path)).toEqual(savedScan.worktrees);
+      expect(status.projects).toEqual({ App: "ios" });
+    }).pipe(Effect.provide(dev.layer));
+  });
+
+  it.live("not when the daemon is off: its last scan may be stale", () => {
+    const dev = devHome();
+    writeFileSync(dev.paths.linked, JSON.stringify(savedScan));
+    return Effect.gen(function* () {
+      const status = yield* statusJsonWith(() => Effect.succeed(false));
+      expect(status.running).toBe(false);
+      expect(status.worktrees).toEqual([]);
+    }).pipe(Effect.provide(dev.layer));
+  });
+});
+
 describe("wait", () => {
   it.live("exits 1 at once when the cache is off", () =>
     Effect.gen(function* () {

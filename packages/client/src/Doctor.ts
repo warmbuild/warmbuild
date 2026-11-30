@@ -8,7 +8,7 @@ import {
   readRunningHash,
   readSeenBuilds,
   runningPid,
-  scanLinked,
+  linkedWorktrees,
   type SeenBuild,
   summarize,
   userHome,
@@ -372,7 +372,8 @@ const surroundingsOf = (input: DoctorInput, now: number) =>
     const { paths } = input;
     const repo = yield* repoOf(input.cwd);
     const checkout = repo?.checkout;
-    const linked = yield* scanLinked(paths);
+    const daemonRuns = (yield* runningPid(paths)) !== undefined;
+    const linked = yield* linkedWorktrees(paths, daemonRuns);
     const plans = checkout ? yield* includePlans(checkout) : [];
     const projectIncludes = plans.length > 0 && plans.every(planDone);
     const inspectIncludes = checkout !== undefined && projectIncludes;

@@ -32,7 +32,7 @@ export default defineConfig({
   },
   // `vp pack` bundles the CLI into one ESM file, dist/warmbuild.mjs, that runs on Node 20 and later.
   pack: {
-    entry: { warmbuild: path("./src/cli.ts") },
+    entry: { warmbuild: path("./src/main.ts") },
     ...bundleFormat,
     platform: "node",
     target: "node20",
