@@ -13,9 +13,9 @@ on:
         description: Commit or branch
         required: true
       runner:
-        description: Runner image label
+        description: Runner label (e.g. blacksmith-6vcpu-macos-26, macos-26)
         required: false
-        default: macos-26
+        default: blacksmith-6vcpu-macos-26
       setup:
         description: Shell commands run in the checkout before the build (select Xcode, install tools, generate the project)
         required: false

@@ -1,18 +1,20 @@
 name: E2E (macOS)
 
-# The Action against the dev stage on GitHub-hosted macOS runners: one job fills the cache, a second
+# The Action against the dev stage on Blacksmith's macOS runners: one job fills the cache, a second
 # job on a fresh runner, with the repository checked out at another path, must build and test with
-# no cache misses. The tests read and write files next to their sources (#filePath). Nightly and by hand only: macOS minutes are
-# expensive.
-# On Xcode 27 by default: with Xcode 26 Swift's cache keys depend on the checkout path
-# (docs/architecture.md, "Xcode 26 and Swift"), so the second job would miss.
+# no cache misses. The tests read and write files next to their sources (#filePath).
+# Nightly when main changed, and by hand: macOS minutes are expensive (Blacksmith bills them at
+# $0.08 a minute, and CI already uses the free tier).
+# On Xcode 27 by default (blacksmith-6vcpu-macos-27): with Xcode 26 Swift's cache keys depend on
+# the checkout path (docs/architecture.md, "Xcode 26 and Swift"), so the second job would miss.
+# The `runner` input still takes a GitHub-hosted label such as macos-26.
 on:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       runner:
-        description: Runner image label (e.g. macos-26); empty means xcode-27
+        description: Runner label (e.g. blacksmith-6vcpu-macos-26, macos-26); empty means blacksmith-6vcpu-macos-27
         required: false
       xcode:
         description: Xcode version to select (e.g. 27.2); empty keeps the runner's default
@@ -23,6 +25,7 @@ on:
         default: e2e
 
 permissions:
+  actions: read
   contents: read
   id-token: write
 
@@ -37,10 +40,37 @@ env:
   XCODEGEN_SHA256: 4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
 
 jobs:
+  # A nightly run on the commit the last successful nightly run tested would only repeat it.
+  changed:
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.compare.outputs.run }}
+    steps:
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != schedule ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/e2e-macos.yml/runs"
+          tested=$(gh api "$runs?event=schedule&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // ""')
+          echo "main is at $GITHUB_SHA, the last successful nightly run tested ${tested:-nothing}"
+          if [ "$tested" = "$GITHUB_SHA" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   # The binary install.sh downloads, built here as the release script builds it on the owner's Mac.
   binary:
-    if: inputs.suite != 'worktrees' && inputs.suite != 'crash'
-    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    needs: changed
+    if: needs.changed.outputs.run == 'true' && inputs.suite != 'worktrees' && inputs.suite != 'crash'
+    runs-on: ${{ inputs.runner || 'blacksmith-6vcpu-macos-27' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
@@ -72,8 +102,11 @@ jobs:
           "$home/.warmbuild/bin/warmbuild" --version
 
   fill:
-    if: inputs.suite != 'worktrees' && inputs.suite != 'crash' && inputs.suite != 'binary'
-    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    needs: changed
+    if: >-
+      needs.changed.outputs.run == 'true' && inputs.suite != 'worktrees' && inputs.suite != 'crash'
+      && inputs.suite != 'binary'
+    runs-on: ${{ inputs.runner || 'blacksmith-6vcpu-macos-27' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -156,7 +189,7 @@ jobs:
 
   hit:
     needs: fill
-    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    runs-on: ${{ inputs.runner || 'blacksmith-6vcpu-macos-27' }}
     timeout-minutes: 30
     steps:
       # A different checkout path than the fill job: hits must not depend on it.
@@ -240,7 +273,7 @@ jobs:
   # built at the same time: every build after the first must hit what the first compiled.
   worktrees:
     if: inputs.suite == 'worktrees'
-    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    runs-on: ${{ inputs.runner || 'blacksmith-6vcpu-macos-27' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -269,8 +302,11 @@ jobs:
   # The CI report must carry both crashes, tied to their tests, with the app's frames symbolicated to
   # Ledger.swift:17 from a Debug build (DWARF in the object files, no dSYM). Nightly too.
   crash:
-    if: inputs.suite == 'crash' || github.event_name == 'schedule'
-    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    needs: changed
+    if: >-
+      needs.changed.outputs.run == 'true'
+      && (inputs.suite == 'crash' || github.event_name == 'schedule')
+    runs-on: ${{ inputs.runner || 'blacksmith-6vcpu-macos-27' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
