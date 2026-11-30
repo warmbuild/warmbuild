@@ -195,10 +195,13 @@ export const outputIfSucceeds = (
 export const runInTerminal = (
   command: string,
   args: ReadonlyArray<string>,
+  // Variables added to (or, with undefined, removed from) the CLI's own environment.
+  env: Record<string, string | undefined> = {},
 ): Effect.Effect<number, CommandError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.scoped(
     Effect.gen(function* () {
       const handle = yield* ChildProcess.make(command, args, {
+        env,
         extendEnv: true,
         detached: false,
         stdin: "inherit",

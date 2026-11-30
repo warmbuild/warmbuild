@@ -19,7 +19,7 @@ is optional: builds work the same without it.
 | `warmbuild stop` | Stops the server and empties the xcconfig; builds then run without the cache. |
 | `warmbuild wait [--timeout <s>]` | Blocks until the cache serves builds: exit 0 ready, 124 still not ready after the timeout (default 900 s), 1 at once when the cache is off. `warmbuild wait && xcodebuild …`. |
 | `warmbuild link [dir]` | Links the repository at `dir` (default `.`) too, and points `/tmp/warmbuild/src` at this checkout. `#filePath` and the debugger resolve through that link; the daemon also moves it to the checkout of each `xcodebuild` it sees start. |
-| `warmbuild run -- xcodebuild …` | One build with its own short-lived server, without the LaunchAgent. Ends with a line on stderr such as `warmbuild: 1,840 of 1,871 compile tasks from the cache, about −4 min (estimate)`. |
+| `warmbuild run -- xcodebuild …` | One build with its own short-lived server, without the LaunchAgent; the build runs without the shell's `XCODE_XCCONFIG_FILE`. Ends with a line on stderr such as `warmbuild: 1,840 of 1,871 compile tasks from the cache, about −4 min (estimate)`. |
 
 `start --quiet` and `stop --quiet` print one line (`Warmbuild: on (read-only)`, `Warmbuild: off`, …).
 Exit codes for every command: 0 ok, 1 error (`status`: off), 2 wrong command line, 124 gave up

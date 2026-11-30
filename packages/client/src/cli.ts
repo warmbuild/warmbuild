@@ -48,6 +48,7 @@ import {
   githubRepository as githubRepositoryVariable,
   inGitHubActions,
   localTierMaxSize,
+  xcodeXcconfigFile,
 } from "./environment-variables.ts";
 import {
   EXIT_ERROR,
@@ -75,6 +76,7 @@ import {
   type RunLookups,
   runSummaryLine,
 } from "./run-summary.ts";
+import { runEnvironment } from "./run-environment.ts";
 import { estimatedSavedMs } from "./saved-line.ts";
 import { testsCommand } from "./selection/command.ts";
 import { githubRepository } from "./selection/Git.ts";
@@ -504,8 +506,12 @@ const flagsCommand = Command.make(
 const NOT_STARTED_EXIT_CODE = 127;
 const SIGNALLED_EXIT_CODE = 1;
 
-const runWithSettings = (program: string, args: ReadonlyArray<string>) =>
-  runInTerminal(program, args).pipe(
+const runWithSettings = (
+  program: string,
+  args: ReadonlyArray<string>,
+  env: Record<string, string | undefined> = {},
+) =>
+  runInTerminal(program, args, env).pipe(
     Effect.catch((error) =>
       Effect.succeed(error.reason === "NotStarted" ? NOT_STARTED_EXIT_CODE : SIGNALLED_EXIT_CODE),
     ),
@@ -618,8 +624,13 @@ const runCommand = Command.make(
         return yield* exitProcess(yield* runWithSettings(program, args));
       }
       const settings = yield* cacheSettings(flags);
+      const environment = runEnvironment(yield* xcodeXcconfigFile);
+      if (environment.note) {
+        const style = (yield* Output).errorStyle;
+        yield* Console.error(`${style.dim("warmbuild:")} ${environment.note}`);
+      }
       const startedAt = yield* Clock.currentTimeMillis;
-      yield* Ref.set(buildExitCode, yield* runWithSettings(program, [...args, ...settings]));
+      yield* Ref.set(buildExitCode, yield* runWithSettings(program, [...args, ...settings], environment.env));
       const durationMs = (yield* Clock.currentTimeMillis) - startedAt;
       yield* Ref.set(runBuild, { args, cwd, startedAt, durationMs });
       yield* Deferred.succeed(buildFinished, undefined);

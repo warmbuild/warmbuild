@@ -1,7 +1,13 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { commandOutput, outputIfSucceeds, runCommand } from "../src/run-command.ts";
+import { runEnvironment } from "../src/run-environment.ts";
+import {
+  commandOutput,
+  outputIfSucceeds,
+  runCommand,
+  runInTerminal,
+} from "../src/run-command.ts";
 
 describe("running commands", () => {
   it.live("returns the exit code and output, and stdin when given", () =>
@@ -38,6 +44,40 @@ describe("running commands", () => {
       const error = yield* Effect.flip(runCommand("sleep", ["30"], { timeout: "200 millis" }));
       expect(error.reason).toBe("TimedOut");
       expect(Date.now() - startedAt).toBeLessThan(10_000);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+});
+
+describe("the environment `warmbuild run` builds in", () => {
+  it("drops the shell's XCODE_XCCONFIG_FILE, which would outrank run's settings, and says so", () => {
+    const environment = runEnvironment("/Users/me/.warmbuild/warmbuild.xcconfig");
+    expect(environment.env).toEqual({ XCODE_XCCONFIG_FILE: undefined });
+    expect(environment.note).toBe(
+      "building without this shell's XCODE_XCCONFIG_FILE " +
+        "(/Users/me/.warmbuild/warmbuild.xcconfig): it would win over run's own cache settings",
+    );
+  });
+
+  it("changes nothing in a shell without it", () => {
+    expect(runEnvironment(undefined)).toEqual({ env: {}, note: undefined });
+    expect(runEnvironment("")).toEqual({ env: {}, note: undefined });
+  });
+
+  it.live("starts the build without the variable", () =>
+    Effect.gen(function* () {
+      const before = process.env.XCODE_XCCONFIG_FILE;
+      process.env.XCODE_XCCONFIG_FILE = "/Users/me/.warmbuild/warmbuild.xcconfig";
+      const isUnset = ["-c", 'test -z "${XCODE_XCCONFIG_FILE+set}"'];
+      const restore = Effect.sync(() => {
+        if (before === undefined) delete process.env.XCODE_XCCONFIG_FILE;
+        else process.env.XCODE_XCCONFIG_FILE = before;
+      });
+      const run = Effect.gen(function* () {
+        expect(yield* runInTerminal("sh", isUnset)).toBe(1);
+        const { env } = runEnvironment(process.env.XCODE_XCCONFIG_FILE);
+        expect(yield* runInTerminal("sh", isUnset, env)).toBe(0);
+      });
+      yield* run.pipe(Effect.ensuring(restore));
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

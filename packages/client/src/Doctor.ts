@@ -525,6 +525,17 @@ const xcconfigCheck = (around: Surroundings): Check => {
           `xcodebuild with XCODE_XCCONFIG_FILE="${xcconfig}"`,
     };
   }
+  // `warmbuild run` passes the cache settings itself (and drops XCODE_XCCONFIG_FILE, which would
+  // outrank them), so a checkout built with it needs neither the variable nor the include.
+  if (checkout && !shellEnv && lastHere?.settingsInArgs === true) {
+    return {
+      id: "xcconfig",
+      ok: true,
+      detail:
+        `The last build here (${timeOf(lastHere.startedAt)}) ran through warmbuild run, which ` +
+        "passes the cache settings itself.",
+    };
+  }
   if (checkout && !projectIncludes && !shellEnv) {
     return {
       id: "xcconfig",
