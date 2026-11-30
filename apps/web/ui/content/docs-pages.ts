@@ -77,6 +77,13 @@ export const DOCS_PAGES: ReadonlyArray<DocsPage> = [
     sections: ["archive"],
   },
   {
+    slug: "cli",
+    title: "CLI commands",
+    description: "Every warmbuild command: what it does and the flags you will reach for.",
+    group: "Reference",
+    sections: ["cli", "cli-mac", "cli-team", "cli-ci", "cli-action"],
+  },
+  {
     slug: "security",
     title: "Security and write rules",
     description:
@@ -89,7 +96,7 @@ export const DOCS_PAGES: ReadonlyArray<DocsPage> = [
     title: "When something is off",
     description: "Few or no hits, an unreachable cache, and how to turn Warmbuild off.",
     group: "Reference",
-    sections: ["trouble"],
+    sections: ["trouble", "trouble-mac", "trouble-off"],
   },
   {
     slug: "changelog",

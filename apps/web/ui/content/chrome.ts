@@ -87,6 +87,7 @@ export const footer = () =>
     ["Before you start", "/docs/"],
     ["GitHub Action", "/docs/ci/"],
     ["Mac CLI", "/docs/mac/"],
+    ["CLI commands", "/docs/cli/"],
     ["Coding agents", "/docs/agents/"],
     ["Security", "/docs/security/"],
   ]) +
