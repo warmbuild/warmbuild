@@ -33,6 +33,7 @@ Use the same wording everywhere, so listings agree with each other and with the 
   | `tests` | Slow, flaky or failing tests over recent jobs |
   | `pr_test_selection` | What test selection ran for a pull request and why |
   | `build_insights` | The median job's time split, cache hit rate, findings with estimated savings, test selection and test-cache savings |
+  | `ci_checkup` | A public repository's macOS minutes on GitHub Actions and where they go, read from GitHub, with no Warmbuild install |
 
 - **Categories / tags:** developer tools, CI/CD, iOS, Xcode, build performance, GitHub Actions
 - **Homepage:** `https://warmbuild.dev/`

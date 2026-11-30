@@ -2,11 +2,12 @@
 
 `apps/mcp` is a remote MCP server for agents without a shell (Claude on the web and desktop, cloud
 agents). Agents with a shell keep the CLI and the skill. It runs as the `warmbuild-mcp-<stage>`
-Worker at `https://mcp.warmbuild.dev/mcp` (dev), Streamable HTTP.
+Worker at `https://mcp.warmbuild.dev/mcp` (prod) and `https://mcp-dev.warmbuild.dev/mcp` (dev),
+Streamable HTTP.
 
 ## Tools
 
-All read; none writes. They mirror the CLI's read routes (`/v1/repositories`, `/v1/insights`,
+All read; none writes. All but `ci_checkup` mirror the CLI's read routes (`/v1/repositories`, `/v1/insights`,
 `/v1/ci-reports/:id`, `/v1/tests`) and read the same D1 rows, condensed for an agent's context
 (`src/Views.ts`: seconds, short capped lists, no logs).
 
@@ -18,6 +19,7 @@ All read; none writes. They mirror the CLI's read routes (`/v1/repositories`, `/
 | `tests` | slow, flaky or failing tests |
 | `pr_test_selection` | what a PR's selection ran, why, and default-branch failures it skipped |
 | `build_insights` | median job, findings, test selection and test-cache savings |
+| `ci_checkup` | any public repository's macOS minutes on GitHub Actions, read from GitHub, and the patches that add Warmbuild |
 
 ## Sign-in
 

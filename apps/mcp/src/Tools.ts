@@ -33,7 +33,7 @@ export const ListRepositories = readOnly(
 export const LatestCiReport = readOnly(
   Tool.make("latest_ci_report", {
     description:
-      "The newest CI job report of a repository, optionally for a branch or pull request (or one job by jobId): where the job's minutes went (timeSec by kind of work), Xcode compilation cache hits and misses, targets by compile time, slowest tasks, test results with failed and flaky tests, and the repository's top findings with the fix.",
+      "The newest CI job report of a repository, optionally for a branch or pull request (or one job by jobId): where the job's minutes went (timeSec by kind of work), Xcode compilation cache hits and misses, targets by compile time, slowest tasks, test results with failed and flaky tests, and the repository's top findings with the fix. `timeSec` splits the job's wall time in seconds: compile, cache (tasks the compilation cache served), link, assets, scripts (Run Script phases), other build work, tests (running them), waiting (for the Simulator before and after tests) and outside (checkout, dependencies and every step outside xcodebuild).",
     parameters: Schema.Struct({
       repository: Repository,
       branch: Schema.optional(Schema.String.annotate({ description: "Branch name (main) or ref (refs/heads/main)" })),
@@ -90,7 +90,7 @@ export const PrTestSelection = readOnly(
 export const BuildInsights = readOnly(
   Tool.make("build_insights", {
     description:
-      "A repository's CI over its recent jobs: the median job's time by kind of work, cache hit rate, findings (what to fix, with estimated seconds saved per job), and what test selection and the test-result cache saved.",
+      "A repository's CI over its recent jobs: the median job's time by kind of work (medianJobSec, the same kinds as latest_ci_report's timeSec), cache hit rate, findings (what to fix, with estimated seconds saved per job), and what test selection and the test-result cache saved.",
     parameters: Schema.Struct({ repository: Repository }),
     success: Result,
     failure: ToolError,

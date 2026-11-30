@@ -363,7 +363,7 @@ const flags = {
   hints: Flag.Boolean("hints").pipe(
     Flag.withDescription(
       "Also run suites that failed or flaked on the default branch lately " +
-        "(asks Warmbuild; needs a login or a CI job)",
+        "(asks Warmbuild; needs a login or a CI job). On by default; --no-hints turns it off",
     ),
     Flag.withDefault(true),
   ),
