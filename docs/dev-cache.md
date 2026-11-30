@@ -319,7 +319,9 @@ Limits:
 warmbuild run -- xcodebuild -scheme App -destination 'generic/platform=iOS Simulator' clean build
 ```
 
-ends with one line on stderr (so an `xcbeautify` pipe on stdout keeps it):
+It starts xcodebuild without the shell's `XCODE_XCCONFIG_FILE`, which would outrank its own
+settings and send the build to the daemon instead, and says so in one line. It ends with one line
+on stderr (so an `xcbeautify` pipe on stdout keeps it):
 
 ```
 warmbuild: 1,840 of 1,871 compile tasks from the cache, about −4 min (estimate)

@@ -256,6 +256,37 @@ describe("doctor", () => {
     }).pipe(Effect.provide(services)),
   );
 
+  it.live("does not tell a checkout built with `warmbuild run` to export the variable", () =>
+    Effect.gen(function* () {
+      const paths = devPaths(temp());
+      const dir = app();
+      yield* linkRepo(paths, dir);
+      yield* writeXcconfig(paths, true);
+      const now = Date.now();
+      const runBuild = {
+        pid: 3,
+        worktree: dir,
+        xcconfigEnv: false,
+        settingsInArgs: true,
+        startedAt: now - 40_000,
+        endedAt: now - 30_000,
+        asked: false,
+      };
+      writeFileSync(seenBuildsPath(paths), JSON.stringify([runBuild]));
+      const checks = yield* diagnose({
+        paths,
+        cwd: dir,
+        network: false,
+        answers: () => Effect.succeed(true),
+        xcodeDerivedData: Effect.succeed(undefined),
+      });
+      const check = byId(checks, "xcconfig");
+      expect(check).toMatchObject({ ok: true });
+      expect(check?.detail).toContain("warmbuild run");
+      expect(JSON.stringify(check)).not.toContain("export XCODE_XCCONFIG_FILE");
+    }).pipe(Effect.provide(services)),
+  );
+
   it.live("finds DerivedData under /tmp and builds that did not use the xcconfig", () =>
     Effect.gen(function* () {
       const paths = devPaths(temp());
