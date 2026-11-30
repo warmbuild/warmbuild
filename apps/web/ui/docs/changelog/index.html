@@ -30,6 +30,32 @@
             release; <code>warmbuild doctor</code> on a Mac says whether a newer one is out.
           </p>
 
+          <h2 id="v1-14-2">1.14.2</h2>
+          <h3>Mac</h3>
+          <ul>
+            <li><b>Hits from CI when the checkout link fails.</b> <code>warmbuild run</code> maps the checkout the
+              way CI does even when <code>/tmp/warmbuild/src</code> cannot be linked, so a Mac no longer misses every
+              project Swift compile that CI filled.</li>
+            <li><b>Builds from the Xcode app use the cache.</b> The daemon checks once a minute that launchd still
+              hands <code>XCODE_XCCONFIG_FILE</code> to apps and sets it again if not; <code>doctor</code> checks
+              launchd and the open Xcode.</li>
+            <li><b>Honest status on a busy Mac.</b> A live server that is slow to answer shows as running, not off.
+              <code>status</code>, <code>doctor</code> and <code>--version</code> start faster.</li>
+            <li><b><code>warmbuild run</code> prints its cache line</b> when only this Mac's cache answered, and keeps
+              the server's log lines out of the build's output.</li>
+            <li><b><code>start</code> sees <code>XCODE_XCCONFIG_FILE</code> in <code>~/.zshenv</code> or
+              <code>~/.zprofile</code></b> and never adds a second line.</li>
+            <li><b><code>doctor</code> outside a repository</b> skips the xcconfig check instead of passing it.</li>
+          </ul>
+          <h3>CLI and MCP</h3>
+          <ul>
+            <li><b><code>why-miss</code> without a target</b> explains the newest job's costliest miss, as the MCP
+              tool does.</li>
+            <li><b><code>tests --slow</code>, <code>--flaky</code> and <code>--failing</code></b> take
+              <code>--repo owner/name</code>, and “flaky” means the same in the API, the CLI, MCP and the dashboard.</li>
+            <li>Every flag has help, and <code>selftest</code> says why it failed.</li>
+          </ul>
+
           <h2 id="v1-14-1">1.14.1</h2>
           <h3>Mac</h3>
           <ul>
