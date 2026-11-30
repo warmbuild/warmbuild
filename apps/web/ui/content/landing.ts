@@ -4,6 +4,7 @@ import { agentTerminalHtml } from "./agent-terminal.ts";
 import { setupOutcomeHtml } from "./setup-outcome.ts";
 import { agentPrompt, PROMPT_PATH } from "./agent-prompt.ts";
 import { landingBar } from "./chrome.ts";
+import { macBuildHtml } from "./mac-build.ts";
 import { raceHtml, raceNote } from "./race.ts";
 import { scoreboardHtml } from "./scoreboard.ts";
 import { testDotsHtml } from "./test-dots.ts";
@@ -12,6 +13,8 @@ import {
   benchmarksScope,
   benchmarksSummary,
   benchmarksText,
+  macBuildText,
+  macTasksText,
   speedupRange,
 } from "./benchmarks.ts";
 import { AGENT_DOCS_PAGES, DOCS_PAGES, docsPath } from "./docs-pages.ts";
@@ -178,6 +181,7 @@ To have a coding agent set it up, give it the prompt at ${SITE}${PROMPT_PATH} (t
 - For agents and scripts: \`warmbuild wait\` blocks until the cache serves builds; every command exits 0 done, 1 failed (\`status\`: off), 2 wrong command line, 124 a wait ran out; \`warmbuild status --json\` is versioned (\`schemaVersion: 1\`). Details: ${SITE}/docs/agents/#scripting
 - \`xcodebuild\` commands stay unchanged. If the cache is unreachable, Xcode compiles as usual; a build never fails because of Warmbuild.
 - Measured on public apps (${benchmarksScope()}; full builds where nothing changed): ${speedupRange()} faster on fresh CI runners. ${benchmarksSummary()}. Method and runs: ${BENCH_REPO} and ${SITE}/#benchmarks
+- ${macBuildText()} Method: ${SITE}/docs/mac/#mac-measured
 - Dashboard: ${SITE}/app/ · MCP server: ${MCP_URL}
 - Support: ${SUPPORT_EMAIL}
 
@@ -290,11 +294,13 @@ export const renderLanding = (html: string) =>
     .replace("<!--agent-terminal-->", agentTerminalHtml())
     .replace("<!--setup-outcome-->", setupOutcomeHtml())
     .replace("<!--scoreboard-->", scoreboardHtml())
+    .replace("<!--mac-build-->", macBuildHtml())
     .replace("<!--pricing-->", pricingHtml())
     .replace("<!--faq-->", faqHtml())
     .replace("<!--jsonld-->", jsonLd())
     .replaceAll("{{RACE_NOTE}}", esc(raceNote()))
     .replaceAll("{{SPEEDUP_RANGE}}", esc(speedupRange()))
+    .replaceAll("{{MAC_TASKS}}", esc(macTasksText()))
     .replaceAll("{{AGENT_PROMPT}}", esc(agentPrompt()))
     .replaceAll("{{TEST_DOTS}}", testDotsHtml(CASE.testsTotal, CASE.testsRun))
     .replaceAll("{{PRICING_HEADLINE}}", esc(PRICING.headline))

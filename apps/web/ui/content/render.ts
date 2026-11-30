@@ -4,6 +4,7 @@ import { MACOS_PRICES } from "@warmbuild/api/ci-checkup";
 import { footer, icons, topbar } from "./chrome.ts";
 import { docsPager, docsToc } from "./docs-pages.ts";
 import { GLANCES, type Glance, type GlanceStep } from "./glance.ts";
+import { macMeasuredHtml } from "./mac-build.ts";
 import { ACTION_VERSION, MCP_URL, SETUP, SITE, SUPPORT_EMAIL, type SetupBlock } from "./setup.ts";
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -93,8 +94,8 @@ export const glanceHtml = (slug: string) => {
 
 /**
  * Replaces `<!--setup-->` (every block, h3 titles), `<!--setup:docs:ID-->` (one block, h2 title;
- * `:untitled` without one, `:no-intro` without its intro), `<!--glance:SLUG-->`, the docs sidebar
- * and pager, and the shared chrome.
+ * `:untitled` without one, `:no-intro` without its intro), `<!--glance:SLUG-->`, the Mac
+ * measurement (`<!--mac-measured-->`), the docs sidebar and pager, and the shared chrome.
  */
 export const renderSetup = (html: string) =>
   html
@@ -105,6 +106,7 @@ export const renderSetup = (html: string) =>
     .replace(/<!--setup:docs:([\w-]+)((?::[\w-]+)*)-->/g, (_, id: string, flags: string) =>
       setupBlock(id, flags),
     )
+    .replace("<!--mac-measured-->", macMeasuredHtml())
     .replace("<!--footer-->", footer())
     .replace("<!--icons-->", icons())
     .replace("<!--setup-->", SETUP.map((b) => block(b, "h3")).join(""))
