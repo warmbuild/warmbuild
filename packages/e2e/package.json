@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "vp test"
+    "test": "vp test",
+    "test:dev": "WARMBUILD_DEV_E2E=1 vp test test/dev-stage.test.ts"
   },
   "devDependencies": {
     "@grpc/grpc-js": "catalog:",
