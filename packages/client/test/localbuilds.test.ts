@@ -19,7 +19,14 @@ describe("running builds", () => {
         pid: 4242,
         project: "apps/ios/App.xcodeproj",
         derivedData: "dd",
+        settingsInArgs: false,
       });
+      // `warmbuild run` passes the cache settings as arguments.
+      expect(
+        parseXcodebuild(
+          "20 xcodebuild build -scheme App COMPILATION_CACHE_REMOTE_SERVICE_PATH=/tmp/wb/w.sock",
+        ),
+      ).toMatchObject({ settingsInArgs: true });
       expect(parseXcodebuild("17 xcodebuild -workspace App.xcworkspace -scheme App")).toMatchObject(
         { project: "App.xcworkspace" },
       );

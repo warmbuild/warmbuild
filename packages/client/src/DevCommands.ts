@@ -212,6 +212,7 @@ const recordNewBuilds = (watch: BuildWatch, now: number) => {
       project: build.project,
       derivedData: absoluteDerivedData(build),
       xcconfigEnv: build.xcconfigEnv,
+      settingsInArgs: build.settingsInArgs,
       startedAt: now,
     });
     newest = worktree ?? newest;

@@ -816,6 +816,8 @@ const SeenBuildSchema = Schema.Struct({
   project: Schema.optional(Schema.UndefinedOr(Schema.String)),
   derivedData: Schema.optional(Schema.UndefinedOr(Schema.String)),
   xcconfigEnv: Schema.optional(Schema.UndefinedOr(Schema.Boolean)),
+  // The cache settings were on its command line (`warmbuild run`): it needs no xcconfig.
+  settingsInArgs: Schema.optional(Schema.UndefinedOr(Schema.Boolean)),
   startedAt: Schema.Number,
   endedAt: Schema.optional(Schema.Number),
   // undefined: the worktree has no socket of its own, so it cannot be told.

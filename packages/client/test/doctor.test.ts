@@ -140,6 +140,34 @@ describe("doctor", () => {
     }).pipe(Effect.provide(services)),
   );
 
+  it.live("does not blame the xcconfig for a build `warmbuild run` started", () =>
+    Effect.gen(function* () {
+      const paths = devPaths(temp());
+      const dir = app();
+      yield* linkRepo(paths, dir);
+      yield* writeXcconfig(paths, true);
+      const now = Date.now();
+      const runBuild = {
+        pid: 3,
+        worktree: dir,
+        xcconfigEnv: false,
+        settingsInArgs: true,
+        startedAt: now - 40_000,
+        endedAt: now - 30_000,
+        asked: false,
+      };
+      writeFileSync(seenBuildsPath(paths), JSON.stringify([runBuild]));
+      const checks = yield* diagnose({
+        paths,
+        cwd: dir,
+        network: false,
+        answers: () => Effect.succeed(true),
+        xcodeDerivedData: Effect.succeed(undefined),
+      }).pipe(withXcconfig(paths.xcconfig));
+      expect(byId(checks, "xcconfig")).toMatchObject({ ok: true });
+    }).pipe(Effect.provide(services)),
+  );
+
   it.live("finds DerivedData under /tmp and builds that did not use the xcconfig", () =>
     Effect.gen(function* () {
       const paths = devPaths(temp());
