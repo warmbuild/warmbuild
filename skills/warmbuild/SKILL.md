@@ -91,7 +91,8 @@ xcodebuild test … $(warmbuild tests --changed)
   when everything runs, `^$` when nothing is reached):
   `p=$(warmbuild tests --changed --format swift); swift test ${p:+--filter "$p"}`.
 - `--base <ref>`, `--depth 2`, `--max-files 40`, `--ignore <regex>`, `--always Target[/Suite]`
-  (always run), `--no-hints` (skip recent default-branch failures, which come from Warmbuild).
+  (always run), `--no-hints` (skip the suites that failed or flaked on the default branch lately,
+  which Warmbuild adds by default when signed in).
 
 ## CI reports
 
@@ -109,7 +110,8 @@ repository defaults to the checkout's GitHub origin; `--repo owner/name` overrid
 | `warmbuild why-miss <target> [--jobs <n>]` | a target's hits and misses across recent jobs, and which of Xcode, runner, ref, event and commit differ from the last job without misses; it cannot see inside cache keys |
 
 No shell? Use the MCP server: the same CI report data, read-only, as the tools `list_repositories`,
-`latest_ci_report`, `why_cache_miss`, `tests`, `pr_test_selection` and `build_insights` at
+`latest_ci_report`, `why_cache_miss`, `tests`, `pr_test_selection` and `build_insights`, plus
+`ci_checkup` (where any public repository's macOS minutes on GitHub Actions go, no install), at
 `https://mcp.warmbuild.dev/mcp` (remote, Streamable HTTP, GitHub sign-in; the user
 adds it to the client).
 
