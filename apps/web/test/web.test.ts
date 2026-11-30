@@ -218,6 +218,7 @@ describe("admin", () => {
       "set-quotas",
       "status:approved",
     ]);
+    expect(audit.body.find((e: { tenantId: string }) => e.tenantId === "500")).toMatchObject({ adminId: "1", adminLogin: "boss" });
   });
 });
 

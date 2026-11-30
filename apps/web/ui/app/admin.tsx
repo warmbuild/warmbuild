@@ -244,7 +244,7 @@ function Audit() {
             shrink: true,
             cell: (e) => (e.tenantId ? <a className="link" href={`#/t/${e.tenantId}`}>{names.get(e.tenantId) ?? e.tenantId}</a> : <Text as="span" tone="subtle">–</Text>),
           },
-          { key: "who", header: "By", shrink: true, hideOnMobile: true, cell: (e) => <Text as="span" size="sm" tone="muted">{e.adminId}</Text> },
+          { key: "who", header: "By", shrink: true, hideOnMobile: true, cell: (e) => <Text as="span" size="sm" tone="muted">{e.adminLogin ?? e.adminId}</Text> },
           { key: "detail", header: "Detail", truncate: true, hideOnMobile: true, cell: (e) => <Truncate text={e.detail} mono /> },
         ]}
       />
