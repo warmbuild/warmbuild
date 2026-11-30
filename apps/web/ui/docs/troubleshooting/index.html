@@ -25,14 +25,53 @@
           <h1 id="page-title">When something is off</h1>
         </header>
         <!--glance:troubleshooting-->
-        <section id="trouble" aria-labelledby="page-title">
+        <section id="trouble" aria-labelledby="trouble-ci-title">
+          <h2 id="trouble-ci-title">On CI</h2>
           <ul>
-            <li><b>No hits on CI:</b> the default branch has to run once with the Action before pull requests can read anything. Check the job summary for hits and misses.</li>
-            <li><b>A pull request from a fork runs without the cache:</b> GitHub gives it no OIDC token, so the Action prints a notice, the job summary says the cache was not used, and the build runs as before. The job stays green.</li>
-            <li><b>The Action warns that the job has no OIDC token:</b> add <code>permissions: id-token: write</code> to the job or the workflow.</li>
-            <li><b>Few hits on a Mac:</b> use the same Xcode, configuration and destination as CI; a branch far from the default branch shares less.</li>
-            <li><b>The cache is unreachable or the account is not approved:</b> builds run without it, as before. <code>warmbuild status</code> on a Mac says which.</li>
-            <li><b>Turn it off:</b> remove the step on CI; <code>warmbuild stop</code> on a Mac.</li>
+            <li><b>No hits at all:</b> the default branch has to build once with the Action first. Until then pull
+              requests find the cache empty, and the job summary says so.</li>
+            <li><b>The pull request that adds the Action finds nothing:</b> expected. Pull requests only read, so its
+              own build fills nothing. Merge it; later pull requests hit.</li>
+            <li><b>One target misses that used to hit:</b> run <code>warmbuild why-miss &lt;target&gt;</code>. It
+              compares recent jobs and names what changed since the last job without misses: Xcode, runner, ref,
+              event or commit.</li>
+            <li><b>The targets a pull request changes miss:</b> on pull requests the Action times Swift type-checking
+              in those targets, and they compile without the cache in that job. <code>typecheck: false</code> turns
+              the timing off.</li>
+            <li><b>The Action warns that the job has no OIDC token:</b> add <code>id-token: write</code> to the job's
+              or the workflow's <code>permissions</code>.</li>
+            <li><b>A pull request from a fork runs without the cache:</b> GitHub gives it no OIDC token. The Action
+              prints a notice, the job summary says the cache was not used, and the job stays green.</li>
+          </ul>
+        </section>
+
+        <section id="trouble-mac" aria-labelledby="trouble-mac-title">
+          <h2 id="trouble-mac-title">On a Mac</h2>
+          <p>Run <code>warmbuild doctor</code> first. It checks each cause below and prints the fix.</p>
+          <ul>
+            <li><b>Swift files never hit:</b> Swift hits what CI compiled only on Xcode 27. On Xcode 26 only C and
+              Objective-C modules do.</li>
+            <li><b>Few hits:</b> build with the same Xcode version, configuration and destination as CI. A branch far
+              from the default branch shares less.</li>
+            <li><b>The Xcode app gets no hits, <code>xcodebuild</code> does:</b> Xcode was open before
+              <code>warmbuild start</code>. Quit and reopen it once.</li>
+            <li><b>DerivedData or a worktree under <code>/tmp</code>:</b> those builds miss. Use Xcode's default
+              DerivedData and keep worktrees in your home directory.</li>
+            <li><b>Not signed in, or the token expired:</b> run <code>warmbuild login</code>. Without it the Mac uses
+              only its own cache.</li>
+          </ul>
+        </section>
+
+        <section id="trouble-off" aria-labelledby="trouble-off-title">
+          <h2 id="trouble-off-title">Unreachable, or turned off</h2>
+          <ul>
+            <li><b>The cache is unreachable or the account is not approved:</b> builds run without it, as before.
+              <code>warmbuild status</code> on a Mac says which.</li>
+            <li><b>Turn it off on CI:</b> remove the <code>warmbuild/action</code> step.</li>
+            <li><b>Turn it off on a Mac:</b> <code>warmbuild stop</code>.</li>
+            <li><b>Remove it from a Mac:</b> run <code>warmbuild stop</code>, then
+              <code>rm -rf ~/.warmbuild ~/.local/bin/warmbuild</code>, and delete the
+              <code>XCODE_XCCONFIG_FILE</code> line from <code>~/.zshrc</code> if <code>start</code> added it.</li>
           </ul>
         </section>
 

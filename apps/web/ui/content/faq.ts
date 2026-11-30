@@ -89,7 +89,7 @@ export const FAQ: ReadonlyArray<Faq> = [
   {
     id: "faq-remove",
     q: "How do I remove it?",
-    a: "Delete the `warmbuild/action` step from the workflow. On a Mac, `warmbuild stop` turns it off and builds run plain; `rm -rf ~/.warmbuild` removes it.",
+    a: "Delete the `warmbuild/action` step from the workflow. On a Mac, `warmbuild stop` turns it off and builds run plain. To remove it, run `warmbuild stop`, then `rm -rf ~/.warmbuild ~/.local/bin/warmbuild`, and delete the `XCODE_XCCONFIG_FILE` line from `~/.zshrc` if `start` added it.",
   },
   { id: "faq-beta", q: "What does it cost during the beta?", a: `${PRICING.beta} [Pricing](${SITE}/#pricing).` },
   { id: "faq-tuist", q: COMPARISON.question, a: COMPARISON.answer },

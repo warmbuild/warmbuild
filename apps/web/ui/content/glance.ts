@@ -96,10 +96,12 @@ const MAC_GLANCE: Glance = {
       code: { name: "Terminal", code: INSTALL_COMMAND },
     },
     {
-      text: "Enter the GitHub code it shows. It then starts the cache, also after every reboot.",
+      text:
+        "Open the GitHub link it prints and enter the code. It then starts the cache, also " +
+        "after every reboot.",
     },
     {
-      text: "Build in Xcode as before. `warmbuild doctor` explains a low hit rate.",
+      text: "Build in Xcode as before, then check the hits. `warmbuild doctor` explains a miss.",
       code: { name: "Terminal", code: "warmbuild status" },
     },
   ],

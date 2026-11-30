@@ -45,10 +45,10 @@
               <p><b>Install the CLI</b> in the repository root.</p>
 <pre data-code="Terminal">
 curl -fsSL {{SITE}}/install.sh | sh -s -- --add-to-path
-# or: brew install warmbuild/tap/warmbuild
+# or, with Node.js: brew install warmbuild/tap/warmbuild
 </pre>
               <ul>
-                <li>Needs macOS and Xcode 26 or 27. The CLI is one binary: no Node.js.</li>
+                <li>Needs macOS and Xcode 26 or 27. The installer fetches one binary, with no Node.js; the Homebrew formula installs the Node.js build.</li>
                 <li>Installs to <code>~/.warmbuild/bin</code> without sudo and links <code>warmbuild</code> into <code>~/.local/bin</code>.</li>
               </ul>
             </li>
@@ -146,10 +146,11 @@ warmbuild status --json          # exit 0 on, 1 off
               <tr><td><code>running</code>, <code>pid</code></td><td>the cache serves builds; the daemon’s pid or <code>null</code></td></tr>
               <tr><td><code>version</code>, <code>mode</code>, <code>xcconfig</code></td><td>the CLI version; <code>read-only</code> or <code>read-write</code>; the xcconfig’s path</td></tr>
               <tr><td><code>account</code>, <code>tokenExpiresAt</code></td><td>the signed-in account, or <code>null</code></td></tr>
+              <tr><td><code>sourceRoot</code></td><td>the checkout <code>/tmp/warmbuild/src</code> points at, or <code>null</code></td></tr>
               <tr><td><code>checkouts</code>, <code>unmappable</code></td><td>every mapped worktree; worktrees whose path has a space and cannot be mapped</td></tr>
               <tr><td><code>repositories</code>, <code>projects</code>, <code>conflicts</code></td><td>linked repositories; project name → folder below the checkout; names found at two places, not mapped</td></tr>
               <tr><td><code>worktrees[]</code></td><td><code>path</code>, <code>counted</code>, <code>lastBuild</code> (<code>hits</code>, <code>misses</code>, <code>hitRate</code>, <code>startedAt</code>, <code>endedAt</code>) and <code>disk</code> (<code>bytes</code>, <code>derivedData[]</code>), each or <code>null</code></td></tr>
-              <tr><td><code>lastBuild</code></td><td>all worktrees together: <code>hits</code>, <code>misses</code>, <code>hitRate</code> (0–1), <code>remoteHits</code>, <code>localHits</code>, <code>mbDown</code>, <code>mbUp</code>, <code>httpFailures</code>, <code>failedRequests</code> by reason (<code>network</code>, <code>token</code>, <code>key</code>, <code>account</code>, <code>server</code>)</td></tr>
+              <tr><td><code>lastBuild</code></td><td>all worktrees together: <code>hits</code>, <code>misses</code>, <code>hitRate</code> (0–1), <code>remoteHits</code>, <code>localHits</code>, <code>mbDown</code>, <code>mbUp</code>, <code>estimatedSavedMs</code> (an estimate, or <code>null</code>), <code>httpFailures</code>, <code>failedRequests</code> by reason (<code>network</code>, <code>token</code>, <code>key</code>, <code>account</code>, <code>server</code>)</td></tr>
               <tr><td><code>localTier</code></td><td>the Mac’s store: <code>path</code>, <code>bytes</code>, <code>measuredAt</code>, <code>lastGcAt</code>, <code>maxBytes</code>, <code>freeBytes</code>, <code>lowDisk</code></td></tr>
               <tr><td><code>diagnosis</code></td><td>when the cache is off or the last build hit little: <code>id</code>, <code>detail</code>, <code>fix</code>; else <code>null</code></td></tr>
             </tbody>

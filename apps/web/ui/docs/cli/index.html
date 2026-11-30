@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CLI commands · Warmbuild docs</title>
+    <meta name="description" content="Every warmbuild command: what it does and the flags you will reach for." />
+    <link rel="canonical" href="{{SITE}}/docs/cli/" />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>try{var t=localStorage.getItem("warmbuild-theme");document.documentElement.dataset.theme=t||"dark"}catch(e){}</script>
+    <script type="module" src="../main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <!--topbar:/docs/-->
+
+    <div class="frame docs">
+      <!--docs-toc:cli-->
+
+      <main id="main" class="prose">
+        <header class="docs-head">
+          <p class="label">Reference</p>
+          <h1 id="page-title">CLI commands</h1>
+        </header>
+        <section id="cli" aria-labelledby="page-title">
+          <p>
+            Every command of the <code>warmbuild</code> CLI, in the order you meet them.
+            <code>warmbuild &lt;command&gt; --help</code> lists all of a command's flags.
+          </p>
+          <ul>
+            <li>Commands that read CI data take <code>--repo owner/name</code> (default: this checkout's GitHub
+              repository) and need a sign-in: <code>warmbuild login</code> on a Mac, the job's OIDC token on CI.</li>
+            <li>Most commands take <code>--json</code>.</li>
+            <li>Exit codes are the same for every command: <code>0</code> done, <code>1</code> failed,
+              <code>2</code> wrong command line, <code>124</code> gave up waiting
+              (<a href="/docs/agents/#scripting">details</a>).</li>
+          </ul>
+        </section>
+
+        <section id="cli-mac" aria-labelledby="cli-mac-title">
+          <h2 id="cli-mac-title">On a Mac</h2>
+          <div class="card"><div class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>login</code></td><td>Signs in with GitHub: open the link, enter the code. The read-only token
+                stays in the macOS Keychain. <code>--tenant &lt;account&gt;</code> picks the account when you belong to
+                several; <code>--write</code> asks for a token that may upload (account admins only).</td></tr>
+              <tr><td><code>start</code></td><td>Starts the cache for local builds. Run it in the repository: it maps every
+                worktree, gives the Xcode app <code>XCODE_XCCONFIG_FILE</code>, and keeps running after a reboot.
+                <code>--add-to-profile</code> adds the <code>XCODE_XCCONFIG_FILE</code> line to your shell profile
+                without asking; <code>--no-modify-profile</code> only prints it. <code>--quiet</code> prints one
+                line.</td></tr>
+              <tr><td><code>status</code></td><td>Is the cache on, who is signed in, and the last build's hits and misses,
+                per worktree. Exits <code>1</code> when the cache is off.</td></tr>
+              <tr><td><code>doctor</code></td><td>Checks why builds miss: the server, the sign-in, the xcconfig,
+                DerivedData under <code>/tmp</code>, the Xcode version, CI's last fill and the latest release. Prints the
+                fix for each check that fails. <code>--offline</code> skips the checks that need the network.</td></tr>
+              <tr><td><code>wait</code></td><td>Waits until the cache serves builds, for scripts:
+                <code>warmbuild wait &amp;&amp; xcodebuild …</code>. <code>--timeout</code> in seconds (default
+                900).</td></tr>
+              <tr><td><code>run -- &lt;command&gt;</code></td><td>Runs one command, such as <code>xcodebuild</code>, with
+                the cache, and ends with what the cache saved. Exits with the command's own code.</td></tr>
+              <tr><td><code>stop</code></td><td>Turns the cache off. Builds then run without it.</td></tr>
+              <tr><td><code>update</code></td><td>Installs the latest release now. The cache also does this daily, unless
+                <code>~/.warmbuild/config.json</code> has <code>"autoUpdate": false</code>.</td></tr>
+              <tr><td><code>gc</code></td><td>Shrinks the local store in <code>~/.warmbuild/store</code> to its cap now
+                (10 GiB by default, or <code>--max-size 20G</code>). Never touches Xcode's DerivedData.</td></tr>
+              <tr><td><code>link</code></td><td>Points <code>/tmp/warmbuild/src</code> at this checkout, for
+                <code>#filePath</code> and the debugger, and maps its worktrees. <code>start</code> does this for
+                you.</td></tr>
+            </tbody>
+          </table></div></div>
+        </section>
+
+        <section id="cli-team" aria-labelledby="cli-team-title">
+          <h2 id="cli-team-title">For the team</h2>
+          <div class="card"><div class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>init</code></td><td>Once per repository, by its owner. Writes an optional xcconfig include and a
+                build step that, on Macs without Warmbuild, prints one warning with the install line. Then prints the
+                <code>git commit</code> command to run.</td></tr>
+              <tr><td><code>invite</code></td><td>Prints a message for the team chat: the install line and what it
+                does.</td></tr>
+            </tbody>
+          </table></div></div>
+        </section>
+
+        <section id="cli-ci" aria-labelledby="cli-ci-title">
+          <h2 id="cli-ci-title">Reading CI</h2>
+          <p>The same data as the dashboard's CI report, in the terminal. Agents use these most.</p>
+          <div class="card"><div class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>builds</code></td><td>Recent CI jobs: duration, cache hits and misses, test results.
+                <code>--branch main</code>, <code>--limit</code>.</td></tr>
+              <tr><td><code>report</code></td><td>One job: where its time went, targets by compile time with hits and
+                misses, the slowest tasks and tests. <code>--job &lt;id&gt;</code> from <code>builds</code> (default: the
+                newest).</td></tr>
+              <tr><td><code>findings</code></td><td>The dashboard's findings for the repository, each with the time it
+                would save per job.</td></tr>
+              <tr><td><code>why-miss [target]</code></td><td>A target's hits and misses across recent jobs, and what
+                changed since the last job without misses: Xcode, runner, ref, event or commit. Without a target, it
+                explains the newest job's costliest miss.</td></tr>
+              <tr><td><code>insights</code></td><td>Which module recompiles most and pulls others with it, and which of its
+                parts could move into a package. <code>--local</code> reads this checkout's git history.</td></tr>
+              <tr><td><code>tests</code></td><td>The tests your change can reach, as <code>-only-testing</code> arguments
+                for <code>xcodebuild test</code>. <code>--changed</code> includes uncommitted files;
+                <code>--format swift</code> prints a <code>swift test --filter</code> pattern. With
+                <code>--slow</code>, <code>--flaky</code> or <code>--failing</code>: those tests from recent CI
+                jobs.</td></tr>
+            </tbody>
+          </table></div></div>
+<pre data-code="Terminal">
+xcodebuild test -scheme App $(warmbuild tests --changed)
+warmbuild why-miss
+</pre>
+        </section>
+
+        <section id="cli-action" aria-labelledby="cli-action-title">
+          <h2 id="cli-action-title">Run by the Action</h2>
+          <p>The GitHub Action and the Mac's LaunchAgent run these. You rarely need them yourself.</p>
+          <div class="card"><div class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>ci-report</code></td><td>Reads the job's build logs and result bundles and writes the CI report
+                and the job summary.</td></tr>
+              <tr><td><code>test-cache</code></td><td><code>plan</code> leaves out test targets that passed before with the
+                same products; <code>step</code> skips a step whose inputs passed before; <code>keys</code> prints the
+                keys.</td></tr>
+              <tr><td><code>packages</code></td><td><code>restore</code> puts saved Swift packages back before
+                <code>xcodebuild</code> resolves; <code>save</code> stores them once per set of pins.</td></tr>
+              <tr><td><code>typecheck</code></td><td><code>plan</code>: which targets a pull request times type-checking
+                in.</td></tr>
+              <tr><td><code>flags</code></td><td>Prints the <code>xcodebuild</code> settings the cache needs, one per
+                line.</td></tr>
+              <tr><td><code>daemon</code>, <code>supervise</code>, <code>serve</code></td><td>The cache server: under the
+                LaunchAgent, restarted when it crashes, or in the foreground.</td></tr>
+              <tr><td><code>selftest</code></td><td>Asks the server on a socket for one lookup and prints
+                <code>ok</code> when it answers.</td></tr>
+            </tbody>
+          </table></div></div>
+        </section>
+
+        <!--docs-pager:cli-->
+      </main>
+    </div>
+
+    <!--footer-->
+    <!--icons-->
+  </body>
+</html>
