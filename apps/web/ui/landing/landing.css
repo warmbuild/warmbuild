@@ -1514,9 +1514,10 @@
 }
 
 /* The terminal and the three ways in: two columns of one height. */
+/* The terminal spans the width: `warmbuild status` lines run to about 85 characters. */
 .agents {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -1529,7 +1530,7 @@
   flex: 1;
 }
 
-/* The agents terminal: one line per printed line, and a row of squares per worktree build. */
+/* The agents terminal: one span per printed line. */
 .wt-line {
   display: block;
   min-height: 1.85em;
@@ -1540,30 +1541,9 @@
   opacity: 0;
 }
 
-.wt-squares {
-  display: inline-flex;
-  gap: 3px;
-  vertical-align: -1px;
-}
-
-.wt-squares i {
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
-  background: #4a4440;
-  transition: background-color 0.3s;
-}
-
-.wt-squares i[data-warm] {
-  background: #ff6a1f;
-}
-
-.wt-squares i[data-off] {
-  background: #2a2522;
-}
-
 .ways {
   display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -2484,21 +2464,22 @@
   line-height: 1.5;
 }
 
-/* On a phone the worktree rows must fit without scrolling: smaller type and squares. */
+/* On a phone the status lines wrap under their value column (15 characters in), as a narrow
+   terminal would, so the hit rates stay in view; the cards stack. */
 @media (max-width: 760px) {
   .agents .win-term {
     padding: 14px;
     font-size: 10.5px;
+    white-space: pre-wrap;
   }
 
-  .wt-squares {
-    gap: 2px;
+  .agents .wt-line {
+    padding-left: 15ch;
+    text-indent: -15ch;
   }
 
-  .wt-squares i {
-    width: 6px;
-    height: 6px;
-    border-radius: 1px;
+  .ways {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
