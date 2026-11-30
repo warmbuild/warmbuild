@@ -20,6 +20,9 @@
 .tbl td[data-truncate] { max-width: 0; width: 100%; }
 .tbl[data-dense] td { height: 36px; padding-top: 6px; padding-bottom: 6px; }
 .tbl-cell-two { display: grid; gap: 2px; min-width: 0; }
+/* A number never ends in an ellipsis: a two-line numeric cell keeps its full width, and the
+   truncating name column gives way instead. */
+.tbl td[data-num] .tbl-cell-two { width: max-content; margin-left: auto; }
 .tbl-trunc { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tbl-sub { color: var(--text-3); font-size: var(--t-xs); }
 .tbl-mono { font-family: var(--mono); font-size: var(--t-sm); }
