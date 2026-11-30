@@ -299,6 +299,10 @@ describe("analytics commands against the cache API Worker", () => {
     expect(latest.view.targets[0]).toMatchObject({ name: "App", cacheHits: 5, cacheMisses: 45 });
     const why = await cliJson("why-miss", "App");
     expect(why.changed.map((c: { field: string }) => c.field)).toEqual(["xcode", "sha"]);
+    // Without a target: the newest job's costliest missing target, as the MCP tool picks it.
+    const picked = await cliJson("why-miss");
+    expect(picked.target).toBe("App");
+    expect(picked.candidates.map((c: { name: string }) => c.name)).toEqual(["App"]);
     const findings = await cliJson("findings");
     expect(findings.repository).toBe("acme/app");
     const insights = await cliJson("insights");

@@ -2,7 +2,7 @@ import type { StoredCiReport } from "@warmbuild/api";
 import { insightsOf, timeSplit } from "@warmbuild/api/Findings";
 import { selectionSummary } from "@warmbuild/api/SelectionInsights";
 import { testStats, type TestKind } from "@warmbuild/api/TestStats";
-import { refMatches, reportView, targetHistory } from "@warmbuild/client/Analytics";
+import { missingTargets, refMatches, reportView, targetHistory } from "@warmbuild/client/Analytics";
 
 // What the tools return. Tool results land in an agent's context, so each view keeps the numbers an
 // agent acts on and drops the rest: seconds with one decimal, short lists, no logs. The data is the
@@ -107,11 +107,7 @@ export const cacheMissView = (rows: ReadonlyArray<StoredCiReport>, target: strin
   const newest = recent[0];
   let candidates: Array<{ name: string; hits: number; misses: number; compileSec: number }> = [];
   if (target === undefined && newest) {
-    candidates = reportView(newest, 50)
-      .targets.filter((t) => t.cacheMisses > 0)
-      .sort((a, b) => b.cacheMisses * Math.max(1, b.compileMs) - a.cacheMisses * Math.max(1, a.compileMs))
-      .slice(0, 5)
-      .map((t) => ({ name: t.name, hits: t.cacheHits, misses: t.cacheMisses, compileSec: sec(t.compileMs) }));
+    candidates = missingTargets(newest, 5).map((t) => ({ name: t.name, hits: t.cacheHits, misses: t.cacheMisses, compileSec: sec(t.compileMs) }));
   }
   const name = target ?? candidates[0]?.name;
   if (name === undefined) {
