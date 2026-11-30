@@ -273,3 +273,30 @@ body:has(> .top) .code .c { color: #7d7168; }
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--border)), 0 16px 32px -20px rgb(0 0 0 / 0.5);
 }
 .pager { border-top: 0; }
+
+/* The CLI reference: a command name never breaks inside. On a phone each row stacks, the command
+   above its description, so the description gets the full width and its flags rarely wrap. */
+.tbl-commands td:first-child code {
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .tbl-commands thead {
+    display: none;
+  }
+
+  .tbl-commands tr,
+  .tbl-commands td {
+    display: block;
+    height: auto;
+  }
+
+  .tbl-commands td:first-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .tbl-commands td:last-child {
+    padding-left: var(--s-4);
+  }
+}
