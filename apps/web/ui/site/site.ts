@@ -82,11 +82,26 @@ const restartFeedback = (button: HTMLButtonElement) => {
   button.getBoundingClientRect();
 };
 
+// A button with words instead of an icon says the outcome in its own label; its width is held,
+// so the shorter word does not shift the buttons beside it.
+const swapTextLabel = (button: HTMLButtonElement, ok: boolean) => {
+  const original = button.dataset.copyText ?? "";
+  button.style.minWidth = `${button.getBoundingClientRect().width}px`;
+  button.textContent = ok ? "Copied ✓" : "Press ⌘C to copy";
+  return () => {
+    button.textContent = original;
+    button.style.minWidth = "";
+  };
+};
+
 const showCopyResult = (button: HTMLButtonElement, ok: boolean, label: string) => {
   restartFeedback(button);
   button.setAttribute("aria-label", ok ? "Copied" : "Copy failed: select the text and press ⌘C");
   button.dataset.done = ok ? "ok" : "fail";
+  const isTextButton = button.dataset.copyText !== undefined;
+  const restoreText = isTextButton ? swapTextLabel(button, ok) : () => {};
   const reset = () => {
+    restoreText();
     button.setAttribute("aria-label", label);
     delete button.dataset.done;
   };
@@ -102,8 +117,13 @@ const copyFrom = async (button: HTMLButtonElement, label: string) => {
 
 /** Wires a copy button; pages that add buttons after load (the checkup's report) call it too. */
 export const wireCopyButton = (button: HTMLButtonElement) => {
-  const label = button.getAttribute("aria-label") ?? "Copy";
-  button.insertAdjacentHTML("beforeend", CHECK_ICON);
+  const hasIcon = button.querySelector("svg") !== null;
+  const label = button.getAttribute("aria-label") ?? button.textContent?.trim() ?? "Copy";
+  if (hasIcon) {
+    button.insertAdjacentHTML("beforeend", CHECK_ICON);
+  } else {
+    button.dataset.copyText = button.textContent ?? "";
+  }
   button.addEventListener("click", () => void copyFrom(button, label));
 };
 
