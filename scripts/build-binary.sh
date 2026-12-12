@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Builds the warmbuild CLI as one self-contained executable (a Node.js single executable
-# application): the official Node.js binary for <os>/<arch> with the CommonJS bundle of
-# cli/ injected, so it runs on a Mac without Node.js. Writes to <out-dir>:
-#   warmbuild-<os>-<arch>             the executable
-#   warmbuild-<os>-<arch>.gz          what releases publish and install.sh downloads
-#   warmbuild-<os>-<arch>.gz.sha256   its SHA-256, in sha256sum form
-#
 #   scripts/build-binary.sh darwin arm64 dist/binaries   # on a Mac: codesign is needed
 #   scripts/build-binary.sh linux x64 dist/binaries      # CI's smoke test of the same build
 set -euo pipefail
@@ -15,11 +8,8 @@ arch="${2:?usage: scripts/build-binary.sh <darwin|linux> <arm64|x64> <out-dir>}"
 out="${3:?usage: scripts/build-binary.sh <darwin|linux> <arm64|x64> <out-dir>}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
-# The Node.js inside the binary: the current Node 24 LTS. Its security releases are what a bump
-# is for; the bundle is tested on the same major in CI.
 node_version="24.22.3"
 cache="${WARMBUILD_NODE_CACHE:-$root/node_modules/.cache/warmbuild-node}"
-# postject's marker for Node.js SEA blobs (the same in every Node.js release).
 sea_fuse="NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2"
 
 fail() {
@@ -59,8 +49,6 @@ host_arch() {
   esac
 }
 
-# Prints the path of the official node binary for $1/$2, downloaded once and checked against the
-# SHA-256 that nodejs.org publishes for the release.
 fetch_node() {
   local name="node-v$node_version-$1-$2"
   local dir="$cache/$name"
@@ -82,9 +70,8 @@ fetch_node() {
   echo "$dir/bin/node"
 }
 
-# The SEA blob, made by a node of the same version. When the target's node runs here (natively,
-# or under Rosetta on an Apple silicon Mac) it also carries V8's code cache, which halves the
-# start-up time; a node of another platform could not read that cache.
+# V8's code cache halves the start-up time, but only a node that runs here can make one the
+# target's node reads.
 make_blob() {
   local target_node="$1"
   local bundle="$2"
@@ -127,7 +114,6 @@ inject() {
   chmod 755 "$binary"
 }
 
-# A binary that runs here must answer with the version it was built from.
 smoke_test() {
   local binary="$1"
   "$binary" --version > /dev/null 2>&1 || return 0

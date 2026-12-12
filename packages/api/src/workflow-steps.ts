@@ -8,7 +8,6 @@ const BUILD_ACTION =
 const SETUP_ACTION = /^(actions\/checkout|maxim-lobanov\/setup-xcode)@/i;
 const SETUP_COMMAND = /\bxcode-select\s+(-s|--switch)\b|\bDEVELOPER_DIR=/;
 const WARMBUILD_ACTION = /^warmbuild\/action@/i;
-// Teams name their own or larger Macs after Xcode (`xcode-27`, `self-xcode160`).
 const MAC_LABEL = /macos|xcode/i;
 const LOCAL_ACTION = /^\.\/[^@\s]+$/;
 const RUNS_ON_MATRIX = /^\$\{\{\s*matrix\.([\w-]+)\s*\}\}$/;

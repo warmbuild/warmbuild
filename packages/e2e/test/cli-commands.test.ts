@@ -1,5 +1,3 @@
-// Every command of the built CLI, as a user or an agent first meets it: its --help names what it
-// does, and every flag and argument says what it is for.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,7 +38,6 @@ const sectionsOf = (text: string): ReadonlyArray<Section> => {
 const entriesIn = (sections: ReadonlyArray<Section>, title: string) =>
   sections.find((section) => section.title === title)?.entries ?? [];
 
-// The command tree from the root's help down, as argument lists: ["test-cache", "step", …].
 const allCommands = (prefix: ReadonlyArray<string> = []): Array<ReadonlyArray<string>> => {
   const children = entriesIn(sectionsOf(help(prefix)), "SUBCOMMANDS").map((entry) => [
     ...prefix,

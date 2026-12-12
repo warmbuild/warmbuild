@@ -26,11 +26,9 @@ export interface Recorder {
   readonly tenantId: string;
   readonly repository: string;
   readonly ref: string;
-  // The job may write the cache (a default-branch push, per the tenant's rules).
   readonly trusted: boolean;
 }
 
-// Passed test targets of a CI report, by key, in D1: written when the cache API stores the report.
 export class TestResults extends Context.Service<
   TestResults,
   {

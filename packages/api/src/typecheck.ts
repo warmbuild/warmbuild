@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 
 // The timing warnings are on only in pull request builds, for the targets they change: the flags
-// are part of the compilation cache key (Plan.ts in the client).
+// are part of the compilation cache key (cli/typecheck/src/plan.ts).
 
 export const TypecheckKind = Schema.Literals(["function", "expression", "error"]);
 export type TypecheckKind = typeof TypecheckKind.Type;
@@ -94,7 +94,6 @@ const key = (e: {
   readonly nth?: number | undefined;
 }) => `${e.file}\u0000${e.name}\u0000${e.nth ?? 0}`;
 
-// Every entry of a report once: a test build repeats the build log of its build.
 export const entriesOf = (r: ReportLike): Array<TypecheckEntry> => {
   const seen = new Map<string, TypecheckEntry>();
   for (const b of r.builds)

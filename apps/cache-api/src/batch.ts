@@ -22,9 +22,8 @@ const WRITES: ReadonlySet<Protocol.Op> = new Set([
 ]);
 const LISTS: ReadonlySet<Protocol.Op> = new Set([Op.GetList, Op.PutList]);
 
-// Where a repository's list lives: under the session's repository and the client's key. The
-// repository comes from the signed session, so no session can name another repository's list,
-// and a list is a kind of its own, out of reach of GetKv.
+// The repository comes from the signed session, so no session can name another repository's
+// list, and a list is a kind of its own, out of reach of GetKv.
 const LIST_VERSION = "warmbuild list 1";
 const listHex = (repository: string, key: Uint8Array) =>
   Effect.map(
@@ -32,7 +31,6 @@ const listHex = (repository: string, key: Uint8Array) =>
     Protocol.toHex,
   );
 
-// A plain packed object can be checked against its id here; a compressed one only by its reader.
 const plainMatchesId = (key: Uint8Array, body: Uint8Array) =>
   Effect.gen(function* () {
     if (body[0] !== Protocol.Packing.Plain) return true;
@@ -98,13 +96,10 @@ export const runBatch = (
         return Protocol.result(Status.Ok, found.value.bytes);
       });
 
-    // The stored key of the session's repository's list, as bytes like every other key.
     const listKey = (key: Uint8Array) =>
       Effect.map(listHex(session.repository, key), Protocol.fromHex);
 
-    // A write that reached R2, as opposed to an object the store had already. A batch's bytesIn
-    // counts only these: it is what the storage quota sums (a build row's bytesIn is the
-    // client's upload, which the dashboard shows).
+    // Only writes that reached R2 count toward a batch's bytesIn: the storage quota sums it.
     const stored = (body: Uint8Array) => {
       counters.r2Writes++;
       counters.bytesIn += body.length;
@@ -112,7 +107,6 @@ export const runBatch = (
 
     const one = ({ op, key, body }: Protocol.BatchOp) =>
       Effect.gen(function* () {
-        // Lists belong to a repository: a developer's token, which names none, has no lists.
         if (LISTS.has(op) && !session.repository) {
           counters.denied++;
           return Protocol.result(Status.Denied);
@@ -161,7 +155,6 @@ export const runBatch = (
             return Protocol.result(Status.Ok);
           }
           case Op.GetBundle: {
-            // Without a bundle the bare entry answers, wrapped as a bundle with no objects.
             counters.bundleGets++;
             const bundle = yield* read("b", key);
             if (bundle.status !== Status.NotFound) return bundle;

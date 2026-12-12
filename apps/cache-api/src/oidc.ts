@@ -34,7 +34,6 @@ export interface Jwk {
   readonly alg?: string;
 }
 
-// Where signing keys come from. Live: GitHub's JWKS endpoint; tests use their own keys.
 export class JwksSource extends Context.Service<
   JwksSource,
   { readonly fetch: Effect.Effect<ReadonlyArray<Jwk>, InvalidOidcToken> }

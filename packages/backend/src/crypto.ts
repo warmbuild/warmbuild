@@ -38,7 +38,6 @@ export const randomToken = (prefix: string, bytes = 32): string => {
   return `${prefix}${base64url(b)}`;
 };
 
-// Signed, expiring JSON: `<payload>.<signature>`, both base64url, HMAC-SHA256 over the payload.
 export const signJson = async (secret: string, value: unknown): Promise<string> => {
   const payload = base64url(JSON.stringify(value));
   const sig = await crypto.subtle.sign("HMAC", await hmacKey(secret), utf8.encode(payload));

@@ -10,8 +10,6 @@ import * as D1State from "./alchemy-d1-state.ts";
 
 const day = 24 * 60 * 60;
 
-// One bucket per store region; a tenant reads its nearest region first (docs/architecture.md).
-// GitHub-hosted runners are in the US, so ENAM is the only region for now.
 // Objects live 14 days and KV entries 7. The cache API re-uploads an object older than 7 days when a
 // writer puts it again, so no KV entry outlives the objects it names.
 const regions = ["enam"] as const;
@@ -53,8 +51,6 @@ export default Alchemy.Stack(
     for (const region of regions)
       stores[`STORE_${region.toUpperCase()}`] = yield* StoreBucket(region, stage);
     const db = yield* Database;
-    // Signs cache sessions and dashboard sessions (each with its own purpose prefix). From Proton
-    // Pass, like every secret: see AGENTS.md.
     const local = yield* Alchemy.ALCHEMY_DEV;
     const sessionSecret = yield* Config.Redacted("SESSION_SECRET").pipe(
       local
@@ -64,27 +60,22 @@ export default Alchemy.Stack(
     const usage = yield* Cloudflare.AnalyticsEngine.Dataset("Usage", {
       dataset: `warmbuild_${stage}_usage`,
     });
-    // First-party product analytics (docs/analytics.md): page views, sign-ups, activation.
     const events = yield* Cloudflare.AnalyticsEngine.Dataset("Events", {
       dataset: `warmbuild_${stage}_events`,
     });
-    // The GitHub App, once the owner has created it (docs/runbook.md). Without it `@default`
-    // write rules mean main or master.
     const githubAppId = yield* Config.String("GITHUB_APP_ID").pipe(Config.withDefault(""));
     const githubAppKey = yield* Config.option(Config.Redacted("GITHUB_APP_PRIVATE_KEY"));
     const githubClientId = yield* Config.String("GITHUB_CLIENT_ID").pipe(Config.withDefault(""));
     const githubAppSlug = yield* Config.String("GITHUB_APP_SLUG").pipe(Config.withDefault(""));
     const githubClientSecret = yield* Config.option(Config.Redacted("GITHUB_CLIENT_SECRET"));
     const githubWebhookSecret = yield* Config.option(Config.Redacted("GITHUB_WEBHOOK_SECRET"));
-    // Read access to Analytics Engine for the quota sweep and dashboard stats.
     const analyticsToken = yield* Config.option(Config.Redacted("ANALYTICS_API_TOKEN"));
     const accountId = yield* Config.String("CLOUDFLARE_ACCOUNT_ID").pipe(Config.withDefault(""));
     const adminGithubId = yield* Config.String("ADMIN_GITHUB_ID").pipe(
       Config.withDefault("35845120"),
     );
-    // Team plan requests email support through a send_email binding. Off until the owner has
-    // turned on Email Routing for the zone with support@ as a verified destination
-    // (docs/runbook.md, "Team plan requests"); the Worker stores requests either way.
+    // Off until Email Routing has support@ as a verified destination (docs/runbook.md); the
+    // Worker stores Team plan requests either way.
     const teamRequestEmailOn = yield* Config.String("TEAM_REQUEST_EMAIL").pipe(
       Config.withDefault(""),
     );
@@ -106,7 +97,6 @@ export default Alchemy.Stack(
       dev: { cacheApi: `cache-dev.${zone}`, web: `dev.${zone}`, mcp: `mcp-dev.${zone}` },
       prod: { cacheApi: `cache.${zone}`, web: zone, mcp: `mcp.${zone}` },
     };
-    // The Action reference in setup snippets: the public release repository (scripts/publish-action.sh).
     const actionRefs: Record<string, string> = {
       dev: "warmbuild/action@v1",
       prod: "warmbuild/action@v1",
@@ -147,8 +137,6 @@ export default Alchemy.Stack(
       ...domain(cacheApiHost),
       dev: { host: "0.0.0.0", port: 8787 },
     });
-    // The dashboard and landing page: `pnpm --filter @warmbuild/web build` writes apps/web/dist
-    // before a deploy.
     const web = yield* Cloudflare.Worker("Web", {
       name: `warmbuild-web-${stage}`,
       main: "./apps/web/src/worker.ts",
@@ -198,8 +186,6 @@ export default Alchemy.Stack(
       ...domain(webHost),
       dev: { host: "0.0.0.0", port: 8788 },
     });
-    // The remote MCP server for agents without a shell (apps/mcp): OAuth with the dashboard's GitHub
-    // sign-in, read-only tools over the CI reports. Its OAuth clients, grants and tokens live in D1.
     const mcp = yield* Cloudflare.Worker("Mcp", {
       name: `warmbuild-mcp-${stage}`,
       main: "./apps/mcp/src/worker.ts",

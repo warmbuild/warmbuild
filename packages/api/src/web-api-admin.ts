@@ -26,7 +26,6 @@ export const InviteLink = Schema.Struct({
 export type InviteLink = typeof InviteLink.Type;
 
 export const NewInviteLink = Schema.Struct({
-  // Empty for a generated code; else 3–40 of a-z, 0-9 and -, starting with a letter or digit.
   code: Schema.String.check(Schema.isMaxLength(40)),
   label: Schema.String.check(Schema.isMaxLength(120)),
   creditCents: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 })),

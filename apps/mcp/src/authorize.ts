@@ -7,18 +7,15 @@ import { verifyMcpGrant } from "@warmbuild/backend/mcp-grant";
 import type { Env, McpUser } from "./env.ts";
 import { MCP_PATH } from "./server.ts";
 
-// The OAuth pages MCP clients send people to. Warmbuild's users sign in with GitHub on the
-// dashboard, so after consent this Worker hands the browser to the dashboard's /auth/mcp, which
-// signs the user in if needed and comes back with a short-lived grant signed with the shared secret
-// (apps/web/src/mcp-sign-in.ts, packages/backend/src/mcp-grant.ts). The OAuth provider binds the consent and the state to this browser,
-// so a grant is no use in any other.
+// After consent the browser signs in on the dashboard's /auth/mcp, which comes back with a
+// short-lived grant signed with the shared secret (packages/backend/src/mcp-grant.ts). The OAuth
+// provider binds the consent and the state to this browser, so a grant is no use in any other.
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const page = (status: number, title: string, body: string, headers = new Headers()) => {
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("cache-control", "no-store");
-  // The consent page gets these from the OAuth provider; the other pages get them here.
   if (!headers.has("content-security-policy"))
     headers.set(
       "content-security-policy",

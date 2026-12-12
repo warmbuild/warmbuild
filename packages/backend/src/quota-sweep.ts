@@ -7,7 +7,6 @@ export interface TenantUsage {
   // Bytes stored in the last 14 days: what the store holds for the tenant, since its lifecycle
   // rule deletes an object 14 days after it was put. Objects it had already are not counted.
   readonly storageBytes: number;
-  // Bytes read and operations since the start of the month (UTC).
   readonly egressBytes: number;
   readonly ops: number;
 }
@@ -20,7 +19,6 @@ export class UsageSource extends Context.Service<
   UsageSource,
   { readonly usage: Effect.Effect<ReadonlyArray<TenantUsage>, UsageSourceError> }
 >()("warmbuild/UsageSource") {
-  // Analytics Engine's SQL API over the usage dataset (column layout: docs/architecture.md).
   static readonly analyticsEngine = (options: {
     readonly accountId: string;
     readonly token: string;
@@ -91,8 +89,6 @@ export const overQuota = (usage: Omit<TenantUsage, "tenantId">, quotas: Quotas):
         ? "storage"
         : null;
 
-// Writes every tenant's usage and the quota it has used up, if any. Runs from a cron trigger; the
-// cache API sees the result within its tenant cache TTL.
 export const sweepQuotas = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const source = yield* UsageSource;

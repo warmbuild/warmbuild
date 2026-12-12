@@ -2,7 +2,6 @@ import { Context, Effect, Layer, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import type { McpUser } from "./env.ts";
 
-// A failure the agent should read: the repository is unknown, not the user's, or has no reports.
 export class ToolError extends Schema.TaggedError<ToolError>()("ToolError", {
   message: Schema.String,
 }) {}
@@ -22,15 +21,10 @@ const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const unavailable = () =>
   new ToolError({ message: "Warmbuild could not read its database, try again" });
 
-// Who reads what, as the read routes the CLI uses decide it: members of an account (memberships from
-// their last GitHub sign-in) read all of it, the site admin reads every account, and a developer with
-// team access (migrations/0005_team_access.sql: a GitHub collaborator or an invite, live, not
-// revoked by an admin, on an approved account) reads those repositories. Everything here reads.
 export class Access extends Context.Service<
   Access,
   {
     readonly tenants: (user: McpUser) => Effect.Effect<ReadonlyArray<AccessibleTenant>, ToolError>;
-    // The tenant whose CI reports hold `owner/name`, if the user may read that repository.
     readonly tenantOf: (user: McpUser, repository: string) => Effect.Effect<string, ToolError>;
   }
 >()("warmbuild/mcp/Access") {

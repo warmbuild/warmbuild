@@ -186,3 +186,15 @@ export const object = async (blob: string, refs: ReadonlyArray<Uint8Array> = [])
 export const kvKey = (name: string) => sha256(name);
 
 export const api = CacheApi;
+
+export const seedCacheTenants = async () => {
+  await seedTenant("1001", "acme");
+  await seedTenant("2002", "globex");
+  await seedTenant("3003", "pending-co", { status: "pending" });
+  await seedTenant("4004", "revoked-co", { status: "revoked" });
+  await seedTenant("5005", "custom", {
+    rules: [{ repository: "custom/*", ref: "refs/heads/release/*" }],
+  });
+  await seedTenant("6006", "spender", { overQuota: "egress" });
+  await seedTenant("7007", "hoarder", { overQuota: "storage" });
+};

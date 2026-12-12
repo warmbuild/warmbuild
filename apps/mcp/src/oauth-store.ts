@@ -1,7 +1,5 @@
-// The part of the KV interface @cloudflare/workers-oauth-provider uses (get, put with an expiry,
-// delete, list by prefix), kept in D1 (migrations/0006_mcp_oauth.sql). The stack's other state is in
-// D1 already, and the deploy token needs no Workers KV permission. Expired rows read as missing and
-// are deleted as new rows come in.
+// The KV interface @cloudflare/workers-oauth-provider uses, in D1 so the deploy token needs no
+// Workers KV permission.
 
 type Json = string | number | boolean | null | { readonly [k: string]: Json } | ReadonlyArray<Json>;
 
@@ -62,7 +60,6 @@ export const d1OAuthStore = (db: D1Database) => {
     await db.prepare("DELETE FROM mcp_oauth WHERE key = ?").bind(key).run();
   };
 
-  // Keys in order; the cursor is the last key returned.
   const list = async (options: ListOptions = {}) => {
     const prefix = options.prefix ?? "";
     const limit = Math.max(1, Math.min(MAX_LIST, options.limit ?? MAX_LIST));

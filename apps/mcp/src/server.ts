@@ -11,7 +11,7 @@ import { ToolsLive, WarmbuildTools } from "./tools.ts";
 export const VERSION = "1.0.0";
 export const MCP_PATH = "/mcp";
 
-// The signed-in user, as the OAuth provider hands it over. Set here only: an incoming copy is dropped.
+// Set here only: an incoming copy is dropped.
 const USER_HEADER = "x-warmbuild-mcp-user";
 const SESSION_HEADER = "mcp-session-id";
 
@@ -59,7 +59,6 @@ const appLayer = (env: Env) => {
   }).pipe(Layer.provide(HttpServer.layerServices));
 };
 
-// The session a 2025 client holds, signed: the initialize parameters it negotiated, bound to the user.
 interface SessionToken {
   readonly u: string;
   readonly v: string;
@@ -142,7 +141,6 @@ export const makeMcp = (env: Env) => {
       const response = await send(headers, body);
       const inner = response.headers.get(SESSION_HEADER);
       if (!inner || body === undefined) return response;
-      // A 2025 initialize: hand out the signed session instead of this server's id.
       const params =
         (JSON.parse(body) as { params?: { capabilities?: unknown; clientInfo?: unknown } })
           .params ?? {};

@@ -25,12 +25,9 @@ export interface Found {
 
 export interface Lookup {
   readonly found: Option.Option<Found>;
-  // R2 reads it took: one per region asked.
   readonly reads: number;
 }
 
-// Objects (`o`, and `z` as their writer packed them), entries (`k`), bundles (`b`) and a
-// repository's lists (`l`).
 export type Kind = "o" | "z" | "k" | "b" | "l";
 export type ObjectKind = "o" | "z";
 // What a writer may replace: never in the edge cache, never copied between regions.
@@ -41,8 +38,6 @@ const isMutableKind = (kind: Kind): kind is MutableKind => kind === "k" || kind 
 export const storeKey = (tenantId: string, kind: Kind, hex: string) =>
   `t/${tenantId}/${kind}/${hex}`;
 
-// Which bucket serves a request first: the one on the caller's continent when the tenant has it,
-// else the tenant's first region. The others follow in the tenant's order.
 const continentRegion: Record<string, Region> = { NA: "enam", EU: "weur", AS: "apac", OC: "oc" };
 
 export const orderRegions = (
@@ -57,21 +52,18 @@ export const orderRegions = (
 export const bucketFor = (env: Env, region: Region): R2Bucket | undefined =>
   (env as unknown as Record<string, R2Bucket | undefined>)[`STORE_${region.toUpperCase()}`];
 
-// Where one request reads and writes: a tenant and its regions, nearest first.
 export interface Scope {
   readonly tenantId: string;
   readonly regions: ReadonlyArray<Region>;
 }
 
-// The edge cache is per colo and holds immutable things only: objects (content-addressed) and
-// bundles (checked object by object by the reader). Its key carries the tenant, like the R2 key.
+// Immutable things only: objects are content-addressed and readers check bundles object by object.
 const edgeUrl = (key: string) => `https://edge.warmbuild.internal/${key}`;
 
 export class ObjectStore extends Context.Service<
   ObjectStore,
   {
     readonly get: (scope: Scope, kind: Kind, hex: string) => Effect.Effect<Lookup, StoreError>;
-    // Puts an object unless a fresh copy is there. Answers whether it wrote.
     readonly putObject: (
       scope: Scope,
       kind: ObjectKind,

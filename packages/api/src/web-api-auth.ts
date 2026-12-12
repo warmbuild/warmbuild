@@ -16,7 +16,6 @@ export const SESSION_COOKIE = "wb_session";
 // Sent by the dashboard on every request that changes something; a cross-site form cannot set it.
 export const CSRF_HEADER = "x-warmbuild";
 
-// The browser sends the cookie by itself, so the client needs no middleware of its own.
 export class UserAuth extends HttpApiMiddleware.Service<UserAuth, { provides: CurrentUser }>()(
   "warmbuild/UserAuth",
   {

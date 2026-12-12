@@ -2,8 +2,6 @@ import { markMilestone, type Milestone } from "@warmbuild/backend/events";
 import { Context, Effect, Layer, Option } from "effect";
 import { ExecutionCtx, WorkerEnv } from "./env.ts";
 
-// A tenant's firsts (first CI session, write, hit, warm pull-request build). Each isolate asks D1
-// at most once per tenant and milestone, after the response, so the hot path pays a Set lookup.
 export class Activation extends Context.Service<
   Activation,
   { readonly mark: (tenantId: string, name: Milestone) => Effect.Effect<void> }

@@ -1,6 +1,5 @@
-// First-party product analytics: one Analytics Engine row per event in the events dataset
-// (warmbuild_<stage>_events). No cookies, IP addresses or user ids; a tenant id only on events
-// about a tenant. Layout and event names: docs/analytics.md.
+// No cookies, IP addresses or user ids; a tenant id only on events about a tenant. Layout and
+// event names: docs/analytics.md.
 
 export const EVENT_NAMES = [
   "page_view",
@@ -14,15 +13,12 @@ export const EVENT_NAMES = [
   "app_uninstall",
   "tenant_approved",
   "milestone",
-  // A Team plan request from the pricing form (POST /api/team-requests).
   "team_request",
-  // From the landing page's beacon (POST /api/e).
   "install_copy",
   "cta_click",
 ] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
 
-// Events a page may send itself; everything else is recorded by the Workers.
 export const BEACON_EVENTS: ReadonlySet<string> = new Set<EventName>(["install_copy", "cta_click"]);
 
 export interface ProductEvent {
@@ -36,7 +32,6 @@ export interface ProductEvent {
   readonly device?: Device | undefined;
   readonly invite?: string | undefined;
   readonly tenantId?: string | undefined;
-  // What kind: new/returning for sign-ins, the milestone's name, how a tenant was approved.
   readonly detail?: string | undefined;
 }
 
@@ -76,12 +71,9 @@ export const recordEvent = (dataset: AnalyticsEngineDataset | undefined, e: Prod
       ],
       doubles: [1],
     });
-  } catch {
-    // Analytics never fails a request.
-  }
+  } catch {}
 };
 
-// A tenant's firsts (tenant_milestones, migrations/0008_analytics.sql): durable funnel facts.
 export const MILESTONES = [
   "approved",
   "first_ci_session",
@@ -91,7 +83,6 @@ export const MILESTONES = [
 ] as const;
 export type Milestone = (typeof MILESTONES)[number];
 
-// Records the milestone if the tenant has not reached it yet; true the first time, with an event.
 export const markMilestone = async (
   db: D1Database,
   events: AnalyticsEngineDataset | undefined,
@@ -131,7 +122,6 @@ export const deviceClass = (userAgent: string | null): Device => {
   return "desktop";
 };
 
-// The referring site's host, without our own.
 export const referrerHost = (referrer: string | null, ownHost: string) => {
   if (!referrer) return "";
   try {
@@ -142,7 +132,6 @@ export const referrerHost = (referrer: string | null, ownHost: string) => {
   }
 };
 
-// What a request tells about an anonymous visitor: where from, campaign, country, device.
 export const visitOf = (request: Request): Omit<ProductEvent, "name"> => {
   const url = new URL(request.url);
   const cf = (request as Request & { cf?: { country?: string } }).cf;

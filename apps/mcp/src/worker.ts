@@ -8,12 +8,10 @@ import { makeMcp, MCP_PATH } from "./server.ts";
 const env = bindings as unknown as Env;
 const mcp = makeMcp(env);
 const store = d1OAuthStore(env.DB);
-// The provider reads its storage as env.OAUTH_KV; it gets the D1 store (OAuthStore.ts).
+// The provider reads its storage as env.OAUTH_KV; it gets the D1 store (oauth-store.ts).
 const withStore = <E extends object>(workerEnv: E) =>
   ({ ...workerEnv, OAUTH_KV: store }) as E & Env;
 
-// OAuth 2.1 for MCP clients (discovery, dynamic registration, PKCE, tokens in D1) around the MCP
-// endpoint; the provider passes the signed-in user to the endpoint as `ctx.props`.
 const provider = new OAuthProvider<Env>({
   apiRoute: MCP_PATH,
   apiHandler: {
