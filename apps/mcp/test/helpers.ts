@@ -1,8 +1,26 @@
+import { D1Client } from "@effect/sql-d1";
 import type { StoredCiReport } from "@warmbuild/api";
 import { env } from "cloudflare:workers";
-import type { Env, McpUser } from "../src/env.ts";
+import { ConfigProvider, Effect, Layer } from "effect";
+import { AppServices } from "../src/services.ts";
+import { mcpResponse } from "../src/session.ts";
+import type { McpUser } from "../src/user.ts";
 
-export const testEnv = env as unknown as Env;
+// The vitest config's Miniflare bindings, as worker.ts reads them.
+export const testEnv = env as unknown as {
+  readonly DB: D1Database;
+  readonly SESSION_SECRET: string;
+};
+
+export const TestServices = AppServices.pipe(
+  Layer.provideMerge(D1Client.layer({ db: testEnv.DB }).pipe(Layer.orDie)),
+  Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))),
+);
+
+// The MCP route behind the OAuth provider, for a user whose token it validated.
+export const handleMcp = (request: Request, user: McpUser) =>
+  Effect.runPromise(mcpResponse(request, user).pipe(Effect.provide(TestServices)));
+
 export const MCP_URL = "https://mcp.test/mcp";
 
 export const bob: McpUser = { userId: "11", login: "bob", isAdmin: false };

@@ -10,13 +10,13 @@ import { sha256Hex } from "@warmbuild/backend/crypto";
 import { ruleAllows, TenantDirectory, type ApiTokenRow } from "@warmbuild/backend/tenants";
 import { Effect, Option } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
-import { Activation } from "./activation.ts";
-import { WorkerEnv } from "./env.ts";
-import { DefaultBranch } from "./github.ts";
+import { Activation } from "../activation.ts";
+import { CacheConfig } from "../config.ts";
+import { DefaultBranch } from "../github.ts";
+import { Usage } from "../usage.ts";
+import { approved, storeFailure } from "./auth.ts";
 import { Oidc } from "./oidc.ts";
-import { approved, storeFailure } from "./session-auth.ts";
-import { Sessions } from "./sessions.ts";
-import { Usage } from "./usage.ts";
+import { Sessions } from "./tokens.ts";
 
 // An allowlist: `pull_request_target`, `workflow_run` and `issue_comment` run untrusted code
 // under the default branch's ref, and an event GitHub adds later starts read-only.
@@ -29,7 +29,7 @@ export const SessionLive = HttpApiBuilder.group(
   CacheApi,
   "session",
   Effect.fn(function* (handlers) {
-    const env = yield* WorkerEnv;
+    const { cacheDisabled } = yield* CacheConfig;
     const oidc = yield* Oidc;
     const sessions = yield* Sessions;
     const tenants = yield* TenantDirectory;
@@ -139,7 +139,7 @@ export const SessionLive = HttpApiBuilder.group(
 
     const exchange = (payload: Credential) =>
       Effect.gen(function* () {
-        if (env.CACHE_DISABLED === "1") return yield* new CacheDisabled();
+        if (cacheDisabled) return yield* new CacheDisabled();
         if (payload.kind === "oidc") return yield* exchangeOidc(payload.token);
         return yield* exchangeApiToken(payload.token);
       });

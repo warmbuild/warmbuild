@@ -1,13 +1,13 @@
 import { Invalid, NotFound, type Quotas, type TenantStatus, WebApi } from "@warmbuild/api";
-import { markMilestone } from "@warmbuild/backend/events";
 import { Effect, Option } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 import { SqlClient } from "effect/sql";
 import { adminInviteLinkHandlers } from "./invite-links-api.ts";
 import { requireAdmin, storeDown } from "../api-access.ts";
-import { WebEnv } from "../env.ts";
+import { WebConfig } from "../config.ts";
 import { growth, GrowthSource } from "../growth.ts";
 import { InviteLinks } from "../invite-links/invite-links.ts";
+import { ProductEvents } from "../product-events.ts";
 import { Store, tenantView } from "../store/store.ts";
 import { TeamRequests, teamRequestView } from "../team-requests/team-requests.ts";
 
@@ -38,12 +38,13 @@ export const AdminLive = HttpApiBuilder.group(
   "admin",
   Effect.fn(function* (handlers) {
     const store = yield* Store;
-    const env = yield* WebEnv;
+    const config = yield* WebConfig;
+    const events = yield* ProductEvents;
     const links = yield* InviteLinks;
     const sql = yield* SqlClient.SqlClient;
     const growthSource = yield* GrowthSource;
     const teamRequests = yield* TeamRequests;
-    const inviteLinks = adminInviteLinkHandlers(env, store, links);
+    const inviteLinks = adminInviteLinkHandlers(config.publicUrl, store, links);
 
     const growthOf = ({ query }: { readonly query: { readonly days?: string | undefined } }) =>
       Effect.gen(function* () {
@@ -87,11 +88,7 @@ export const AdminLive = HttpApiBuilder.group(
           })
           .pipe(Effect.catch(storeDown));
         if (payload.status === "approved")
-          yield* Effect.promise(() =>
-            markMilestone(env.DB, env.EVENTS, params.tenantId, "approved", "admin").catch(
-              () => false,
-            ),
-          );
+          yield* events.milestone(params.tenantId, "approved", "admin");
         return tenantView(tenant.value);
       });
 

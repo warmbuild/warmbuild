@@ -1,13 +1,14 @@
-import { recordEvent, visitOf } from "@warmbuild/backend/events";
-import { Effect, Option, Schema } from "effect";
+import { visitOf } from "@warmbuild/backend/events";
+import { Effect, Option, Schema, Stream } from "effect";
 import {
   TEAM_REQUEST_ACTION,
   TEAM_REQUEST_COPY,
   TEAM_REQUEST_LIMITS,
   TEAM_REQUEST_PARAM,
 } from "@warmbuild/content/pricing/team-request";
-import { WebEnv } from "../env.ts";
-import { notifyTeamRequest } from "./email.ts";
+import { ProductEvents } from "../product-events.ts";
+import { webRoute } from "../routes.ts";
+import { TeamRequestNotifier } from "./email.ts";
 import {
   newTeamRequest,
   TeamRequestEmail,
@@ -20,8 +21,6 @@ export const TEAM_REQUESTS_PATH = TEAM_REQUEST_ACTION;
 
 // Every field at its limit, form-encoded in 3-byte characters, is about 22 KB.
 const MAX_BODY_BYTES = 32 * 1024;
-
-const HONEYPOT_FIELD = "website";
 
 const redirectTo = (outcome: "sent" | "error") => `/?${TEAM_REQUEST_PARAM}=${outcome}#pricing`;
 
@@ -45,61 +44,56 @@ const formatOf = (contentType: string | null): BodyFormat | undefined => {
 const declaredTooLarge = (request: Request) =>
   Number(request.headers.get("content-length") ?? "0") > MAX_BODY_BYTES;
 
-// Stops at the limit whatever Content-Length claims.
-const readCapped = async (body: ReadableStream<Uint8Array> | null) => {
-  if (!body) return "";
-  const reader = body.getReader();
-  const chunks: Array<Uint8Array> = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > MAX_BODY_BYTES) {
-      await reader.cancel();
-      return undefined;
-    }
-    chunks.push(value);
-  }
-  return new TextDecoder().decode(concatBytes(chunks, total));
+interface Received {
+  readonly chunk: Uint8Array;
+  readonly total: number;
+}
+
+const withRunningTotal = (total: number, chunk: Uint8Array) => {
+  const next = total + chunk.byteLength;
+  return [next, [{ chunk, total: next }]] as const;
 };
 
-const concatBytes = (chunks: ReadonlyArray<Uint8Array>, total: number) => {
+// Stops reading at the limit whatever Content-Length claims.
+const readCapped = (body: ReadableStream<Uint8Array>) =>
+  Stream.fromReadableStream({ evaluate: () => body, onError: (cause) => cause }).pipe(
+    Stream.mapAccum(() => 0, withRunningTotal),
+    Stream.takeUntil((received) => received.total > MAX_BODY_BYTES),
+    Stream.runCollect,
+    Effect.orDie,
+  );
+
+const concatBytes = (received: ReadonlyArray<Received>, total: number) => {
   const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
+  for (const { chunk, total: end } of received) bytes.set(chunk, end - chunk.byteLength);
   return bytes;
 };
 
 const readBody = Effect.fn("readTeamRequestBody")(function* (request: Request) {
   if (declaredTooLarge(request)) return yield* new BodyTooLarge();
-  const text = yield* Effect.promise(() => readCapped(request.body));
-  if (text === undefined) return yield* new BodyTooLarge();
-  return text;
+  const body = request.body;
+  if (!body) return "";
+  const received = yield* readCapped(body);
+  const total = received.at(-1)?.total ?? 0;
+  if (total > MAX_BODY_BYTES) return yield* new BodyTooLarge();
+  return new TextDecoder().decode(concatBytes(received, total));
 });
 
-const parseJson = (text: string) =>
-  Effect.try({ try: (): unknown => JSON.parse(text), catch: () => new MalformedBody() });
+const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 
 const parseBody = (format: BodyFormat, text: string): Effect.Effect<unknown, MalformedBody> =>
   format === "json"
-    ? parseJson(text)
+    ? decodeJson(text).pipe(Effect.mapError(() => new MalformedBody()))
     : Effect.succeed(Object.fromEntries(new URLSearchParams(text)));
 
-const fieldOf = (raw: unknown, name: string): unknown =>
-  typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>)[name] : undefined;
+const decodeHoneypot = Schema.decodeUnknownOption(Schema.Struct({ website: Schema.String }));
 
-const isHoneypotHit = (raw: unknown) => {
-  const value = fieldOf(raw, HONEYPOT_FIELD);
-  return typeof value === "string" && value.trim() !== "";
-};
+const isHoneypotHit = (raw: unknown) =>
+  Option.exists(decodeHoneypot(raw), ({ website }) => website.trim() !== "");
 
-const decodeEmail = Schema.decodeUnknownOption(TeamRequestEmail);
+const decodeEmail = Schema.decodeUnknownOption(Schema.Struct({ email: TeamRequestEmail }));
 
-const emailIsValid = (raw: unknown) => Option.isSome(decodeEmail(fieldOf(raw, "email")));
+const emailIsValid = (raw: unknown) => Option.isSome(decodeEmail(raw));
 
 const decodeInput = (raw: unknown) =>
   Schema.decodeUnknownEffect(TeamRequestInput)(raw).pipe(
@@ -109,8 +103,9 @@ const decodeInput = (raw: unknown) =>
   );
 
 const submit = Effect.fn("submitTeamRequest")(function* (format: BodyFormat, request: Request) {
-  const env = yield* WebEnv;
   const store = yield* TeamRequests;
+  const events = yield* ProductEvents;
+  const notifier = yield* TeamRequestNotifier;
   const raw = yield* parseBody(format, yield* readBody(request));
   if (isHoneypotHit(raw)) return "dropped" as const;
   const input = yield* decodeInput(raw);
@@ -118,8 +113,8 @@ const submit = Effect.fn("submitTeamRequest")(function* (format: BodyFormat, req
   const id = yield* store.add(stored);
   const visit = visitOf(request);
   const detail = stored.size || "unknown";
-  recordEvent(env.EVENTS, { ...visit, path: stored.page, name: "team_request", detail });
-  yield* notifyTeamRequest(env.TEAM_REQUEST_EMAIL, id, stored);
+  yield* events.record({ ...visit, path: stored.page, name: "team_request", detail });
+  yield* notifier.notify(id, stored);
   return "stored" as const;
 });
 
@@ -158,15 +153,17 @@ const logFailure = (error: SubmitError) =>
     ? Effect.logError("team request not stored", error.cause)
     : Effect.void;
 
-export const teamRequestRoute = (request: Request) => {
+const unsupportedBody = () => {
+  const message = "Send the request as JSON or as a form.";
+  return json(415, { ok: false, error: "UnsupportedBody", message });
+};
+
+export const teamRequestRoute = webRoute((request) => {
   if (request.method !== "POST") {
     return Effect.succeed(new Response(null, { status: 405, headers: { allow: "POST" } }));
   }
   const format = formatOf(request.headers.get("content-type"));
-  if (!format) {
-    const message = "Send the request as JSON or as a form.";
-    return Effect.succeed(json(415, { ok: false, error: "UnsupportedBody", message }));
-  }
+  if (!format) return Effect.succeed(unsupportedBody());
   return submit(format, request).pipe(
     Effect.tapError(logFailure),
     Effect.match({
@@ -174,7 +171,7 @@ export const teamRequestRoute = (request: Request) => {
       onFailure: (error) => failed(format, error),
     }),
   );
-};
+});
 
 export const withTeamRequestNotice = (request: Request, response: Response) => {
   const outcome = new URL(request.url).searchParams.get(TEAM_REQUEST_PARAM);

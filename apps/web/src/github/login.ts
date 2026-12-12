@@ -1,17 +1,19 @@
 import { SESSION_COOKIE } from "@warmbuild/api";
 import { randomToken } from "@warmbuild/backend/crypto";
-import { recordEvent, visitOf } from "@warmbuild/backend/events";
-import { Effect } from "effect";
+import { visitOf } from "@warmbuild/backend/events";
+import { Effect, Option } from "effect";
 import { auditAutoApproved } from "../approval-audit.ts";
-import type { Env } from "../env.ts";
-import { GitHub } from "./github.ts";
+import { WebConfig, type WebConfigShape } from "../config.ts";
+import { GitHub, type GitHubUser } from "./github.ts";
 import { membershipsOf } from "./memberships.ts";
 import { attachInvite } from "../invite-links/claims.ts";
-import { DASHBOARD, NEXT_BASE, type Run, safeNext } from "../routes.ts";
+import { ProductEvents } from "../product-events.ts";
+import { DASHBOARD, NEXT_BASE, safeNext, searchParam, webRoute } from "../routes.ts";
 import { page, redirect, SIGN_IN_AGAIN } from "../server-page.ts";
 import {
   cookie,
   INVITE_COOKIE,
+  type InviteVisit,
   readCookie,
   SESSION_DAYS,
   SIGNED_IN_HINT,
@@ -26,104 +28,130 @@ const STATE_COOKIE = "wb_oauth";
 const STATE_COOKIE_SECONDS = 600;
 const STATE_NONCE_BYTES = 18;
 const DAY_SECONDS = 86_400;
+const CALLBACK_PATH = "/auth/github/callback";
 
-type InviteCookie = Awaited<ReturnType<typeof verifyInvite>>;
+const signInUnavailable = () =>
+  page(503, "Sign-in is not set up yet", "The GitHub App for this stage is not configured.");
 
-export const startLogin = async (env: Env, request: Request) => {
-  if (!env.GITHUB_CLIENT_ID)
-    return page(
-      503,
-      "Sign-in is not set up yet",
-      "The GitHub App for this stage is not configured.",
-    );
-  const url = new URL(request.url);
-  const nonce = randomToken("", STATE_NONCE_BYTES);
-  const state = await signState(env.SESSION_SECRET, {
-    nonce,
-    next: safeNext(url.searchParams.get("next")),
-  });
+const signInExpired = () =>
+  page(400, "Sign-in expired", "That sign-in link is no longer valid.", SIGN_IN_AGAIN);
+
+const signInFailed = () =>
+  page(502, "Sign-in failed", "GitHub did not complete the sign-in.", SIGN_IN_AGAIN);
+
+const authorizeUrl = (config: WebConfigShape, clientId: string, state: string) => {
   const authorize = new URL("https://github.com/login/oauth/authorize");
-  authorize.searchParams.set("client_id", env.GITHUB_CLIENT_ID);
-  authorize.searchParams.set("redirect_uri", `${env.PUBLIC_URL}/auth/github/callback`);
+  authorize.searchParams.set("client_id", clientId);
+  authorize.searchParams.set("redirect_uri", `${config.publicUrl}${CALLBACK_PATH}`);
   authorize.searchParams.set("state", state);
-  return redirect(authorize.toString(), [
-    cookie(STATE_COOKIE, nonce, {
-      maxAge: STATE_COOKIE_SECONDS,
-      secure: env.PUBLIC_URL.startsWith("https:"),
-      path: "/auth",
-    }),
-  ]);
+  return authorize.toString();
 };
 
-const signInWithGitHub = (
-  env: Env,
-  request: Request,
-  code: string,
-  invite: InviteCookie,
-  installedId: string | null,
-) =>
+export const startLogin = webRoute((request) =>
   Effect.gen(function* () {
+    const config = yield* WebConfig;
+    if (Option.isNone(config.githubClientId)) return signInUnavailable();
+    const nonce = randomToken("", STATE_NONCE_BYTES);
+    const next = safeNext(searchParam(request, "next"));
+    const state = yield* signState(config.sessionSecret, { nonce, next });
+    return redirect(authorizeUrl(config, config.githubClientId.value, state), [
+      cookie(STATE_COOKIE, nonce, {
+        maxAge: STATE_COOKIE_SECONDS,
+        secure: config.secureCookies,
+        path: "/auth",
+      }),
+    ]);
+  }),
+);
+
+interface Callback {
+  readonly request: Request;
+  readonly code: string;
+  readonly invite: Option.Option<InviteVisit>;
+  readonly installedId: string | null;
+}
+
+const signInWithGitHub = ({ request, code, invite, installedId }: Callback) =>
+  Effect.gen(function* () {
+    const config = yield* WebConfig;
     const github = yield* GitHub;
     const store = yield* Store;
-    const token = yield* github.exchangeCode(code, `${env.PUBLIC_URL}/auth/github/callback`);
+    const events = yield* ProductEvents;
+    const token = yield* github.exchangeCode(code, `${config.publicUrl}${CALLBACK_PATH}`);
     const user = yield* github.user(token);
     const memberships = yield* membershipsOf(token);
     const signedIn = yield* store.signIn(user, memberships);
-    yield* auditAutoApproved(env, signedIn.tenants);
-    recordEvent(env.EVENTS, {
+    yield* auditAutoApproved(signedIn.tenants);
+    yield* events.record({
       name: "sign_in",
       detail: signedIn.newUser ? "new" : "returning",
       country: visitOf(request).country,
     });
-    const redeemed = invite
-      ? yield* attachInvite(user.id, memberships, invite, installedId).pipe(
+    const redeemed = Option.isSome(invite)
+      ? yield* attachInvite(user.id, memberships, invite.value, installedId).pipe(
           Effect.orElseSucceed(() => false),
         )
       : false;
     return { user, redeemed };
   });
 
-export const finishLogin = async (env: Env, request: Request, run: Run) => {
-  const url = new URL(request.url);
-  const code = url.searchParams.get("code");
-  const state = await verifyState(env.SESSION_SECRET, url.searchParams.get("state") ?? "");
-  if (!code || !state || state.nonce !== readCookie(request, STATE_COOKIE)) {
-    return page(400, "Sign-in expired", "That sign-in link is no longer valid.", SIGN_IN_AGAIN);
-  }
-  const secure = env.PUBLIC_URL.startsWith("https:");
-  const invite = await verifyInvite(env.SESSION_SECRET, readCookie(request, INVITE_COOKIE));
-  const installedId = new URL(state.next, NEXT_BASE).searchParams.get("installed") || null;
-  try {
-    const { user, redeemed } = await run(signInWithGitHub(env, request, code, invite, installedId));
-    const session = await signSession(env.SESSION_SECRET, {
+const signedInRedirect = (next: string, user: GitHubUser, redeemed: boolean) =>
+  Effect.gen(function* () {
+    const config = yield* WebConfig;
+    const secure = config.secureCookies;
+    const session = yield* signSession(config.sessionSecret, {
       userId: user.id,
       login: user.login,
-      isAdmin: user.id === env.ADMIN_GITHUB_ID,
+      isAdmin: Option.contains(config.adminGithubId, user.id),
     });
-    return redirect(state.next, [
+    return redirect(next, [
       cookie(SESSION_COOKIE, session, { maxAge: SESSION_DAYS * DAY_SECONDS, secure }),
       cookie(SIGNED_IN_HINT, "1", { maxAge: SESSION_DAYS * DAY_SECONDS, secure, script: true }),
       cookie(STATE_COOKIE, "", { maxAge: 0, secure, path: "/auth" }),
       ...(redeemed ? [cookie(INVITE_COOKIE, "", { maxAge: 0, secure })] : []),
     ]);
-  } catch {
-    return page(502, "Sign-in failed", "GitHub did not complete the sign-in.", SIGN_IN_AGAIN);
-  }
-};
+  });
 
-export const logout = (env: Env) => {
-  const secure = env.PUBLIC_URL.startsWith("https:");
-  return redirect("/", [
-    cookie(SESSION_COOKIE, "", { maxAge: 0, secure }),
-    cookie(SIGNED_IN_HINT, "", { maxAge: 0, secure, script: true }),
-  ]);
-};
+// Whatever goes wrong between GitHub and the store, the person gets a page to start over from.
+const orSignInFailed = <R>(effect: Effect.Effect<Response, unknown, R>) =>
+  effect.pipe(
+    Effect.catchCause((cause) =>
+      Effect.logWarning("GitHub sign-in failed", cause).pipe(Effect.as(signInFailed())),
+    ),
+  );
+
+export const finishLogin = webRoute((request) =>
+  Effect.gen(function* () {
+    const config = yield* WebConfig;
+    const code = searchParam(request, "code");
+    const state = yield* verifyState(config.sessionSecret, searchParam(request, "state") ?? "");
+    if (!code || Option.isNone(state) || state.value.nonce !== readCookie(request, STATE_COOKIE))
+      return signInExpired();
+    const next = state.value.next;
+    const invite = yield* verifyInvite(config.sessionSecret, readCookie(request, INVITE_COOKIE));
+    const installedId = new URL(next, NEXT_BASE).searchParams.get("installed") || null;
+    return yield* signInWithGitHub({ request, code, invite, installedId }).pipe(
+      Effect.flatMap(({ user, redeemed }) => signedInRedirect(next, user, redeemed)),
+      orSignInFailed,
+    );
+  }),
+);
+
+export const logout = webRoute(() =>
+  Effect.gen(function* () {
+    const { secureCookies: secure } = yield* WebConfig;
+    return redirect("/", [
+      cookie(SESSION_COOKIE, "", { maxAge: 0, secure }),
+      cookie(SIGNED_IN_HINT, "", { maxAge: 0, secure, script: true }),
+    ]);
+  }),
+);
 
 // GitHub sends no user code after an install, and Warmbuild keeps no GitHub tokens, so the user
 // signs in again: an installation is linked to a user only when GitHub lists it in that user's
 // /user/installations.
-export const setup = (request: Request) => {
-  const id = new URL(request.url).searchParams.get("installation_id") ?? "";
+export const setup = webRoute((request) => {
+  const id = searchParam(request, "installation_id") ?? "";
   const next = `${DASHBOARD}?installed=${encodeURIComponent(id.replace(/[^0-9]/g, ""))}`;
-  return redirect(`/auth/github/login?next=${encodeURIComponent(next)}`);
-};
+  return Effect.succeed(redirect(`/auth/github/login?next=${encodeURIComponent(next)}`));
+});

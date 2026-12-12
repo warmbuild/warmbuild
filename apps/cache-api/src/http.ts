@@ -3,8 +3,8 @@ import { Effect, Layer } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 import { makeCacheWriteHandlers } from "./cache-write-handlers.ts";
 import { makeReportReadHandlers } from "./report-read-handlers.ts";
-import { SessionAuthLive } from "./session-auth.ts";
-import { SessionLive } from "./session-routes.ts";
+import { SessionAuthLive } from "./session/auth.ts";
+import { SessionLive } from "./session/routes.ts";
 
 const HealthLive = HttpApiBuilder.group(CacheApi, "health", (handlers) =>
   handlers.handle("health", () => Effect.succeed({ service: "warmbuild-cache-api", status: "ok" })),

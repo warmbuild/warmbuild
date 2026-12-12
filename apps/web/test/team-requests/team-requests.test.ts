@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { makeApp } from "../../src/app.ts";
 import { TEAM_REQUEST_RECIPIENT, type TeamRequestMailer } from "../../src/team-requests/email.ts";
 import { withTeamRequestNotice } from "../../src/team-requests/route.ts";
-import { accounts, api, BASE, codes, fakeGitHub, signIn, testEnv } from "../helpers.ts";
+import { accounts, api, BASE, codes, fakeGitHub, makeApp, signIn, testEnv } from "../helpers.ts";
 
 const PATH = "/api/team-requests";
 const points: Array<{ blobs: Array<string> }> = [];
@@ -17,10 +16,10 @@ const failingMailer: TeamRequestMailer = {
   send: () => Promise.reject(new Error("E_RECIPIENT_NOT_ALLOWED")),
 };
 
-const app = makeApp(
-  { ...testEnv, EVENTS, TEAM_REQUEST_EMAIL: mailer },
-  { github: fakeGitHub(accounts, codes) },
-);
+const app = makeApp({
+  bindings: { EVENTS, TEAM_REQUEST_EMAIL: mailer },
+  github: fakeGitHub(accounts, codes),
+});
 
 const postJson = (body: unknown, target = app) =>
   target.fetch(
@@ -151,9 +150,9 @@ describe("team requests", () => {
   });
 
   it("stores the request when the email fails or there is no binding", async () => {
-    const failing = makeApp({ ...testEnv, TEAM_REQUEST_EMAIL: failingMailer });
+    const failing = makeApp({ bindings: { TEAM_REQUEST_EMAIL: failingMailer } });
     expect((await postJson({ email: "fail@acme.io" }, failing)).status).toBe(200);
-    const unbound = makeApp({ ...testEnv });
+    const unbound = makeApp();
     expect((await postJson({ email: "nobinding@acme.io" }, unbound)).status).toBe(200);
     expect((await rowsFor("fail@acme.io")).results).toHaveLength(1);
     expect((await rowsFor("nobinding@acme.io")).results).toHaveLength(1);

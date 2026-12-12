@@ -20,7 +20,7 @@ const invalidInviteRepository = (repository: string, login: string) => {
 };
 
 export const teamHandlers = (deps: AccountDeps) => {
-  const { env, store, stats, team } = deps;
+  const { config, store, stats, team } = deps;
 
   const audit = (adminId: string, action: string, tenantId: string, detail: unknown) =>
     store.audit({ adminId, action, tenantId, detail }).pipe(Effect.catch(storeDown));
@@ -101,7 +101,7 @@ export const teamHandlers = (deps: AccountDeps) => {
         repository,
       });
       // The code travels in the fragment, so it never reaches a server log.
-      return { url: `${env.PUBLIC_URL}/app/#/invite/${created.code}`, invite: created.invite };
+      return { url: `${config.publicUrl}/app/#/invite/${created.code}`, invite: created.invite };
     });
 
   const revokeInvite = ({
@@ -138,7 +138,7 @@ export const teamHandlers = (deps: AccountDeps) => {
         tenant: found.value.tenant,
         repository: found.value.repository,
         expiresAt: found.value.expiresAt,
-        webUrl: env.PUBLIC_URL,
+        webUrl: config.publicUrl,
       };
     });
 

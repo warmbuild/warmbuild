@@ -1,7 +1,16 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { makeApp } from "../src/app.ts";
 import { GrowthSource } from "../src/growth.ts";
-import { accounts, api, BASE, codes, fakeGitHub, signIn, signWebhook, testEnv } from "./helpers.ts";
+import {
+  accounts,
+  api,
+  BASE,
+  codes,
+  fakeGitHub,
+  makeApp,
+  signIn,
+  signWebhook,
+  testEnv,
+} from "./helpers.ts";
 
 const DAY = 86_400_000;
 const points: Array<{ blobs: Array<string>; indexes: Array<string> }> = [];
@@ -12,29 +21,27 @@ const named = (name: string) => points.filter((p) => p.blobs[0] === name);
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 const now = Date.now();
-const app = makeApp(
-  { ...testEnv, EVENTS },
-  {
-    github: fakeGitHub(accounts, codes),
-    growth: GrowthSource.fixed({
-      counts: [
-        { name: "page_view", detail: "", n: 120 },
-        { name: "install_script", detail: "", n: 30 },
-        { name: "sign_in", detail: "returning", n: 4 },
-      ],
-      daily: [{ day: day(now), name: "page_view", n: 20 }],
-      referrers: [{ host: "news.ycombinator.com", n: 50 }],
-      campaigns: [{ source: "newsletter", medium: "email", campaign: "launch", n: 10 }],
-      inviteVisits: [{ code: "growth-test", n: 7 }],
-      activity: [
-        { tenant: "g1", day: day(now - 20 * DAY), n: 3 },
-        { tenant: "g1", day: day(now - 5 * DAY), n: 3 },
-        { tenant: "g2", day: day(now), n: 1 },
-      ],
-      warm: [{ repos: 3 }],
-    }),
-  },
-);
+const app = makeApp({
+  bindings: { EVENTS },
+  github: fakeGitHub(accounts, codes),
+  growth: GrowthSource.fixed({
+    counts: [
+      { name: "page_view", detail: "", n: 120 },
+      { name: "install_script", detail: "", n: 30 },
+      { name: "sign_in", detail: "returning", n: 4 },
+    ],
+    daily: [{ day: day(now), name: "page_view", n: 20 }],
+    referrers: [{ host: "news.ycombinator.com", n: 50 }],
+    campaigns: [{ source: "newsletter", medium: "email", campaign: "launch", n: 10 }],
+    inviteVisits: [{ code: "growth-test", n: 7 }],
+    activity: [
+      { tenant: "g1", day: day(now - 20 * DAY), n: 3 },
+      { tenant: "g1", day: day(now - 5 * DAY), n: 3 },
+      { tenant: "g2", day: day(now), n: 1 },
+    ],
+    warm: [{ repos: 3 }],
+  }),
+});
 
 beforeAll(async () => {
   points.length = 0;

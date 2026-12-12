@@ -1,7 +1,9 @@
-import { recordEvent, visitOf } from "@warmbuild/backend/events";
-import type { Env } from "../env.ts";
-import { CODE, InviteLinks, linkStatus, normalizeCode } from "./invite-links.ts";
-import { DASHBOARD, type Run } from "../routes.ts";
+import { visitOf } from "@warmbuild/backend/events";
+import { Effect, Option } from "effect";
+import { WebConfig } from "../config.ts";
+import { CODE, InviteLinks, type LinkRow, linkStatus, normalizeCode } from "./invite-links.ts";
+import { ProductEvents } from "../product-events.ts";
+import { DASHBOARD, webRoute } from "../routes.ts";
 import { page, redirect } from "../server-page.ts";
 import {
   cookie,
@@ -13,17 +15,15 @@ import {
 } from "../sessions.ts";
 
 const DAY_SECONDS = 86_400;
+const VISIT_PREFIX = "/r/";
 
-const rawCodeOf = (request: Request) => {
-  try {
-    return decodeURIComponent(new URL(request.url).pathname.slice("/r/".length)).replace(
-      /\/+$/,
-      "",
-    );
-  } catch {
-    return "";
-  }
-};
+const rawCodeOf = (request: Request) =>
+  Effect.try(() =>
+    decodeURIComponent(new URL(request.url).pathname.slice(VISIT_PREFIX.length)),
+  ).pipe(
+    Effect.map((code) => code.replace(/\/+$/, "")),
+    Effect.orElseSucceed(() => ""),
+  );
 
 const unusableReason = (status: string) => {
   if (status === "expired") return "has expired";
@@ -44,23 +44,41 @@ const unusableLinkPage = (status: string) =>
     { "cache-control": "no-store" },
   );
 
-export const inviteVisit = async (env: Env, request: Request, run: Run) => {
-  const code = normalizeCode(rawCodeOf(request));
-  const found = CODE.test(code) ? await run(InviteLinks.use((l) => l.byCode(code))) : undefined;
-  const link = found && found._tag === "Some" ? found.value : undefined;
-  const status = link ? linkStatus(link) : "unknown";
-  recordEvent(env.EVENTS, {
-    ...visitOf(request),
-    path: "/r/",
-    name: "invite_visit",
-    invite: link?.code ?? (CODE.test(code) ? code : "invalid"),
-    detail: status,
+const linkByCode = (code: string) =>
+  CODE.test(code)
+    ? InviteLinks.use((links) => links.byCode(code)).pipe(Effect.orDie)
+    : Effect.succeedNone;
+
+const rememberInvite = (request: Request, link: LinkRow) =>
+  Effect.gen(function* () {
+    const config = yield* WebConfig;
+    const value = yield* signInvite(config.sessionSecret, {
+      code: link.code,
+      visitedAt: Date.now(),
+    });
+    const signedIn = readCookie(request, SIGNED_IN_HINT) === "1";
+    return redirect(signedIn ? DASHBOARD : `/?invite=${encodeURIComponent(link.code)}`, [
+      cookie(INVITE_COOKIE, value, {
+        maxAge: INVITE_DAYS * DAY_SECONDS,
+        secure: config.secureCookies,
+      }),
+    ]);
   });
-  if (!link || status !== "active") return unusableLinkPage(status);
-  const secure = env.PUBLIC_URL.startsWith("https:");
-  const value = await signInvite(env.SESSION_SECRET, { code: link.code, visitedAt: Date.now() });
-  const signedIn = readCookie(request, SIGNED_IN_HINT) === "1";
-  return redirect(signedIn ? DASHBOARD : `/?invite=${encodeURIComponent(link.code)}`, [
-    cookie(INVITE_COOKIE, value, { maxAge: INVITE_DAYS * DAY_SECONDS, secure }),
-  ]);
-};
+
+export const inviteVisit = webRoute((request) =>
+  Effect.gen(function* () {
+    const events = yield* ProductEvents;
+    const code = normalizeCode(yield* rawCodeOf(request));
+    const link = Option.getOrUndefined(yield* linkByCode(code));
+    const status = link ? linkStatus(link) : "unknown";
+    yield* events.record({
+      ...visitOf(request),
+      path: VISIT_PREFIX,
+      name: "invite_visit",
+      invite: link?.code ?? (CODE.test(code) ? code : "invalid"),
+      detail: status,
+    });
+    if (!link || status !== "active") return unusableLinkPage(status);
+    return yield* rememberInvite(request, link);
+  }),
+);
