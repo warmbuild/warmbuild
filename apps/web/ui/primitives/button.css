@@ -1,4 +1,3 @@
-/* Button: primary (inverted neutral), secondary (bordered), ghost, danger; sizes sm 28px, md 36px, lg 44px. */
 .btn {
   --h: 36px;
   display: inline-flex;

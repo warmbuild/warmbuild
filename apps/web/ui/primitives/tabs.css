@@ -1,4 +1,3 @@
-/* Tabs: a row of labels over a hairline; the current one is underlined in the text colour. */
 .tabs {
   display: flex;
   gap: var(--s-2);
@@ -47,7 +46,6 @@
 .tab:focus-visible {
   outline-offset: -2px;
 }
-/* The first label lines up with the page text above it; inside a card, with the card's padding. */
 .tabs:not([data-inset]) > .tab:first-child {
   --px-l: 0px;
   padding-left: 0;

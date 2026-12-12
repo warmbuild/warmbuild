@@ -1,0 +1,129 @@
+.setup {
+  display: grid;
+  gap: var(--s-12);
+}
+.setup-item {
+  display: grid;
+  gap: var(--s-4);
+  scroll-margin-top: 80px;
+}
+.setup-text {
+  display: grid;
+  gap: var(--s-3);
+}
+.setup-notes {
+  margin: 0;
+  padding: 0 0 0 var(--s-4);
+  display: grid;
+  gap: var(--s-2);
+  color: var(--text-2);
+}
+.setup-notes a,
+.prose a {
+  color: var(--text);
+  text-underline-offset: 3px;
+  text-decoration-color: var(--border-strong);
+}
+
+.docs {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  gap: var(--s-12);
+  padding-top: var(--s-12);
+  padding-bottom: var(--s-16);
+}
+.toc {
+  position: sticky;
+  top: calc(var(--top-h) + var(--s-8));
+  align-self: start;
+  display: grid;
+  gap: var(--s-6);
+  max-height: calc(100vh - var(--top-h) - var(--s-12));
+  overflow-y: auto;
+  font-size: var(--t-md);
+}
+.toc-group {
+  display: grid;
+  gap: 2px;
+}
+.toc-group .label {
+  margin-bottom: var(--s-2);
+}
+.toc a {
+  padding: 4px 0 4px var(--s-3);
+  margin-left: -1px;
+  border-left: 1px solid var(--border);
+  color: var(--text-2);
+  text-decoration: none;
+}
+.toc a:hover {
+  color: var(--text);
+  border-left-color: var(--border-strong);
+}
+.toc a[aria-current="page"] {
+  color: var(--text);
+  border-left-color: var(--text);
+}
+.toc-menu {
+  display: none;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+}
+.toc-menu summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  font-weight: 500;
+  cursor: pointer;
+}
+.toc-menu nav {
+  display: grid;
+  gap: var(--s-5);
+  padding: 0 var(--s-4) var(--s-4);
+}
+.toc-menu .toc-group a {
+  padding: 4px 0 4px var(--s-3);
+  border-left: 1px solid var(--border);
+  color: var(--text-2);
+  text-decoration: none;
+}
+.toc-menu .toc-group a[aria-current="page"] {
+  color: var(--text);
+  border-left-color: var(--text);
+}
+.prose .docs-head {
+  display: grid;
+  gap: var(--s-3);
+  margin-bottom: calc(var(--s-6) * -1);
+}
+.prose .docs-head + section > :first-child,
+.prose .docs-head + .setup .setup-text > :first-child {
+  margin-top: 0;
+}
+.pager {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-4);
+  padding-top: var(--s-8);
+  border-top: 1px solid var(--border);
+}
+.pager a {
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-4) var(--s-5);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  color: var(--text);
+  text-decoration: none;
+}
+.pager a:hover {
+  background: var(--hover);
+}
+.pager .pager-next {
+  grid-column: 2;
+  text-align: right;
+}
+.pager b {
+  font-weight: 500;
+}

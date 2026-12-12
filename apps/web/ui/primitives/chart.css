@@ -1,4 +1,3 @@
-/* Charts: thin bars on a hairline baseline, 2px surface gaps, recessive axis text. */
 .bars {
   display: flex;
   align-items: flex-end;
@@ -37,7 +36,6 @@
   width: 100%;
   min-height: 1px;
 }
-/* A marked column: a dashed line up to the top of the chart, above its stack. */
 .bars > .tip-trigger,
 .bars > a {
   position: relative;

@@ -1,4 +1,3 @@
-/* Stack: the only layout primitive. Vertical or horizontal, a gap from the 4px scale. */
 .stack {
   display: flex;
   flex-direction: column;

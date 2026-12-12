@@ -1,0 +1,179 @@
+.price-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: calc(var(--s-6) * -1) 0 var(--s-6);
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.price-status .ex {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  margin-right: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  font: 500 10px / 1 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.plans {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto auto 1fr auto;
+  gap: var(--s-3);
+  padding: var(--s-8) var(--s-6) var(--s-6);
+  border-radius: var(--r-panel);
+  background:
+    radial-gradient(
+      320px circle at var(--spot-x, 50%) var(--spot-y, -40%),
+      rgb(255 120 50 / 0.1),
+      transparent 70%
+    ),
+    linear-gradient(#171412, #110f0e);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.07),
+    inset 0 1px 0 rgb(255 255 255 / 0.04);
+  transition:
+    translate 0.3s var(--ease),
+    box-shadow 0.3s;
+}
+
+.plan:hover {
+  translate: 0 -4px;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.12),
+    0 24px 48px -24px rgb(0 0 0 / 0.8);
+}
+
+@property --edge-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.plan[data-featured] {
+  background:
+    radial-gradient(
+      320px circle at var(--spot-x, 50%) var(--spot-y, -40%),
+      rgb(255 120 50 / 0.16),
+      transparent 70%
+    ),
+    radial-gradient(120% 50% at 50% 115%, rgb(255 90 30 / 0.22), transparent 70%),
+    linear-gradient(#1d140f, #120d0b);
+  box-shadow: 0 30px 70px -30px rgb(255 90 30 / 0.45);
+}
+
+.plan[data-featured]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--edge-angle),
+    rgb(255 122 51 / 0.25),
+    #ff7a33 15%,
+    #ffe2a8 22%,
+    #ff7a33 29%,
+    rgb(255 122 51 / 0.25) 45%,
+    rgb(255 122 51 / 0.25)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.plan[data-featured]::before {
+  animation: edge-turn 5s linear infinite;
+}
+
+@keyframes edge-turn {
+  to {
+    --edge-angle: 360deg;
+  }
+}
+
+.plan-name {
+  font: 500 var(--t-label) / 1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.plan-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2);
+}
+
+.plan-fig {
+  font: 600 48px / 1 var(--display);
+  letter-spacing: -0.04em;
+}
+
+.plan[data-featured] .plan-fig {
+  color: #ff8a4c;
+}
+
+.plan-unit {
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.plan-sum {
+  font-weight: 500;
+}
+
+.plan-points {
+  display: grid;
+  align-content: start;
+  gap: var(--s-2);
+  margin: var(--s-2) 0 var(--s-4);
+  padding: 0;
+  list-style: none;
+}
+
+.plan-points li {
+  position: relative;
+  padding-left: var(--s-6);
+  color: var(--text-2);
+  line-height: 1.5;
+  font-size: 14px;
+}
+
+.plan-points li::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 0.45em;
+  width: 9px;
+  height: 5px;
+  border: solid var(--ember);
+  border-width: 0 0 1.5px 1.5px;
+  transform: rotate(-45deg);
+}
+
+.plan .btn {
+  width: 100%;
+}

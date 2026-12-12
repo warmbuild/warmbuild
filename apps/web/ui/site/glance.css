@@ -1,8 +1,3 @@
-/* The glance block under a docs page's title (content/glance.ts): one rounded panel, the steps
-   over the full width (so a command fits on one line), then the outcome below them. The steps
-   carry ember numbers like the landing's (landing.css .step-n), and their commands are one-line
-   terminal strips. */
-
 .prose > .glance {
   position: relative;
   display: grid;
@@ -49,7 +44,6 @@
   counter-reset: glance-step;
 }
 
-/* The number sits in its own column, so a step's text and command line up under each other. */
 .glance-steps li {
   max-width: none;
   display: grid;
@@ -81,10 +75,6 @@
   line-height: 1.5;
 }
 
-/* A command is a one-line terminal strip: the copy button beside the code, no title bar. The
-   file name stays in the markup for the Markdown twin and screen readers. */
-/* Inside the panel a strip is a shade of the panel in either theme, not the dark terminal the
-   rest of the docs use: a black slab on the light panel reads as a hole. */
 .prose .glance .code {
   grid-column: 2;
   display: grid;
@@ -105,7 +95,6 @@
   color: var(--accent-text);
 }
 
-/* Inline code in a step matches the strips: the same shade, so the panel holds one code style. */
 .prose .glance :not(pre) > code {
   border: 0;
   background: color-mix(in srgb, var(--text) 6%, var(--surface));
@@ -120,8 +109,6 @@
   line-height: 1.6;
 }
 
-/* A one-line command stays on one line, as it is typed. Where a column is too narrow for it, it
-   scrolls and its end fades; a YAML snippet keeps its lines anyway. */
 .prose .glance .code:has(.ln:only-child) pre {
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
@@ -158,7 +145,6 @@
   white-space: nowrap;
 }
 
-/* The measured figure: the one large number on the page, in the landing's mono. */
 .prose .glance-figure {
   display: grid;
   gap: var(--s-2);

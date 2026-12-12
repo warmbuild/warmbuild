@@ -1,0 +1,194 @@
+:root {
+  --frame: 1200px;
+  --gutter: 32px;
+  --top-h: 56px;
+}
+@media (max-width: 640px) {
+  :root {
+    --gutter: 16px;
+  }
+}
+
+.frame {
+  width: 100%;
+  max-width: var(--frame);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+.label {
+  font: 400 var(--t-xs) / 1 var(--mono);
+  color: var(--text-3);
+  letter-spacing: 0.02em;
+}
+.prose :not(pre) > code,
+.ticks code,
+.art-cap code,
+.md :not(pre) > code,
+.setup-notes code {
+  padding: 1px 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+/* On the glass pill, not on the header around it: an element with a view-transition-name is a
+   backdrop root, so on the header it would leave the pill's blur nothing to blur. */
+.top .top-in {
+  view-transition-name: site-top;
+}
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  border-bottom: 1px solid var(--border);
+}
+.top::before {
+  content: "";
+  position: absolute;
+  left: 20%;
+  right: 20%;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #ff7a33, #ffc067, #ff7a33, transparent);
+  opacity: 0.7;
+}
+.top-in {
+  display: flex;
+  align-items: center;
+  gap: var(--s-6);
+  height: var(--top-h);
+}
+.top .logo {
+  font-size: var(--t-md);
+  gap: var(--s-2);
+}
+.top .logo svg {
+  width: 18px;
+  height: 20px;
+  filter: drop-shadow(0 0 6px rgb(255 110 40 / 0.45));
+}
+.top .logo span,
+.foot .logo span {
+  display: inline;
+}
+.top-links {
+  display: flex;
+  gap: var(--s-1);
+}
+.top-links a {
+  padding: 6px var(--s-2);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: var(--t-md);
+  text-decoration: none;
+}
+.top-links a:hover,
+.top-links a[aria-current="page"] {
+  color: var(--text);
+}
+/* Fixed height; the session slot sits last, so swapping in the signed-in items moves nothing to
+   its left vertically and nothing at all before the first paint. */
+.top-side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--s-2);
+  height: 32px;
+}
+.nav-session {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--s-2);
+  flex-shrink: 0;
+}
+@media (max-width: 430px) {
+  .top-in:has(.nav-session .menu) .top-links {
+    display: none;
+  }
+}
+.search-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 28px;
+  padding: 0 6px 0 var(--s-2);
+  margin-right: var(--s-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text-3);
+  font: 400 var(--t-sm) / 1 var(--sans);
+  cursor: pointer;
+}
+.search-btn:hover {
+  color: var(--text-2);
+  border-color: var(--border-strong);
+}
+.search-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.search-btn .search-label {
+  min-width: 88px;
+  text-align: left;
+}
+.search-btn kbd {
+  width: 48px;
+  white-space: nowrap;
+}
+kbd {
+  display: inline-grid;
+  place-items: center;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-2);
+  font: 400 11px / 1 var(--mono);
+  color: var(--text-3);
+}
+@media (max-width: 760px) {
+  .top-in {
+    gap: var(--s-4);
+  }
+  .top-gh {
+    display: none;
+  }
+  .top-wide {
+    display: none;
+  }
+  .search-btn {
+    width: 28px;
+    padding: 0;
+    justify-content: center;
+    margin-right: 0;
+  }
+  .search-btn kbd {
+    display: none;
+  }
+  .search-btn .search-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-width: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .nav-session .badge {
+    display: none;
+  }
+}

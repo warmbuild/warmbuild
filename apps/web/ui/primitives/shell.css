@@ -1,5 +1,3 @@
-/* App shell: a 56px header with the logo and account controls, then a centred page column. */
-/* Glass over the page, with the ember hairline the landing page's header carries. */
 .shell-bar {
   position: sticky;
   top: 0;
