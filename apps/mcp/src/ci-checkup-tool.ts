@@ -12,7 +12,7 @@ import {
   TEST_COMPILE_RUN,
   TEST_COMPILE_SHARES,
   TEST_STEP_WARM,
-} from "@warmbuild/web/benchmarks";
+} from "@warmbuild/content/benchmarks";
 import { Effect, Schema } from "effect";
 import { Tool } from "effect/ai";
 import { ToolError } from "./access.ts";

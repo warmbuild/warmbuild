@@ -27,11 +27,15 @@
   `pp run --env-file .env.release.pass -- pnpm exec alchemy deploy --stage prod --no-input --yes`
   (`.env.release.pass` holds only references to that vault). Agents deploy the `dev` stage only. Run `alchemy plan` first, then
   `alchemy deploy --stage dev --no-input --yes`. `prod` is deployed by the owner.
-- Before a deploy, build the dashboard: `vp run --filter @warmbuild/web build`. Run Alchemy with
+- Before a deploy, build the static files: `vp run --filter @warmbuild/web build` (it builds
+  `apps/site` and `apps/dashboard` and merges them into `apps/web/dist`). Run Alchemy with
   `vp exec alchemy …` (`vp run` hides most environment variables from the script).
 
 ## Repository
 
+- Layout by licence: `cli/` (the CLI and its API contract, `cli/api`) and `action/` are MIT;
+  `apps/` (what is deployed: `web`, `cache-api`, `mcp`, and the static `site` and `dashboard` the
+  web Worker serves), `packages/` (their libraries: `backend`, `ui`, `content`) and `e2e/` are FSL.
 - One branch and PR per change, Conventional Commits, squash-merge once CI is green. Never
   force-push `main`.
 - CI runs on ubuntu. The macOS e2e runs nightly and on manual dispatch only.

@@ -13,10 +13,10 @@ if [ -n "$(git -C "$root" status --porcelain)" ]; then
   exit 1
 fi
 
-installer="$root/apps/web/ui/public/install.sh"
+installer="$root/apps/site/public/install.sh"
 pinned="$(sed -n 's/^version="\(.*\)"$/\1/p' "$installer")"
 if [ "$pinned" != "$version" ]; then
-  echo "apps/web/ui/public/install.sh pins version $pinned; set it to $version, merge, then publish" >&2
+  echo "apps/site/public/install.sh pins version $pinned; set it to $version, merge, then publish" >&2
   exit 1
 fi
 
@@ -26,9 +26,9 @@ if [ "$bundled" != "$version" ]; then
   exit 1
 fi
 
-changelog="$root/apps/web/ui/docs/changelog/index.html"
+changelog="$root/apps/site/docs/changelog/index.html"
 if ! grep -q "id=\"v${version//./-}\"" "$changelog"; then
-  echo "apps/web/ui/docs/changelog/index.html has no entry id=\"v${version//./-}\"; add it, merge, then publish" >&2
+  echo "apps/site/docs/changelog/index.html has no entry id=\"v${version//./-}\"; add it, merge, then publish" >&2
   exit 1
 fi
 

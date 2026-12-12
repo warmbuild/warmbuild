@@ -99,7 +99,7 @@ jobs:
           env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin sh -c '! command -v node'
           env -i HOME="$home" PATH=/usr/bin:/bin:/usr/sbin:/sbin SHELL=/bin/zsh \
             WARMBUILD_DOWNLOAD_URL=http://127.0.0.1:8765 WARMBUILD_INTERACTIVE=0 \
-            sh "$GITHUB_WORKSPACE/apps/web/ui/public/install.sh"
+            sh "$GITHUB_WORKSPACE/apps/site/public/install.sh"
           "$home/.warmbuild/bin/warmbuild" --version
 
   fill:

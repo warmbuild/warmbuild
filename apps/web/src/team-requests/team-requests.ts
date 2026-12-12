@@ -2,7 +2,7 @@ import type { TeamRequest } from "@warmbuild/api";
 import { randomToken } from "@warmbuild/backend/crypto";
 import { Context, Effect, Layer, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
-import { TEAM_REQUEST_LIMITS, TEAM_SIZE_VALUES } from "../../ui/content/pricing/team-request.ts";
+import { TEAM_REQUEST_LIMITS, TEAM_SIZE_VALUES } from "@warmbuild/content/pricing/team-request";
 
 const USER_AGENT_MAX_LENGTH = 512;
 

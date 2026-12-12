@@ -11,7 +11,7 @@ pp run --env-file .env.pass -- <command>
 
 ```sh
 vp install --frozen-lockfile
-vp run --filter @warmbuild/web build          # the dashboard's static files
+vp run --filter @warmbuild/web build          # the site and dashboard, merged into apps/web/dist
 pp run --env-file .env.pass -- vp exec alchemy plan --stage dev --no-input
 pp run --env-file .env.pass -- vp exec alchemy deploy --stage dev --no-input --yes
 ```

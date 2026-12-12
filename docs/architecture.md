@@ -16,12 +16,17 @@ dashboard / admin ──▶ web Worker ──▶ D1 (tenants, tokens, rules, aud
 
 | Path               | What                                                                                                                                                                                                  |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/api`     | The contract: `CacheApi` (Effect `HttpApi` + `Schema`) and the binary batch format (`protocol.ts`). Server, client and tests share it.                                                                |
-| `packages/backend` | Worker-side shared code: D1 tenant directory, crypto helpers, GitHub App tokens.                                                                                                                      |
-| `apps/cache-api`   | The hot-path Worker: session exchange, batch get/put, usage.                                                                                                                                          |
-| `apps/web`         | Landing page, GitHub login, dashboard, admin panel.                                                                                                                                                   |
+| `cli/api`          | The contract: `CacheApi` (Effect `HttpApi` + `Schema`) and the binary batch format (`protocol.ts`). Server, client and tests share it.                                                                |
 | `cli/*`            | The Node client, split into packages (core, auth, xcode, cas, crash, selection, typecheck, testcache, report, dev) and `cli/bin`, the `warmbuild` command, bundled into `cli/bin/dist/warmbuild.mjs`. |
-| `packages/e2e`     | The built client against the cache-api Worker in Miniflare.                                                                                                                                           |
+| `apps/cache-api`   | The hot-path Worker: session exchange, batch get/put, usage.                                                                                                                                          |
+| `apps/web`         | The web Worker: GitHub login, dashboard API, webhooks. Serves the site and the dashboard as static assets.                                                                                            |
+| `apps/site`        | The static pages: landing, docs, guides, CI checkup.                                                                                                                                                  |
+| `apps/dashboard`   | The dashboard and admin panel at `/app/` (React).                                                                                                                                                     |
+| `apps/mcp`         | The MCP server for coding agents (docs/mcp.md).                                                                                                                                                       |
+| `packages/backend` | Worker-side shared code: D1 tenant directory, crypto helpers, GitHub App tokens.                                                                                                                      |
+| `packages/ui`      | Design tokens, fonts and the React primitives (`@warmbuild/ui`).                                                                                                                                      |
+| `packages/content` | Page text and data (setup steps, pricing, benchmarks, docs and guide lists, SEO) shared by the site, dashboard, MCP server and web Worker (`@warmbuild/content`).                                     |
+| `e2e`              | The built client against the cache-api Worker in Miniflare.                                                                                                                                           |
 | `alchemy.run.ts`   | All infrastructure (Alchemy v2).                                                                                                                                                                      |
 
 ## Store layout
@@ -246,7 +251,7 @@ Where a CI job's minutes go, from files Xcode writes anyway. The Action's post s
 
 The report goes to `POST /v1/ci-report` with the job's session (CI sessions only: the repository
 comes from the OIDC token, not the report) and lands in D1 `ci_reports`, one row per job, kept 90
-days (the web Worker's cron prunes). `packages/api/src/findings/findings.ts` turns a repository's recent
+days (the web Worker's cron prunes). `cli/api/src/findings/findings.ts` turns a repository's recent
 reports into the time split and findings; the job summary uses the same code on the one job. Each
 finding states its estimate's assumption:
 
@@ -268,7 +273,7 @@ finding states its estimate's assumption:
 
 ### Type-checking
 
-`cli/typecheck`, `packages/api/src/ci-report/typecheck.ts`.
+`cli/typecheck`, `cli/api/src/ci-report/typecheck.ts`.
 
 - **Failures** need nothing: every build log's compile output is scanned for "… in reasonable time"
   errors (`cli/xcode/src/typecheck-notes.ts`), in `.xcactivitylog` section text and in a result bundle's `emittedOutput`.
@@ -310,7 +315,7 @@ finding states its estimate's assumption:
 
 ### Modules
 
-`packages/api/src/ci-report/modules.ts`, `cli/typecheck (module-local, module-structure)`. A change to any file of a Swift module
+`cli/api/src/ci-report/modules.ts`, `cli/typecheck (module-local, module-structure)`. A change to any file of a Swift module
 misses every compile job of it, and the targets that depend on it miss with it. Xcode compiles a module in batches of
 files in a clean build (billet's app target: 7 batches of about 25 files, plus emit-module) and per
 file in an incremental one, but each job's cache key covers every source file of the module, since
@@ -345,7 +350,7 @@ would pay is a module that most changes leave alone.
 
 ### Environment
 
-`packages/api/src/ci-report/environment.ts`. Reports carry `environment`: the runner image (`ImageVersion`,
+`cli/api/src/ci-report/environment.ts`. Reports carry `environment`: the runner image (`ImageVersion`,
 `ImageOS`; null on self-hosted runners) and the runtimes the tests ran on with their builds (from the
 result bundles' `osBuildNumber`). Xcode is `job.xcode`. Older reports give the image version at the
 end of `job.runner` and no runtimes.
@@ -365,7 +370,7 @@ end of `job.runner` and no runtimes.
 
 ### Cacheability
 
-`packages/api/src/ci-report/cacheability.ts`. With caching on, every cacheable compile task (`SwiftCompile`,
+`cli/api/src/ci-report/cacheability.ts`. With caching on, every cacheable compile task (`SwiftCompile`,
 `SwiftEmitModule`, `CompileC`, `PrecompileModule`, the explicit-module PCM and interface builds)
 prints `Cache hit` or `Cache miss`. One that prints neither ran without the cache. Per build,
 `cacheability` counts both per target and keeps the reasons Xcode gave. Planning puts them on the
@@ -409,7 +414,7 @@ only its own repository, an API or CLI token names one of its tenant's with `?re
 | `GET /v1/repositories`                                       | repositories with reports, newest first                                                                                       |
 | `GET /v1/insights?repository=&limit=`                        | the dashboard's view: jobs, median split, findings, the latest report, test selection (`limit` jobs, default 60, at most 200) |
 | `GET /v1/ci-reports/:id`                                     | one job's report (a job's `id` comes from `insights`)                                                                         |
-| `GET /v1/tests?repository=&kind=slow\|flaky\|failing&limit=` | tests over the last 60 jobs (`packages/api/src/test-stats.ts`); reports keep each run's slowest, failed and flaky tests only  |
+| `GET /v1/tests?repository=&kind=slow\|flaky\|failing&limit=` | tests over the last 60 jobs (`cli/api/src/test-stats.ts`); reports keep each run's slowest, failed and flaky tests only       |
 
 Build logs are read in format 12 (Xcode 26) and 13 (Xcode 27, which follows every section with an
 integer). A log the parser stops reading before its end is reported as a problem, not summarised.
@@ -481,7 +486,7 @@ store or keep fresh:
 The Action's main step runs it on pull requests (`select-tests: true`) before starting the cache
 server, writes the selection to `$RUNNER_TEMP/warmbuild/selection.json`, and the post step's CI
 report carries it (`selection`; ids capped at 3000), with `merged`, the pull requests a push's
-commit messages name. The dashboard (`packages/api/src/selection-insights.ts`) counts a miss when a default-branch
+commit messages name. The dashboard (`cli/api/src/selection-insights.ts`) counts a miss when a default-branch
 job fails a test the job before it did not fail, the test never flaked in the window, and a pull
 request merged in between (pushes with no test run pass their `merged` on) skipped it.
 `GET /v1/test-hints` answers with suites that failed or flaked in the last ten default-branch jobs;
@@ -500,7 +505,7 @@ running `action/test-cache.mjs`) writes the plan to `$RUNNER_TEMP/warmbuild/test
 status from the result bundles (`TestRun.bundles`). The cache API stores passed targets in D1
 `test_results` when it stores the report (`packages/backend/src/test-results.ts`, `trusted` from the session's
 `canWrite`), and answers `POST /v1/test-results {keys}` with the newest usable pass per key. The
-web Worker's sweep deletes rows after 30 days. `packages/api/src/test-cache-insights.ts` feeds the dashboard card.
+web Worker's sweep deletes rows after 30 days. `cli/api/src/test-cache-insights.ts` feeds the dashboard card.
 
 ## GitHub Action
 
@@ -524,8 +529,9 @@ id so the first job writes new entries every night.
 
 ## Web Worker
 
-`apps/web`: the landing page (`/`), the docs (`/docs/`) and the dashboard (`/app/`, React + Vite,
-built into `apps/web/dist` and served as static assets), plus the Worker routes, which run first:
+`apps/web` serves the landing page (`/`), the docs (`/docs/`) and guides (built by `apps/site`) and
+the dashboard (`/app/`, React, built by `apps/dashboard`) as static assets, which its build merges
+into `apps/web/dist`, plus the Worker routes, which run first:
 
 | Route                            | What                                                                                                                                                                                                                                                                                                                       |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -536,7 +542,7 @@ built into `apps/web/dist` and served as static assets), plus the Worker routes,
 | `GET /r/<code>`                  | An invite link (docs/runbook.md, _Invite links_): sets the signed `wb_invite` cookie and goes on to `/?invite=<code>` (or `/app/` when signed in); an unusable link gets a page that still offers sign-up                                                                                                                  |
 | `GET /`, `/docs…`, `/install.sh` | Counted (docs/analytics.md), then served from the assets                                                                                                                                                                                                                                                                   |
 | `POST /api/e`                    | The pages' beacon: whitelisted event names only, no cookies (docs/analytics.md)                                                                                                                                                                                                                                            |
-| `/api/*`                         | `WebApi` (`packages/api/src/web-api/web-api.ts`): account, tokens, write rules, stats, CI reports (repositories, insights), team and invites, admin, CLI login                                                                                                                                                             |
+| `/api/*`                         | `WebApi` (`cli/api/src/web-api/web-api.ts`): account, tokens, write rules, stats, CI reports (repositories, insights), team and invites, admin, CLI login                                                                                                                                                                  |
 
 - **Sessions:** HMAC-signed cookie (`HttpOnly`, `SameSite=Lax`, `Secure`), key derived from
   `SESSION_SECRET` with a purpose prefix, so cache and dashboard tokens never verify as each other.
@@ -555,12 +561,12 @@ built into `apps/web/dist` and served as static assets), plus the Worker routes,
   credential in it; cleared on logout). The static pages render the signed-out header and only when
   the hint is present ask `/api/me` and swap in _Dashboard_ and the account menu, so most visitors
   make no API request.
-- **UI:** `apps/web/ui/primitives/` holds the design tokens (`tokens.css`: gray scale, one accent,
+- **UI:** `packages/ui` holds the design tokens (`tokens.css`: gray scale, one accent,
   semantic colours, 4px spacing, light and dark) and one file per primitive (Button, Input, Select,
   Badge, Card, Table, Tabs, Tooltip, Dialog, Toast, CodeBlock, EmptyState, Skeleton, Stat, Meter,
   Chart, Shell). Dashboard pages compose them and carry no CSS of their own; the landing page and the
-  docs use the same classes in plain HTML (`apps/web/ui/site/`). The setup instructions on both come from
-  `apps/web/ui/content/setup.ts`, rendered into the HTML at build time.
+  docs use the same classes in plain HTML (`apps/site/site/`). The setup instructions on both come
+  from `packages/content/src/setup.ts`, rendered into the HTML at build time.
 - **GitHub tokens are never stored.** A user token is used during the callback (or a CLI login)
   and then dropped, so expiring user tokens and refresh tokens need no handling. Later checks (team
   access) use the App's own installation tokens.

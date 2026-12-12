@@ -5,7 +5,7 @@ import {
   TEAM_REQUEST_COPY,
   TEAM_REQUEST_LIMITS,
   TEAM_REQUEST_PARAM,
-} from "../../ui/content/pricing/team-request.ts";
+} from "@warmbuild/content/pricing/team-request";
 import { WebEnv } from "../env.ts";
 import { notifyTeamRequest } from "./email.ts";
 import {

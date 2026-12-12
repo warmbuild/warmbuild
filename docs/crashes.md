@@ -3,8 +3,8 @@
 When an app, a test host or a UI test runner crashes during `xcodebuild test`, the Action's post step
 puts a readable crash in the job summary and the dashboard: the exception and signal, the crashing
 thread's top frames as ``Module`function`` with `File.swift:line`, the test that was running, and the
-full symbolicated report. Code: `cli/crash`, `packages/api/src/ci-report/crashes.ts`,
-`apps/web/ui/app/crashes/crashes.tsx`.
+full symbolicated report. Code: `cli/crash`, `cli/api/src/ci-report/crashes.ts`,
+`apps/dashboard/app/crashes/crashes.tsx`.
 
 The case it was built for: billet's run 43266519149 on main. `OurioUITests/RearrangeRoomTests/
 testAFineTurnTurnsFortyFiveDegreesAndCanBeTakenBack` failed with "com.ourio.app crashed"; the stack had

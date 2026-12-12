@@ -42,9 +42,9 @@ Use the same wording everywhere, so listings agree with each other and with the 
 - **Auth:** OAuth 2.1 (dynamic client registration, PKCE). No API key.
 - **Pricing:** say nothing unless the owner decides; Warmbuild is in beta with hand-approved accounts.
 - **Requirement to state:** reports exist only for repositories whose CI runs `warmbuild/action`.
-- **Icon:** none published yet. The flame from `apps/web/ui/content/chrome.ts` (`#flame`, fill
+- **Icon:** none published yet. The flame from `packages/content/src/chrome.ts` (`#flame`, fill
   `#ea580c`) would need to be exported as a PNG/SVG at a stable HTTPS URL first (the registry
-  requires HTTPS `src`; that file would go in `apps/web/ui/public`).
+  requires HTTPS `src`; that file would go in `apps/site/public`).
 
 Client snippets (as on `/docs/agents/#mcp`):
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STATUS_SAMPLE_LINES } from "../../../../apps/web/ui/content/landing/agent-terminal.ts";
+import { STATUS_SAMPLE_LINES } from "@warmbuild/content/landing/agent-terminal";
 import { formatStatus, type StatusReport } from "../../src/status/report.ts";
 import { dateOf } from "../../src/status/format.ts";
 import { VERSION } from "@warmbuild/core/version";

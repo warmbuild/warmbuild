@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 // The built CLI in action/client, which CI keeps in step with src.
 const CLI = fileURLToPath(new URL("../../../action/client/warmbuild.mjs", import.meta.url));
-const PAGE = fileURLToPath(new URL("../../../apps/web/ui/docs/cli/index.html", import.meta.url));
+const PAGE = fileURLToPath(new URL("../../../apps/site/docs/cli/index.html", import.meta.url));
 
 const subcommandsOfHelp = (help: string) => {
   const section = help.split(/^SUBCOMMANDS$/m)[1] ?? "";

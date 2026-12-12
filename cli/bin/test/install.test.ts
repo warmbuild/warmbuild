@@ -17,7 +17,7 @@ import { delimiter, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-const script = join(import.meta.dirname, "../../../apps/web/ui/public/install.sh");
+const script = join(import.meta.dirname, "../../../apps/site/public/install.sh");
 const files = new Map<string, Uint8Array>();
 let base: string;
 const server = createServer((req, res) => {
