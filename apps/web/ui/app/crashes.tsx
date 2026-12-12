@@ -1,10 +1,4 @@
-import {
-  type CrashGroup,
-  frameText,
-  headlineFrame,
-  meaningfulFrames,
-  refLabel,
-} from "@warmbuild/api/crashes";
+import { type CrashGroup, refLabel } from "@warmbuild/api/crashes";
 import {
   Badge,
   Callout,
@@ -14,22 +8,13 @@ import {
   Stack,
   Table,
   Text,
-  Tooltip,
   Truncate,
-  TwoLine,
 } from "../primitives/index.ts";
 import { call } from "./api.ts";
+import { CrashFrames, CrashSummary } from "./crash-frames.tsx";
+import { crashHref, repoPath, runHref } from "./crash-links.ts";
 import { Problem, useLoad } from "./hooks.tsx";
 import { count, dateTime, plural } from "./format.ts";
-
-// Crashes during tests: grouped by their top frames on the CI page, and one crash's full
-// symbolicated report on its own page.
-
-const repoPath = (repository: string) => repository.split("/").map(encodeURIComponent).join("/");
-export const crashHref = (tenantId: string, repository: string, reportId: number, index: number) =>
-  `#/t/${encodeURIComponent(tenantId)}/ci/${repoPath(repository)}/crash/${reportId}/${index}`;
-const runHref = (repository: string, runId: string, attempt: number) =>
-  `https://github.com/${repository}/actions/runs/${runId}${attempt > 1 ? `/attempts/${attempt}` : ""}`;
 
 export function Crashes({
   groups,
@@ -56,40 +41,7 @@ export function Crashes({
               key: "crash",
               header: "Crash",
               truncate: true,
-              cell: (g) => {
-                const top = headlineFrame(g.frames);
-                return (
-                  <Tooltip
-                    block
-                    content={
-                      <>
-                        {g.reason && (
-                          <>
-                            {g.reason}
-                            <br />
-                          </>
-                        )}
-                        {meaningfulFrames(g.frames)
-                          .slice(0, 6)
-                          .map((f, i) => (
-                            <code key={i} style={{ display: "block" }}>
-                              {frameText(f)}
-                            </code>
-                          ))}
-                      </>
-                    }
-                  >
-                    <TwoLine
-                      top={
-                        <Text as="span" size="sm" weight="medium">
-                          {g.process}: {g.exception}
-                        </Text>
-                      }
-                      bottom={top ? frameText(top) : g.reason}
-                    />
-                  </Tooltip>
-                );
-              },
+              cell: (g) => <CrashSummary group={g} />,
             },
             {
               key: "test",
@@ -164,13 +116,6 @@ export function Crashes({
   );
 }
 
-const SYMBOLICATION: Record<string, string> = {
-  full: "The app's frames have file and line.",
-  partial: "Some of the app's frames have file and line.",
-  names: "The app's frames have names but no file and line.",
-  none: "No frame in the app's own code.",
-};
-
 export function CrashPage({
   tenantId,
   repository,
@@ -206,7 +151,6 @@ export function CrashPage({
       </Stack>
     );
   const { crash: c, job } = crash.data;
-  const frames = meaningfulFrames(c.frames);
   return (
     <Stack gap={6}>
       {back}
@@ -234,58 +178,7 @@ export function CrashPage({
       >
         <Stack gap={4}>
           {c.reason && <Callout tone="error">{c.reason}</Callout>}
-          <Table
-            caption="Top frames of the crashing thread, below the abort"
-            dense
-            rows={frames}
-            rowKey={(_, i) => i}
-            columns={[
-              {
-                key: "module",
-                header: "Module",
-                shrink: true,
-                cell: (f) =>
-                  f.own ? (
-                    <Badge tone="accent" mono>
-                      {f.module}
-                    </Badge>
-                  ) : (
-                    <Text as="span" size="sm" tone="muted">
-                      {f.module}
-                    </Text>
-                  ),
-              },
-              {
-                key: "symbol",
-                header: "Function",
-                truncate: true,
-                cell: (f) => <Truncate text={f.symbol} mono />,
-              },
-              {
-                key: "where",
-                header: "File",
-                shrink: true,
-                cell: (f) =>
-                  f.file ? (
-                    <Text as="span" size="sm" mono>
-                      {f.file}
-                      {f.line !== null ? `:${f.line}` : ""}
-                    </Text>
-                  ) : (
-                    <Text as="span" tone="muted" size="sm">
-                      –
-                    </Text>
-                  ),
-              },
-            ]}
-          />
-          <Text size="sm" tone="muted">
-            {c.thread} · {SYMBOLICATION[c.symbolication.status]}{" "}
-            {c.symbolication.note && `(${c.symbolication.note}) `}
-            Symbolicated on the runner in {(c.symbolication.ms / 1000).toFixed(1)} s
-            {c.symbolication.dsymutil ? ", with dsymutil" : ""}; from the{" "}
-            {c.source === "result bundle" ? "result bundle" : "Mac's DiagnosticReports"}.
-          </Text>
+          <CrashFrames crash={c} />
         </Stack>
       </Card>
       {c.text ? (
