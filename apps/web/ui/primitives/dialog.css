@@ -1,4 +1,3 @@
-/* Dialog: a native modal <dialog>, so focus is trapped and Escape closes it. */
 .dlg {
   width: min(440px, calc(100vw - 32px));
   padding: 0;

@@ -1,5 +1,3 @@
-/* Empty state: what is missing, why, and the one thing to do about it. Centred, in a dashed box on
-   the page and borderless inside a card. */
 .empty {
   display: grid;
   justify-items: center;

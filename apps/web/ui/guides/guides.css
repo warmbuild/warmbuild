@@ -1,6 +1,3 @@
-/* The /guides/ pages: the docs layout (sidebar + prose from site.css) plus what an article needs.
-   Same tokens as site.css; nothing here overrides it outside .guide and .guides. */
-
 .crumbs {
   display: flex;
   flex-wrap: wrap;
@@ -20,7 +17,6 @@
   color: var(--text-3);
 }
 
-/* TL;DR: one hairline box at the top. */
 .tldr {
   display: grid;
   gap: var(--s-3);
@@ -87,7 +83,6 @@
   max-width: 100%;
 }
 
-/* A pull-out: where the product comes in, kept visibly apart from the general advice. */
 .aside {
   display: grid;
   gap: var(--s-3);
@@ -137,7 +132,6 @@
   line-height: 1.5;
 }
 
-/* The guides index: one row per guide. */
 .guides {
   display: grid;
   border-top: 1px solid var(--border);
@@ -180,7 +174,6 @@
   }
 }
 
-/* The setup prompt is prose, not code: wrap it instead of scrolling sideways. */
 #prompt .code pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

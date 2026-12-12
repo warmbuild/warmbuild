@@ -1,4 +1,3 @@
-/* Callout: an inline message in a tinted, bordered box. */
 .callout {
   --c: var(--text-2);
   --b: var(--surface-2);

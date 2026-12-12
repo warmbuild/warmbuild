@@ -1,4 +1,3 @@
-/* Input, Select and Checkbox share one field shell: label above, control, hint or error below. */
 .field {
   display: grid;
   gap: 6px;

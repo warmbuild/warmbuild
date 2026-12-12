@@ -1,4 +1,3 @@
-/* Tooltip: shown on hover and focus, fixed-positioned so scroll containers never clip it. */
 .tip-trigger {
   display: inline-flex;
   min-width: 0;

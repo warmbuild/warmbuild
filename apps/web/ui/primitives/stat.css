@@ -1,4 +1,3 @@
-/* Stats: label over a value, in one bordered panel split by hairlines. */
 .stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
@@ -49,7 +48,6 @@
 .stats dd {
   margin: 0;
 }
-/* Dashboard stats: values on one line whether or not a neighbour has a sub line. */
 .stats[data-top] {
   margin: 0;
 }

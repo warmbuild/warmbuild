@@ -1,0 +1,211 @@
+body:has(> .top) {
+  background:
+    radial-gradient(
+        1100px 460px at 50% -160px,
+        color-mix(in srgb, var(--accent) 16%, transparent),
+        transparent 70%
+      )
+      no-repeat,
+    var(--bg);
+}
+
+.top {
+  padding-top: var(--s-3);
+  background: transparent;
+  border-bottom: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.top::before {
+  content: none;
+}
+.top .top-in {
+  position: relative;
+  width: calc(100% - 2 * var(--gutter));
+  max-width: calc(var(--frame) - 2 * var(--gutter));
+  height: 60px;
+  padding: 0 10px 0 18px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  /* The prefixed line first: the CSS minifier keeps only the last of the two. */
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 12px 32px -16px rgb(0 0 0 / 0.45);
+}
+@media (max-width: 640px) {
+  .top .top-in {
+    width: calc(100% - 2 * var(--s-2));
+  }
+}
+.top .top-in::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(160px 80px at 36px 50%, rgb(255 110 40 / 0.18), transparent 70%);
+  animation: site-firelight 2.4s ease-in-out infinite alternate;
+}
+@keyframes site-firelight {
+  0% {
+    opacity: 0.75;
+  }
+  35% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+.top .logo svg {
+  width: 20px;
+  height: 22px;
+}
+.top .search-btn {
+  border-radius: 10px;
+}
+.top [data-variant="primary"] {
+  border-radius: 10px;
+}
+
+.prose .docs-head .label,
+.md .label {
+  font: 500 11px / 1 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+.prose h1 {
+  font-size: clamp(36px, 5vw, 52px);
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+.prose h2,
+.prose .setup-title {
+  padding-top: var(--s-4);
+  border-top: 0;
+  font-size: 28px;
+  letter-spacing: -0.03em;
+}
+
+.toc .label,
+.toc-menu .label {
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 11px;
+}
+.toc a[aria-current="page"],
+.toc-menu .toc-group a[aria-current="page"] {
+  border-left-color: var(--accent);
+  color: var(--text);
+  font-weight: 500;
+}
+
+body:has(> .top) {
+  --r-sm: 10px;
+}
+
+body:has(> .top) .code {
+  border: 0;
+  border-radius: 12px;
+  background: #141110;
+  color: #ece5de;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.07),
+    0 24px 48px -28px rgb(0 0 0 / 0.6);
+}
+body:has(> .top) .code-bar {
+  border-bottom-color: rgb(255 255 255 / 0.06);
+  background: #1f1a17;
+}
+body:has(> .top) .code-bar::before {
+  content: "";
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  margin-right: 34px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow:
+    16px 0 #febc2e,
+    32px 0 #28c840;
+}
+body:has(> .top) .code-name {
+  color: #a89c90;
+}
+body:has(> .top) .code-bar [data-copy] {
+  color: #a89c90;
+}
+body:has(> .top) .code .k {
+  color: #b3a99f;
+}
+body:has(> .top) .code .s {
+  color: #ffad66;
+}
+body:has(> .top) .code .c {
+  color: #7d7168;
+}
+.prose :not(pre) > code,
+.md :not(pre) > code,
+.setup-notes code {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface-2));
+}
+
+.docs-cards {
+  gap: var(--s-3);
+  background: none;
+  border: 0;
+  overflow: visible;
+}
+.docs-cards a,
+.pager a {
+  border: 0;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+  transition:
+    translate 0.25s var(--ease),
+    box-shadow 0.25s;
+}
+.docs-cards a:hover,
+.pager a:hover {
+  background: var(--surface);
+  translate: 0 -2px;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--border)),
+    0 16px 32px -20px rgb(0 0 0 / 0.5);
+}
+.pager {
+  border-top: 0;
+}
+
+.tbl-commands td:first-child code {
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .tbl-commands thead {
+    display: none;
+  }
+
+  .tbl-commands tr,
+  .tbl-commands td {
+    display: block;
+    height: auto;
+  }
+
+  .tbl-commands td:first-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .tbl-commands td:last-child {
+    padding-left: var(--s-4);
+  }
+}
