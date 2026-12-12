@@ -2,9 +2,10 @@ import { CiReports } from "@warmbuild/backend/ci-reports";
 import { TestKinds } from "@warmbuild/api/test-stats";
 import { Effect, Schema } from "effect";
 import { Tool, Toolkit } from "effect/ai";
-import { Access, CurrentUser, ToolError } from "./access.ts";
+import { Access, ToolError } from "./access.ts";
 import { CiCheckup, runCiCheckup } from "./ci-checkup-tool.ts";
 import { cacheMissView } from "./cache-miss-view.ts";
+import { CurrentUser } from "./user.ts";
 import { ciReportView, insightsView, pickReport, selectionView, testsView } from "./views.ts";
 
 const INSIGHT_JOBS = 60;
