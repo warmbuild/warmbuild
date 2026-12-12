@@ -1,4 +1,4 @@
-export const ACTION_VERSION = "v1.14.2";
+export const ACTION_VERSION = "v1.14.3";
 export const SITE = "https://warmbuild.dev";
 export const MCP_URL = "https://mcp.warmbuild.dev/mcp";
 export const SUPPORT_EMAIL = "support@warmbuild.dev";

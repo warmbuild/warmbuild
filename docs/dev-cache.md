@@ -163,7 +163,7 @@ its own copy in `~/.warmbuild` and updates it daily; `brew upgrade` updates Home
 
 A repository that pins its tools in a `flake.nix` pins Warmbuild there too, so every Mac runs the
 same version (Apple silicon; Nixpkgs no longer supports Intel Macs, which keep the install line).
-Each release of `warmbuild/action` after 1.14.2 carries a flake whose package is that release's
+Each release of `warmbuild/action` from 1.14.3 carries a flake whose package is that release's
 binary:
 
 ```nix
