@@ -32,7 +32,7 @@ import {
   TwoLine,
 } from "../primitives/index.ts";
 import { call } from "./api.ts";
-import { jobLabel } from "./ci.tsx";
+import { jobLabel } from "./ci-jobs.ts";
 import { FillCache } from "./fill-cache.tsx";
 import { type FillState, fillStateOf, showsChecklist } from "./first-warm.ts";
 import { ago, bytes, count, dateTime, duration, percent, plural } from "./format.ts";
