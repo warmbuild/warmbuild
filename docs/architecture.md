@@ -20,7 +20,7 @@ dashboard / admin ──▶ web Worker ──▶ D1 (tenants, tokens, rules, aud
 | `packages/backend` | Worker-side shared code: D1 tenant directory, crypto helpers, GitHub App tokens. |
 | `apps/cache-api` | The hot-path Worker: session exchange, batch get/put, usage. |
 | `apps/web` | Landing page, GitHub login, dashboard, admin panel. |
-| `packages/client` | The Node client: gRPC server, two tiers, batching, CLI (`warmbuild`). Bundled into `dist/warmbuild.mjs`. |
+| `cli/*` | The Node client, split into packages (core, auth, xcode, cas, crash, selection, typecheck, testcache, report, dev) and `cli/bin`, the `warmbuild` command, bundled into `cli/bin/dist/warmbuild.mjs`. |
 | `packages/e2e` | The built client against the cache-api Worker in Miniflare. |
 | `alchemy.run.ts` | All infrastructure (Alchemy v2). |
 
@@ -268,7 +268,7 @@ finding states its estimate's assumption:
 
 ### Type-checking
 
-`packages/client/src/typecheck`, `packages/api/src/Typecheck.ts`.
+`cli/typecheck`, `packages/api/src/Typecheck.ts`.
 
 - **Failures** need nothing: every build log's compile output is scanned for "… in reasonable time"
   errors (`Notes.ts`), in `.xcactivitylog` section text and in a result bundle's `emittedOutput`.
@@ -309,7 +309,7 @@ finding states its estimate's assumption:
 
 ### Modules
 
-`packages/api/src/Modules.ts`, `packages/client/src/modules`. A change to any file of a Swift module
+`packages/api/src/Modules.ts`, `cli/typecheck (module-local, module-structure)`. A change to any file of a Swift module
 misses every compile job of it, and the targets that depend on it miss with it. Xcode compiles a module in batches of
 files in a clean build (billet's app target: 7 batches of about 25 files, plus emit-module) and per
 file in an incremental one, but each job's cache key covers every source file of the module, since
@@ -458,7 +458,7 @@ If the second row shows misses, the fix is a DerivedData root that does not depe
 
 ## Test selection
 
-`packages/client/src/selection` (design and measurements in [test-selection.md](test-selection.md)).
+`cli/selection` (design and measurements in [test-selection.md](test-selection.md)).
 `warmbuild tests` builds the reference map from the checkout on every run, so there is no map to
 store or keep fresh:
 
@@ -488,7 +488,7 @@ request merged in between (pushes with no test run pass their `merged` on) skipp
 
 ## Test-result cache
 
-[test-cache.md](test-cache.md) has the design and the measurements. `packages/client/src/testcache`:
+[test-cache.md](test-cache.md) has the design and the measurements. `cli/testcache`:
 `Products.ts` hashes product trees (Mach-O UUID, debug-map times and signature zeroed; App Intents
 metadata as canonical JSON; a Metal library with debug info by its strings and sources), `Plan.ts`
 reads the `.xctestrun`, keys each test target and decides what to skip, `command.ts` is
@@ -513,7 +513,7 @@ post step:
 - **post** stops the server (waits up to 120 s for uploads; the build report is sent then),
   writes hits, misses and bytes to the job summary, then runs the CI report (below).
 - The client runs from `action/client/warmbuild.mjs`, a committed copy of the bundle
-  (`vp run --filter @warmbuild/client build:action`; CI fails when it is stale).
+  (`vp run --filter @warmbuild/cli build:action`; CI fails when it is stale).
 
 The nightly `E2E (macOS)` workflow builds `fixtures/ios` (an app and a local Swift package with a
 C target, generated with XcodeGen) on two fresh runners against the dev stage: the first fills the

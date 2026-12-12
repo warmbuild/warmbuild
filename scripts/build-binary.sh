@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the warmbuild CLI as one self-contained executable (a Node.js single executable
 # application): the official Node.js binary for <os>/<arch> with the CommonJS bundle of
-# packages/client injected, so it runs on a Mac without Node.js. Writes to <out-dir>:
+# cli/ injected, so it runs on a Mac without Node.js. Writes to <out-dir>:
 #   warmbuild-<os>-<arch>             the executable
 #   warmbuild-<os>-<arch>.gz          what releases publish and install.sh downloads
 #   warmbuild-<os>-<arch>.gz.sha256   its SHA-256, in sha256sum form
@@ -133,15 +133,15 @@ smoke_test() {
   "$binary" --version > /dev/null 2>&1 || return 0
   local expected
   expected="$(sed -n 's/^export const VERSION = "\(.*\)";$/\1/p' \
-    "$root/packages/client/src/Version.ts")"
+    "$root/cli/core/src/version.ts")"
   "$binary" --version | grep -qF "$expected" || fail "$binary does not report version $expected"
 }
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-pnpm --dir "$root" --filter @warmbuild/client build:binary > /dev/null
-bundle="$root/packages/client/dist-binary/warmbuild.cjs"
+pnpm --dir "$root" --filter @warmbuild/cli build:binary > /dev/null
+bundle="$root/cli/bin/dist-binary/warmbuild.cjs"
 [ -f "$bundle" ] || fail "the bundle $bundle was not built"
 
 target_node="$(fetch_node "$os" "$arch")"

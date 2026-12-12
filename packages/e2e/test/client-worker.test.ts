@@ -15,8 +15,8 @@ import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
-const cli = join(root, "packages/client/dist/warmbuild.mjs");
-const protos = join(root, "packages/client/src/protos");
+const cli = join(root, "cli/bin/dist/warmbuild.mjs");
+const protos = join(root, "cli/cas/src/protos");
 const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 
 let mf: Miniflare;

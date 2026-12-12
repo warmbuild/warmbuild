@@ -1,0 +1,27 @@
+{
+  "name": "@warmbuild/typecheck",
+  "description": "Type-checking time and Swift module structure",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vp test"
+  },
+  "dependencies": {
+    "@warmbuild/api": "workspace:*",
+    "@warmbuild/core": "workspace:*",
+    "@warmbuild/selection": "workspace:*",
+    "@warmbuild/xcode": "workspace:*",
+    "effect": "catalog:",
+    "yaml": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  }
+}

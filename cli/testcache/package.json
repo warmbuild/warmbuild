@@ -1,0 +1,24 @@
+{
+  "name": "@warmbuild/testcache",
+  "description": "Test and step result caching",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vp test --passWithNoTests"
+  },
+  "dependencies": {
+    "@warmbuild/api": "workspace:*",
+    "@warmbuild/cas": "workspace:*",
+    "@warmbuild/core": "workspace:*",
+    "@warmbuild/xcode": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

@@ -40,8 +40,8 @@ jobs:
       - run: vp run build
       - name: The Action's bundled client is up to date
         run: |
-          vp run --filter @warmbuild/client build:action
-          git diff --exit-code -- action/client || { echo "::error::run vp run --filter @warmbuild/client build:action and commit action/client"; exit 1; }
+          vp run --filter @warmbuild/cli build:action
+          git diff --exit-code -- action/client || { echo "::error::run vp run --filter @warmbuild/cli build:action and commit action/client"; exit 1; }
       - run: vp test
       # The single binary (a Node.js single executable application) for Linux: the same bundle,
       # injection and self-invocation as the Mac's, which only the macOS e2e can run.

@@ -60,7 +60,7 @@ Readability comes first: a module reads top to bottom as a list of small, named 
 7. New files are kebab-case (`grpc-server.ts`). Existing PascalCase files keep their names until
    the repository-wide rename.
 
-### Effect in `packages/client`
+### Effect in `cli/`
 
 - Side effects go through Effect services: `FileSystem` and `Path` for files, `ChildProcess` (via
   `src/run-command.ts`) for processes, `HttpClient` for the network, `Config` for environment

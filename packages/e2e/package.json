@@ -13,7 +13,7 @@
     "@types/node": "catalog:",
     "@warmbuild/api": "workspace:*",
     "@warmbuild/cache-api": "workspace:*",
-    "@warmbuild/client": "workspace:*",
+    "@warmbuild/cli": "workspace:*",
     "esbuild": "catalog:",
     "miniflare": "catalog:",
     "typescript": "catalog:",

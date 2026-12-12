@@ -1,0 +1,26 @@
+{
+  "name": "@warmbuild/xcode",
+  "description": "Xcode tools: xcrun, xcresult, build logs, DerivedData, build settings",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vp test"
+  },
+  "dependencies": {
+    "@warmbuild/api": "workspace:*",
+    "@warmbuild/core": "workspace:*",
+    "effect": "catalog:",
+    "yaml": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  }
+}

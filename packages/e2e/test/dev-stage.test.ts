@@ -1,7 +1,7 @@
 // The built CLI and the MCP server against the deployed dev stage. Off by default: CI must not
 // depend on a stage that may be mid-deploy. Run it after a dev deploy:
 //
-//   vp run --filter @warmbuild/client build && pnpm --filter @warmbuild/e2e test:dev
+//   vp run --filter @warmbuild/cli build && pnpm --filter @warmbuild/e2e test:dev
 //
 // With WARMBUILD_DEV_TOKEN (a token from `warmbuild login` against https://dev.warmbuild.dev) and
 // WARMBUILD_DEV_REPO (owner/name with CI reports in that account), it also runs every read
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
-const cli = join(root, "packages/client/dist/warmbuild.mjs");
+const cli = join(root, "cli/bin/dist/warmbuild.mjs");
 
 const CACHE_URL = process.env.WARMBUILD_DEV_CACHE_URL ?? "https://cache-dev.warmbuild.dev";
 const MCP_URL = process.env.WARMBUILD_DEV_MCP_URL ?? "https://mcp-dev.warmbuild.dev";
