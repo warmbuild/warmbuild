@@ -1,15 +1,12 @@
-// The docs page /docs/cli/ names every subcommand the CLI has, and no other: a new command needs a
-// line there, and a removed one leaves the page with it. The CLI is the built one in action/client,
-// which CI keeps in step with src.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
+// The built CLI in action/client, which CI keeps in step with src.
 const CLI = fileURLToPath(new URL("../../../action/client/warmbuild.mjs", import.meta.url));
 const PAGE = fileURLToPath(new URL("../../../apps/web/ui/docs/cli/index.html", import.meta.url));
 
-// "  login         Sign in with GitHub…" under SUBCOMMANDS: the name is the line's first word.
 const subcommandsOfHelp = (help: string) => {
   const section = help.split(/^SUBCOMMANDS$/m)[1] ?? "";
   return section
@@ -18,7 +15,6 @@ const subcommandsOfHelp = (help: string) => {
     .filter((name): name is string => name !== undefined);
 };
 
-// Each row's first cell holds one or more `<code>name</code>`, such as "run -- <command>".
 const commandsOfPage = (html: string) =>
   [...html.matchAll(/<tr><td>(.*?)<\/td>/g)].flatMap((row) =>
     [...row[1]!.matchAll(/<code>([a-z][a-z-]*)/g)].map((code) => code[1]!),

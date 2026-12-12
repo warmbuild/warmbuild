@@ -17,7 +17,6 @@ import { delimiter, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-// install.sh (served by the web app, copied to the Action repository) against a local download.
 const script = join(import.meta.dirname, "../../../apps/web/ui/public/install.sh");
 const files = new Map<string, Uint8Array>();
 let base: string;
@@ -27,9 +26,7 @@ const server = createServer((req, res) => {
   res.end(body ?? "");
 });
 
-// The binary install.sh picks on this machine (the tests pass WARMBUILD_ANY_OS).
 const asset = `warmbuild-darwin-${process.arch}.gz`;
-// A shell script stands in for the binary: install.sh only unpacks, checks and runs it.
 const program = (body: string) => `#!/bin/sh\n${body}\n`;
 const publish = (binary: string, checksumOf = binary) => {
   const sum = createHash("sha256").update(gzipSync(checksumOf)).digest("hex");
@@ -51,7 +48,6 @@ const run = (home: string, args: Array<string> = [], env: Record<string, string>
     child.on("close", (status) => resolve({ status, stdout, stderr }));
   });
 
-// The commands install.sh may call, linked into a folder that has no `name` (node), as PATH.
 const pathWithout = (name: string) => {
   const tools = mkdtempSync(join(tmpdir(), "wb-tools-"));
   const wanted = ["sh", "uname", "curl", "awk", "shasum", "sha256sum", "gzip", "mktemp", "rm",
@@ -143,7 +139,6 @@ describe("install.sh", () => {
     expect((await run(home, ["--bogus"])).status).toBe(1);
   });
 
-  // A binary that records how it was called: `login --check` succeeds once `login` ran.
   const recorder = program(`
     echo "$*" >> "$WARMBUILD_HOME/calls"
     if [ "$*" = "login --check" ]; then [ -f "$WARMBUILD_HOME/signed-in" ]; exit $?; fi
@@ -169,7 +164,6 @@ describe("install.sh", () => {
     const inside = await run(home, [], {}, repo);
     expect(inside.status, inside.stderr).toBe(0);
     expect(calls(home)).toEqual(["login --check", "login --check", "start"]);
-    // An update from anywhere restarts the cache that is set up.
     const update = await run(home);
     expect(update.status).toBe(0);
     expect(calls(home).at(-1)).toBe("start");
@@ -201,7 +195,6 @@ describe("install.sh", () => {
     expect(readFileSync(join(home, ".zshrc"), "utf8")).toContain('export PATH="' + join(home, ".local/bin") + ':$PATH"');
     expect(first.stdout).toContain("Open a new terminal");
     expect(calls(home)).toEqual(["login --check", "login", "start"]);
-    // Again: no second profile line, no second sign-in.
     const again = await run(home, [], { WARMBUILD_INTERACTIVE: "1", WARMBUILD_TTY: tty }, repo);
     expect(again.status).toBe(0);
     expect(readFileSync(join(home, ".zshrc"), "utf8").match(/\.local\/bin/g)).toHaveLength(1);

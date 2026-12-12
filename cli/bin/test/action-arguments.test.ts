@@ -4,9 +4,6 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// The Action's steps hand the workflow's inputs to the bundled client (action/client). Inputs such
-// as -skip-testing arguments start with "-"; the client must read them as values, not flags.
-
 const root = join(import.meta.dirname, "../../..");
 
 const runStep = (script: string, inputs: Record<string, string>) => {
