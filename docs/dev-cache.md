@@ -47,7 +47,11 @@ directory, once the cache is set up). A copy is `install.sh` in the Action repos
 `login` prints `Open https://github.com/login/device and enter the code XXXX-XXXX`, then
 `✓ Signed in to <account>. The token is in the macOS Keychain (service warmbuild) (read-only, until …)`;
 in a terminal a spinner shows `Waiting for GitHub…` meanwhile.
-With several accounts it asks for `--tenant <account>`.
+With several accounts it uses the one that owns the repository: the `origin` of the current
+checkout and of the repositories `start` linked (`Using the account <account>: it owns
+<owner>/<repository>.`). When none of them, or more than one, owns them, it asks which account in a
+terminal, and otherwise fails with `pass --tenant with one of: …`. `--tenant <account>` always
+wins.
 
 `start` asks once, in a terminal:
 

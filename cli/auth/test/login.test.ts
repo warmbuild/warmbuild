@@ -9,7 +9,7 @@ import { ConfigProvider, Console, Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { afterAll, beforeAll } from "vitest";
 import { readCredentials, SecretStore } from "../src/credentials.ts";
-import { login, tenantQuestion } from "../src/login.ts";
+import { login, tenantOwningCheckouts, tenantQuestion } from "../src/login.ts";
 import { plainStyle, richStyle } from "@warmbuild/core/terminal/output";
 
 const body = (req: IncomingMessage) =>
@@ -96,7 +96,7 @@ const capture = (lines: Array<string>) =>
   });
 
 describe("warmbuild login", () => {
-  it.live("asks for the account when there are several", () =>
+  it.live("asks for the account when there are several and no git checkout", () =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(
         login({ web: base, github: base, minIntervalMs: 5 }).pipe(capture([])),
@@ -141,6 +141,69 @@ describe("warmbuild login", () => {
     }).pipe(Effect.provide(services())),
   );
 
+  const signInFrom = (repositories: ReadonlyArray<string>, lines: Array<string> = []) =>
+    login({
+      web: base,
+      github: base,
+      minIntervalMs: 5,
+      repositories,
+      chooseTenant: () => Effect.die("the account question must not be asked"),
+    }).pipe(capture(lines));
+
+  it.live("picks the one account that owns the checkout's origin", () =>
+    Effect.gen(function* () {
+      const lines: Array<string> = [];
+      yield* signInFrom(["Acme/app", "someone/fork"], lines);
+      expect(lines).toContain("Using the account acme: it owns Acme/app.");
+      expect(seen.at(-1)).toMatchObject({ tenant: "acme" });
+      expect(yield* readCredentials()).toMatchObject({ tenant: "acme" });
+    }).pipe(Effect.provide(services())),
+  );
+
+  it.live("still asks when no offered account owns a checkout", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(
+        login({ web: base, github: base, minIntervalMs: 5, repositories: ["someone/app"] }).pipe(
+          capture([]),
+        ),
+      );
+      expect(error.message).toMatch(/--tenant with one of: acme, me/);
+    }).pipe(Effect.provide(services())),
+  );
+
+  it.live("still asks when the checkouts belong to several offered accounts", () =>
+    Effect.gen(function* () {
+      const offered: Array<ReadonlyArray<string>> = [];
+      yield* login({
+        web: base,
+        github: base,
+        minIntervalMs: 5,
+        repositories: ["acme/app", "me/tools"],
+        chooseTenant: (tenants) => {
+          offered.push(tenants);
+          return Effect.succeed("me");
+        },
+      }).pipe(capture([]));
+      expect(offered).toEqual([["acme", "me"]]);
+    }).pipe(Effect.provide(services())),
+  );
+
+  it.live("lets --tenant win over the checkout's owner", () =>
+    Effect.gen(function* () {
+      const posted = seen.length;
+      yield* login({
+        web: base,
+        github: base,
+        tenant: "me",
+        minIntervalMs: 5,
+        repositories: ["acme/app"],
+      }).pipe(capture([]));
+      expect(seen.slice(posted)).toEqual([
+        { githubToken: "ghu_user", tenant: "me", repositories: ["acme/app"] },
+      ]);
+    }).pipe(Effect.provide(services())),
+  );
+
   it.live("runs the device flow and stores the token privately", () =>
     Effect.gen(function* () {
       polls = 0;
@@ -162,6 +225,22 @@ describe("warmbuild login", () => {
       expect(new Set(deviceCodeClientIds)).toEqual(new Set(["Iv1.cli"]));
     }).pipe(Effect.provide(services())),
   );
+});
+
+describe("the account that owns the checkouts", () => {
+  it("is the one offered account owning a repository, compared without case", () => {
+    expect(tenantOwningCheckouts(["acme", "me"], ["ACME/app"])).toEqual({
+      tenant: "acme",
+      repository: "ACME/app",
+    });
+    expect(tenantOwningCheckouts(["acme", "me"], ["acme/app", "acme/site"])?.tenant).toBe("acme");
+  });
+
+  it("is none when no repository, no owner or several owners are offered", () => {
+    expect(tenantOwningCheckouts(["acme", "me"], [])).toBeUndefined();
+    expect(tenantOwningCheckouts(["acme", "me"], ["someone/app"])).toBeUndefined();
+    expect(tenantOwningCheckouts(["acme", "me"], ["acme/app", "me/tools"])).toBeUndefined();
+  });
 });
 
 describe("the account question", () => {

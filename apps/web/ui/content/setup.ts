@@ -55,7 +55,7 @@ jobs:
 curl -fsSL ${SITE}/install.sh | sh`,
     notes: [
       "Needs macOS, nothing else: the CLI is one binary for Apple silicon or Intel. The installer checks it against its published SHA-256, installs it to `~/.warmbuild/bin` without sudo and links `warmbuild` into `~/.local/bin`. Then it signs you in and starts the cache for this repository. Run it again to update.",
-      "Sign-in opens GitHub in the browser and asks for a code. When you can use several accounts (your own and an organisation's), it then asks which one.",
+      "Sign-in opens GitHub in the browser and asks for a code. When you can use several accounts (your own and an organisation's), it uses the one that owns the repository, and asks which one when that does not settle it.",
       "The cache keeps running after a reboot. The Xcode app gets `XCODE_XCCONFIG_FILE` from launchd; if Xcode was already open, reopen it once. For `xcodebuild` in a shell, `start` asks to add one `export XCODE_XCCONFIG_FILE=…` line to `~/.zshrc`.",
       "`warmbuild start` also says whether CI has filled the cache for this repository and this Mac's Xcode version. If not, a push to the default branch with the Action fills it.",
       "Each `warmbuild run -- xcodebuild …` ends with a line such as `1,840 of 1,871 compile tasks from the cache, about −4 min (estimate)`. `warmbuild status` shows the same for the last build.",

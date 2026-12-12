@@ -161,8 +161,38 @@ const postLogin = (web: string, githubToken: string, options: LoginOptions) =>
 const severalAccounts = (tenants: ReadonlyArray<string>) =>
   fail(`you have access to several accounts; pass --tenant with one of: ${tenants.join(", ")}`);
 
+interface OwnedCheckout {
+  readonly tenant: string;
+  readonly repository: string;
+}
+
+const ownerOf = (repository: string) => repository.split("/")[0]?.toLowerCase();
+
+const ownedCheckouts = (tenant: string, repositories: ReadonlyArray<string>) =>
+  repositories
+    .filter((repository) => ownerOf(repository) === tenant.toLowerCase())
+    .map((repository) => ({ tenant, repository }));
+
+// Several accounts are told apart by the checkouts being signed in for: when exactly one offered
+// account owns them, it is the one meant. Two owners, or none, stay a question.
+export const tenantOwningCheckouts = (
+  tenants: ReadonlyArray<string>,
+  repositories: ReadonlyArray<string>,
+): OwnedCheckout | undefined => {
+  const [owner, ...otherOwners] = tenants.filter(
+    (tenant) => ownedCheckouts(tenant, repositories).length > 0,
+  );
+  if (owner === undefined || otherOwners.length > 0) return undefined;
+  return ownedCheckouts(owner, repositories)[0];
+};
+
 const pickTenant = (tenants: ReadonlyArray<string>, options: LoginOptions) =>
   Effect.gen(function* () {
+    const owned = tenantOwningCheckouts(tenants, options.repositories ?? []);
+    if (owned) {
+      yield* Console.log(`Using the account ${owned.tenant}: it owns ${owned.repository}.`);
+      return owned.tenant;
+    }
     if (!options.chooseTenant) return yield* severalAccounts(tenants);
     const chosen = yield* options.chooseTenant(tenants);
     if (chosen === undefined || !tenants.includes(chosen)) return yield* severalAccounts(tenants);
