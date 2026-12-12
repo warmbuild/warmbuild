@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, Callout, Stack } from "../primitives/index.ts";
-import type { ApiError } from "./api.ts";
+import { type ApiError, errorMessage } from "./api.ts";
 
 export const useHash = () => {
   const [hash, setHash] = useState(window.location.hash);
@@ -25,7 +25,6 @@ export const useLoad = <A,>(load: () => Promise<A>, deps: ReadonlyArray<unknown>
   return { ...state, reload };
 };
 
-/** A failed load: what went wrong, and a way to try again when there is one. */
 export const Problem = ({
   error,
   onRetry,
@@ -35,7 +34,7 @@ export const Problem = ({
 }) => (
   <Callout tone="error">
     <Stack direction="row" gap={3} justify="between" wrap>
-      <span>{error instanceof Error ? error.message : String(error)}</span>
+      <span>{errorMessage(error)}</span>
       {onRetry && (
         <Button size="sm" onClick={onRetry}>
           Try again
