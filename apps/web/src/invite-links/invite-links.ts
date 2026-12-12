@@ -1,9 +1,8 @@
 import type { Credits, InviteLink } from "@warmbuild/api";
 import { randomToken } from "@warmbuild/backend/crypto";
-import { markMilestone, recordEvent } from "@warmbuild/backend/events";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
-import { WebEnv } from "../env.ts";
+import { ProductEvents } from "../product-events.ts";
 import { inviteLinkRedemptionQueries } from "./redemption-queries.ts";
 import { LinkRow as LinkRowSchema, RedemptionRow } from "./rows.ts";
 import { Store, type StoreError, wrapStoreError } from "../store/store.ts";
@@ -186,17 +185,14 @@ export const redeemInviteLink = (tenantId: string, linkId: string, userId: strin
           approved: result.approved,
         },
       });
-      const env = yield* WebEnv;
-      recordEvent(env.EVENTS, {
+      const events = yield* ProductEvents;
+      yield* events.record({
         name: "invite_redeem",
         invite: result.code,
         tenantId,
         detail: result.approved ? "approved" : "credited",
       });
-      if (result.approved)
-        yield* Effect.promise(() =>
-          markMilestone(env.DB, env.EVENTS, tenantId, "approved", "invite").catch(() => false),
-        );
+      if (result.approved) yield* events.milestone(tenantId, "approved", "invite");
     }
     return result;
   });

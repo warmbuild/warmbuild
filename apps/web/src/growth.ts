@@ -1,7 +1,8 @@
 import type { Growth } from "@warmbuild/api";
 import { EventColumns as C } from "@warmbuild/backend/events";
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Option, Redacted } from "effect";
 import { SqlClient } from "effect/sql";
+import { type AnalyticsConfig, WebConfig } from "./config.ts";
 import { linkStatus, type LinkRow } from "./invite-links/invite-links.ts";
 
 const DAY = 86_400_000;
@@ -24,7 +25,7 @@ export class GrowthSource extends Context.Service<
 >()("warmbuild/GrowthSource") {
   static readonly analyticsEngine = (options: {
     readonly accountId: string;
-    readonly token: string;
+    readonly token: Redacted.Redacted;
     readonly events: string;
     readonly usage: string;
   }) => {
@@ -35,7 +36,7 @@ export class GrowthSource extends Context.Service<
         `https://api.cloudflare.com/client/v4/accounts/${options.accountId}/analytics_engine/sql`,
         {
           method: "POST",
-          headers: { authorization: `Bearer ${options.token}` },
+          headers: { authorization: `Bearer ${Redacted.value(options.token)}` },
           body: sql,
         },
       );
@@ -44,46 +45,47 @@ export class GrowthSource extends Context.Service<
       return ((await response.json()) as { data: Array<Row> }).data;
     };
     const safe = (sql: string) =>
-      query(sql).catch((e) => {
-        console.log(`growth query failed: ${String(e)}`);
-        return undefined;
-      });
+      Effect.tryPromise(() => query(sql)).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("growth query failed", error).pipe(Effect.as(undefined)),
+        ),
+      );
     return Layer.succeed(GrowthSource, {
-      read: (days) =>
-        Effect.promise(async () => {
-          const n = Math.max(1, Math.min(90, Math.floor(days)));
-          const since = `timestamp > NOW() - INTERVAL '${n}' DAY`;
-          const human = `${C.device} != 'bot'`;
-          const [counts, daily, referrers, campaigns, inviteVisits, activity, warm] =
-            await Promise.all([
-              safe(
-                `SELECT ${C.name} AS name, ${C.detail} AS detail, SUM(_sample_interval) AS n FROM ${ev} WHERE ${since} AND ${human} GROUP BY name, detail`,
-              ),
-              safe(
-                `SELECT formatDateTime(toStartOfDay(timestamp), '%Y-%m-%d') AS day, ${C.name} AS name, SUM(_sample_interval) AS n FROM ${ev}
+      read: (days) => {
+        const n = Math.max(1, Math.min(90, Math.floor(days)));
+        const since = `timestamp > NOW() - INTERVAL '${n}' DAY`;
+        const human = `${C.device} != 'bot'`;
+        return Effect.all(
+          {
+            counts: safe(
+              `SELECT ${C.name} AS name, ${C.detail} AS detail, SUM(_sample_interval) AS n FROM ${ev} WHERE ${since} AND ${human} GROUP BY name, detail`,
+            ),
+            daily: safe(
+              `SELECT formatDateTime(toStartOfDay(timestamp), '%Y-%m-%d') AS day, ${C.name} AS name, SUM(_sample_interval) AS n FROM ${ev}
                WHERE ${since} AND ${human} AND ${C.name} IN ('page_view', 'install_script', 'sign_in') GROUP BY day, name`,
-              ),
-              safe(
-                `SELECT ${C.referrer} AS host, SUM(_sample_interval) AS n FROM ${ev} WHERE ${since} AND ${human} AND ${C.name} = 'page_view' AND ${C.referrer} != '' GROUP BY host ORDER BY n DESC LIMIT 15`,
-              ),
-              safe(
-                `SELECT ${C.utmSource} AS source, ${C.utmMedium} AS medium, ${C.utmCampaign} AS campaign, SUM(_sample_interval) AS n FROM ${ev}
+            ),
+            referrers: safe(
+              `SELECT ${C.referrer} AS host, SUM(_sample_interval) AS n FROM ${ev} WHERE ${since} AND ${human} AND ${C.name} = 'page_view' AND ${C.referrer} != '' GROUP BY host ORDER BY n DESC LIMIT 15`,
+            ),
+            campaigns: safe(
+              `SELECT ${C.utmSource} AS source, ${C.utmMedium} AS medium, ${C.utmCampaign} AS campaign, SUM(_sample_interval) AS n FROM ${ev}
                WHERE ${since} AND ${human} AND ${C.name} = 'page_view' AND (${C.utmSource} != '' OR ${C.utmCampaign} != '') GROUP BY source, medium, campaign ORDER BY n DESC LIMIT 15`,
-              ),
-              safe(
-                `SELECT ${C.invite} AS code, SUM(_sample_interval) AS n FROM ${ev} WHERE ${since} AND ${human} AND ${C.name} = 'invite_visit' GROUP BY code`,
-              ),
-              safe(
-                `SELECT index1 AS tenant, formatDateTime(toStartOfDay(timestamp), '%Y-%m-%d') AS day, SUM(_sample_interval) AS n FROM ${us}
+            ),
+            inviteVisits: safe(
+              `SELECT ${C.invite} AS code, SUM(_sample_interval) AS n FROM ${ev} WHERE ${since} AND ${human} AND ${C.name} = 'invite_visit' GROUP BY code`,
+            ),
+            activity: safe(
+              `SELECT index1 AS tenant, formatDateTime(toStartOfDay(timestamp), '%Y-%m-%d') AS day, SUM(_sample_interval) AS n FROM ${us}
                WHERE blob1 = 'batch' AND timestamp > NOW() - INTERVAL '90' DAY GROUP BY tenant, day`,
-              ),
-              safe(
-                `SELECT COUNT(DISTINCT blob3) AS repos FROM ${us} WHERE blob1 = 'build' AND timestamp > NOW() - INTERVAL '7' DAY
+            ),
+            warm: safe(
+              `SELECT COUNT(DISTINCT blob3) AS repos FROM ${us} WHERE blob1 = 'build' AND timestamp > NOW() - INTERVAL '7' DAY
                AND startsWith(blob4, 'refs/pull/') AND double16 > 0 AND double16 >= double17`,
-              ),
-            ]);
-          return { counts, daily, referrers, campaigns, inviteVisits, activity, warm };
-        }),
+            ),
+          },
+          { concurrency: "unbounded" },
+        );
+      },
     });
   };
 
@@ -91,6 +93,21 @@ export class GrowthSource extends Context.Service<
 
   static readonly fixed = (rows: GrowthRows) =>
     Layer.succeed(GrowthSource, { read: () => Effect.succeed(rows) });
+
+  static readonly layer = Layer.unwrap(
+    WebConfig.useSync(({ analytics }) =>
+      Option.match(analytics, {
+        onNone: () => GrowthSource.unavailable,
+        onSome: (config: AnalyticsConfig) =>
+          GrowthSource.analyticsEngine({
+            accountId: config.accountId,
+            token: config.token,
+            events: config.eventsDataset,
+            usage: config.usageDataset,
+          }),
+      }),
+    ),
+  );
 }
 
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);

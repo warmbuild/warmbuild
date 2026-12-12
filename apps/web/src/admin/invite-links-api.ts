@@ -1,7 +1,6 @@
 import { Invalid, type NewInviteLink, NotFound } from "@warmbuild/api";
 import { Effect, Option } from "effect";
 import { DAY_MS, requireAdmin, storeDown } from "../api-access.ts";
-import type { Env } from "../env.ts";
 import { CODE, type InviteLinks, linkView, normalizeCode } from "../invite-links/invite-links.ts";
 import type { Store } from "../store/store.ts";
 
@@ -10,11 +9,11 @@ interface LinkParams {
 }
 
 export const adminInviteLinkHandlers = (
-  env: Env,
+  publicUrl: string,
   store: Store["Service"],
   links: InviteLinks["Service"],
 ) => {
-  const view = (link: Parameters<typeof linkView>[0]) => linkView(link, env.PUBLIC_URL);
+  const view = (link: Parameters<typeof linkView>[0]) => linkView(link, publicUrl);
 
   const list = () =>
     requireAdmin.pipe(
