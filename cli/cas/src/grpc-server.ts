@@ -1,27 +1,12 @@
-import { createHash } from "node:crypto";
-import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
 import * as grpc from "@grpc/grpc-js";
-import * as loader from "@grpc/proto-loader";
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
 import { Cas } from "./cas.ts";
-import { exists, writeAtomic } from "@warmbuild/core/files";
+import { loadServices } from "./grpc-protos.ts";
 import { LocalStore } from "./local-store.ts";
 import { Stats } from "./stats.ts";
 
-const LOAD_OPTIONS = {
-  keepCase: false,
-  longs: String,
-  enums: Number,
-  defaults: true,
-  oneofs: true,
-} as const;
-
-// Payloads above this go back as files when Xcode allows it; gRPC messages stay small.
 const FILE_THRESHOLD = 1 << 20;
-// Xcode may keep its connection open at shutdown: calls in flight get this long, then it closes.
 const SHUTDOWN_GRACE_MS = 2000;
-// Xcode sends and asks for objects of any size.
 const SERVER_OPTIONS = {
   "grpc.max_receive_message_length": -1,
   "grpc.max_send_message_length": -1,
@@ -36,54 +21,11 @@ interface CasBytes {
 }
 
 type Callback = (error: grpc.ServiceError | null, value?: unknown) => void;
-// proto-loader's messages are untyped.
 type Call = { readonly request: any };
 type Handler = (call: Call, callback: Callback) => void;
 
-// The bundle carries the protos (build.mjs defines __WARMBUILD_PROTOS__), so warmbuild.mjs works
-// as a single downloaded file; proto-loader wants a path, so they are written to a temp directory
-// named after their content. From source, the files next to this module are used.
-declare const __WARMBUILD_PROTOS__: Record<string, string> | undefined;
-
-const embeddedProto = (file: string) =>
-  typeof __WARMBUILD_PROTOS__ === "undefined" ? undefined : __WARMBUILD_PROTOS__[file];
-
-// The temp directory is named by the first 16 hex digits of the content hash: unique enough for
-// the few versions on one machine, short enough for readable paths.
-const PROTO_DIRECTORY_HASH_LENGTH = 16;
-
-const protoDirectory = (contents: string) => {
-  const hash = createHash("sha256").update(contents).digest("hex");
-  return `warmbuild-protos-${hash.slice(0, PROTO_DIRECTORY_HASH_LENGTH)}`;
-};
-
-export const protoPath = Effect.fn("protoPath")(function* (file: string) {
-  const embedded = embeddedProto(file);
-  if (embedded === undefined) return fileURLToPath(new URL(`./protos/${file}`, import.meta.url));
-  const paths = yield* Path.Path;
-  const path = paths.join(tmpdir(), protoDirectory(embedded), file);
-  if (!(yield* exists(path))) yield* writeAtomic(path, embedded);
-  return path;
-}, Effect.orDie);
-
-const loadProto = Effect.fn("loadProto")(function* (file: string) {
-  const path = yield* protoPath(file);
-  // proto-loader's package definition is untyped.
-  return grpc.loadPackageDefinition(loader.loadSync(path, LOAD_OPTIONS)) as any;
-});
-
-export const loadServices = Effect.gen(function* () {
-  const cas = yield* loadProto("compilation_caching_cas.proto");
-  const kv = yield* loadProto("compilation_caching_kv.proto");
-  return {
-    cas: cas.compilation_cache_service.cas.v1,
-    kv: kv.compilation_cache_service.keyvalue.v1,
-  };
-});
-
 const EMPTY = new Uint8Array(0);
 
-// A blob Xcode sent inline or as a file it wrote.
 const bytesOf = (fileSystem: FileSystem.FileSystem, bytes: CasBytes | undefined) => {
   if (bytes?.contents === "filePath" && bytes.filePath) return fileSystem.readFile(bytes.filePath);
   return Effect.succeed(bytes?.data ? new Uint8Array(bytes.data) : EMPTY);
@@ -102,7 +44,6 @@ const errorText = (error: unknown) => String((error as { message?: unknown })?.m
 export class GrpcServer extends Context.Service<GrpcServer, { readonly address: string }>()(
   "warmbuild/GrpcServer",
 ) {
-  // Serves `socket` and each of `tagged` (socket → tag), whose key lookups are also counted by tag.
   static readonly layer = (socket: string, tagged: ReadonlyMap<string, string> = new Map()) =>
     Layer.effect(GrpcServer, makeServer(socket, tagged));
 }
@@ -118,8 +59,7 @@ const makeServer = (socket: string, tagged: ReadonlyMap<string, string>) =>
     const services = yield* loadServices;
     const runRequest = Effect.runPromiseWith(context);
 
-    // Runs one request's effect for grpc-js. Failures are answered, never thrown: Xcode treats an
-    // answered error as a miss and builds on.
+    // Failures are answered, never thrown: Xcode treats an answered error as a miss and builds on.
     const handle =
       <A>(
         name: string,
@@ -234,8 +174,7 @@ const makeServer = (socket: string, tagged: ReadonlyMap<string, string>) =>
       Effect.acquireRelease(start(path, tag), shutDown).pipe(Effect.orDie);
 
     yield* listen(socket, undefined);
-    // A tagged socket that cannot be bound only loses its counts: its builds fall back to `socket`
-    // when the xcconfig drops it.
+    // A tagged socket that cannot be bound only loses its counts: its builds fall back to `socket`.
     for (const [path, tag] of tagged) {
       yield* listen(path, tag).pipe(Effect.catchCause(() => Effect.void));
     }

@@ -29,7 +29,8 @@ import { type LaunchdPid, type ServerState, serverState } from "./server-state.t
 import { launchdXcconfig } from "./launchd-environment.ts";
 import { type Mark, type Notice, noticeLines, plainStyle, type Style } from "@warmbuild/core/terminal-output";
 import { DEFAULT_URL } from "@warmbuild/core/service-urls";
-import { environmentTransport, Transport } from "@warmbuild/cas/transport";
+import { environmentTransport } from "@warmbuild/cas/http-transport";
+import { Transport } from "@warmbuild/cas/transport";
 import { compareVersions, latestVersion, releases } from "./update.ts";
 import { VERSION } from "@warmbuild/core/version";
 import { projectsOf, repoOf } from "@warmbuild/xcode/worktrees";

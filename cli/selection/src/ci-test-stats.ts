@@ -1,12 +1,9 @@
 import type { TestKind } from "@warmbuild/api/TestStats";
 import { Console, Effect, FileSystem, Layer } from "effect";
 import { readCredentials } from "@warmbuild/auth/credentials";
-import {
-  CredentialSource,
-  httpTransport,
-  Transport,
-  TransportError,
-} from "@warmbuild/cas/transport";
+import { CredentialSource } from "@warmbuild/cas/credential-source";
+import { httpTransport } from "@warmbuild/cas/http-transport";
+import { Transport, TransportError } from "@warmbuild/cas/transport";
 import { reportFailure } from "@warmbuild/core/command-failure";
 import {
   githubActionsSet,

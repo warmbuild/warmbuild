@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { Console, Duration, Effect, FileSystem, Option } from "effect";
-import { environmentTransport } from "@warmbuild/cas/transport";
+import { environmentTransport } from "@warmbuild/cas/http-transport";
 import {
   githubActionsSet,
   githubRepository as githubRepositoryVariable,

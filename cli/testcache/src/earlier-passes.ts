@@ -1,5 +1,7 @@
 import { Console, Effect, Layer } from "effect";
-import { CredentialSource, httpTransport, Transport } from "@warmbuild/cas/transport";
+import { CredentialSource } from "@warmbuild/cas/credential-source";
+import { httpTransport } from "@warmbuild/cas/http-transport";
+import { Transport } from "@warmbuild/cas/transport";
 
 export const DEFAULT_URL = "https://cache.warmbuild.dev";
 const RESULTS_TIMEOUT_BEFORE_RUNNING_EVERY_TARGET = "30 seconds";

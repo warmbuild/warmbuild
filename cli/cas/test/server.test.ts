@@ -6,7 +6,8 @@ import * as grpc from "@grpc/grpc-js";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { FakeStore } from "../src/fake-transport.ts";
-import { GrpcServer, loadServices } from "../src/grpc-server.ts";
+import { loadServices } from "../src/grpc-protos.ts";
+import { GrpcServer } from "../src/grpc-server.ts";
 import { selftest } from "../src/selftest.ts";
 import { serverLayer } from "../src/server.ts";
 
