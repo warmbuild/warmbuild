@@ -1,5 +1,3 @@
-// Number formats shared by the dashboard pages. Values and units are joined with a no-break space
-// so a table cell never wraps between them.
 const NBSP = " ";
 
 export const bytes = (n: number) => {
@@ -12,7 +10,6 @@ export const bytes = (n: number) => {
   return `${n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)}${NBSP}${units[i]}`;
 };
 
-/** Short durations: 4.5 s, 61 s, 3.2 min, 1.4 h. */
 export const duration = (ms: number) => {
   const s = ms / 1000;
   if (s < 10) return `${s.toFixed(1)}${NBSP}s`;
@@ -21,7 +18,6 @@ export const duration = (ms: number) => {
   return `${(s / 3600).toFixed(1)}${NBSP}h`;
 };
 
-/** Integer cents as dollars: $100, $12.50. */
 export const usd = (cents: number) =>
   `${cents < 0 ? "−" : ""}$${(Math.abs(cents) / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
 
@@ -46,7 +42,6 @@ export const dateTime = (ms: number) =>
 export const plural = (n: number, one: string, many = `${one}s`) =>
   `${count(n)} ${n === 1 ? one : many}`;
 
-/** "just now", "12 min ago", "3 h ago", "2 days ago", then the date. */
 export const ago = (ms: number, now = Date.now()) => {
   const s = Math.max(0, (now - ms) / 1000);
   if (s < 60) return "just now";

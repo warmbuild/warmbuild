@@ -20,13 +20,15 @@ export class ApiError extends Error {
   }
 }
 
+export const errorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
 // Under the dev server, `?preview` swaps in fake data (see preview.ts); builds drop this branch.
 const client: Effect.Effect<Client, unknown, HttpClient.HttpClient> =
   import.meta.env.DEV && new URLSearchParams(window.location.search).has("preview")
     ? Effect.promise(() => import("./preview.ts")).pipe(Effect.flatMap((m) => m.previewClient))
     : makeClient;
 
-// Runs one call with the typed client; failures become an ApiError carrying the error's tag.
 export const call = async <A>(f: (client: Client) => Effect.Effect<A, unknown>): Promise<A> => {
   const exit = await Effect.runPromiseExit(
     client.pipe(Effect.flatMap(f), Effect.provide(FetchHttpClient.layer)),
