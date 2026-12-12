@@ -14,6 +14,8 @@
     "@warmbuild/api": "workspace:*"
   },
   "devDependencies": {
+    "@warmbuild/core": "workspace:*",
+    "@warmbuild/dev": "workspace:*",
     "typescript": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:"

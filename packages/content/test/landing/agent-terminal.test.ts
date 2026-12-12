@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { STATUS_SAMPLE_LINES } from "@warmbuild/content/landing/agent-terminal";
-import { formatStatus, type StatusReport } from "../../src/status/report.ts";
-import { dateOf } from "../../src/status/format.ts";
+import { STATUS_SAMPLE_LINES } from "../../src/landing/agent-terminal.ts";
+import { formatStatus, type StatusReport } from "@warmbuild/dev/status/report";
+import { dateOf } from "@warmbuild/dev/status/format";
 import { VERSION } from "@warmbuild/core/version";
 
 const NOW = Date.UTC(2026, 10, 30, 10, 0, 0);
