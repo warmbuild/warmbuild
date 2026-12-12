@@ -12,7 +12,6 @@ import {
   SecretStore,
 } from "../src/credentials.ts";
 
-// A stand-in for /usr/bin/security that keeps the item in a file and records every argv.
 const fakeSecurity = (dir: string) => {
   const bin = join(dir, "security");
   writeFileSync(
@@ -38,7 +37,6 @@ const credentials = {
   cacheUrl: "https://cache.test",
 };
 
-// A fresh directory with the credentials file and a fake `security` in it.
 const keychainIn = (dir: string) =>
   SecretStore.keychain(fakeSecurity(dir)).pipe(
     Layer.provideMerge(

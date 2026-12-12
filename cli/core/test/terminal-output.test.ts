@@ -1,17 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Console, Effect } from "effect";
+import { formatElapsed, spinnerFrame } from "../src/spinner-frame.ts";
+import { type TerminalFacts, terminalMode } from "../src/terminal-mode.ts";
 import {
   fieldLines,
-  formatElapsed,
   headerLine,
   noticesLines,
   Output,
   type OutputShape,
   plainStyle,
   richStyle,
-  spinnerFrame,
-  type TerminalFacts,
-  terminalMode,
   waiting,
   waitingWith,
 } from "../src/terminal-output.ts";
@@ -25,7 +23,6 @@ const TERMINAL: TerminalFacts = {
   colorTerm: undefined,
 };
 
-// What a terminal shows of a styled line: its text without the colour codes.
 const withoutEscapes = (line: string) => line.replace(/\x1b\[[0-9;]*m/g, "");
 
 describe("when to style", () => {

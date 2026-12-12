@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { withCheckoutFiles } from "../src/checkout-files.ts";
 
-// A checkout where each file names the next one to read.
 const chain = () => {
   const root = mkdtempSync(join(tmpdir(), "warmbuild-checkout-"));
   mkdirSync(join(root, "dir"));
@@ -33,7 +32,6 @@ describe("checkout files", () => {
         return seen;
       });
       expect(followed).toEqual(["dir/b.txt", "c.txt", "missing.txt", null]);
-      // One run with a.txt, then one per file it led to.
       expect(runs).toBe(4);
     }).pipe(Effect.provide(NodeServices.layer)),
   );

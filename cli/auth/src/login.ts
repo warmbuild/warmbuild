@@ -3,9 +3,6 @@ import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/h
 import { credentialsPath, saveCredentials, SecretStore } from "./credentials.ts";
 import { markGlyph, Output, type Style, waiting } from "@warmbuild/core/terminal-output";
 
-// GitHub's device flow for the Warmbuild GitHub App, then a Warmbuild API token for one account,
-// read-only unless `write` is set. The GitHub token is used once and not kept.
-
 export class LoginError extends Schema.TaggedError<LoginError>()("LoginError", {
   message: Schema.String,
 }) {}
@@ -14,27 +11,17 @@ export interface LoginOptions {
   readonly web: string;
   readonly tenant?: string | undefined;
   readonly github?: string;
-  // Tests poll faster than GitHub allows.
   readonly minIntervalMs?: number;
-  // A token that may also write (account admins only). Off by default: laptops read what CI filled.
   readonly write?: boolean;
-  // GitHub repositories (owner/name) this Mac builds: a teammate who is no member of the account
-  // gets read access to those GitHub lists them as a collaborator on.
   readonly repositories?: ReadonlyArray<string>;
-  // Picks one of several accounts after the GitHub sign-in, so the code is not entered again;
-  // undefined (no terminal, or no answer) fails with the list to pass as --tenant.
   readonly chooseTenant?: (tenants: ReadonlyArray<string>) => Effect.Effect<string | undefined>;
 }
 
 const GITHUB = "https://github.com";
-// GitHub's minimum polling interval for the device flow; polling faster gets `slow_down`.
 const MIN_POLL_INTERVAL_MS = 1000;
-// What GitHub's documentation gives when the answer names no interval or lifetime.
 const DEFAULT_POLL_INTERVAL_S = 5;
 const DEFAULT_CODE_LIFETIME_S = 900;
-// GitHub's `slow_down` answer asks for this much more time between polls from then on.
 const SLOW_DOWN_MS = 5000;
-// The server keeps at most this many repositories on a token.
 const MAX_REPOSITORIES = 50;
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 
@@ -70,7 +57,6 @@ const LoginAnswer = Schema.Struct({
 });
 type LoginAnswer = typeof LoginAnswer.Type;
 
-// Network, decoding and Keychain failures, as one line for the user.
 const loginFailure = (error: unknown) => {
   if (error instanceof LoginError) return error;
   const message = error instanceof Error ? error.message : String(error);
@@ -119,7 +105,6 @@ const requestDeviceCode = (github: string, clientId: string) =>
     return { ...device, device_code: device.device_code };
   });
 
-// Polls until the user entered the code, at the interval GitHub asks for.
 const waitForGithubToken = Effect.fnUntraced(function* (
   github: string,
   clientId: string,
@@ -162,7 +147,6 @@ type IssuedToken = LoginAnswer & {
   readonly expiresAt: number;
 };
 
-// The GitHub token for a Warmbuild API token: the server's answer, unchanged.
 const postLogin = (web: string, githubToken: string, options: LoginOptions) =>
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
@@ -177,8 +161,6 @@ const postLogin = (web: string, githubToken: string, options: LoginOptions) =>
 const severalAccounts = (tenants: ReadonlyArray<string>) =>
   fail(`you have access to several accounts; pass --tenant with one of: ${tenants.join(", ")}`);
 
-// The account to sign in to when the server lists several: asked once, with the same GitHub
-// token, so the device code is never entered for nothing.
 const pickTenant = (tenants: ReadonlyArray<string>, options: LoginOptions) =>
   Effect.gen(function* () {
     if (!options.chooseTenant) return yield* severalAccounts(tenants);
@@ -225,8 +207,6 @@ const signedInMessage = Effect.fnUntraced(function* (issued: IssuedToken, write:
   );
 });
 
-// The question `login` asks in a terminal when the server lists several accounts; the numbers
-// stand out, as the code does: they are what the user types.
 export const tenantQuestion = (tenants: ReadonlyArray<string>, style: Style) => {
   const width = String(tenants.length).length;
   const listed = tenants.map((tenant, index) => {
@@ -236,7 +216,6 @@ export const tenantQuestion = (tenants: ReadonlyArray<string>, style: Style) => 
   return `You have access to several accounts:\n${listed.join("\n")}\nWhich one? `;
 };
 
-// The code stands out: it is what the user types into GitHub.
 const deviceCodeLine = (device: DeviceCode, style: Style) =>
   `Open ${device.verification_uri} and enter the code ` +
   style.strong(style.accent(device.user_code ?? ""));

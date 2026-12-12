@@ -12,23 +12,16 @@ import {
 import { readJsonIfPresent, removeIfPresent, writeAtomic } from "@warmbuild/core/files";
 import { runCommand } from "@warmbuild/core/run-command";
 
-// Where `warmbuild login` keeps the API token. On macOS the token lives in the login Keychain
-// (generic password, service "warmbuild"), never in a file; the file next to it holds only the
-// account, expiry and cache URL. Elsewhere (Linux, for tests and non-Mac use) the token goes in
-// that file, mode 600.
-
 export const KEYCHAIN_SERVICE = "warmbuild";
 const KEYCHAIN_ACCOUNT = "api-token";
 const DEFAULT_SECURITY = "/usr/bin/security";
-// `security` waits on a locked Keychain's password prompt; a prompt nobody answers must not hang
-// the CLI.
+// `security` waits on a locked Keychain's password prompt that nobody may answer.
 const SECURITY_TIMEOUT = "30 seconds";
-// Only the owner may read the token file or list the directory that holds it.
 const FILE_MODE = 0o600;
 const DIRECTORY_MODE = 0o700;
 
-// The tokens the server issues. Anything else could smuggle a second command into `security -i`.
-const TOKEN = /^[A-Za-z0-9_.~+/=-]{8,512}$/;
+// Anything else could smuggle a second command into `security -i`.
+const TOKEN_FORMAT = /^[A-Za-z0-9_.~+/=-]{8,512}$/;
 
 export class CredentialsError extends Schema.TaggedError<CredentialsError>()("CredentialsError", {
   message: Schema.String,
@@ -43,7 +36,6 @@ export interface StoredCredentials {
 
 export type Account = Omit<StoredCredentials, "token">;
 
-// The credentials file. Older clients kept the token in it on macOS too.
 const CredentialsFile = Schema.Struct({
   token: Schema.optional(Schema.String),
   tenant: Schema.optional(Schema.String),
@@ -74,7 +66,6 @@ const writeCredentialsFile = (contents: CredentialsFile) =>
 
 const fileFailure = (error: PlatformError) => new CredentialsError({ message: error.message });
 
-// Where the API token is kept: the macOS Keychain, or the credentials file.
 export interface SecretStoreShape {
   readonly kind: "keychain" | "file";
   readonly save: (token: string) => Effect.Effect<void, CredentialsError>;
@@ -84,8 +75,7 @@ export interface SecretStoreShape {
 
 const keychainItem = ["-s", KEYCHAIN_SERVICE, "-a", KEYCHAIN_ACCOUNT];
 
-// The command `security -i` reads from stdin, so the token never appears in a process list or a
-// log.
+// `security -i` reads this from stdin, so the token never appears in a process list or a log.
 const addTokenCommand = (token: string) =>
   `add-generic-password -U -s ${KEYCHAIN_SERVICE} -a ${KEYCHAIN_ACCOUNT} -l warmbuild ` +
   `-w ${token}\n`;
@@ -111,7 +101,7 @@ const makeKeychainStore = Effect.fnUntraced(function* (security: string | undefi
 
   const save = (token: string) =>
     Effect.gen(function* () {
-      if (!TOKEN.test(token)) {
+      if (!TOKEN_FORMAT.test(token)) {
         return yield* new CredentialsError({
           message: "the server sent a token in an unexpected format",
         });
@@ -165,14 +155,11 @@ const makeFileStore = Effect.gen(function* () {
 export class SecretStore extends Context.Service<SecretStore, SecretStoreShape>()(
   "warmbuild/SecretStore",
 ) {
-  // The macOS Keychain through /usr/bin/security (or a stand-in, for tests).
   static readonly keychain = (security?: string) =>
     Layer.effect(SecretStore, makeKeychainStore(security));
 
   static readonly file = Layer.effect(SecretStore, makeFileStore);
 
-  // The Keychain on macOS unless WARMBUILD_SECRET_STORE=file; the file elsewhere, unless a
-  // stand-in for `security` is set.
   static readonly layer: Layer.Layer<
     SecretStore,
     never,
@@ -208,8 +195,6 @@ const withToken = (contents: CurrentFile, token: string): StoredCredentials => (
   ...accountOf(contents),
 });
 
-// A token an older client left in the file moves to the Keychain. False when the Keychain did not
-// take it: the file keeps it until the Keychain works.
 const moveTokenToKeychain = (store: SecretStoreShape, contents: CurrentFile, token: string) =>
   Effect.gen(function* () {
     yield* store.save(token);
@@ -226,12 +211,10 @@ export const saveCredentials = Effect.fn("saveCredentials")(function* (
   const store = yield* SecretStore;
   yield* store.save(credentials.token);
   const { token: _token, ...account } = credentials;
-  // The file never holds the token when the Keychain does.
   const contents = store.kind === "file" ? credentials : account;
   yield* writeCredentialsFile(contents).pipe(Effect.mapError(fileFailure));
 });
 
-// The signed-in credentials, or undefined when there are none or they expired.
 export const readCredentials = Effect.fn("readCredentials")(function* () {
   const contents = yield* readCredentialsFile;
   const now = yield* Clock.currentTimeMillis;
@@ -245,7 +228,6 @@ export const readCredentials = Effect.fn("readCredentials")(function* () {
   return token ? withToken(contents, token) : undefined;
 });
 
-// Account details without touching the secret, expired or not: for `warmbuild status`.
 export const readAccount = Effect.fn("readAccount")(function* () {
   const contents = yield* readCredentialsFile;
   if (contents === undefined || typeof contents.expiresAt !== "number") return undefined;

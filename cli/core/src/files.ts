@@ -1,9 +1,6 @@
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 
-// File helpers on the platform FileSystem. Reads treat a missing or unreadable file as absent: the
-// CLI's state files are optional and a half-written one must not stop a command.
-
 export const readTextIfPresent = (
   path: string,
 ): Effect.Effect<string | undefined, never, FileSystem.FileSystem> =>
@@ -30,7 +27,6 @@ const parseJson = (text: string): Option.Option<unknown> => {
   }
 };
 
-// A JSON file decoded with `schema`; undefined when it is missing, is not JSON, or does not match.
 export const readJsonIfPresent = <S extends Schema.Top & { readonly DecodingServices: never }>(
   path: string,
   schema: S,
@@ -44,12 +40,10 @@ export const readJsonIfPresent = <S extends Schema.Top & { readonly DecodingServ
   });
 
 export interface WriteOptions {
-  // File mode for a new file, e.g. 0o600 for secrets.
   readonly mode?: number;
 }
 
-// Writes through a temporary file and a rename, so readers never see half a file. The temporary
-// name carries the pid: two processes writing the same file do not share one.
+// The temporary name carries the pid: two processes writing the same file do not share one.
 export const writeAtomic = (
   path: string,
   contents: string | Uint8Array,
@@ -69,7 +63,6 @@ export const writeAtomic = (
     yield* fileSystem.rename(temporary, path);
   });
 
-// Writes `contents` unless the file already holds exactly that; true when it wrote.
 export const writeIfChanged = (
   path: string,
   contents: string,
@@ -93,7 +86,6 @@ export const removeIfPresent = (path: string): Effect.Effect<void, never, FileSy
     yield* Effect.ignore(fileSystem.remove(path, { force: true }));
   });
 
-// The canonical path, or undefined when it does not exist.
 export const realPathIfPresent = (
   path: string,
 ): Effect.Effect<string | undefined, never, FileSystem.FileSystem> =>
@@ -103,7 +95,6 @@ export const realPathIfPresent = (
     return Option.getOrUndefined(real);
   });
 
-// The modification time in ms since the epoch; 0 when the file is missing or has none.
 export const modifiedAt = (path: string): Effect.Effect<number, never, FileSystem.FileSystem> =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -112,7 +103,6 @@ export const modifiedAt = (path: string): Effect.Effect<number, never, FileSyste
     return Option.match(info.value.mtime, { onNone: () => 0, onSome: (date) => date.getTime() });
   });
 
-// A directory's entry names; none when it is missing or cannot be read.
 export const namesIn = (
   dir: string,
 ): Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem> =>

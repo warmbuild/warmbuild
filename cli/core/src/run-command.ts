@@ -4,35 +4,24 @@ import { Duration, Effect, Schema, Stream } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 
-// Processes the CLI runs (git, xcrun, security, launchctl, ps, …) through the platform's
-// ChildProcess. Every child shares the CLI's process group (`detached: false`), as spawnSync's did:
-// Ctrl-C reaches it, and stopping the daemon's group stops its server too.
-
 export class CommandError extends Schema.TaggedError<CommandError>()("CommandError", {
   message: Schema.String,
   command: Schema.String,
-  // NotStarted: no such program, or it could not be spawned. Exited: a non-zero exit code.
-  // TimedOut: killed after the timeout. Signalled: it died of a signal.
   reason: Schema.Literals(["NotStarted", "Exited", "TimedOut", "Signalled"]),
   exitCode: Schema.optional(Schema.Number),
 }) {}
 
 export interface RunOptions {
   readonly cwd?: string | undefined;
-  // Killed (SIGTERM) after this long, like spawnSync's `timeout`.
   readonly timeout?: Duration.Input | undefined;
-  // Written to the child's stdin, which is then closed. Without it stdin is /dev/null.
   readonly input?: string | undefined;
-  // Variables added to (or, with undefined, removed from) the CLI's own environment.
   readonly env?: Record<string, string | undefined> | undefined;
-  // What happens to the child's stderr: dropped (the default), or kept in the result.
   readonly stderr?: "ignore" | "capture" | undefined;
 }
 
 export interface CommandResult {
   readonly exitCode: number;
   readonly stdout: string;
-  // Empty unless `stderr: "capture"`.
   readonly stderr: string;
 }
 
@@ -52,7 +41,6 @@ const commandError = (
     ...(exitCode === undefined ? {} : { exitCode }),
   });
 
-// A PlatformError from spawning or waiting: no program (or cwd) to start, or a death by signal.
 const platformFailure = (
   command: string,
   args: ReadonlyArray<string>,
@@ -79,6 +67,8 @@ const concatBytes = (chunks: ReadonlyArray<Uint8Array>): Uint8Array => {
 const collectBytes = <E>(stream: Stream.Stream<Uint8Array, E>) =>
   Effect.map(Stream.runCollect(stream), concatBytes);
 
+// `detached: false` keeps every child in the CLI's process group: Ctrl-C reaches it, and
+// stopping the daemon's group stops its server too.
 const childOptions = (options: RunOptions): ChildProcess.CommandOptions => ({
   cwd: options.cwd,
   env: options.env,
@@ -149,8 +139,6 @@ const exitedError = (
   return commandError(command, args, "Exited", detail, result.exitCode);
 };
 
-// Runs a command to its end and returns its exit code and output. Fails only when it could not
-// start, timed out or died of a signal: a non-zero exit is a result, not an error.
 export const runCommand = (
   command: string,
   args: ReadonlyArray<string>,
@@ -160,7 +148,6 @@ export const runCommand = (
     Effect.map(textResult),
   );
 
-// The command's stdout when it exits 0.
 export const commandOutput = (
   command: string,
   args: ReadonlyArray<string>,
@@ -171,8 +158,6 @@ export const commandOutput = (
     return Effect.fail(exitedError(command, args, result));
   });
 
-// Like runCommand, with stdout as bytes: for output whose lengths count bytes (git's
-// `cat-file --batch`), which decoding to text first would break for anything but ASCII.
 export const runCommandBytes = (
   command: string,
   args: ReadonlyArray<string>,
@@ -180,7 +165,6 @@ export const runCommandBytes = (
 ): Effect.Effect<BytesResult, CommandError, ChildProcessSpawner.ChildProcessSpawner> =>
   withTimeout(spawnAndCollect(command, args, options), command, args, options);
 
-// stdout when the command exits 0, else undefined: for probes whose failure only means "no".
 export const outputIfSucceeds = (
   command: string,
   args: ReadonlyArray<string>,
@@ -191,11 +175,9 @@ export const outputIfSucceeds = (
     Effect.orElseSucceed(() => undefined),
   );
 
-// The exit code of a command that shares the terminal (stdin, stdout and stderr).
 export const runInTerminal = (
   command: string,
   args: ReadonlyArray<string>,
-  // Variables added to (or, with undefined, removed from) the CLI's own environment.
   env: Record<string, string | undefined> = {},
 ): Effect.Effect<number, CommandError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.scoped(
@@ -212,9 +194,8 @@ export const runInTerminal = (
     }),
   ).pipe(Effect.mapError((error) => platformFailure(command, args, error)));
 
-// Starts a process that outlives the CLI: its own session, stdout and stderr appended to
-// `logFile`. The platform ChildProcess cannot hand a child a file descriptor of its own, and the
-// child must keep writing after the CLI exits, so this one spawn goes through node directly.
+// The platform ChildProcess cannot hand a child a file descriptor of its own, and this child
+// must keep writing after the CLI exits, so this one spawn goes through node directly.
 export const spawnDetached = (
   command: string,
   args: ReadonlyArray<string>,

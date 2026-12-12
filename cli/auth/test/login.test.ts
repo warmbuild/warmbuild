@@ -74,7 +74,7 @@ afterAll(() => {
   server.close();
 });
 
-// The file store: these tests must not touch the Mac's Keychain.
+// These tests must not touch the Mac's Keychain.
 const services = () =>
   Layer.mergeAll(SecretStore.file, FetchHttpClient.layer).pipe(
     Layer.provideMerge(

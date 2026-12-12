@@ -1,14 +1,8 @@
 import { Effect, Path } from "effect";
 import { readTextIfPresent } from "./files.ts";
 
-// Text files of a checkout for the pure planners (targetIndex, schemeTargets, moduleStructure),
-// which take a synchronous `read`. The files are read through the platform FileSystem first; a
-// planner that asks for a file not read yet is run again once that file is in.
-
-// A path relative to the checkout → its text, or null when it does not exist or cannot be read.
 export type ReadFile = (path: string) => string | null;
 
-// Files read at once; enough to keep the disk busy without opening thousands of files together.
 const READ_CONCURRENCY = 16;
 
 const readAll = (root: string, paths: ReadonlyArray<string>) =>
@@ -27,7 +21,6 @@ interface Attempt<A> {
   readonly missing: ReadonlyArray<string>;
 }
 
-// Runs `plan` with what has been read; a file not read yet reads as absent and is noted.
 const attempt = <A>(plan: (read: ReadFile) => A, known: ReadonlyMap<string, string | null>) => {
   const missing = new Set<string>();
   const read: ReadFile = (path) => {
@@ -39,8 +32,7 @@ const attempt = <A>(plan: (read: ReadFile) => A, known: ReadonlyMap<string, stri
   return outcome;
 };
 
-// `plan`'s result once every file it reads has been read. `likely` are read before the first run,
-// so most plans run once. Each further run reads at least one more file, so this ends.
+// Each further run reads at least one more file, so this loop ends.
 export const withCheckoutFiles = <A>(
   root: string,
   likely: ReadonlyArray<string>,
