@@ -4,15 +4,22 @@ import { daemonReady, readRunningHash, runningPid } from "./daemon-state.ts";
 import { programHash } from "./program-install.ts";
 import { EXIT_OK } from "@warmbuild/core/exit-codes";
 import { update } from "./update.ts";
+import { NIX_UPDATE_ADVICE } from "./nix-store.ts";
 import { pollUntil } from "./poll-until.ts";
 
 const UPDATE_SWITCH_MS = 10 * 60_000;
 
 export const devUpdate = Effect.fn("devUpdate")(function* (
-  options: { readonly waitMs?: number } = {},
+  options: { readonly waitMs?: number; readonly program?: string } = {},
 ) {
   const paths = yield* currentDevPaths;
-  const result = yield* update(paths);
+  const result = yield* update(paths, { program: options.program });
+  if (result.kind === "nix") {
+    yield* Console.log(
+      `Warmbuild ${result.version} comes from Nix (${result.program}): ${NIX_UPDATE_ADVICE}.`,
+    );
+    return EXIT_OK;
+  }
   if (result.kind === "current") {
     yield* Console.log(`Warmbuild ${result.version} is the latest release.`);
     return EXIT_OK;

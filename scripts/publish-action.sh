@@ -85,6 +85,19 @@ cp -R "$root/action/client" action/client
 cp -R "$root/skills/warmbuild" skills/warmbuild
 cp "$root/scripts/action-repo/README.md" "$root/scripts/action-repo/LICENSE" .
 cp "$installer" install.sh
+# The flake (github:warmbuild/action/vX.Y.Z) pins the Apple silicon binary built above, which this release
+# uploads under the same names.
+mkdir -p nix
+cp "$root/flake.nix" "$root/flake.lock" .
+cp "$root/nix/warmbuild.nix" nix/
+cat > nix/release.json << JSON
+{
+  "version": "$version",
+  "sha256": {
+    "arm64": "$(awk '{print $1}' "$work/binaries/warmbuild-darwin-arm64.gz.sha256")"
+  }
+}
+JSON
 cat > package.json <<JSON
 {
   "name": "warmbuild",
@@ -166,3 +179,5 @@ else
   git push --quiet origin HEAD:main
   echo "updated $tap: warmbuild $version"
 fi
+
+echo "next: scripts/pin-nix-release.sh $version, then merge it, so this repository's flake pins v$version"

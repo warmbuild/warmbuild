@@ -12,6 +12,7 @@ import { compilersRunning, runningXcodebuilds } from "@warmbuild/xcode/local-bui
 import { sendSignal } from "@warmbuild/core/process-signals";
 import { syncLinkedIncludes } from "./local-includes.ts";
 import { update, updateDue } from "./update.ts";
+import { nixStoreProgram } from "./nix-store.ts";
 import { modeName } from "./cache-mode.ts";
 import { watchBuilds } from "./daemon-builds.ts";
 import type { DaemonState } from "./daemon-loop-state.ts";
@@ -72,7 +73,10 @@ const checkForUpdate = (state: DaemonState, now: number) =>
     if (state.updating || now - state.updateCheckedAt <= UPDATE_CHECK_MS) return;
     state.updateCheckedAt = now;
     const config = yield* readConfig(state.paths);
-    if (config.autoUpdate === false || !(yield* updateDue(state.paths))) return;
+    if (config.autoUpdate === false) return;
+    const storeProgram = yield* nixStoreProgram();
+    if (storeProgram) return;
+    if (!(yield* updateDue(state.paths))) return;
     state.updating = true;
     yield* Effect.forkDetach(updateOutcome(state));
   });
