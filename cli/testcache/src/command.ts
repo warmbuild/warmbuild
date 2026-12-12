@@ -20,7 +20,9 @@ import {
 } from "@warmbuild/core/environment-variables";
 import { readJsonIfPresent } from "@warmbuild/core/files";
 import { outputIfSucceeds } from "@warmbuild/core/run-command";
-import { CredentialSource, httpTransport, Transport } from "@warmbuild/cas/transport";
+import { CredentialSource } from "@warmbuild/cas/credential-source";
+import { httpTransport } from "@warmbuild/cas/http-transport";
+import { Transport } from "@warmbuild/cas/transport";
 import { xcodeFromPlist } from "@warmbuild/xcode/xcode-version";
 import {
   type Destination,

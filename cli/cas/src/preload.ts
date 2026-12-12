@@ -1,6 +1,7 @@
 import { Protocol } from "@warmbuild/api";
 import { Effect, FileSystem, Schema } from "effect";
-import { Cas, sha256 } from "./cas.ts";
+import { Cas } from "./cas.ts";
+import { sha256 } from "./cas-keys.ts";
 import {
   buildName,
   githubBaseRef,
@@ -12,20 +13,11 @@ import {
   preloadKeysFile,
 } from "@warmbuild/core/environment-variables";
 
-// A CI job on a fresh runner asks for its entries one after another, as Xcode gets to each task,
-// and waits for every answer. Most of them are the ones its last build used: that build
-// leaves their list in the remote tier, and the next one fetches the whole list, with every object
-// it names, as soon as the server starts and while Xcode is still planning.
-//
-// The list is kept by the API for the session's repository alone (Op.GetList, Op.PutList): its
-// key is made of names anyone can guess, so the API, not the key, decides who reads it. The key
-// names the build and its ref. The
-// name is the job's, or the Action's `build` input where one job name covers several builds (a
-// matrix). A build that may not write (a pull request) leaves none and reads its base branch's.
+// A list's key is made of names anyone can guess: the API keeps lists per repository (Op.GetList,
+// Op.PutList), so it, not the key, decides who reads one.
 
 const LIST_FIELD = "keys";
 const LIST_VERSION = "warmbuild preload 2";
-// The API takes entries far larger; a list past this is a job no preload should fetch whole.
 const MAX_LISTED_KEYS = 200_000;
 
 interface Build {
@@ -35,7 +27,6 @@ interface Build {
 }
 
 export const listKey = (build: Build, ref: string) =>
-  // As JSON, so no name can run into the next one.
   sha256(JSON.stringify([LIST_VERSION, build.repository, build.workflow, build.name, ref]));
 
 export const encodeList = (hashedKeys: ReadonlyArray<Uint8Array>) => {
@@ -67,8 +58,6 @@ const defaultBranchRef = Effect.gen(function* () {
   return branch === undefined ? undefined : `refs/heads/${branch}`;
 }).pipe(Effect.orElseSucceed(() => undefined));
 
-// The build this server runs in, and the refs whose list it may read: its own, then the branch a
-// pull request targets, then the default branch. Undefined outside GitHub Actions.
 const buildAndRefs = Effect.gen(function* () {
   const repository = yield* githubRepository;
   const workflow = yield* githubWorkflow;
@@ -91,7 +80,6 @@ const firstList = (build: Build, refs: ReadonlyArray<string>) =>
     return undefined;
   });
 
-// Fetches what the last build of this name used. Returns when it is all in the local tier.
 export const preloadLastBuild = Effect.gen(function* () {
   const cas = yield* Cas;
   const found = yield* buildAndRefs;
@@ -105,7 +93,6 @@ export const preloadLastBuild = Effect.gen(function* () {
 
 const HEX_KEY = /^[0-9a-f]{64}$/;
 
-// Fetches the entries a file lists (WARMBUILD_PRELOAD_KEYS), for measurements.
 export const preloadListedKeys = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const cas = yield* Cas;
@@ -118,7 +105,6 @@ export const preloadListedKeys = Effect.gen(function* () {
   yield* Effect.logInfo("warmbuild: preload of the listed entries done");
 }).pipe(Effect.catchCause((cause) => Effect.logDebug(cause)));
 
-// Leaves the list of what this build used for the next build of its name.
 export const rememberBuild = Effect.gen(function* () {
   const cas = yield* Cas;
   const found = yield* buildAndRefs;

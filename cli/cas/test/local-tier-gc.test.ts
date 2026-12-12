@@ -4,16 +4,15 @@ import { join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Exit, Layer } from "effect";
+import { planEviction, type TierFile } from "../src/local-tier-eviction.ts";
+import { markUsed } from "../src/local-tier-files.ts";
 import {
   collectGarbage,
   DEFAULT_MAX_BYTES,
   maxBytesFrom,
-  markUsed,
   parseSize,
-  planEviction,
-  sweepDue,
-  type TierFile,
 } from "../src/local-tier-gc.ts";
+import { sweepDue } from "../src/local-tier-sweeper.ts";
 import { LocalStore } from "../src/local-store.ts";
 
 const GIB = 1024 ** 3;
@@ -60,7 +59,6 @@ describe("eviction plan", () => {
   it("over the cap removes the least recently used down to the low-water mark", () => {
     const files = [file("new", 30, 20), file("oldest", 30, 300), file("old", 30, 200)];
     const plan = planEviction(files, { ...limits, maxBytes: 60 });
-    // 90 bytes, cap 60, low water 48: two files go, oldest first.
     expect(names(plan)).toEqual(["oldest", "old"]);
   });
 
@@ -113,7 +111,6 @@ describe("local tier sweep", () => {
           ageFile(join(dir, "obj", "old"), 120);
           ageFile(join(dir, "obj", "used"), 180);
           ageFile(join(dir, "obj", "new"), 60);
-          // A hit on "used" makes it the most recently used once the sweeper marks it.
           yield* local.getObject("used");
           yield* markUsed(yield* local.takeAccessed, Date.now() - 30 * MINUTE);
           return yield* collectGarbage(dir, {

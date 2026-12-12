@@ -19,10 +19,8 @@ import { Stats } from "../src/stats.ts";
 
 const PACKAGES = "dd/SourcePackages";
 const CHECKOUT_FILE = "checkouts/alamofire/pack";
-// Larger than one piece of the archive.
 const CHECKOUT_BYTES = Buffer.alloc(5 * 1024 * 1024, 7);
 
-// A checkout that commits a Package.resolved with these pins.
 const checkout = (pins: string) => {
   const dir = mkdtempSync(join(tmpdir(), "warmbuild-checkout-"));
   execFileSync("git", ["init", "-q", dir]);
@@ -31,11 +29,8 @@ const checkout = (pins: string) => {
   return dir;
 };
 
-// Every runner has its temporary directory at the same path; a test gives each "runner" a turn
-// with one directory, emptied in between.
 const runnerTemp = () => mkdtempSync(join(tmpdir(), "warmbuild-runner-"));
 
-// What a build leaves: DerivedData with a build log and the packages Xcode resolved.
 const build = (temp: string, derivedData = "dd") => {
   const packages = join(temp, derivedData, "SourcePackages");
   mkdirSync(join(temp, derivedData, "Logs/Build"), { recursive: true });
@@ -44,11 +39,9 @@ const build = (temp: string, derivedData = "dd") => {
   writeFileSync(join(packages, "workspace-state.json"), "{}");
 };
 
-// When the job of a test started: a minute ago, so the packages its build writes are its own.
 const JOB_STARTED = Date.now() - 60_000;
 const HOUR_MS = 3_600_000;
 
-// Dates a DerivedData's resolved packages, as a job that ran before (or a forged clock) left them.
 const dateResolved = (temp: string, derivedData: string, at: number) => {
   const state = join(temp, derivedData, "SourcePackages/workspace-state.json");
   utimesSync(state, at / 1000, at / 1000);

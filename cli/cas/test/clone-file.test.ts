@@ -7,9 +7,6 @@ import { Effect } from "effect";
 import { cloneOrCopy, clonesSupported } from "@warmbuild/core/clone-file";
 import { LocalStore } from "../src/local-store.ts";
 
-// This runs on Linux CI (ext4: no clones) and on a Mac (APFS: clones). Both paths must hand out
-// files of their own with the payload's bytes.
-
 const payload = (size: number) => new Uint8Array(size).map((_, index) => index % 251);
 
 describe("clones", () => {

@@ -7,15 +7,11 @@ const { Op, Status, toHex } = Protocol;
 const isRead = (op: Protocol.BatchOp) =>
   op.op === Op.GetPacked || op.op === Op.GetKv || op.op === Op.GetList;
 
-const isWrite = (op: Protocol.Op) =>
-  op === Op.PutPacked || op === Op.PutKv || op === Op.PutList;
+const isWrite = (op: Protocol.Op) => op === Op.PutPacked || op === Op.PutKv || op === Op.PutList;
 
-// An in-memory cache API for tests: the same answers as the Worker, with knobs for failure.
 export class FakeStore {
-  // Objects as their writers packed them.
   readonly objects = new Map<string, Uint8Array>();
   readonly kv = new Map<string, Uint8Array>();
-  // One repository's lists: every session of a FakeStore is of the same repository.
   readonly lists = new Map<string, Uint8Array>();
   readonly batches: Array<ReadonlyArray<Protocol.BatchOp>> = [];
   readonly reports: Array<unknown> = [];
@@ -23,15 +19,12 @@ export class FakeStore {
   unavailable = false;
   latencyMs = 0;
   corrupt = new Set<string>();
-  // Like the Worker: read bodies past this many bytes per batch answer Deferred.
   maxResponseBytes = Infinity;
 
   get reads() {
     return this.batches.flat().filter(isRead).length;
   }
 
-  // A batch's answers: a body that would take the response past maxResponseBytes answers
-  // Deferred, except the first, which always goes through.
   private responseCap() {
     let responseBytes = 0;
     return (result: Protocol.BatchResult) => {
@@ -65,7 +58,6 @@ export class FakeStore {
     return Protocol.result(Status.Ok);
   }
 
-  // As the API does for an account whose storage quota is used up: it refuses every write.
   storageFull = false;
 
   private answer({ op, key, body }: Protocol.BatchOp, canWrite: boolean): Protocol.BatchResult {

@@ -11,7 +11,9 @@ import {
 } from "@warmbuild/core/environment-variables";
 import { EXIT_USAGE } from "@warmbuild/core/exit-codes";
 import { setExitCode } from "@warmbuild/core/process-signals";
-import { CredentialSource, httpTransport, Transport, TransportError } from "@warmbuild/cas/transport";
+import { CredentialSource } from "@warmbuild/cas/credential-source";
+import { httpTransport } from "@warmbuild/cas/http-transport";
+import { Transport, TransportError } from "@warmbuild/cas/transport";
 import {
   type Base,
   changedPaths,

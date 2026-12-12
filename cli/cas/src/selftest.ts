@@ -1,6 +1,5 @@
 import { Effect, type FileSystem, type Path, type Scope } from "effect";
 
-// The all-zero CAS id: never stored, so a healthy server answers NotFound.
 const HEALTH_CHECK_ID = Buffer.alloc(32);
 const NOT_FOUND = 1;
 const DEFAULT_TIMEOUT_MS = 3000;
@@ -14,11 +13,10 @@ interface CasClient {
   ) => void;
 }
 
-// grpc-js (with node's http2 and tls) and the proto parser are a large part of the CLI's start-up:
-// they load only when a command asks a server, not for --version, help, or a cache that is off.
+// grpc-js and the proto parser are a large part of the CLI's start-up: loaded only when needed.
 const clientModules = Effect.promise(async () => ({
   grpc: await import("@grpc/grpc-js"),
-  services: (await import("./grpc-server.ts")).loadServices,
+  services: (await import("./grpc-protos.ts")).loadServices,
 }));
 
 const lookUpHealthCheckId = (client: CasClient, timeoutMs: number) =>
@@ -29,7 +27,6 @@ const lookUpHealthCheckId = (client: CasClient, timeoutMs: number) =>
     });
   });
 
-// True once the server on `socket` answers a CAS lookup within `timeoutMs`.
 export const selftest = Effect.fn("selftest")(function* (
   socket: string,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,

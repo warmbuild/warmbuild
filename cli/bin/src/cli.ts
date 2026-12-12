@@ -89,7 +89,8 @@ import { layer as terminalOutput, Output } from "@warmbuild/core/terminal-output
 import { devInit, teamMessage, webUrl } from "@warmbuild/dev/team-commands";
 import { testCacheCommand } from "@warmbuild/testcache/test-cache-command";
 import { restorePackages, savePackages } from "@warmbuild/cas/package-cache";
-import { environmentTransport, Transport } from "@warmbuild/cas/transport";
+import { environmentTransport } from "@warmbuild/cas/http-transport";
+import { Transport } from "@warmbuild/cas/transport";
 import { typecheckCommand } from "@warmbuild/typecheck/command";
 import { DEFAULT_XCRUN_BUDGET, Xcrun } from "@warmbuild/xcode/xcrun";
 import { typecheckAnnotations } from "@warmbuild/typecheck/summary";

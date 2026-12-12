@@ -5,30 +5,31 @@ import {
   Effect,
   Exit,
   Layer,
-  Request,
   RequestResolver,
   Schedule,
   Semaphore,
 } from "effect";
+import {
+  chunk,
+  type Entry,
+  errorResults,
+  isUpload,
+  READS_PER_REQUEST,
+  RemoteOp,
+  timeoutFor,
+} from "./remote-batches.ts";
 import { failureStat, Stats } from "./stats.ts";
 import { Transport, TransportError } from "./transport.ts";
 
-const { Op, Status } = Protocol;
+const { Status } = Protocol;
 
 export interface RemoteOptions {
-  // HTTP requests of reads a compile waits for, in flight at once.
   readonly concurrency: number;
-  // HTTP requests of reads nothing waits for yet (the preload), in flight at once. They have
-  // their own limit so that a compile's read never queues behind them.
   readonly bulkConcurrency: number;
-  // HTTP requests of uploads in flight at once. Uploads have their own requests and their own
-  // limit: a compile waits for its reads, never for another task's upload.
   readonly uploadConcurrency: number;
-  // How long concurrent operations are collected into one request.
   readonly batchWindow: Duration.Input;
   readonly maxBatchBytes: number;
   readonly retries: number;
-  // How long the remote tier stays off after the service says it is unavailable.
   readonly cooldown: Duration.Input;
 }
 
@@ -42,63 +43,11 @@ export const defaultRemoteOptions: RemoteOptions = {
   cooldown: "5 minutes",
 };
 
-// A request gets this long plus PER_MB_TIMEOUT_MS for every MB it carries: big uploads on slow
-// links still finish, a hung connection does not hold a compile for long.
-const BASE_TIMEOUT_MS = 20_000;
-const PER_MB_TIMEOUT_MS = 1_000;
-const MB = 1024 * 1024;
-// What one operation adds to a batch besides its body (op, key, lengths), rounded up.
-const OP_OVERHEAD_BYTES = 64;
 const FIRST_RETRY_DELAY = "200 millis";
 
-const timeoutFor = (bytes: number) =>
-  Duration.millis(BASE_TIMEOUT_MS + Math.ceil(bytes / MB) * PER_MB_TIMEOUT_MS);
-
-class RemoteOp extends Request.Class<
-  { readonly op: Protocol.BatchOp; readonly bulk: boolean },
-  Protocol.BatchResult
-> {}
-type Entry = Request.Entry<RemoteOp>;
-
-const sizeOf = (entry: Entry) => entry.request.op.body.length + OP_OVERHEAD_BYTES;
-
-const UPLOADS: ReadonlySet<Protocol.Op> = new Set([Op.PutPacked, Op.PutKv, Op.PutList]);
-const isUpload = (entry: Entry) => UPLOADS.has(entry.request.op.op);
-
-// A Worker waits for at most six stores at once (Cloudflare's limit on connections waiting for
-// their headers), so a request with more reads than that serves them in turns; reads go out six
-// to a request and many requests at once instead.
-const READS_PER_REQUEST = 6;
-
-// Splits the operations collected in one window into batches the API takes.
-const chunk = (entries: ReadonlyArray<Entry>, maxBatchBytes: number, maxOps: number) => {
-  const chunks: Array<Array<Entry>> = [];
-  let current: Array<Entry> = [];
-  let bytes = 0;
-  for (const entry of entries) {
-    const size = sizeOf(entry);
-    const full = current.length >= maxOps || bytes + size > maxBatchBytes;
-    if (current.length > 0 && full) {
-      chunks.push(current);
-      current = [];
-      bytes = 0;
-    }
-    current.push(entry);
-    bytes += size;
-  }
-  if (current.length > 0) chunks.push(current);
-  return chunks;
-};
-
-const errorResults = (ops: ReadonlyArray<Protocol.BatchOp>) =>
-  ops.map(() => Protocol.result(Status.Error));
-
-// The remote tier: every operation goes into a batch; anything that fails comes back as
-// Status.Error, which callers treat as a miss or a lost write.
 export class Remote extends Context.Service<
   Remote,
   {
-    // `bulk` marks a read nothing waits for yet.
     readonly run: (op: Protocol.BatchOp, bulk?: boolean) => Effect.Effect<Protocol.BatchResult>;
     readonly available: () => boolean;
   }
@@ -126,7 +75,6 @@ const makeRemote = (options: RemoteOptions) =>
       if (readsInFlight === 0) stats.add("readBusyMs", Date.now() - readsBusySince);
     };
 
-    // Counts a request and its time under its lane's names.
     const timed = <A, E>(send: Effect.Effect<A, E>, upload: boolean) =>
       Effect.suspend(() => {
         const started = Date.now();
@@ -143,7 +91,6 @@ const makeRemote = (options: RemoteOptions) =>
       });
     const cooldownMs = Duration.toMillis(Duration.fromInputUnsafe(options.cooldown));
     let offUntil = 0;
-    // The last failure warned about: the same one is not logged for every batch.
     let lastWarning = "";
 
     const sendOnce = (ops: ReadonlyArray<Protocol.BatchOp>, bytes: number) =>
@@ -190,8 +137,6 @@ const makeRemote = (options: RemoteOptions) =>
     // Declared before the resolver, which sends a deferred read through it again.
     let run: (op: Protocol.BatchOp, bulk?: boolean) => Effect.Effect<Protocol.BatchResult>;
 
-    // Entries still open when the resolver returns fail, so a deferred read is asked again (in a
-    // later batch) before it does.
     const complete = (entry: Entry, result: Protocol.BatchResult) => {
       if (result.status !== Status.Deferred) {
         return Effect.sync(() => entry.completeUnsafe(Exit.succeed(result)));

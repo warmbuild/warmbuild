@@ -19,7 +19,9 @@ import { formatModules, localAdvice } from "@warmbuild/typecheck/module-local";
 import { EXIT_OK } from "@warmbuild/core/exit-codes";
 import { setExitCode } from "@warmbuild/core/process-signals";
 import { githubRepository, repoRoot } from "@warmbuild/selection/git";
-import { CredentialSource, httpTransport, Transport, TransportError } from "@warmbuild/cas/transport";
+import { CredentialSource } from "@warmbuild/cas/credential-source";
+import { httpTransport } from "@warmbuild/cas/http-transport";
+import { Transport, TransportError } from "@warmbuild/cas/transport";
 
 // Read-only: the login token (or a CI job's session) reads its own account's CI reports. The output
 // is short text by default; --json prints the API's data, whose shape is documented in
