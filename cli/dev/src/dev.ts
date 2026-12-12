@@ -5,22 +5,6 @@ import { home as homeVariable, warmbuildHome } from "@warmbuild/core/environment
 import { type ProgramKind, programKind } from "@warmbuild/core/program";
 import { AGENT_LABEL } from "./launch-agent.ts";
 
-export { closedBuild, IDLE_MS, type LastBuild, readLastBuild } from "./build-tracking.ts";
-export { summarize, track, type Tracker, writeLastBuild } from "./build-tracking.ts";
-export { daemonReady, ownsPidFile, readMode, readRunningHash, runningPid } from "./daemon-state.ts";
-export { writeMode, writeReady, writeRunningHash } from "./daemon-state.ts";
-export { readConfig, updateConfig } from "./dev-config.ts";
-export { writeXcconfig, xcconfigEnabled, xcconfigText } from "./dev-xcconfig.ts";
-export { AGENT_LABEL, guiDomain, launchAgentPlist, launchctl } from "./launch-agent.ts";
-export { launchdAgentPid } from "./launch-agent.ts";
-export { gitCheckout, linkRepo, readRepos } from "./linked-repos.ts";
-export { linkedWorktrees, type ProjectScans, readProjects } from "./linked-worktrees.ts";
-export { scanLinked, writeLinked } from "./linked-worktrees.ts";
-export { install, launcher, programHash, stableNode } from "./program-install.ts";
-export { readSeenBuilds, type SeenBuild, writeSeenBuilds } from "./seen-builds.ts";
-export { readStats, readWorktreeBuilds, type SlotTracker, trackSlots } from "./slot-tracking.ts";
-export { type WorktreeBuild, writeWorktreeBuilds } from "./slot-tracking.ts";
-export { assignSlots, readSlots, SLOTS, slotSockets, type SlotTable } from "./worktree-slots.ts";
 
 export const devHome: Effect.Effect<string> = Effect.map(
   warmbuildHome,

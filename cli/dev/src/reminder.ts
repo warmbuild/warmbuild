@@ -6,7 +6,6 @@ import { pbxPlan, pbxWithStep } from "./reminder-pbxproj.ts";
 import type { ReminderPlan } from "./reminder-step.ts";
 import { yamlPlan, yamlWithStep } from "./reminder-yaml.ts";
 
-export { type ReminderPlan, STEP_NAME } from "./reminder-step.ts";
 
 const isSpec = (path: string) => posix.basename(path) === "project.yml";
 

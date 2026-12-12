@@ -6,7 +6,7 @@ import { exitProcess, setExitCode } from "@warmbuild/core/process-signals";
 import { runInTerminal } from "@warmbuild/core/run-command";
 import { runEnvironment } from "@warmbuild/core/run-environment";
 import { Output } from "@warmbuild/core/terminal-output";
-import { gitCheckout } from "@warmbuild/dev/dev";
+import { gitCheckout } from "@warmbuild/dev/linked-repos";
 import { linkedSettings } from "./linked-settings.ts";
 import { endRunBuild, type RunBuild } from "./run-build-savings.ts";
 import { serve } from "./server-on-demand.ts";

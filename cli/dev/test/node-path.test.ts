@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { stableNode } from "../src/dev.ts";
+import { stableNode } from "../src/program-install.ts";
 
 describe("the node path the LaunchAgent runs", () => {
   it.effect(

@@ -1,17 +1,8 @@
 import { Console, Effect, FileSystem } from "effect";
-import {
-  agentPlistPath,
-  type DevPaths,
-  guiDomain,
-  launchAgentPlist,
-  launchAgentsDir,
-  launchctl,
-  programHash,
-  readMode,
-  readRunningHash,
-  runningPid,
-  writeMode,
-} from "./dev.ts";
+import { agentPlistPath, type DevPaths, launchAgentsDir } from "./dev.ts";
+import { guiDomain, launchAgentPlist, launchctl } from "./launch-agent.ts";
+import { programHash } from "./program-install.ts";
+import { readMode, readRunningHash, runningPid, writeMode } from "./daemon-state.ts";
 import { readTextIfPresent } from "@warmbuild/core/files";
 import { spawnDaemonOutsideLaunchd } from "./daemon-spawn.ts";
 import { stopRunningDaemon } from "./daemon-stop.ts";

@@ -4,16 +4,18 @@ import { type CiFill, ciFillState } from "./ci-fill.ts";
 import type { DevPaths } from "./dev.ts";
 import { derivedDataCheck, linkedChecks } from "./doctor-checkout-checks.ts";
 import { ciChecks } from "./doctor-ci-checks.ts";
-import { accountCheck, requestsCheck, serverCheck } from "./doctor-setup-checks.ts";
-import { versionCheck, xcodeAppChecks } from "./doctor-setup-checks.ts";
+import {
+  accountCheck,
+  requestsCheck,
+  serverCheck,
+  versionCheck,
+  xcodeAppChecks,
+} from "./doctor-setup-checks.ts";
 import { type Surroundings, surroundingsOf } from "./doctor-surroundings.ts";
 import { xcconfigCheck } from "./doctor-xcconfig-check.ts";
 import type { LaunchdPid, ServerState } from "./server-state.ts";
 import type { XcodeApp } from "./xcode-restart.ts";
 
-export { type CiFillState, ciFillState } from "./ci-fill.ts";
-export { ciFillNotices } from "./ci-fill-notices.ts";
-export { checkLines, doctorSummary, firstProblem, fixParts, lowHitRate } from "./doctor-report.ts";
 
 export interface Check {
   readonly id: string;

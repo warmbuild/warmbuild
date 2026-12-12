@@ -1,14 +1,10 @@
 import { Console, Effect } from "effect";
-import {
-  assignSlots,
-  currentDevPaths,
-  type DevPaths,
-  install,
-  readRepos,
-  scanLinked,
-  writeLinked,
-  writeXcconfig,
-} from "./dev.ts";
+import { assignSlots } from "./worktree-slots.ts";
+import { currentDevPaths, type DevPaths } from "./dev.ts";
+import { install } from "./program-install.ts";
+import { readRepos } from "./linked-repos.ts";
+import { scanLinked, writeLinked } from "./linked-worktrees.ts";
+import { writeXcconfig } from "./dev-xcconfig.ts";
 import { EXIT_ERROR, EXIT_OK, EXIT_TIMEOUT } from "@warmbuild/core/exit-codes";
 import { quietly } from "@warmbuild/core/quiet";
 import {
@@ -21,7 +17,7 @@ import {
   type Wait,
   waitingWith,
 } from "@warmbuild/core/terminal-output";
-import { syncLinkedIncludes } from "./project-include.ts";
+import { syncLinkedIncludes } from "./local-includes.ts";
 import { modeName } from "./cache-mode.ts";
 import { type Starting, stillStartingLabel, waitForDaemon } from "./dev-commands.ts";
 import { linkHere } from "./dev-link.ts";

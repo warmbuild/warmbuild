@@ -1,7 +1,8 @@
 import { Clock, Effect, Fiber } from "effect";
 import { readAccount } from "@warmbuild/auth/credentials";
 import { waiting } from "@warmbuild/core/terminal-output";
-import { type CiFillState, ciFillNotices, ciFillState } from "./doctor.ts";
+import { type CiFillState, ciFillState } from "./ci-fill.ts";
+import { ciFillNotices } from "./ci-fill-notices.ts";
 
 const START_CI_TIMEOUT = "4 seconds";
 

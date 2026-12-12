@@ -1,16 +1,11 @@
 import { Clock, Console, Effect, FileSystem, Schedule } from "effect";
 import { readAccount } from "@warmbuild/auth/credentials";
-import {
-  AGENT_LABEL,
-  currentDevPaths,
-  type DevPaths,
-  launcher,
-  ownsPidFile,
-  programHash,
-  readConfig,
-  writeRunningHash,
-  writeXcconfig,
-} from "./dev.ts";
+import { AGENT_LABEL } from "./launch-agent.ts";
+import { currentDevPaths, type DevPaths } from "./dev.ts";
+import { launcher, programHash } from "./program-install.ts";
+import { ownsPidFile, writeRunningHash } from "./daemon-state.ts";
+import { readConfig } from "./dev-config.ts";
+import { writeXcconfig } from "./dev-xcconfig.ts";
 import { DISK_MEASURE_EVERY_MS, measureDiskUsage } from "./disk-usage.ts";
 import { launchdServiceName } from "@warmbuild/core/environment-variables";
 import { removeIfPresent } from "@warmbuild/core/files";

@@ -1,15 +1,13 @@
 import { Effect } from "effect";
 import type { Notice } from "@warmbuild/core/terminal-output";
-import { type DevPaths, readConfig, updateConfig } from "./dev.ts";
-import {
-  describePlan,
-  ensureProjectInclude,
-  harmfulOverrides,
-  INCLUDE_LINE,
-  packagesNote,
-  type Plan,
-} from "./project-include.ts";
-import { STEP_NAME } from "./reminder.ts";
+import { type DevPaths } from "./dev.ts";
+import { readConfig, updateConfig } from "./dev-config.ts";
+import { describePlan, ensureProjectInclude } from "./project-include.ts";
+import { harmfulOverrides } from "./cache-overrides.ts";
+import { INCLUDE_LINE } from "./include-line.ts";
+import { packagesNote } from "./swift-packages.ts";
+import { type Plan } from "./include-plans.ts";
+import { STEP_NAME } from "./reminder-step.ts";
 import { addProjectSetup } from "./team-commands.ts";
 import type { Ask, IncludeChoice } from "./start-options.ts";
 

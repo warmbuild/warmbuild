@@ -1,5 +1,7 @@
 import { Console, Effect } from "effect";
-import { currentDevPaths, daemonReady, programHash, readRunningHash, runningPid } from "./dev.ts";
+import { currentDevPaths } from "./dev.ts";
+import { daemonReady, readRunningHash, runningPid } from "./daemon-state.ts";
+import { programHash } from "./program-install.ts";
 import { EXIT_OK } from "@warmbuild/core/exit-codes";
 import { update } from "./update.ts";
 import { pollUntil } from "./poll-until.ts";

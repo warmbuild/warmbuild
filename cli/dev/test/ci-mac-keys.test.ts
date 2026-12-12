@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { devPaths, xcconfigText } from "../src/dev.ts";
+import { devPaths } from "../src/dev.ts";
+import { xcconfigText } from "../src/dev-xcconfig.ts";
 import {
   linkedBuildSettings,
   SOURCE_ROOT,

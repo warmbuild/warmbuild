@@ -1,5 +1,10 @@
-import type { DevPaths, ProjectScans, SeenBuild, SlotTable, SlotTracker, Tracker } from "./dev.ts";
-import type { IncludeScans } from "./project-include.ts";
+import type { DevPaths } from "./dev.ts";
+import type { ProjectScans } from "./linked-worktrees.ts";
+import type { SeenBuild } from "./seen-builds.ts";
+import type { SlotTable } from "./worktree-slots.ts";
+import type { SlotTracker } from "./slot-tracking.ts";
+import type { Tracker } from "./build-tracking.ts";
+import type { IncludeScans } from "./local-includes.ts";
 import type { RunningBuild } from "@warmbuild/xcode/local-builds";
 
 export interface DaemonOptions {

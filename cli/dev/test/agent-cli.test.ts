@@ -3,7 +3,9 @@ import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Console, Effect } from "effect";
 import { Command, Flag } from "effect/cli";
-import { programHash, writeReady, writeXcconfig } from "../src/dev.ts";
+import { programHash } from "../src/program-install.ts";
+import { writeReady } from "../src/daemon-state.ts";
+import { writeXcconfig } from "../src/dev-xcconfig.ts";
 import { devWait } from "../src/dev-commands.ts";
 import { devStop } from "../src/dev-stop.ts";
 import {

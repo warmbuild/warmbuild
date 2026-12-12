@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { lowDiskWarning } from "@warmbuild/cas/local-tier-gc";
-import { fixParts } from "./doctor.ts";
+import { fixParts } from "./doctor-report.ts";
 import {
   type Field,
   fieldLines,

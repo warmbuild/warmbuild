@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { launchctl } from "./dev.ts";
+import { launchctl } from "./launch-agent.ts";
 import { outputIfSucceeds } from "@warmbuild/core/run-command";
 
 export const XCCONFIG_VARIABLE = "XCODE_XCCONFIG_FILE";

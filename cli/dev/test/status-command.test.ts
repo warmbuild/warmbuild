@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "@effect/vitest";
 import { Console, Effect, Schema } from "effect";
-import { writeXcconfig } from "../src/dev.ts";
+import { writeXcconfig } from "../src/dev-xcconfig.ts";
 import { devStatus } from "../src/dev-status.ts";
 import { EXIT_ERROR, EXIT_OK } from "@warmbuild/core/exit-codes";
 import { StatusReport } from "../src/status-report.ts";

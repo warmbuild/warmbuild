@@ -1,6 +1,7 @@
 import { Console, Effect } from "effect";
 import { currentDevPaths, type DevPaths } from "./dev.ts";
-import { checkLines, diagnose, type DoctorProgress, doctorSummary } from "./doctor.ts";
+import { checkLines, doctorSummary } from "./doctor-report.ts";
+import { diagnose, type DoctorProgress } from "./doctor.ts";
 import { EXIT_ERROR, EXIT_OK } from "@warmbuild/core/exit-codes";
 import { Output, printLines, waiting } from "@warmbuild/core/terminal-output";
 

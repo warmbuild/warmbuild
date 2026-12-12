@@ -1,5 +1,5 @@
 import { Option } from "effect";
-import { slotSockets } from "@warmbuild/dev/dev";
+import { slotSockets } from "@warmbuild/dev/worktree-slots";
 
 export interface ServeFlags {
   readonly socket: string;

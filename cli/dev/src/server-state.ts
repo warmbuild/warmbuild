@@ -1,6 +1,9 @@
 import { Effect } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
-import { type DevPaths, launchdAgentPid, runningPid, xcconfigEnabled } from "./dev.ts";
+import { type DevPaths } from "./dev.ts";
+import { launchdAgentPid } from "./launch-agent.ts";
+import { runningPid } from "./daemon-state.ts";
+import { xcconfigEnabled } from "./dev-xcconfig.ts";
 import { exists } from "@warmbuild/core/files";
 import { isAlive } from "@warmbuild/core/process-signals";
 import { selftest } from "@warmbuild/cas/selftest";

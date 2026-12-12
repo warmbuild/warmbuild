@@ -1,15 +1,9 @@
 import { loadavg } from "node:os";
 import { Clock, Console, Effect } from "effect";
-import {
-  agentPlistPath,
-  currentDevPaths,
-  daemonReady,
-  type DevPaths,
-  launchdAgentPid,
-  programHash,
-  readMode,
-  runningPid,
-} from "./dev.ts";
+import { agentPlistPath, currentDevPaths, type DevPaths } from "./dev.ts";
+import { daemonReady, readMode, runningPid } from "./daemon-state.ts";
+import { launchdAgentPid } from "./launch-agent.ts";
+import { programHash } from "./program-install.ts";
 import { EXIT_ERROR, EXIT_OK, EXIT_TIMEOUT } from "@warmbuild/core/exit-codes";
 import { exists } from "@warmbuild/core/files";
 import { isAlive } from "@warmbuild/core/process-signals";

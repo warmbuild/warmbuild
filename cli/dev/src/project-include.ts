@@ -5,11 +5,6 @@ import { applyPlans } from "./include-writes.ts";
 import { syncLocalIncludes } from "./local-includes.ts";
 import { packageDependencies } from "./swift-packages.ts";
 
-export { harmfulOverrides } from "./cache-overrides.ts";
-export { INCLUDE_LINE } from "./include-line.ts";
-export type { Plan } from "./include-plans.ts";
-export { type IncludeScans, syncLinkedIncludes } from "./local-includes.ts";
-export { packagesNote } from "./swift-packages.ts";
 
 export interface IncludeState {
   readonly plans: ReadonlyArray<Plan>;

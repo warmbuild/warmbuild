@@ -1,19 +1,16 @@
 import { Clock, Console, Effect, FileSystem, Option } from "effect";
 import { readAccount } from "@warmbuild/auth/credentials";
-import {
-  currentDevPaths,
-  type DevPaths,
-  gitCheckout,
-  linkedWorktrees,
-  readLastBuild,
-  readMode,
-  readSlots,
-  readWorktreeBuilds,
-  summarize,
-} from "./dev.ts";
+import { currentDevPaths, type DevPaths } from "./dev.ts";
+import { gitCheckout } from "./linked-repos.ts";
+import { linkedWorktrees } from "./linked-worktrees.ts";
+import { readLastBuild, summarize } from "./build-tracking.ts";
+import { readMode } from "./daemon-state.ts";
+import { readSlots } from "./worktree-slots.ts";
+import { readWorktreeBuilds } from "./slot-tracking.ts";
 import { readDiskUsage } from "./disk-usage.ts";
 import { localMissCostMs } from "@warmbuild/report/cold-builds";
-import { type Check, diagnose, firstProblem, lowHitRate } from "./doctor.ts";
+import { type Check, diagnose } from "./doctor.ts";
+import { firstProblem, lowHitRate } from "./doctor-report.ts";
 import { home } from "@warmbuild/core/environment-variables";
 import { EXIT_ERROR, EXIT_OK } from "@warmbuild/core/exit-codes";
 import { SOURCE_ROOT } from "@warmbuild/xcode/flags";

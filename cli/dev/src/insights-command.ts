@@ -1,7 +1,7 @@
 import { Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import { reportFailure } from "@warmbuild/core/command-failure";
-import { gitCheckout } from "./dev.ts";
+import { gitCheckout } from "./linked-repos.ts";
 import { formatModules, localAdvice } from "@warmbuild/typecheck/module-local";
 import { EXIT_OK } from "@warmbuild/core/exit-codes";
 import { setExitCode } from "@warmbuild/core/process-signals";

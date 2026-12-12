@@ -6,7 +6,8 @@ import { reportFailure } from "@warmbuild/core/command-failure";
 import { EXIT_ERROR } from "@warmbuild/core/exit-codes";
 import { setExitCode } from "@warmbuild/core/process-signals";
 import { DEFAULT_WEB } from "@warmbuild/core/service-urls";
-import { currentDevPaths, gitCheckout, readRepos } from "@warmbuild/dev/dev";
+import { currentDevPaths } from "@warmbuild/dev/dev";
+import { gitCheckout, readRepos } from "@warmbuild/dev/linked-repos";
 import { githubRepository } from "@warmbuild/selection/git";
 import { askTenant } from "./terminal-questions.ts";
 

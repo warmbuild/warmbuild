@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { ConfigProvider, Effect, Layer } from "effect";
-import { devPaths, readLastBuild, summarize, writeSeenBuilds } from "../src/dev.ts";
+import { devPaths } from "../src/dev.ts";
+import { readLastBuild, summarize } from "../src/build-tracking.ts";
+import { writeSeenBuilds } from "../src/seen-builds.ts";
 import {
   foldersByWorktree,
   measureDiskUsage,

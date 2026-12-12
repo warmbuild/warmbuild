@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { Array as Arr, Effect, Record, Schema } from "effect";
-import { type DevPaths, readSeenBuilds, userHome } from "./dev.ts";
+import { type DevPaths, userHome } from "./dev.ts";
+import { readSeenBuilds } from "./seen-builds.ts";
 import { namesIn, readJsonIfPresent, readTextIfPresent, writeAtomic } from "@warmbuild/core/files";
 import { outputIfSucceeds, runCommand } from "@warmbuild/core/run-command";
 import { worktreeOf } from "@warmbuild/xcode/worktrees";

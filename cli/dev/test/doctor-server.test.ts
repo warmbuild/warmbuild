@@ -3,7 +3,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { devPaths } from "../src/dev.ts";
 import { writeXcconfig } from "../src/dev-xcconfig.ts";
-import { diagnose, firstProblem } from "../src/doctor.ts";
+import { diagnose } from "../src/doctor.ts";
+import { firstProblem } from "../src/doctor-report.ts";
 import type { XcodeApp } from "../src/xcode-restart.ts";
 import { app, byId, services, temp } from "./doctor-fixtures.ts";
 

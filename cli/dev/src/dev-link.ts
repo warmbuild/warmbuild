@@ -1,14 +1,9 @@
 import { Console, Effect } from "effect";
-import {
-  assignSlots,
-  currentDevPaths,
-  type DevPaths,
-  linkRepo,
-  scanLinked,
-  writeLinked,
-  writeXcconfig,
-  xcconfigEnabled,
-} from "./dev.ts";
+import { assignSlots } from "./worktree-slots.ts";
+import { currentDevPaths, type DevPaths } from "./dev.ts";
+import { linkRepo } from "./linked-repos.ts";
+import { scanLinked, writeLinked } from "./linked-worktrees.ts";
+import { writeXcconfig, xcconfigEnabled } from "./dev-xcconfig.ts";
 import { EXIT_ERROR, EXIT_OK } from "@warmbuild/core/exit-codes";
 import { linkSourceRoot, SOURCE_ROOT } from "@warmbuild/xcode/flags";
 

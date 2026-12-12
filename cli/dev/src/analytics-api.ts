@@ -2,7 +2,7 @@ import { Console, Effect, Layer, Option } from "effect";
 import { Flag } from "effect/cli";
 import { reportFailure } from "@warmbuild/core/command-failure";
 import { readAccount } from "@warmbuild/auth/credentials";
-import { gitCheckout } from "./dev.ts";
+import { gitCheckout } from "./linked-repos.ts";
 import { warmbuildUrl } from "@warmbuild/core/environment-variables";
 import { githubRepository } from "@warmbuild/selection/git";
 import { CredentialSource } from "@warmbuild/cas/credential-source";

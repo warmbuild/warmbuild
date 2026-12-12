@@ -1,5 +1,7 @@
 import { Effect } from "effect";
-import { AGENT_LABEL, type DevPaths, guiDomain, launchctl, runningPid } from "./dev.ts";
+import { AGENT_LABEL, guiDomain, launchctl } from "./launch-agent.ts";
+import { type DevPaths } from "./dev.ts";
+import { runningPid } from "./daemon-state.ts";
 import { removeIfPresent } from "@warmbuild/core/files";
 import { isAlive, sendSignal } from "@warmbuild/core/process-signals";
 import { outputIfSucceeds } from "@warmbuild/core/run-command";

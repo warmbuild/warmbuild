@@ -1,9 +1,12 @@
 import { Effect } from "effect";
-import type { DevPaths, LastBuild, SlotTable, WorktreeBuild } from "./dev.ts";
+import type { DevPaths } from "./dev.ts";
+import type { LastBuild } from "./build-tracking.ts";
+import type { SlotTable } from "./worktree-slots.ts";
+import type { WorktreeBuild } from "./slot-tracking.ts";
 import type { DiskUsage } from "./disk-usage.ts";
 import { estimatedSavedMs } from "@warmbuild/core/saved-line";
 import { freeDiskBytes, isDiskLow, readSweepSummary } from "@warmbuild/cas/local-tier-gc";
-import { summarize } from "./dev.ts";
+import { summarize } from "./build-tracking.ts";
 
 const hitRateOf = (build: { readonly hits: number; readonly misses: number }) => {
   const lookups = build.hits + build.misses;

@@ -1,7 +1,8 @@
 import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import { reportFailure } from "@warmbuild/core/command-failure";
-import { currentDevPaths, readConfig } from "./dev.ts";
+import { currentDevPaths } from "./dev.ts";
+import { readConfig } from "./dev-config.ts";
 import { localTierMaxSize } from "@warmbuild/core/environment-variables";
 import {
   collectGarbage,
