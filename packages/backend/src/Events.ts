@@ -61,7 +61,19 @@ export const recordEvent = (dataset: AnalyticsEngineDataset | undefined, e: Prod
   try {
     dataset?.writeDataPoint({
       indexes: [e.name],
-      blobs: [e.name, clip(e.path, 200), clip(e.referrer), clip(e.utmSource), clip(e.utmMedium), clip(e.utmCampaign), clip(e.country, 8), e.device ?? "", clip(e.invite, 48), clip(e.tenantId, 48), clip(e.detail, 48)],
+      blobs: [
+        e.name,
+        clip(e.path, 200),
+        clip(e.referrer),
+        clip(e.utmSource),
+        clip(e.utmMedium),
+        clip(e.utmCampaign),
+        clip(e.country, 8),
+        e.device ?? "",
+        clip(e.invite, 48),
+        clip(e.tenantId, 48),
+        clip(e.detail, 48),
+      ],
       doubles: [1],
     });
   } catch {
@@ -70,24 +82,49 @@ export const recordEvent = (dataset: AnalyticsEngineDataset | undefined, e: Prod
 };
 
 // A tenant's firsts (tenant_milestones, migrations/0008_analytics.sql): durable funnel facts.
-export const MILESTONES = ["approved", "first_ci_session", "first_write", "first_hit", "first_warm_pr"] as const;
+export const MILESTONES = [
+  "approved",
+  "first_ci_session",
+  "first_write",
+  "first_hit",
+  "first_warm_pr",
+] as const;
 export type Milestone = (typeof MILESTONES)[number];
 
 // Records the milestone if the tenant has not reached it yet; true the first time, with an event.
-export const markMilestone = async (db: D1Database, events: AnalyticsEngineDataset | undefined, tenantId: string, name: Milestone, detail = "") => {
+export const markMilestone = async (
+  db: D1Database,
+  events: AnalyticsEngineDataset | undefined,
+  tenantId: string,
+  name: Milestone,
+  detail = "",
+) => {
   const row = await db
-    .prepare("INSERT INTO tenant_milestones (tenant_id, name, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING at")
+    .prepare(
+      "INSERT INTO tenant_milestones (tenant_id, name, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING at",
+    )
     .bind(tenantId, name, Date.now())
     .first();
-  if (row) recordEvent(events, { name: name === "approved" ? "tenant_approved" : "milestone", tenantId, detail: name === "approved" ? detail : name });
+  if (row)
+    recordEvent(events, {
+      name: name === "approved" ? "tenant_approved" : "milestone",
+      tenantId,
+      detail: name === "approved" ? detail : name,
+    });
   return row !== null;
 };
 
-export type Device ="desktop" | "mobile" | "tablet" | "bot" | "cli";
+export type Device = "desktop" | "mobile" | "tablet" | "bot" | "cli";
 
 export const deviceClass = (userAgent: string | null): Device => {
   const ua = userAgent ?? "";
-  if (!ua || /bot|crawl|spider|slurp|preview|monitor|headless|lighthouse|facebookexternalhit|embedly/i.test(ua)) return "bot";
+  if (
+    !ua ||
+    /bot|crawl|spider|slurp|preview|monitor|headless|lighthouse|facebookexternalhit|embedly/i.test(
+      ua,
+    )
+  )
+    return "bot";
   if (/^(curl|wget|httpie|python-requests|go-http-client|node)/i.test(ua)) return "cli";
   if (/ipad|tablet/i.test(ua)) return "tablet";
   if (/mobi|iphone|android/i.test(ua)) return "mobile";

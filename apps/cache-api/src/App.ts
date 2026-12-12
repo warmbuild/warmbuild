@@ -30,10 +30,13 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
     Sessions.layer,
     overrides.usage ?? Usage.layer,
     overrides.defaultBranch ?? DefaultBranch.layer,
-    Oidc.layer({ issuer: overrides.issuer ?? GITHUB_ISSUER, audience: env.OIDC_AUDIENCE ?? "warmbuild" }).pipe(
-      Layer.provide(overrides.jwks ?? JwksSource.github),
+    Oidc.layer({
+      issuer: overrides.issuer ?? GITHUB_ISSUER,
+      audience: env.OIDC_AUDIENCE ?? "warmbuild",
+    }).pipe(Layer.provide(overrides.jwks ?? JwksSource.github)),
+    TenantDirectory.layer({ ttlMillis: overrides.tenantTtlMillis ?? 60_000 }).pipe(
+      Layer.provide(d1),
     ),
-    TenantDirectory.layer({ ttlMillis: overrides.tenantTtlMillis ?? 60_000 }).pipe(Layer.provide(d1)),
     CiReports.layer.pipe(Layer.provide(d1)),
     TestResults.layer.pipe(Layer.provide(d1)),
   ).pipe(Layer.provideMerge(envLayer));
@@ -45,7 +48,10 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
 
   return {
     fetch: (request: Request, ctx?: ExecutionContext) =>
-      app.handler(request, Context.make(ExecutionCtx, { waitUntil: (p) => ctx?.waitUntil(p) ?? void p })),
+      app.handler(
+        request,
+        Context.make(ExecutionCtx, { waitUntil: (p) => ctx?.waitUntil(p) ?? void p }),
+      ),
     dispose: app.dispose,
   };
 };

@@ -1,7 +1,7 @@
 {
   "name": "@warmbuild/typecheck",
-  "description": "Type-checking time and Swift module structure",
   "private": true,
+  "description": "Type-checking time and Swift module structure",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

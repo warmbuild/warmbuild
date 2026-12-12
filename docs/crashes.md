@@ -85,14 +85,14 @@ environment or logs.
 
 ## Report
 
-- **Job summary.** After the timing tables, a *Crashes* section: under each failed test, the
+- **Job summary.** After the timing tables, a _Crashes_ section: under each failed test, the
   crashed process, exception and reason, six frames below the abort, "Same crash as run N on main"
   (the newest earlier job with the same signature, preferring branches over pull requests, from
   `GET /v1/insights` after the upload) and a link to the dashboard page with the full report. The
   full text is also printed in a collapsed group of the post step's log.
-- **Dashboard.** The CI page's *Crashes* card groups the last 60 jobs' crashes by signature: process
+- **Dashboard.** The CI page's _Crashes_ card groups the last 60 jobs' crashes by signature: process
   and exception, the first frame in the app's own code (else the first below the abort), the test,
-  jobs (with a *repeats* badge), the last run. *Report* opens `#/t/<tenant>/ci/<owner>/<repo>/crash/
+  jobs (with a _repeats_ badge), the last run. _Report_ opens `#/t/<tenant>/ci/<owner>/<repo>/crash/
   <report id>/<index>`: frames table and full text, from `GET /api/tenants/:t/ci-reports/:id/crashes/
   :index`. Insights carry no crash texts.
 - **Signature** (`crashSignature`): the exception type and the top three frames below the plumbing

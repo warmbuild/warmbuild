@@ -1,7 +1,7 @@
 {
   "name": "@warmbuild/selection",
-  "description": "Test selection from changed files",
   "private": true,
+  "description": "Test selection from changed files",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

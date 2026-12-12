@@ -1,7 +1,7 @@
 {
   "name": "@warmbuild/report",
-  "description": "Build and test reports",
   "private": true,
+  "description": "Build and test reports",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

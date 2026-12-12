@@ -1,7 +1,7 @@
 {
   "name": "@warmbuild/crash",
-  "description": "Crash collection and symbolication",
   "private": true,
+  "description": "Crash collection and symbolication",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

@@ -65,11 +65,15 @@ describe.skipIf(!enabled)("the dev stage, signed out", () => {
     });
     expect(response.status).toBe(401);
     const challenge = response.headers.get("www-authenticate") ?? "";
-    expect(challenge).toContain(`resource_metadata="${MCP_URL}/.well-known/oauth-protected-resource/mcp"`);
+    expect(challenge).toContain(
+      `resource_metadata="${MCP_URL}/.well-known/oauth-protected-resource/mcp"`,
+    );
   });
 
   it("the MCP server's OAuth metadata points at its own endpoints", async () => {
-    const resource = await (await fetch(`${MCP_URL}/.well-known/oauth-protected-resource/mcp`)).json();
+    const resource = await (
+      await fetch(`${MCP_URL}/.well-known/oauth-protected-resource/mcp`)
+    ).json();
     expect(resource).toMatchObject({ resource: `${MCP_URL}/mcp`, scopes_supported: ["read"] });
     const server = await (await fetch(`${MCP_URL}/.well-known/oauth-authorization-server`)).json();
     expect(server).toMatchObject({

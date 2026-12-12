@@ -14,7 +14,8 @@ export const guideInputs = (ui: (path: string) => string): Record<string, string
 });
 
 const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" };
-const unescape = (s: string) => s.replace(/&(lt|gt|quot|#39|amp);/g, (_, e: string) => ENTITIES[e] ?? "");
+const unescape = (s: string) =>
+  s.replace(/&(lt|gt|quot|#39|amp);/g, (_, e: string) => ENTITIES[e] ?? "");
 
 // `<!--benchmarks:table-->` is the measured figures from ui/content/benchmarks.ts, so a guide
 // that tells how they were measured never quotes an older table than the landing page.

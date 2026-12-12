@@ -16,14 +16,19 @@ export class Sessions extends Context.Service<
     Sessions,
     Effect.gen(function* () {
       const { SESSION_SECRET: secret } = yield* WorkerEnv;
-      if (!secret || secret.length < 32) return yield* Effect.die(new Error("SESSION_SECRET must be at least 32 characters"));
+      if (!secret || secret.length < 32)
+        return yield* Effect.die(new Error("SESSION_SECRET must be at least 32 characters"));
       return {
-        sign: (claims) => Effect.promise(() => signJson(secret, claims)).pipe(Effect.map((t) => PREFIX + t)),
+        sign: (claims) =>
+          Effect.promise(() => signJson(secret, claims)).pipe(Effect.map((t) => PREFIX + t)),
         verify: (token) =>
           Effect.promise(async () => {
             if (!token.startsWith(PREFIX)) return undefined;
-            const claims = (await verifyJson(secret, token.slice(PREFIX.length))) as SessionClaims | undefined;
-            if (!claims || typeof claims.expiresAt !== "number" || claims.expiresAt < Date.now()) return undefined;
+            const claims = (await verifyJson(secret, token.slice(PREFIX.length))) as
+              | SessionClaims
+              | undefined;
+            if (!claims || typeof claims.expiresAt !== "number" || claims.expiresAt < Date.now())
+              return undefined;
             return claims;
           }),
       };

@@ -6,17 +6,17 @@
     "test": "vp test"
   },
   "dependencies": {
-    "@warmbuild/api": "workspace:*",
-    "effect": "catalog:",
     "@effect/sql-d1": "catalog:",
-    "@warmbuild/backend": "workspace:*"
+    "@warmbuild/api": "workspace:*",
+    "@warmbuild/backend": "workspace:*",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
     "@effect/vitest": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
   }
 }

@@ -21,8 +21,15 @@ const StoreBucket = (region: (typeof regions)[number], stage: string) =>
     name: `warmbuild-store-${region}-${stage}`,
     locationHint: region,
     lifecycleRules: [
-      { id: "objects-14d", prefix: "t/", deleteObjectsTransition: { condition: { type: "Age", maxAge: 14 * day } } },
-      { id: "abort-uploads-1d", abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: day } } },
+      {
+        id: "objects-14d",
+        prefix: "t/",
+        deleteObjectsTransition: { condition: { type: "Age", maxAge: 14 * day } },
+      },
+      {
+        id: "abort-uploads-1d",
+        abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: day } },
+      },
     ],
   });
 
@@ -31,7 +38,9 @@ export const Database = Cloudflare.D1.Database("Database", { migrations: "./migr
 const state = Layer.unwrap(
   Effect.gen(function* () {
     const local = yield* Alchemy.ALCHEMY_DEV;
-    return local ? State.localState() : D1State.d1State({ databaseName: "warmbuild-alchemy-state" });
+    return local
+      ? State.localState()
+      : D1State.d1State({ databaseName: "warmbuild-alchemy-state" });
   }).pipe(Effect.orDie),
 );
 
@@ -41,17 +50,24 @@ export default Alchemy.Stack(
   Effect.gen(function* () {
     const stage = yield* Alchemy.Stage;
     const stores: Record<string, Effect.Success<ReturnType<typeof StoreBucket>>> = {};
-    for (const region of regions) stores[`STORE_${region.toUpperCase()}`] = yield* StoreBucket(region, stage);
+    for (const region of regions)
+      stores[`STORE_${region.toUpperCase()}`] = yield* StoreBucket(region, stage);
     const db = yield* Database;
     // Signs cache sessions and dashboard sessions (each with its own purpose prefix). From Proton
     // Pass, like every secret: see AGENTS.md.
     const local = yield* Alchemy.ALCHEMY_DEV;
     const sessionSecret = yield* Config.Redacted("SESSION_SECRET").pipe(
-      local ? Config.withDefault(Redacted.make("local-dev-only-session-secret-not-for-any-stage")) : (c) => c,
+      local
+        ? Config.withDefault(Redacted.make("local-dev-only-session-secret-not-for-any-stage"))
+        : (c) => c,
     );
-    const usage = yield* Cloudflare.AnalyticsEngine.Dataset("Usage", { dataset: `warmbuild_${stage}_usage` });
+    const usage = yield* Cloudflare.AnalyticsEngine.Dataset("Usage", {
+      dataset: `warmbuild_${stage}_usage`,
+    });
     // First-party product analytics (docs/analytics.md): page views, sign-ups, activation.
-    const events = yield* Cloudflare.AnalyticsEngine.Dataset("Events", { dataset: `warmbuild_${stage}_events` });
+    const events = yield* Cloudflare.AnalyticsEngine.Dataset("Events", {
+      dataset: `warmbuild_${stage}_events`,
+    });
     // The GitHub App, once the owner has created it (docs/runbook.md). Without it `@default`
     // write rules mean main or master.
     const githubAppId = yield* Config.String("GITHUB_APP_ID").pipe(Config.withDefault(""));
@@ -63,7 +79,9 @@ export default Alchemy.Stack(
     // Read access to Analytics Engine for the quota sweep and dashboard stats.
     const analyticsToken = yield* Config.option(Config.Redacted("ANALYTICS_API_TOKEN"));
     const accountId = yield* Config.String("CLOUDFLARE_ACCOUNT_ID").pipe(Config.withDefault(""));
-    const adminGithubId = yield* Config.String("ADMIN_GITHUB_ID").pipe(Config.withDefault("35845120"));
+    const adminGithubId = yield* Config.String("ADMIN_GITHUB_ID").pipe(
+      Config.withDefault("35845120"),
+    );
     // Team plan requests email support through a send_email binding. Off until the owner has
     // turned on Email Routing for the zone with support@ as a verified destination
     // (docs/runbook.md, "Team plan requests"); the Worker stores requests either way.
@@ -79,7 +97,8 @@ export default Alchemy.Stack(
             }),
           }
         : {};
-    const optional = <K extends string, V>(key: K, value: Option.Option<V>) => (Option.isSome(value) ? { [key]: value.value } : {}) as Partial<Record<K, V>>;
+    const optional = <K extends string, V>(key: K, value: Option.Option<V>) =>
+      (Option.isSome(value) ? { [key]: value.value } : {}) as Partial<Record<K, V>>;
     // Custom domains per stage: prod on the apex, dev on one-level subdomains (Universal SSL covers
     // the apex and *.<zone> only, so no deeper names).
     const zone = yield* Config.String("DOMAIN_ZONE").pipe(Config.withDefault("warmbuild.dev"));
@@ -88,11 +107,22 @@ export default Alchemy.Stack(
       prod: { cacheApi: `cache.${zone}`, web: zone, mcp: `mcp.${zone}` },
     };
     // The Action reference in setup snippets: the public release repository (scripts/publish-action.sh).
-    const actionRefs: Record<string, string> = { dev: "warmbuild/action@v1", prod: "warmbuild/action@v1" };
-    const actionRef = yield* Config.String("ACTION_REF").pipe(Config.withDefault(actionRefs[stage] ?? "warmbuild/action@v1"));
-    const cacheApiHost = yield* Config.String("CACHE_API_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.cacheApi ?? ""));
-    const webHost = yield* Config.String("WEB_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.web ?? ""));
-    const mcpHost = yield* Config.String("MCP_HOSTNAME").pipe(Config.withDefault(hostnames[stage]?.mcp ?? ""));
+    const actionRefs: Record<string, string> = {
+      dev: "warmbuild/action@v1",
+      prod: "warmbuild/action@v1",
+    };
+    const actionRef = yield* Config.String("ACTION_REF").pipe(
+      Config.withDefault(actionRefs[stage] ?? "warmbuild/action@v1"),
+    );
+    const cacheApiHost = yield* Config.String("CACHE_API_HOSTNAME").pipe(
+      Config.withDefault(hostnames[stage]?.cacheApi ?? ""),
+    );
+    const webHost = yield* Config.String("WEB_HOSTNAME").pipe(
+      Config.withDefault(hostnames[stage]?.web ?? ""),
+    );
+    const mcpHost = yield* Config.String("MCP_HOSTNAME").pipe(
+      Config.withDefault(hostnames[stage]?.mcp ?? ""),
+    );
     const webUrl = webHost ? `https://${webHost}` : local ? "http://localhost:8788" : "";
     const mcpUrl = mcpHost ? `https://${mcpHost}` : local ? "http://localhost:8789" : "";
     const domain = (name: string) => (name ? { domain: { name, zoneName: zone } } : {});
@@ -181,7 +211,10 @@ export default Alchemy.Stack(
         WEB_URL: webUrl,
       },
       // global_fetch_strictly_public: the OAuth provider fetches clients' metadata documents (CIMD).
-      compatibility: { date: "2026-10-01", flags: ["nodejs_compat", "global_fetch_strictly_public"] },
+      compatibility: {
+        date: "2026-10-01",
+        flags: ["nodejs_compat", "global_fetch_strictly_public"],
+      },
       observability,
       ...domain(mcpHost),
       dev: { host: "0.0.0.0", port: 8789 },

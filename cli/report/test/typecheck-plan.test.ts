@@ -1,7 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import { NodeServices } from "@effect/platform-node";
 import { ConfigProvider, Effect, Layer, Schema } from "effect";
-import { c99, type PlanOptions, TypecheckPlan, planTypecheck, xcconfigLines } from "@warmbuild/typecheck/plan";
+import {
+  c99,
+  type PlanOptions,
+  TypecheckPlan,
+  planTypecheck,
+  xcconfigLines,
+} from "@warmbuild/typecheck/plan";
 import { pullRequestRepo } from "./pull-request-repo.ts";
 import { PACKAGE, SCREEN_BASE, SCREEN_HEAD } from "./typecheck-fixtures.ts";
 

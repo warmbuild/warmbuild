@@ -20,7 +20,8 @@ const ignored = [
 export default defineConfig({
   fmt: {
     printWidth: 100,
-    ignorePatterns: ignored,
+    // Tests read the text of these hand-written pages (the CLI reference, the agent prompt).
+    ignorePatterns: [...ignored, "apps/web/**/*.html"],
   },
 
   lint: {

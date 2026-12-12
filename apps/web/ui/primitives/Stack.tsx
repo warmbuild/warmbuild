@@ -16,7 +16,18 @@ export interface StackProps {
   readonly "aria-label"?: string | undefined;
 }
 
-export function Stack({ as: As = "div", direction = "column", gap = 4, align, justify, wrap, divided, className, children, ...aria }: StackProps) {
+export function Stack({
+  as: As = "div",
+  direction = "column",
+  gap = 4,
+  align,
+  justify,
+  wrap,
+  divided,
+  className,
+  children,
+  ...aria
+}: StackProps) {
   return (
     <As
       className={className ? `stack ${className}` : "stack"}
@@ -37,6 +48,18 @@ export function Stack({ as: As = "div", direction = "column", gap = 4, align, ju
 export const Spacer = () => <span className="spacer" />;
 
 /** Equal columns that wrap below `min` pixels wide. */
-export function Grid({ min = 240, gap = 4, children }: { readonly min?: number | undefined; readonly gap?: StackProps["gap"] | undefined; readonly children: ReactNode }) {
-  return <div className="grid" style={{ "--gap": gap, "--min": `${min}px` } as CSSProperties}>{children}</div>;
+export function Grid({
+  min = 240,
+  gap = 4,
+  children,
+}: {
+  readonly min?: number | undefined;
+  readonly gap?: StackProps["gap"] | undefined;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="grid" style={{ "--gap": gap, "--min": `${min}px` } as CSSProperties}>
+      {children}
+    </div>
+  );
 }

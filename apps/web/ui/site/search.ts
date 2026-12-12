@@ -120,7 +120,9 @@ const build = () => {
     const q = input.value;
     const entries = loaded ?? PAGE_ENTRIES;
     const hits = q.trim() ? search(entries, q) : PAGE_ENTRIES.map((e) => ({ e, at: -1 }));
-    const pending = failed ? "The sections could not be loaded; showing pages." : "Loading every section; showing pages for now.";
+    const pending = failed
+      ? "The sections could not be loaded; showing pages."
+      : "Loading every section; showing pages for now.";
     status.textContent = loaded || !q.trim() ? "" : pending;
     d.toggleAttribute("aria-busy", !loaded && Boolean(q.trim()));
     list.innerHTML = hits.length

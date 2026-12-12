@@ -5,7 +5,6 @@ import { home as homeVariable, warmbuildHome } from "@warmbuild/core/environment
 import { type ProgramKind, programKind } from "@warmbuild/core/program";
 import { AGENT_LABEL } from "./launch-agent.ts";
 
-
 export const devHome: Effect.Effect<string> = Effect.map(
   warmbuildHome,
   (home) => home ?? join(homedir(), ".warmbuild"),

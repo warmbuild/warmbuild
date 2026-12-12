@@ -48,7 +48,7 @@ jobs:
       "Optional: `select-tests: true` selects the tests a pull request can reach; pushes and other events run everything. Pass `$WARMBUILD_ONLY_TESTING` to `xcodebuild test`.",
       "If `actions/checkout` uses `path:`, set the Action's `workspace:` input to that folder; otherwise the Swift package cache and the CI report cannot find the checkout.",
       "Select the Xcode before the Action step (for example `sudo xcode-select -s /Applications/Xcode_27.2.app`, or `maxim-lobanov/setup-xcode`): the cache settings follow the Xcode in use when `xcodebuild` runs, and Xcode 26 and later are supported. Runners need Node 24 for actions (GitHub-hosted runners have it).",
-      "A pull request from a fork gets no OIDC token from GitHub, so the Action prints one notice (\"fork pull request: GitHub gives it no OIDC token, so this build runs without the cache\"), the job summary says the cache was not used, and the build runs as without Warmbuild. The job stays green. A job missing `id-token: write` gets a warning that names it.",
+      'A pull request from a fork gets no OIDC token from GitHub, so the Action prints one notice ("fork pull request: GitHub gives it no OIDC token, so this build runs without the cache"), the job summary says the cache was not used, and the build runs as without Warmbuild. The job stays green. A job missing `id-token: write` gets a warning that names it.',
       "After the job, the summary shows hits, misses and where the job's time went; the dashboard keeps the history per repository.",
       "On a fresh runner, the cache fetches what the last build of the same job used before Xcode asks for it, and puts back the Swift packages that build resolved (`packages: false` turns that off). Both need GitHub OIDC: a job that signs in with the `token` input gets entries only as Xcode asks. A matrix names each build with the `build` input.",
       "On pull requests the Action times Swift type-checking in the targets the change touches, and the CI report names the slowest functions. Those targets compile without the cache in that job; `typecheck: false` turns the timing off.",
@@ -69,7 +69,7 @@ curl -fsSL ${SITE}/install.sh | sh`,
       "The cache keeps running after a reboot. The Xcode app gets `XCODE_XCCONFIG_FILE` from launchd; if Xcode was already open, reopen it once. For `xcodebuild` in a shell, `start` asks to add one `export XCODE_XCCONFIG_FILE=…` line to `~/.zshrc`.",
       "`warmbuild start` also says whether CI has filled the cache for this repository and this Mac's Xcode version. If not, a push to the default branch with the Action fills it.",
       "Each `warmbuild run -- xcodebuild …` ends with a line such as `1,840 of 1,871 compile tasks from the cache, about −4 min (estimate)`. `warmbuild status` shows the same for the last build.",
-      'Swift files hit what CI compiled only on Xcode 27. Xcode 26 puts the checkout and DerivedData paths into Swift\'s keys, so on a Mac only its C and Objective-C modules hit. `start` can also add `#include? "warmbuild.local.xcconfig"` to the project\'s xcconfig. That covers the project\'s own targets, not its Swift packages, and Macs without Warmbuild build as before.',
+      "Swift files hit what CI compiled only on Xcode 27. Xcode 26 puts the checkout and DerivedData paths into Swift's keys, so on a Mac only its C and Objective-C modules hit. `start` can also add `#include? \"warmbuild.local.xcconfig\"` to the project's xcconfig. That covers the project's own targets, not its Swift packages, and Macs without Warmbuild build as before.",
       "`warmbuild doctor` explains a low hit rate and prints the fix. The CLI updates itself daily; `warmbuild update` does it now.",
       "The Mac's own store in `~/.warmbuild/store` is capped at 10 GiB and drops the least recently used files first. On APFS, worktrees share the disk blocks of large outputs.",
       "`warmbuild stop` turns it off. Every command and its flags: [CLI commands](/docs/cli/).",
@@ -78,7 +78,8 @@ curl -fsSL ${SITE}/install.sh | sh`,
   {
     id: "agents",
     title: "Coding agents: the skill",
-    intro: "Tells coding agents what the warmbuild commands do: status, start/stop, hits and misses, test selection, and the CI report commands (builds, report, findings, why-miss, tests --slow/--flaky).",
+    intro:
+      "Tells coding agents what the warmbuild commands do: status, start/stop, hits and misses, test selection, and the CI report commands (builds, report, findings, why-miss, tests --slow/--flaky).",
     file: "Claude Code",
     code: `mkdir -p ~/.claude/skills/warmbuild && curl -fsSL \\
   https://raw.githubusercontent.com/warmbuild/action/${ACTION_VERSION}/skills/warmbuild/SKILL.md \\

@@ -28,9 +28,13 @@ const client: Effect.Effect<Client, unknown, HttpClient.HttpClient> =
 
 // Runs one call with the typed client; failures become an ApiError carrying the error's tag.
 export const call = async <A>(f: (client: Client) => Effect.Effect<A, unknown>): Promise<A> => {
-  const exit = await Effect.runPromiseExit(client.pipe(Effect.flatMap(f), Effect.provide(FetchHttpClient.layer)));
+  const exit = await Effect.runPromiseExit(
+    client.pipe(Effect.flatMap(f), Effect.provide(FetchHttpClient.layer)),
+  );
   if (Exit.isSuccess(exit)) return exit.value;
-  const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as { _tag?: string; message?: string } | undefined;
+  const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as
+    | { _tag?: string; message?: string }
+    | undefined;
   const tag = failure?._tag ?? "Unknown";
   throw new ApiError(failure?.message ?? tag, tag, failure);
 };

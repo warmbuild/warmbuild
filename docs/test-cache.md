@@ -10,21 +10,21 @@ the UI tests again; on a customer repository that run takes about 25 minutes.
 ## Where it runs
 
 ```yaml
-      - uses: warmbuild/action@v1        # cache, select-tests as before
-        id: warmbuild
-        with:
-          select-tests: true
-      - run: xcodebuild build-for-testing -scheme App -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" …
-      - uses: warmbuild/action/test-cache@v1
-        id: tests
-        with:
-          derived-data: ${{ runner.temp }}/dd
-          destination: id=${{ env.UDID }}
-          args: ${{ github.event_name == 'pull_request' && '-skip-testing:AppUITests' || '' }}
-      - if: steps.tests.outputs.tests != 'none'
-        run: |
-          xcrun simctl bootstatus "$UDID" -b
-          xcodebuild test-without-building -scheme App -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" $WARMBUILD_ONLY_TESTING …
+- uses: warmbuild/action@v1 # cache, select-tests as before
+  id: warmbuild
+  with:
+    select-tests: true
+- run: xcodebuild build-for-testing -scheme App -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" …
+- uses: warmbuild/action/test-cache@v1
+  id: tests
+  with:
+    derived-data: ${{ runner.temp }}/dd
+    destination: id=${{ env.UDID }}
+    args: ${{ github.event_name == 'pull_request' && '-skip-testing:AppUITests' || '' }}
+- if: steps.tests.outputs.tests != 'none'
+  run: |
+    xcrun simctl bootstatus "$UDID" -b
+    xcodebuild test-without-building -scheme App -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" $WARMBUILD_ONLY_TESTING …
 ```
 
 The step reads the `.xctestrun` that build-for-testing wrote, computes one key per test target,
@@ -128,7 +128,7 @@ make the default branch skip tests. Rows are deleted after 30 days.
 The step's job summary lists each target as "reused from run N (commit X): T tests, S s", "runs
 (recorded if it passes)" or "runs some tests (not recorded: a partial run)". The CI report carries
 `testCache` (each target's key, status `reused` / `passed` / `failed` / `partial` / `unread`, and
-for reused targets the run, commit and duration they came from). The dashboard's *Test cache* card
+for reused targets the run, commit and duration they came from). The dashboard's _Test cache_ card
 counts jobs, reused targets and the test time saved (what the reused targets took when they
 passed), separately from test selection's estimate.
 
@@ -140,23 +140,23 @@ compilation; to skip them the key has to be known before anything is built. The 
 keys such a step by its inputs:
 
 ```yaml
-      - uses: warmbuild/action@v1
-      - uses: warmbuild/action/step-cache@v1
-        with:
-          name: Core package tests
-          package-path: Packages/Core
-          run: swift test --package-path Packages/Core
-      - uses: warmbuild/action/step-cache@v1
-        with:
-          name: Core on iOS
-          package-path: Packages/Core
-          destination: platform=iOS Simulator,name=iPhone 17
-          # The build and the tests in one step: skipping the build alone would leave the tests
-          # without products.
-          run: |
-            cd Packages/Core
-            xcodebuild build-for-testing -scheme Core -destination "platform=iOS Simulator,name=iPhone 17"
-            xcodebuild test-without-building -scheme Core -destination "platform=iOS Simulator,name=iPhone 17"
+- uses: warmbuild/action@v1
+- uses: warmbuild/action/step-cache@v1
+  with:
+    name: Core package tests
+    package-path: Packages/Core
+    run: swift test --package-path Packages/Core
+- uses: warmbuild/action/step-cache@v1
+  with:
+    name: Core on iOS
+    package-path: Packages/Core
+    destination: platform=iOS Simulator,name=iPhone 17
+    # The build and the tests in one step: skipping the build alone would leave the tests
+    # without products.
+    run: |
+      cd Packages/Core
+      xcodebuild build-for-testing -scheme Core -destination "platform=iOS Simulator,name=iPhone 17"
+      xcodebuild test-without-building -scheme Core -destination "platform=iOS Simulator,name=iPhone 17"
 ```
 
 ### Where it belongs

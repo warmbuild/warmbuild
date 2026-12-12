@@ -7,7 +7,18 @@ import { exchange, makeTestApp, seedTenant, session, testEnv } from "./helpers.t
 const now = () => Date.now();
 const report = {
   version: 1,
-  job: { workflow: "iOS", job: "app", runId: "42", runAttempt: 1, sha: "abc", ref: "refs/heads/main", event: "push", pr: null, runner: "macOS", xcode: "Xcode 26.6" },
+  job: {
+    workflow: "iOS",
+    job: "app",
+    runId: "42",
+    runAttempt: 1,
+    sha: "abc",
+    ref: "refs/heads/main",
+    event: "push",
+    pr: null,
+    runner: "macOS",
+    xcode: "Xcode 26.6",
+  },
   startedAt: 1_700_000_000_000,
   finishedAt: 1_700_000_600_000,
   cache: { hits: 10, misses: 2, bytesDown: 1000, bytesUp: 0 },
@@ -18,18 +29,34 @@ const report = {
   problems: [],
 };
 const seedScoped = async (token: string, userId: string, canWrite = false) => {
-  await testEnv.DB.prepare("INSERT OR IGNORE INTO users (id, login, created_at, last_login_at) VALUES (?, ?, ?, ?)").bind(userId, `dev${userId}`, now(), now()).run();
+  await testEnv.DB.prepare(
+    "INSERT OR IGNORE INTO users (id, login, created_at, last_login_at) VALUES (?, ?, ?, ?)",
+  )
+    .bind(userId, `dev${userId}`, now(), now())
+    .run();
   await testEnv.DB.prepare(
     "INSERT INTO api_tokens (id, tenant_id, user_id, name, hash, can_write, created_at, scope) VALUES (?, '3001', ?, 'dev', ?, ?, ?, 'repositories')",
   )
     .bind(crypto.randomUUID(), userId, await sha256Hex(token), canWrite ? 1 : 0, now())
     .run();
 };
-const grant = (userId: string, repository: string, options: { source?: string; expiresAt?: number | null; revoked?: boolean } = {}) =>
+const grant = (
+  userId: string,
+  repository: string,
+  options: { source?: string; expiresAt?: number | null; revoked?: boolean } = {},
+) =>
   testEnv.DB.prepare(
     "INSERT OR REPLACE INTO repo_access (tenant_id, user_id, repository, source, created_at, checked_at, expires_at, revoked_at) VALUES ('3001', ?, ?, ?, ?, ?, ?, ?)",
   )
-    .bind(userId, repository, options.source ?? "github", now(), now(), options.expiresAt ?? null, options.revoked ? now() : null)
+    .bind(
+      userId,
+      repository,
+      options.source ?? "github",
+      now(),
+      now(),
+      options.expiresAt ?? null,
+      options.revoked ? now() : null,
+    )
     .run();
 
 beforeAll(async () => {
@@ -57,7 +84,11 @@ describe("repository tokens", () => {
     await seedScoped("wbt_dev2", "d2");
     await grant("d2", "teamco/app");
     expect((await exchange(app, { kind: "apiToken", token: "wbt_dev2" })).status).toBe(200);
-    await testEnv.DB.prepare("INSERT INTO access_blocks (tenant_id, user_id, blocked_by, blocked_at) VALUES ('3001', 'd2', 'admin', ?)").bind(now()).run();
+    await testEnv.DB.prepare(
+      "INSERT INTO access_blocks (tenant_id, user_id, blocked_by, blocked_at) VALUES ('3001', 'd2', 'admin', ?)",
+    )
+      .bind(now())
+      .run();
     expect((await exchange(app, { kind: "apiToken", token: "wbt_dev2" })).status).toBe(401);
   });
 
@@ -66,7 +97,13 @@ describe("repository tokens", () => {
     await seedScoped("wbt_dev3", "d3");
     await grant("d3", "teamco/app");
     for (const repository of ["teamco/app", "teamco/secret"]) {
-      const ci = await session(app, { repository_owner_id: "3001", repository_owner: "teamco", repository, event_name: "push", ref: "refs/heads/main" });
+      const ci = await session(app, {
+        repository_owner_id: "3001",
+        repository_owner: "teamco",
+        repository,
+        event_name: "push",
+        ref: "refs/heads/main",
+      });
       const response = await app.fetch(
         new Request("http://cache/v1/ci-report", {
           method: "POST",
@@ -78,16 +115,28 @@ describe("repository tokens", () => {
     }
     const { body } = await exchange(app, { kind: "apiToken", token: "wbt_dev3" });
     const get = async (path: string) => {
-      const r = await app.fetch(new Request(`http://cache${path}`, { headers: { authorization: `Bearer ${body.token}` } }));
+      const r = await app.fetch(
+        new Request(`http://cache${path}`, { headers: { authorization: `Bearer ${body.token}` } }),
+      );
       return { status: r.status, body: (await r.json()) as any };
     };
-    expect((await get("/v1/repositories")).body.map((r: { repository: string }) => r.repository)).toEqual(["teamco/app"]);
+    expect(
+      (await get("/v1/repositories")).body.map((r: { repository: string }) => r.repository),
+    ).toEqual(["teamco/app"]);
     expect((await get("/v1/insights?repository=teamco/secret")).status).toBe(400);
     expect((await get("/v1/tests?repository=teamco/secret&kind=slow")).status).toBe(400);
-    expect((await get("/v1/branch-failures?repository=teamco/secret&branch=main")).status).toBe(400);
+    expect((await get("/v1/branch-failures?repository=teamco/secret&branch=main")).status).toBe(
+      400,
+    );
     expect((await get("/v1/branch-failures?repository=teamco/app&branch=main")).status).toBe(200);
-    expect((await get("/v1/test-hints?repository=teamco/secret")).body).toEqual({ failing: [], flaky: [] });
-    const id = (repository: string) => testEnv.DB.prepare("SELECT id FROM ci_reports WHERE repository = ?").bind(repository).first<{ id: number }>();
+    expect((await get("/v1/test-hints?repository=teamco/secret")).body).toEqual({
+      failing: [],
+      flaky: [],
+    });
+    const id = (repository: string) =>
+      testEnv.DB.prepare("SELECT id FROM ci_reports WHERE repository = ?")
+        .bind(repository)
+        .first<{ id: number }>();
     expect((await get(`/v1/ci-reports/${(await id("teamco/app"))!.id}`)).status).toBe(200);
     expect((await get(`/v1/ci-reports/${(await id("teamco/secret"))!.id}`)).status).toBe(404);
   });
@@ -97,7 +146,13 @@ describe("repository tokens", () => {
     await seedScoped("wbt_dev4", "d4");
     await grant("d4", "*", { source: "invite", expiresAt: now() + 86_400_000 });
     const { body } = await exchange(app, { kind: "apiToken", token: "wbt_dev4" });
-    const r = await app.fetch(new Request("http://cache/v1/repositories", { headers: { authorization: `Bearer ${body.token}` } }));
-    expect(((await r.json()) as Array<{ repository: string }>).map((x) => x.repository).sort()).toEqual(["teamco/app", "teamco/secret"]);
+    const r = await app.fetch(
+      new Request("http://cache/v1/repositories", {
+        headers: { authorization: `Bearer ${body.token}` },
+      }),
+    );
+    expect(
+      ((await r.json()) as Array<{ repository: string }>).map((x) => x.repository).sort(),
+    ).toEqual(["teamco/app", "teamco/secret"]);
   });
 });

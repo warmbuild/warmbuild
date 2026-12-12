@@ -1,7 +1,7 @@
 {
   "name": "@warmbuild/auth",
-  "description": "Account credentials and login",
   "private": true,
+  "description": "Account credentials and login",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

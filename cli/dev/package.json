@@ -1,7 +1,7 @@
 {
   "name": "@warmbuild/dev",
-  "description": "Local developer mode: start, stop, doctor, status",
   "private": true,
+  "description": "Local developer mode: start, stop, doctor, status",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

@@ -35,11 +35,25 @@ const publish = (binary: string, checksumOf = binary) => {
 };
 
 // Asynchronous: the download server runs in this process.
-const run = (home: string, args: Array<string> = [], env: Record<string, string> = {}, cwd = home) =>
+const run = (
+  home: string,
+  args: Array<string> = [],
+  env: Record<string, string> = {},
+  cwd = home,
+) =>
   new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
     const child = spawn("sh", [script, ...args], {
       cwd,
-      env: { PATH: process.env.PATH ?? "", HOME: home, SHELL: "/bin/zsh", WARMBUILD_HOME: join(home, ".warmbuild"), WARMBUILD_DOWNLOAD_URL: base, WARMBUILD_ANY_OS: "1", WARMBUILD_INTERACTIVE: "0", ...env },
+      env: {
+        PATH: process.env.PATH ?? "",
+        HOME: home,
+        SHELL: "/bin/zsh",
+        WARMBUILD_HOME: join(home, ".warmbuild"),
+        WARMBUILD_DOWNLOAD_URL: base,
+        WARMBUILD_ANY_OS: "1",
+        WARMBUILD_INTERACTIVE: "0",
+        ...env,
+      },
     });
     let stdout = "";
     let stderr = "";
@@ -50,8 +64,28 @@ const run = (home: string, args: Array<string> = [], env: Record<string, string>
 
 const pathWithout = (name: string) => {
   const tools = mkdtempSync(join(tmpdir(), "wb-tools-"));
-  const wanted = ["sh", "uname", "curl", "awk", "shasum", "sha256sum", "gzip", "mktemp", "rm",
-    "mkdir", "chmod", "cp", "mv", "ln", "grep", "basename", "git", "cat", "dirname", "sysctl"];
+  const wanted = [
+    "sh",
+    "uname",
+    "curl",
+    "awk",
+    "shasum",
+    "sha256sum",
+    "gzip",
+    "mktemp",
+    "rm",
+    "mkdir",
+    "chmod",
+    "cp",
+    "mv",
+    "ln",
+    "grep",
+    "basename",
+    "git",
+    "cat",
+    "dirname",
+    "sysctl",
+  ];
   const dirs = (process.env.PATH ?? "").split(delimiter);
   for (const tool of wanted.filter((wantedTool) => wantedTool !== name)) {
     const found = dirs.map((dir) => join(dir, tool)).find(existsSync);
@@ -112,11 +146,19 @@ describe("install.sh", () => {
   it("installs the latest release while the pinned one is not published yet", async () => {
     const home = mkdtempSync(join(tmpdir(), "wb-install-"));
     publish(program("echo latest"));
-    const r = await run(home, [], { WARMBUILD_DOWNLOAD_URL: `${base}/unpublished`, WARMBUILD_LATEST_URL: base });
+    const r = await run(home, [], {
+      WARMBUILD_DOWNLOAD_URL: `${base}/unpublished`,
+      WARMBUILD_LATEST_URL: base,
+    });
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain("is not published yet; installing the latest release");
-    expect(execFileSync(join(home, ".warmbuild/bin/warmbuild"), { encoding: "utf8" })).toBe("latest\n");
-    const none = await run(mkdtempSync(join(tmpdir(), "wb-install-")), [], { WARMBUILD_DOWNLOAD_URL: `${base}/unpublished`, WARMBUILD_LATEST_URL: `${base}/also-missing` });
+    expect(execFileSync(join(home, ".warmbuild/bin/warmbuild"), { encoding: "utf8" })).toBe(
+      "latest\n",
+    );
+    const none = await run(mkdtempSync(join(tmpdir(), "wb-install-")), [], {
+      WARMBUILD_DOWNLOAD_URL: `${base}/unpublished`,
+      WARMBUILD_LATEST_URL: `${base}/also-missing`,
+    });
     expect(none.status).toBe(1);
   });
 
@@ -145,7 +187,10 @@ describe("install.sh", () => {
     if [ "$*" = "login" ]; then : > "$WARMBUILD_HOME/signed-in"; fi
     if [ "$*" = "start" ]; then echo "{}" > "$WARMBUILD_HOME/repos.json"; fi
     exit 0`);
-  const calls = (home: string) => (existsSync(join(home, ".warmbuild/calls")) ? readFileSync(join(home, ".warmbuild/calls"), "utf8").trim().split("\n") : []);
+  const calls = (home: string) =>
+    existsSync(join(home, ".warmbuild/calls"))
+      ? readFileSync(join(home, ".warmbuild/calls"), "utf8").trim().split("\n")
+      : [];
 
   it("without a terminal: prints the PATH and login steps, starts only in a repository or on an update", async () => {
     const home = mkdtempSync(join(tmpdir(), "wb-install-"));
@@ -191,8 +236,12 @@ describe("install.sh", () => {
     writeFileSync(tty, "\n");
     const first = await run(home, [], { WARMBUILD_INTERACTIVE: "1", WARMBUILD_TTY: tty }, repo);
     expect(first.status, first.stderr).toBe(0);
-    expect(first.stdout).toContain("Add " + join(home, ".local/bin") + " to PATH in " + join(home, ".zshrc") + "? [Y/n]");
-    expect(readFileSync(join(home, ".zshrc"), "utf8")).toContain('export PATH="' + join(home, ".local/bin") + ':$PATH"');
+    expect(first.stdout).toContain(
+      "Add " + join(home, ".local/bin") + " to PATH in " + join(home, ".zshrc") + "? [Y/n]",
+    );
+    expect(readFileSync(join(home, ".zshrc"), "utf8")).toContain(
+      'export PATH="' + join(home, ".local/bin") + ':$PATH"',
+    );
     expect(first.stdout).toContain("Open a new terminal");
     expect(calls(home)).toEqual(["login --check", "login", "start"]);
     const again = await run(home, [], { WARMBUILD_INTERACTIVE: "1", WARMBUILD_TTY: tty }, repo);
@@ -202,7 +251,10 @@ describe("install.sh", () => {
 
     const declined = mkdtempSync(join(tmpdir(), "wb-install-"));
     writeFileSync(join(declined, "answers"), "n\n");
-    const no = await run(declined, [], { WARMBUILD_INTERACTIVE: "1", WARMBUILD_TTY: join(declined, "answers") });
+    const no = await run(declined, [], {
+      WARMBUILD_INTERACTIVE: "1",
+      WARMBUILD_TTY: join(declined, "answers"),
+    });
     expect(no.status).toBe(0);
     expect(existsSync(join(declined, ".zshrc"))).toBe(false);
     expect(no.stdout).toContain("add it to PATH");

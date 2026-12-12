@@ -14,14 +14,32 @@ export interface CardProps {
   readonly children?: ReactNode | undefined;
 }
 
-export function Card({ title, description, actions, footer, flush, table, id, children }: CardProps) {
+export function Card({
+  title,
+  description,
+  actions,
+  footer,
+  flush,
+  table,
+  id,
+  children,
+}: CardProps) {
   const headingId = useId();
   return (
-    <section className="card" data-flush={flush ? "" : undefined} id={id} aria-labelledby={title ? headingId : undefined}>
+    <section
+      className="card"
+      data-flush={flush ? "" : undefined}
+      id={id}
+      aria-labelledby={title ? headingId : undefined}
+    >
       {(title || actions) && (
         <header className="card-head">
           <div>
-            {title && <h2 className="card-title" id={headingId}>{title}</h2>}
+            {title && (
+              <h2 className="card-title" id={headingId}>
+                {title}
+              </h2>
+            )}
             {description && <p className="card-desc">{description}</p>}
           </div>
           {actions && <div className="card-actions">{actions}</div>}

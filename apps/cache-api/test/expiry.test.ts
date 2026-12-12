@@ -11,11 +11,16 @@ const fakeBucket = () => {
   const objects = new Map<string, { bytes: Uint8Array; uploaded: Date }>();
   let puts = 0;
   const bucket = {
-    head: async (key: string) => (objects.has(key) ? { uploaded: objects.get(key)!.uploaded } : null),
+    head: async (key: string) =>
+      objects.has(key) ? { uploaded: objects.get(key)!.uploaded } : null,
     get: async (key: string) => {
       const o = objects.get(key);
       if (!o) return null;
-      return { uploaded: o.uploaded, arrayBuffer: async () => o.bytes.slice().buffer, body: { cancel: async () => undefined } };
+      return {
+        uploaded: o.uploaded,
+        arrayBuffer: async () => o.bytes.slice().buffer,
+        body: { cancel: async () => undefined },
+      };
     },
     put: async (key: string, bytes: Uint8Array) => {
       puts++;
@@ -32,7 +37,13 @@ const run = <A, E>(buckets: Partial<Env>, f: (s: ObjectStore["Service"]) => Effe
   Effect.runPromise(
     Effect.gen(function* () {
       return yield* f(yield* ObjectStore);
-    }).pipe(Effect.provide(ObjectStore.layer.pipe(Layer.provide(Layer.succeed(WorkerEnv, { ...testEnv, ...buckets } as Env))))),
+    }).pipe(
+      Effect.provide(
+        ObjectStore.layer.pipe(
+          Layer.provide(Layer.succeed(WorkerEnv, { ...testEnv, ...buckets } as Env)),
+        ),
+      ),
+    ),
   );
 
 const enam: Scope = { tenantId: "t1", regions: ["enam"] };

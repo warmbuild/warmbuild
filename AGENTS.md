@@ -12,18 +12,18 @@
   to a short reason.
 - Never print, log or commit a secret value. To check one, print only its length or format.
 
-| Item | Fields | Used by |
-| --- | --- | --- |
-| `Cloudflare` | `ACCOUNT_ID`, `API_TOKEN` | Alchemy deploys (Warmbuild-only token), Analytics reads for quotas and stats |
-| `Session` | `SECRET` | cache and dashboard session signing |
-| `GitHub App` | `APP_ID`, `APP_SLUG`, `CLIENT_ID`, `CLIENT_SECRET`, `PRIVATE_KEY`, `WEBHOOK_SECRET` | the dev GitHub App: login, installations, default branches |
+| Item         | Fields                                                                              | Used by                                                                      |
+| ------------ | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `Cloudflare` | `ACCOUNT_ID`, `API_TOKEN`                                                           | Alchemy deploys (Warmbuild-only token), Analytics reads for quotas and stats |
+| `Session`    | `SECRET`                                                                            | cache and dashboard session signing                                          |
+| `GitHub App` | `APP_ID`, `APP_SLUG`, `CLIENT_ID`, `CLIENT_SECRET`, `PRIVATE_KEY`, `WEBHOOK_SECRET` | the dev GitHub App: login, installations, default branches                   |
 
 ## Cloudflare
 
 - Every resource is named `warmbuild-…`. Never touch a resource without that prefix, and never
   change a DNS record outside the `warmbuild.dev` zone.
 - Prod secrets live in the owner's vault **Warmbuild Release** and in the GitHub environment `prod`;
-  agents read neither. Prod deploys run in the *Deploy prod* workflow, or on the owner's Mac with
+  agents read neither. Prod deploys run in the _Deploy prod_ workflow, or on the owner's Mac with
   `pp run --env-file .env.release.pass -- pnpm exec alchemy deploy --stage prod --no-input --yes`
   (`.env.release.pass` holds only references to that vault). Agents deploy the `dev` stage only. Run `alchemy plan` first, then
   `alchemy deploy --stage dev --no-input --yes`. `prod` is deployed by the owner.

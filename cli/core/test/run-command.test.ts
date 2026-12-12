@@ -2,12 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { runEnvironment } from "../src/run-environment.ts";
-import {
-  commandOutput,
-  outputIfSucceeds,
-  runCommand,
-  runInTerminal,
-} from "../src/run-command.ts";
+import { commandOutput, outputIfSucceeds, runCommand, runInTerminal } from "../src/run-command.ts";
 
 describe("running commands", () => {
   it.live("returns the exit code and output, and stdin when given", () =>

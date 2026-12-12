@@ -3,9 +3,12 @@ import { Protocol } from "@warmbuild/api";
 const utf8 = new TextEncoder();
 
 export const sha256 = async (bytes: Uint8Array | string): Promise<Uint8Array> =>
-  new Uint8Array(await crypto.subtle.digest("SHA-256", typeof bytes === "string" ? utf8.encode(bytes) : bytes));
+  new Uint8Array(
+    await crypto.subtle.digest("SHA-256", typeof bytes === "string" ? utf8.encode(bytes) : bytes),
+  );
 
-export const sha256Hex = async (bytes: Uint8Array | string): Promise<string> => Protocol.toHex(await sha256(bytes));
+export const sha256Hex = async (bytes: Uint8Array | string): Promise<string> =>
+  Protocol.toHex(await sha256(bytes));
 
 export const base64url = (bytes: Uint8Array | string): string => {
   const b = typeof bytes === "string" ? utf8.encode(bytes) : bytes;
@@ -15,14 +18,19 @@ export const base64url = (bytes: Uint8Array | string): string => {
 };
 
 export const fromBase64url = (text: string): Uint8Array => {
-  const s = atob(text.replaceAll("-", "+").replaceAll("_", "/") + "===".slice((text.length + 3) % 4));
+  const s = atob(
+    text.replaceAll("-", "+").replaceAll("_", "/") + "===".slice((text.length + 3) % 4),
+  );
   const out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
   return out;
 };
 
 export const hmacKey = (secret: string) =>
-  crypto.subtle.importKey("raw", utf8.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+  crypto.subtle.importKey("raw", utf8.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [
+    "sign",
+    "verify",
+  ]);
 
 export const randomToken = (prefix: string, bytes = 32): string => {
   const b = new Uint8Array(bytes);
@@ -46,7 +54,12 @@ export const verifyJson = async (secret: string, token: string): Promise<unknown
   } catch {
     return undefined;
   }
-  const ok = await crypto.subtle.verify("HMAC", await hmacKey(secret), signature, utf8.encode(payload));
+  const ok = await crypto.subtle.verify(
+    "HMAC",
+    await hmacKey(secret),
+    signature,
+    utf8.encode(payload),
+  );
   if (!ok) return undefined;
   try {
     return JSON.parse(new TextDecoder().decode(fromBase64url(payload)));

@@ -69,10 +69,31 @@ const red = report([
 const onMain: BranchFailures = {
   branch: "main",
   failures: [
-    { id: "AppTests/LayoutTests/testGrid", runId: "880", runAttempt: 1, sha: "a", at: 1, passedOnRetry: false },
-    { id: "AppTests/PriceTests/testRound", runId: "870", runAttempt: 2, sha: "b", at: 0, passedOnRetry: true },
+    {
+      id: "AppTests/LayoutTests/testGrid",
+      runId: "880",
+      runAttempt: 1,
+      sha: "a",
+      at: 1,
+      passedOnRetry: false,
+    },
+    {
+      id: "AppTests/PriceTests/testRound",
+      runId: "870",
+      runAttempt: 2,
+      sha: "b",
+      at: 0,
+      passedOnRetry: true,
+    },
     // This job itself, should the report have been stored already.
-    { id: "AppTests/CartTests/testAdd", runId: "900", runAttempt: 1, sha: "s", at: 2, passedOnRetry: false },
+    {
+      id: "AppTests/CartTests/testAdd",
+      runId: "900",
+      runAttempt: 1,
+      sha: "s",
+      at: 2,
+      passedOnRetry: false,
+    },
   ],
 };
 
@@ -104,9 +125,16 @@ describe("failed tests in the job summary", () => {
   });
 
   it("stays out of a green job's summary, and lists a red one's after the test runs", () => {
-    expect(failedTestsMarkdown(report([testCase("A/B/c", 1, 0)]), { failures: null, repositoryUrl: null })).toEqual([]);
+    expect(
+      failedTestsMarkdown(report([testCase("A/B/c", 1, 0)]), {
+        failures: null,
+        repositoryUrl: null,
+      }),
+    ).toEqual([]);
     const text = markdown(red, [], { typecheckBaselines: null, branchFailures: onMain });
-    expect(text.indexOf("#### Failed and flaky tests")).toBeGreaterThan(text.indexOf("Test on iPhone"));
+    expect(text.indexOf("#### Failed and flaky tests")).toBeGreaterThan(
+      text.indexOf("Test on iPhone"),
+    );
     expect(text).toContain("also failed on main in run 880");
   });
 });

@@ -9,7 +9,15 @@ export function FlameMark() {
   return (
     <svg className="flame" viewBox={FLAME_VIEW_BOX} aria-hidden="true">
       {SQUARES.map(({ x, y, heats }) => (
-        <rect key={`${x}-${y}`} x={x} y={y} width={FLAME_SQUARE} height={FLAME_SQUARE} rx={FLAME_RADIUS} className={`h${heats[0]}`} />
+        <rect
+          key={`${x}-${y}`}
+          x={x}
+          y={y}
+          width={FLAME_SQUARE}
+          height={FLAME_SQUARE}
+          rx={FLAME_RADIUS}
+          className={`h${heats[0]}`}
+        />
       ))}
     </svg>
   );
@@ -25,10 +33,20 @@ export function Logo({ href = "/" }: { readonly href?: string | undefined }) {
 }
 
 /** Header (logo, `nav` after a slash, `actions` on the right) and the page column. */
-export function AppShell({ nav, actions, children }: { readonly nav?: ReactNode | undefined; readonly actions?: ReactNode | undefined; readonly children: ReactNode }) {
+export function AppShell({
+  nav,
+  actions,
+  children,
+}: {
+  readonly nav?: ReactNode | undefined;
+  readonly actions?: ReactNode | undefined;
+  readonly children: ReactNode;
+}) {
   return (
     <>
-      <a className="skip" href="#main">Skip to content</a>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
       <header className="shell-bar">
         <div className="shell-bar-in">
           <Logo />
@@ -38,12 +56,19 @@ export function AppShell({ nav, actions, children }: { readonly nav?: ReactNode 
           {actions}
         </div>
       </header>
-      <main id="main" className="shell-main">{children}</main>
+      <main id="main" className="shell-main">
+        {children}
+      </main>
     </>
   );
 }
 
-export function PageHeader({ title, badges, description, actions }: {
+export function PageHeader({
+  title,
+  badges,
+  description,
+  actions,
+}: {
   readonly title: ReactNode;
   readonly badges?: ReactNode | undefined;
   readonly description?: ReactNode | undefined;
@@ -64,4 +89,6 @@ export function PageHeader({ title, badges, description, actions }: {
 }
 
 /** Hidden below 640px wide. */
-export const HideOnMobile = ({ children }: { readonly children: ReactNode }) => <span className="hide-sm">{children}</span>;
+export const HideOnMobile = ({ children }: { readonly children: ReactNode }) => (
+  <span className="hide-sm">{children}</span>
+);

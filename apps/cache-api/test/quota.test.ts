@@ -17,15 +17,31 @@ describe("quotas", () => {
   it("the sweep flags tenants and clears the rest", async () => {
     await seedTenant("q1", "quota-one", { overQuota: "ops" });
     await seedTenant("q2", "quota-two");
-    await testEnv.DB.prepare("UPDATE tenants SET quota_egress_bytes = 10 WHERE id IN ('q1', 'q2')").run();
-    const source = UsageSource.fixed([{ tenantId: "q2", storageBytes: 1, egressBytes: 10, ops: 3 }]);
+    await testEnv.DB.prepare(
+      "UPDATE tenants SET quota_egress_bytes = 10 WHERE id IN ('q1', 'q2')",
+    ).run();
+    const source = UsageSource.fixed([
+      { tenantId: "q2", storageBytes: 1, egressBytes: 10, ops: 3 },
+    ]);
     await Effect.runPromise(
-      sweepQuotas.pipe(Effect.provide(Layer.mergeAll(source, D1Client.layer({ db: testEnv.DB }).pipe(Layer.orDie)))),
+      sweepQuotas.pipe(
+        Effect.provide(
+          Layer.mergeAll(source, D1Client.layer({ db: testEnv.DB }).pipe(Layer.orDie)),
+        ),
+      ),
     );
     const rows = await testEnv.DB.prepare(
       "SELECT id, over_quota, usage_egress_bytes, usage_ops, usage_swept_at FROM tenants WHERE id IN ('q1', 'q2') ORDER BY id",
-    ).all<{ id: string; over_quota: string | null; usage_egress_bytes: number; usage_ops: number; usage_swept_at: number }>();
-    expect(rows.results.map((r) => [r.id, r.over_quota, r.usage_egress_bytes, r.usage_ops])).toEqual([
+    ).all<{
+      id: string;
+      over_quota: string | null;
+      usage_egress_bytes: number;
+      usage_ops: number;
+      usage_swept_at: number;
+    }>();
+    expect(
+      rows.results.map((r) => [r.id, r.over_quota, r.usage_egress_bytes, r.usage_ops]),
+    ).toEqual([
       ["q1", null, 0, 0],
       ["q2", "egress", 10, 3],
     ]);

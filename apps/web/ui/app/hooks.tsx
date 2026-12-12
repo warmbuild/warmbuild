@@ -26,11 +26,21 @@ export const useLoad = <A,>(load: () => Promise<A>, deps: ReadonlyArray<unknown>
 };
 
 /** A failed load: what went wrong, and a way to try again when there is one. */
-export const Problem = ({ error, onRetry }: { readonly error: unknown; readonly onRetry?: (() => void) | undefined }) => (
+export const Problem = ({
+  error,
+  onRetry,
+}: {
+  readonly error: unknown;
+  readonly onRetry?: (() => void) | undefined;
+}) => (
   <Callout tone="error">
     <Stack direction="row" gap={3} justify="between" wrap>
       <span>{error instanceof Error ? error.message : String(error)}</span>
-      {onRetry && <Button size="sm" onClick={onRetry}>Try again</Button>}
+      {onRetry && (
+        <Button size="sm" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
     </Stack>
   </Callout>
 );

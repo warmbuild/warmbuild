@@ -1,4 +1,8 @@
-import type { AuthRequest, ConsentDescription, OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import type {
+  AuthRequest,
+  ConsentDescription,
+  OAuthHelpers,
+} from "@cloudflare/workers-oauth-provider";
 import { verifyMcpGrant } from "@warmbuild/backend/McpGrant";
 import type { Env, McpUser } from "./env.ts";
 import { MCP_PATH } from "./Server.ts";
@@ -15,7 +19,11 @@ const page = (status: number, title: string, body: string, headers = new Headers
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("cache-control", "no-store");
   // The consent page gets these from the OAuth provider; the other pages get them here.
-  if (!headers.has("content-security-policy")) headers.set("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+  if (!headers.has("content-security-policy"))
+    headers.set(
+      "content-security-policy",
+      "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    );
   headers.set("x-frame-options", "DENY");
   headers.set("x-content-type-options", "nosniff");
   headers.set("referrer-policy", "no-referrer");
@@ -36,7 +44,9 @@ const consentPage = (d: ConsentDescription, handle: string, headers: Headers) =>
     `Allow ${d.clientName} to read Warmbuild?`,
     `<p><strong>${esc(d.clientName)}</strong> asks to read your Warmbuild CI reports: repositories, job reports, cache hits and misses, findings and tests. It cannot change anything.</p>` +
       `<p>${d.clientDomain ? `Published by <strong>${esc(d.clientDomain)}</strong>.` : "This app registered itself; its name is not verified."} Access goes to <strong>${esc(d.redirectHost)}</strong>.</p>` +
-      (d.redirectIsLoopback ? `<p class="warn">This sends access to an app on your computer. Continue only if you just started connecting from it.</p>` : "") +
+      (d.redirectIsLoopback
+        ? `<p class="warn">This sends access to an app on your computer. Continue only if you just started connecting from it.</p>`
+        : "") +
       `<p>Next you sign in with GitHub on the Warmbuild dashboard, if you are not signed in already.</p>` +
       `<form method="post"><input type="hidden" name="handle" value="${esc(handle)}">` +
       `<button name="decision" value="approve">Allow</button><button name="decision" value="deny">Deny</button></form>`,
@@ -44,7 +54,11 @@ const consentPage = (d: ConsentDescription, handle: string, headers: Headers) =>
   );
 
 const failed = (error: unknown) =>
-  page(400, "This sign-in link does not work", `<p>${esc(error instanceof Error ? error.message : String(error))}</p><p>Start again from your MCP client.</p>`);
+  page(
+    400,
+    "This sign-in link does not work",
+    `<p>${esc(error instanceof Error ? error.message : String(error))}</p><p>Start again from your MCP client.</p>`,
+  );
 
 const redirect = (location: string, headers = new Headers()) => {
   headers.set("location", location);
@@ -77,7 +91,9 @@ export const authorize = async (request: Request, env: Env): Promise<Response> =
         return new Response(null, { status: 302, headers: denied.headers });
       }
       const approved = await oauth.approveConsent(request, handle, { scope: ["read"] });
-      const { state, headers } = await oauth.beginUpstream(approved.request, { headers: approved.headers });
+      const { state, headers } = await oauth.beginUpstream(approved.request, {
+        headers: approved.headers,
+      });
       return redirect(`${env.WEB_URL}/auth/mcp?state=${encodeURIComponent(state)}`, headers);
     } catch (e) {
       return failed(e);
@@ -91,9 +107,18 @@ export const authorize = async (request: Request, env: Env): Promise<Response> =
     } catch (e) {
       return failed(e);
     }
-    const grant = await verifyMcpGrant(env.SESSION_SECRET, url.searchParams.get("grant") ?? "", url.searchParams.get("state") ?? "");
+    const grant = await verifyMcpGrant(
+      env.SESSION_SECRET,
+      url.searchParams.get("grant") ?? "",
+      url.searchParams.get("state") ?? "",
+    );
     if (!grant) {
-      return page(400, "Sign-in expired", "<p>The GitHub sign-in did not come back in time. Start again from your MCP client.</p>", resumed.headers);
+      return page(
+        400,
+        "Sign-in expired",
+        "<p>The GitHub sign-in did not come back in time. Start again from your MCP client.</p>",
+        resumed.headers,
+      );
     }
     const user: McpUser = { userId: grant.userId, login: grant.login, isAdmin: grant.isAdmin };
     const { redirectTo } = await oauth.completeAuthorization({

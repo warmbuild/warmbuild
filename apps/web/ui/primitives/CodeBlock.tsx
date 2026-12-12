@@ -19,11 +19,31 @@ const highlight = (line: string): ReactNode => {
   const body = comment >= 0 ? line.slice(0, comment) : line;
   const tail = comment >= 0 ? <span className="c">{line.slice(comment)}</span> : null;
   const m = body.match(/^(\s*-?\s*)([\w.-]+)(:)(.*)$/);
-  if (!m) return <>{body}{tail}</>;
-  return <>{m[1]}<span className="k">{m[2]}</span>{m[3]}{m[4]}{tail}</>;
+  if (!m)
+    return (
+      <>
+        {body}
+        {tail}
+      </>
+    );
+  return (
+    <>
+      {m[1]}
+      <span className="k">{m[2]}</span>
+      {m[3]}
+      {m[4]}
+      {tail}
+    </>
+  );
 };
 
-export function CodeBlock({ code, name, added = [], secret, copyLabel = "Copy code" }: CodeBlockProps) {
+export function CodeBlock({
+  code,
+  name,
+  added = [],
+  secret,
+  copyLabel = "Copy code",
+}: CodeBlockProps) {
   return (
     <figure className="code" data-secret={secret ? "" : undefined} style={{ margin: 0 }}>
       <div className="code-bar">
@@ -33,7 +53,9 @@ export function CodeBlock({ code, name, added = [], secret, copyLabel = "Copy co
       <pre tabIndex={0} aria-label={name ?? "Code"}>
         <code>
           {code.split("\n").map((line, i) => (
-            <span key={i} className="ln" data-add={added.includes(i + 1) ? "" : undefined}>{secret ? line : highlight(line) || " "}</span>
+            <span key={i} className="ln" data-add={added.includes(i + 1) ? "" : undefined}>
+              {secret ? line : highlight(line) || " "}
+            </span>
           ))}
         </code>
       </pre>

@@ -10,8 +10,12 @@ import { missingTargets, refMatches, reportView, targetHistory } from "@warmbuil
 
 export const sec = (ms: number) => Math.round(ms / 100) / 10;
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 16) + "Z";
-const rate = (hits: number, misses: number) => (hits + misses === 0 ? null : Math.round((100 * hits) / (hits + misses)) / 100);
-const capped = <A>(xs: ReadonlyArray<A>, n: number) => ({ items: xs.slice(0, n), more: Math.max(0, xs.length - n) });
+const rate = (hits: number, misses: number) =>
+  hits + misses === 0 ? null : Math.round((100 * hits) / (hits + misses)) / 100;
+const capped = <A>(xs: ReadonlyArray<A>, n: number) => ({
+  items: xs.slice(0, n),
+  more: Math.max(0, xs.length - n),
+});
 
 // Nonzero parts, largest first, in seconds.
 const splitSec = (split: Readonly<Record<string, number>>) =>
@@ -71,9 +75,19 @@ export const ciReportView = (stored: StoredCiReport, rows: ReadonlyArray<StoredC
     wallSec: sec(r.finishedAt - r.startedAt),
     // The job's wall time split by kind of work; "outside" is checkout, dependencies and other steps.
     timeSec: splitSec(timeSplit(r)),
-    cache: xcodeHits + xcodeMisses > 0 ? { hits: xcodeHits, misses: xcodeMisses, hitRate: rate(xcodeHits, xcodeMisses) } : null,
-    targets: v.targets.map((t) => ({ name: t.name, compileSec: sec(t.compileMs), hits: t.cacheHits, misses: t.cacheMisses })),
-    slowTasks: v.slowTasks.slice(0, 5).map((t) => ({ rule: t.rule, item: t.item, target: t.target, sec: sec(t.ms) })),
+    cache:
+      xcodeHits + xcodeMisses > 0
+        ? { hits: xcodeHits, misses: xcodeMisses, hitRate: rate(xcodeHits, xcodeMisses) }
+        : null,
+    targets: v.targets.map((t) => ({
+      name: t.name,
+      compileSec: sec(t.compileMs),
+      hits: t.cacheHits,
+      misses: t.cacheMisses,
+    })),
+    slowTasks: v.slowTasks
+      .slice(0, 5)
+      .map((t) => ({ rule: t.rule, item: t.item, target: t.target, sec: sec(t.ms) })),
     tests:
       r.tests.length === 0
         ? null
@@ -86,12 +100,21 @@ export const ciReportView = (stored: StoredCiReport, rows: ReadonlyArray<StoredC
             flakyTests: capped(flaky, 10),
             slowest: v.slowTests.slice(0, 5).map((c) => ({ id: c.id, sec: sec(c.ms) })),
           },
-    selection: r.selection ? { ranAll: r.selection.all, reason: r.selection.reason, selected: r.selection.selectedTests, total: r.selection.totalTests } : null,
+    selection: r.selection
+      ? {
+          ranAll: r.selection.all,
+          reason: r.selection.reason,
+          selected: r.selection.selectedTests,
+          total: r.selection.totalTests,
+        }
+      : null,
     testCache: testCache
       ? {
           reused: testCache.filter((t) => t.status === "reused").length,
           ran: testCache.filter((t) => t.status !== "reused").length,
-          savedSec: sec(testCache.filter((t) => t.status === "reused").reduce((a, t) => a + t.durationMs, 0)),
+          savedSec: sec(
+            testCache.filter((t) => t.status === "reused").reduce((a, t) => a + t.durationMs, 0),
+          ),
         }
       : null,
     findings: findingsView(insightsOf(stored.repository, rows).findings, 3),
@@ -102,20 +125,40 @@ export const ciReportView = (stored: StoredCiReport, rows: ReadonlyArray<StoredC
 // Why a target missed the cache: its hits and misses over recent jobs, and which recorded
 // circumstances changed since the last job without misses. Without a target: the newest job's
 // targets with the most misses, and the history of the first.
-export const cacheMissView = (rows: ReadonlyArray<StoredCiReport>, target: string | undefined, jobs: number) => {
+export const cacheMissView = (
+  rows: ReadonlyArray<StoredCiReport>,
+  target: string | undefined,
+  jobs: number,
+) => {
   const recent = rows.slice(0, jobs);
   const newest = recent[0];
   let candidates: Array<{ name: string; hits: number; misses: number; compileSec: number }> = [];
   if (target === undefined && newest) {
-    candidates = missingTargets(newest, 5).map((t) => ({ name: t.name, hits: t.cacheHits, misses: t.cacheMisses, compileSec: sec(t.compileMs) }));
+    candidates = missingTargets(newest, 5).map((t) => ({
+      name: t.name,
+      hits: t.cacheHits,
+      misses: t.cacheMisses,
+      compileSec: sec(t.compileMs),
+    }));
   }
   const name = target ?? candidates[0]?.name;
   if (name === undefined) {
-    return { target: null, candidates, jobs: [], lastJobWithoutMisses: null, changed: [], verdict: newest ? "The newest job had no cache misses." : "No CI reports yet." };
+    return {
+      target: null,
+      candidates,
+      jobs: [],
+      lastJobWithoutMisses: null,
+      changed: [],
+      verdict: newest ? "The newest job had no cache misses." : "No CI reports yet.",
+    };
   }
   const h = targetHistory(name, recent);
   const latest = h.jobs[0];
-  const changed = h.changed.map((c) => ({ field: c.field, from: c.field === "sha" ? c.from.slice(0, 12) : c.from, to: c.field === "sha" ? c.to.slice(0, 12) : c.to }));
+  const changed = h.changed.map((c) => ({
+    field: c.field,
+    from: c.field === "sha" ? c.from.slice(0, 12) : c.from,
+    to: c.field === "sha" ? c.to.slice(0, 12) : c.to,
+  }));
   const fields = new Set(changed.map((c) => c.field));
   const verdict = !latest
     ? `No recent job reports the target ${name}; target names are as in latest_ci_report.`
@@ -133,7 +176,15 @@ export const cacheMissView = (rows: ReadonlyArray<StoredCiReport>, target: strin
   return {
     target: name,
     candidates,
-    jobs: h.jobs.slice(0, 10).map((j) => ({ jobId: j.id, at: iso(j.createdAt), ref: j.ref, sha: j.sha.slice(0, 12), xcode: j.xcode, hits: j.hits, misses: j.misses })),
+    jobs: h.jobs.slice(0, 10).map((j) => ({
+      jobId: j.id,
+      at: iso(j.createdAt),
+      ref: j.ref,
+      sha: j.sha.slice(0, 12),
+      xcode: j.xcode,
+      hits: j.hits,
+      misses: j.misses,
+    })),
     lastJobWithoutMisses: h.lastFullHit,
     changed,
     verdict: `${verdict} Cache keys are hashes, so this compares each job's recorded Xcode, runner, ref, event and commit, not the keys' inputs.`,
@@ -172,7 +223,9 @@ export const selectionView = (rows: ReadonlyArray<StoredCiReport>, pr: number) =
     targets: capped(s.targets, 20),
     selected: capped(s.ids, 40),
     // Tests that failed on the default branch after this pull request merged, which its selection skipped.
-    missedFailures: misses.slice(0, 10).map((m) => ({ test: m.test, sha: m.sha.slice(0, 12), runId: m.runId })),
+    missedFailures: misses
+      .slice(0, 10)
+      .map((m) => ({ test: m.test, sha: m.sha.slice(0, 12), runId: m.runId })),
   };
 };
 
@@ -199,7 +252,14 @@ export const insightsView = (repository: string, rows: ReadonlyArray<StoredCiRep
           missedFailures: i.selection.misses.length,
         }
       : null,
-    testCache: i.testCache ? { jobs: i.testCache.jobs, nothingRan: i.testCache.nothingRan, reusedTargets: i.testCache.reusedTargets, savedSecPerJob: sec(i.testCache.savedMsPerJob) } : null,
+    testCache: i.testCache
+      ? {
+          jobs: i.testCache.jobs,
+          nothingRan: i.testCache.nothingRan,
+          reusedTargets: i.testCache.reusedTargets,
+          savedSecPerJob: sec(i.testCache.savedMsPerJob),
+        }
+      : null,
   };
 };
 

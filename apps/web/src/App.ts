@@ -11,7 +11,15 @@ import { ApiLive } from "./Http.ts";
 import { mcpSignIn } from "./McpSignIn.ts";
 import { GrowthSource } from "./Growth.ts";
 import { InviteLinks } from "./InviteLinks.ts";
-import { DASHBOARD, finishLogin, inviteVisit, logout, setup, startLogin, webhook } from "./Routes.ts";
+import {
+  DASHBOARD,
+  finishLogin,
+  inviteVisit,
+  logout,
+  setup,
+  startLogin,
+  webhook,
+} from "./Routes.ts";
 import { Store } from "./Store.ts";
 import { recheckAccess } from "./TeamAccess.ts";
 import { TeamStore } from "./TeamStore.ts";
@@ -39,9 +47,11 @@ const edgeCache = () => (typeof caches === "undefined" ? undefined : caches.defa
 // The landing page and the docs (alchemy.run.ts sends them through the Worker first) and the
 // install script. Only HTML page loads count as views, not the assets they pull in.
 const countView = (env: Env, request: Request, pathname: string) => {
-  if (pathname === "/install.sh") return recordEvent(env.EVENTS, { ...visitOf(request), name: "install_script" });
+  if (pathname === "/install.sh")
+    return recordEvent(env.EVENTS, { ...visitOf(request), name: "install_script" });
   const page = pathname === "/" || pathname === "/docs" || pathname.startsWith("/docs/");
-  if (page && (request.headers.get("accept") ?? "").includes("text/html")) recordEvent(env.EVENTS, { ...visitOf(request), name: "page_view" });
+  if (page && (request.headers.get("accept") ?? "").includes("text/html"))
+    recordEvent(env.EVENTS, { ...visitOf(request), name: "page_view" });
 };
 
 // POST /api/e: a page's own events (BEACON_EVENTS, e.g. the install command copied), sent with
@@ -55,7 +65,8 @@ const beacon = async (env: Env, request: Request) => {
   } catch {
     name = undefined;
   }
-  if (typeof name !== "string" || !BEACON_EVENTS.has(name)) return new Response("unknown event", { status: 400 });
+  if (typeof name !== "string" || !BEACON_EVENTS.has(name))
+    return new Response("unknown event", { status: 400 });
   const visit = visitOf(request);
   let path = "";
   try {
@@ -79,9 +90,14 @@ const dataset = (env: Env) => env.USAGE_DATASET ?? `warmbuild_${env.STAGE}_usage
 
 export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
   const sql = D1Client.layer({ db: env.DB }).pipe(Layer.orDie);
-  const analytics = env.CLOUDFLARE_ACCOUNT_ID && env.ANALYTICS_API_TOKEN
-    ? { accountId: env.CLOUDFLARE_ACCOUNT_ID, token: env.ANALYTICS_API_TOKEN, dataset: dataset(env) }
-    : undefined;
+  const analytics =
+    env.CLOUDFLARE_ACCOUNT_ID && env.ANALYTICS_API_TOKEN
+      ? {
+          accountId: env.CLOUDFLARE_ACCOUNT_ID,
+          token: env.ANALYTICS_API_TOKEN,
+          dataset: dataset(env),
+        }
+      : undefined;
   const github =
     overrides.github ??
     (env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
@@ -89,7 +105,9 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
       : GitHub.unconfigured);
   const githubApp =
     overrides.githubApp ??
-    (env.GITHUB_APP_ID && env.GITHUB_APP_PRIVATE_KEY ? GitHubApp.live({ appId: env.GITHUB_APP_ID, privateKey: env.GITHUB_APP_PRIVATE_KEY }) : GitHubApp.unconfigured);
+    (env.GITHUB_APP_ID && env.GITHUB_APP_PRIVATE_KEY
+      ? GitHubApp.live({ appId: env.GITHUB_APP_ID, privateKey: env.GITHUB_APP_PRIVATE_KEY })
+      : GitHubApp.unconfigured);
   const team = TeamStore.layer.pipe(Layer.provide(sql));
   const services = Layer.mergeAll(
     Store.layer.pipe(Layer.provide(sql)),
@@ -102,15 +120,23 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
     overrides.stats ?? (analytics ? UsageStats.analyticsEngine(analytics) : UsageStats.unavailable),
     overrides.growth ??
       (analytics
-        ? GrowthSource.analyticsEngine({ accountId: analytics.accountId, token: analytics.token, usage: analytics.dataset, events: env.EVENTS_DATASET ?? `warmbuild_${env.STAGE}_events` })
+        ? GrowthSource.analyticsEngine({
+            accountId: analytics.accountId,
+            token: analytics.token,
+            usage: analytics.dataset,
+            events: env.EVENTS_DATASET ?? `warmbuild_${env.STAGE}_events`,
+          })
         : GrowthSource.unavailable),
     sql,
     Layer.succeed(WebEnv, env),
   );
 
-  const api = HttpRouter.toWebHandler(ApiLive.pipe(Layer.provide(services), Layer.provide(HttpServer.layerServices)), {
-    disableLogger: true,
-  });
+  const api = HttpRouter.toWebHandler(
+    ApiLive.pipe(Layer.provide(services), Layer.provide(HttpServer.layerServices)),
+    {
+      disableLogger: true,
+    },
+  );
   const repositoryUsage = Effect.runSync(
     Effect.gen(function* () {
       return yield* RepositoryUsage;
@@ -123,38 +149,56 @@ export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
   );
   const teamRequest = (request: Request) =>
     Effect.runPromise(teamRequestRoute(request).pipe(Effect.provide(services)));
-  const run = <A, E>(effect: Effect.Effect<A, E, GitHub | Store | InviteLinks | WebEnv>) => Effect.runPromise(effect.pipe(Effect.provide(services), Effect.orDie));
+  const run = <A, E>(effect: Effect.Effect<A, E, GitHub | Store | InviteLinks | WebEnv>) =>
+    Effect.runPromise(effect.pipe(Effect.provide(services), Effect.orDie));
 
   const fetch = async (request: Request): Promise<Response> => {
     const { pathname } = new URL(request.url);
     if (pathname === "/api/e") return beacon(env, request);
     if (pathname === TEAM_REQUESTS_PATH) return teamRequest(request);
     if (pathname.startsWith("/api/")) return api.handler(request);
-    if (request.method === "GET" && (pathname === "/auth/github/login" || pathname === "/auth/github")) return startLogin(env, request);
-    if (request.method === "GET" && pathname === "/auth/github/callback") return finishLogin(env, request, run);
+    if (
+      request.method === "GET" &&
+      (pathname === "/auth/github/login" || pathname === "/auth/github")
+    )
+      return startLogin(env, request);
+    if (request.method === "GET" && pathname === "/auth/github/callback")
+      return finishLogin(env, request, run);
     if (pathname === "/auth/logout") return logout(env);
     if (request.method === "GET" && pathname === "/auth/mcp") return mcpSignIn(env, request);
     if (request.method === "GET" && pathname === "/setup") return setup(request);
-    if (request.method === "GET" && pathname.startsWith("/r/")) return inviteVisit(env, request, run);
-    if (request.method === "POST" && pathname === "/github/webhook") return webhook(env, request, run);
+    if (request.method === "GET" && pathname.startsWith("/r/"))
+      return inviteVisit(env, request, run);
+    if (request.method === "POST" && pathname === "/github/webhook")
+      return webhook(env, request, run);
     if (request.method === "GET" && pathname.startsWith("/badge/")) {
       return badgeResponse(request, repositoryUsage, edgeCache());
     }
-    if (pathname === "/app") return Response.redirect(new URL(DASHBOARD, request.url).toString(), 301);
+    if (pathname === "/app")
+      return Response.redirect(new URL(DASHBOARD, request.url).toString(), 301);
     if (request.method === "GET") countView(env, request, pathname);
     return serveAsset(env, request, pathname);
   };
 
   const usage = overrides.usage ?? (analytics ? UsageSource.analyticsEngine(analytics) : undefined);
   const prune = Effect.all([
-    CiReports.use((r) => r.prune(Date.now())).pipe(Effect.provide(CiReports.layer.pipe(Layer.provide(sql))), Effect.ignore),
-    TestResults.use((r) => r.prune(Date.now())).pipe(Effect.provide(TestResults.layer.pipe(Layer.provide(sql))), Effect.ignore),
+    CiReports.use((r) => r.prune(Date.now())).pipe(
+      Effect.provide(CiReports.layer.pipe(Layer.provide(sql))),
+      Effect.ignore,
+    ),
+    TestResults.use((r) => r.prune(Date.now())).pipe(
+      Effect.provide(TestResults.layer.pipe(Layer.provide(sql))),
+      Effect.ignore,
+    ),
   ]);
   const sweep = () =>
     Effect.runPromise(
       Effect.gen(function* () {
         yield* prune;
-        const access = yield* recheckAccess().pipe(Effect.provide(Layer.mergeAll(team, githubApp)), Effect.orElseSucceed(() => undefined));
+        const access = yield* recheckAccess().pipe(
+          Effect.provide(Layer.mergeAll(team, githubApp)),
+          Effect.orElseSucceed(() => undefined),
+        );
         if (access && access.checked > 0) console.log(`access re-check: ${JSON.stringify(access)}`);
         if (usage) return yield* sweepQuotas.pipe(Effect.provide(Layer.mergeAll(usage, sql)));
         return undefined;

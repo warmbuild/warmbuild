@@ -10,8 +10,19 @@ const runStep = (script: string, inputs: Record<string, string>) => {
   const temp = mkdtempSync(join(tmpdir(), "wb-args-"));
   const files = { GITHUB_OUTPUT: join(temp, "out"), GITHUB_ENV: join(temp, "env") };
   for (const file of Object.values(files)) writeFileSync(file, "");
-  const env = { PATH: process.env.PATH ?? "", HOME: temp, RUNNER_TEMP: temp, GITHUB_WORKSPACE: temp, ...files, ...inputs };
-  return spawnSync(process.execPath, [join(root, "action", script)], { env, encoding: "utf8", timeout: 60_000 });
+  const env = {
+    PATH: process.env.PATH ?? "",
+    HOME: temp,
+    RUNNER_TEMP: temp,
+    GITHUB_WORKSPACE: temp,
+    ...files,
+    ...inputs,
+  };
+  return spawnSync(process.execPath, [join(root, "action", script)], {
+    env,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
 };
 
 describe("the Action's arguments to the client", () => {
@@ -28,7 +39,11 @@ describe("the Action's arguments to the client", () => {
   });
 
   it("passes step-cache's name, command and extra key as values", () => {
-    const step = runStep("step-cache.mjs", { INPUT_NAME: "-lint", INPUT_RUN: "true -x", INPUT_EXTRA_KEY: "-k" });
+    const step = runStep("step-cache.mjs", {
+      INPUT_NAME: "-lint",
+      INPUT_RUN: "true -x",
+      INPUT_EXTRA_KEY: "-k",
+    });
     expect(step.stdout).not.toMatch(/Unrecognized flag|Missing value/);
     expect(step.status).toBe(0);
   });

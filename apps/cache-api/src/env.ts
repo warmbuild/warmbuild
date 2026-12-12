@@ -19,6 +19,7 @@ export interface Env {
 
 export class WorkerEnv extends Context.Service<WorkerEnv, Env>()("warmbuild/WorkerEnv") {}
 
-export class ExecutionCtx extends Context.Service<ExecutionCtx, { readonly waitUntil: (p: Promise<unknown>) => void }>()(
-  "warmbuild/ExecutionCtx",
-) {}
+export class ExecutionCtx extends Context.Service<
+  ExecutionCtx,
+  { readonly waitUntil: (p: Promise<unknown>) => void }
+>()("warmbuild/ExecutionCtx") {}

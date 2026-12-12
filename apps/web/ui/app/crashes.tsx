@@ -1,5 +1,23 @@
-import { type CrashGroup, frameText, headlineFrame, meaningfulFrames, refLabel } from "@warmbuild/api/Crashes";
-import { Badge, Callout, Card, CodeBlock, SkeletonCard, Stack, Table, Text, Tooltip, Truncate, TwoLine } from "../primitives/index.ts";
+import {
+  type CrashGroup,
+  frameText,
+  headlineFrame,
+  meaningfulFrames,
+  refLabel,
+} from "@warmbuild/api/Crashes";
+import {
+  Badge,
+  Callout,
+  Card,
+  CodeBlock,
+  SkeletonCard,
+  Stack,
+  Table,
+  Text,
+  Tooltip,
+  Truncate,
+  TwoLine,
+} from "../primitives/index.ts";
 import { call } from "./api.ts";
 import { Problem, useLoad } from "./hooks.tsx";
 import { count, dateTime, plural } from "./format.ts";
@@ -13,7 +31,17 @@ export const crashHref = (tenantId: string, repository: string, reportId: number
 const runHref = (repository: string, runId: string, attempt: number) =>
   `https://github.com/${repository}/actions/runs/${runId}${attempt > 1 ? `/attempts/${attempt}` : ""}`;
 
-export function Crashes({ groups, repository, tenantId, jobs }: { readonly groups: ReadonlyArray<CrashGroup>; readonly repository: string; readonly tenantId: string; readonly jobs: number }) {
+export function Crashes({
+  groups,
+  repository,
+  tenantId,
+  jobs,
+}: {
+  readonly groups: ReadonlyArray<CrashGroup>;
+  readonly repository: string;
+  readonly tenantId: string;
+  readonly jobs: number;
+}) {
   return (
     <Card
       title="Crashes"
@@ -35,17 +63,48 @@ export function Crashes({ groups, repository, tenantId, jobs }: { readonly group
                     block
                     content={
                       <>
-                        {g.reason && <>{g.reason}<br /></>}
-                        {meaningfulFrames(g.frames).slice(0, 6).map((f, i) => <code key={i} style={{ display: "block" }}>{frameText(f)}</code>)}
+                        {g.reason && (
+                          <>
+                            {g.reason}
+                            <br />
+                          </>
+                        )}
+                        {meaningfulFrames(g.frames)
+                          .slice(0, 6)
+                          .map((f, i) => (
+                            <code key={i} style={{ display: "block" }}>
+                              {frameText(f)}
+                            </code>
+                          ))}
                       </>
                     }
                   >
-                    <TwoLine top={<Text as="span" size="sm" weight="medium">{g.process}: {g.exception}</Text>} bottom={top ? frameText(top) : g.reason} />
+                    <TwoLine
+                      top={
+                        <Text as="span" size="sm" weight="medium">
+                          {g.process}: {g.exception}
+                        </Text>
+                      }
+                      bottom={top ? frameText(top) : g.reason}
+                    />
                   </Tooltip>
                 );
               },
             },
-            { key: "test", header: "Test", truncate: true, hideOnMobile: true, cell: (g) => (g.tests[0] ? <Truncate text={g.tests[0]} full={g.tests.join(", ")} mono /> : <Text as="span" tone="muted" size="sm">–</Text>) },
+            {
+              key: "test",
+              header: "Test",
+              truncate: true,
+              hideOnMobile: true,
+              cell: (g) =>
+                g.tests[0] ? (
+                  <Truncate text={g.tests[0]} full={g.tests.join(", ")} mono />
+                ) : (
+                  <Text as="span" tone="muted" size="sm">
+                    –
+                  </Text>
+                ),
+            },
             {
               key: "jobs",
               header: "Jobs",
@@ -64,8 +123,18 @@ export function Crashes({ groups, repository, tenantId, jobs }: { readonly group
               cell: (g) => {
                 const o = g.occurrences[0]!;
                 return (
-                  <a className="link" href={runHref(repository, o.runId, o.runAttempt)} target="_blank" rel="noreferrer">
-                    <Text as="span" size="sm" num>{dateTime(o.at)}</Text> <Text as="span" size="sm" tone="muted">{refLabel(o)}</Text>
+                  <a
+                    className="link"
+                    href={runHref(repository, o.runId, o.runAttempt)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <Text as="span" size="sm" num>
+                      {dateTime(o.at)}
+                    </Text>{" "}
+                    <Text as="span" size="sm" tone="muted">
+                      {refLabel(o)}
+                    </Text>
                   </a>
                 );
               },
@@ -74,7 +143,19 @@ export function Crashes({ groups, repository, tenantId, jobs }: { readonly group
               key: "report",
               header: <span className="sr-only">Report</span>,
               shrink: true,
-              cell: (g) => <a className="link" href={crashHref(tenantId, repository, g.occurrences[0]!.reportId, g.occurrences[0]!.index)}>Report</a>,
+              cell: (g) => (
+                <a
+                  className="link"
+                  href={crashHref(
+                    tenantId,
+                    repository,
+                    g.occurrences[0]!.reportId,
+                    g.occurrences[0]!.index,
+                  )}
+                >
+                  Report
+                </a>
+              ),
             },
           ]}
         />
@@ -90,11 +171,40 @@ const SYMBOLICATION: Record<string, string> = {
   none: "No frame in the app's own code.",
 };
 
-export function CrashPage({ tenantId, repository, reportId, index }: { readonly tenantId: string; readonly repository: string; readonly reportId: number; readonly index: number }) {
-  const crash = useLoad(() => call((c) => c.account.crash({ params: { tenantId, reportId, index } })), [tenantId, reportId, index]);
-  const back = <a className="link" href={`#/t/${encodeURIComponent(tenantId)}/ci/${repoPath(repository)}`}>← CI report of {repository}</a>;
-  if (crash.error) return <Stack gap={4}>{back}<Problem error={crash.error} onRetry={crash.reload} /></Stack>;
-  if (!crash.data) return <Stack gap={4}>{back}<SkeletonCard rows={6} label="Loading the crash report" /></Stack>;
+export function CrashPage({
+  tenantId,
+  repository,
+  reportId,
+  index,
+}: {
+  readonly tenantId: string;
+  readonly repository: string;
+  readonly reportId: number;
+  readonly index: number;
+}) {
+  const crash = useLoad(
+    () => call((c) => c.account.crash({ params: { tenantId, reportId, index } })),
+    [tenantId, reportId, index],
+  );
+  const back = (
+    <a className="link" href={`#/t/${encodeURIComponent(tenantId)}/ci/${repoPath(repository)}`}>
+      ← CI report of {repository}
+    </a>
+  );
+  if (crash.error)
+    return (
+      <Stack gap={4}>
+        {back}
+        <Problem error={crash.error} onRetry={crash.reload} />
+      </Stack>
+    );
+  if (!crash.data)
+    return (
+      <Stack gap={4}>
+        {back}
+        <SkeletonCard rows={6} label="Loading the crash report" />
+      </Stack>
+    );
   const { crash: c, job } = crash.data;
   const frames = meaningfulFrames(c.frames);
   return (
@@ -104,9 +214,21 @@ export function CrashPage({ tenantId, repository, reportId, index }: { readonly 
         title={`${c.process} crashed: ${c.exception}`}
         description={
           <>
-            {c.test ? <>In <code>{c.test}</code> · </> : null}
+            {c.test ? (
+              <>
+                In <code>{c.test}</code> ·{" "}
+              </>
+            ) : null}
             {job.workflow} / {job.job} · {refLabel(job)} ·{" "}
-            <a className="link" href={runHref(repository, job.runId, job.runAttempt)} target="_blank" rel="noreferrer">run {job.runId}</a> · {dateTime(c.at)}
+            <a
+              className="link"
+              href={runHref(repository, job.runId, job.runAttempt)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              run {job.runId}
+            </a>{" "}
+            · {dateTime(c.at)}
           </>
         }
       >
@@ -118,21 +240,64 @@ export function CrashPage({ tenantId, repository, reportId, index }: { readonly 
             rows={frames}
             rowKey={(_, i) => i}
             columns={[
-              { key: "module", header: "Module", shrink: true, cell: (f) => (f.own ? <Badge tone="accent" mono>{f.module}</Badge> : <Text as="span" size="sm" tone="muted">{f.module}</Text>) },
-              { key: "symbol", header: "Function", truncate: true, cell: (f) => <Truncate text={f.symbol} mono /> },
-              { key: "where", header: "File", shrink: true, cell: (f) => (f.file ? <Text as="span" size="sm" mono>{f.file}{f.line !== null ? `:${f.line}` : ""}</Text> : <Text as="span" tone="muted" size="sm">–</Text>) },
+              {
+                key: "module",
+                header: "Module",
+                shrink: true,
+                cell: (f) =>
+                  f.own ? (
+                    <Badge tone="accent" mono>
+                      {f.module}
+                    </Badge>
+                  ) : (
+                    <Text as="span" size="sm" tone="muted">
+                      {f.module}
+                    </Text>
+                  ),
+              },
+              {
+                key: "symbol",
+                header: "Function",
+                truncate: true,
+                cell: (f) => <Truncate text={f.symbol} mono />,
+              },
+              {
+                key: "where",
+                header: "File",
+                shrink: true,
+                cell: (f) =>
+                  f.file ? (
+                    <Text as="span" size="sm" mono>
+                      {f.file}
+                      {f.line !== null ? `:${f.line}` : ""}
+                    </Text>
+                  ) : (
+                    <Text as="span" tone="muted" size="sm">
+                      –
+                    </Text>
+                  ),
+              },
             ]}
           />
           <Text size="sm" tone="muted">
-            {c.thread} · {SYMBOLICATION[c.symbolication.status]} {c.symbolication.note && `(${c.symbolication.note}) `}
-            Symbolicated on the runner in {(c.symbolication.ms / 1000).toFixed(1)} s{c.symbolication.dsymutil ? ", with dsymutil" : ""}; from the {c.source === "result bundle" ? "result bundle" : "Mac's DiagnosticReports"}.
+            {c.thread} · {SYMBOLICATION[c.symbolication.status]}{" "}
+            {c.symbolication.note && `(${c.symbolication.note}) `}
+            Symbolicated on the runner in {(c.symbolication.ms / 1000).toFixed(1)} s
+            {c.symbolication.dsymutil ? ", with dsymutil" : ""}; from the{" "}
+            {c.source === "result bundle" ? "result bundle" : "Mac's DiagnosticReports"}.
           </Text>
         </Stack>
       </Card>
       {c.text ? (
-        <CodeBlock code={c.text} name={`${c.process} — full symbolicated report`} copyLabel="Copy the report" />
+        <CodeBlock
+          code={c.text}
+          name={`${c.process} — full symbolicated report`}
+          copyLabel="Copy the report"
+        />
       ) : (
-        <Callout tone="neutral">The full report did not fit the job's CI report; the frames above are its crashing thread.</Callout>
+        <Callout tone="neutral">
+          The full report did not fit the job's CI report; the frames above are its crashing thread.
+        </Callout>
       )}
     </Stack>
   );

@@ -51,9 +51,26 @@ export const runBatch = (
     const counters = Object.fromEntries(
       (
         [
-          "ops", "objectGets", "objectHits", "objectPuts", "kvGets", "kvHits", "kvPuts", "bundleGets", "bundleHits",
-          "bundlePuts", "r2Reads", "r2Writes", "edgeHits", "bytesIn", "bytesOut", "hits", "misses", "durationMs",
-          "denied", "invalid",
+          "ops",
+          "objectGets",
+          "objectHits",
+          "objectPuts",
+          "kvGets",
+          "kvHits",
+          "kvPuts",
+          "bundleGets",
+          "bundleHits",
+          "bundlePuts",
+          "r2Reads",
+          "r2Writes",
+          "edgeHits",
+          "bytesIn",
+          "bytesOut",
+          "hits",
+          "misses",
+          "durationMs",
+          "denied",
+          "invalid",
         ] as const
       ).map((c) => [c, 0]),
     ) as Record<Counter, number>;
@@ -67,7 +84,10 @@ export const runBatch = (
         counters.r2Reads += reads;
         if (Option.isNone(found)) return Protocol.result(Status.NotFound);
         if (found.value.source === "edge") counters.edgeHits++;
-        if (responseBytes > 0 && responseBytes + found.value.bytes.length > Limits.maxResponseBytes) {
+        if (
+          responseBytes > 0 &&
+          responseBytes + found.value.bytes.length > Limits.maxResponseBytes
+        ) {
           return Protocol.result(Status.Deferred);
         }
         responseBytes += found.value.bytes.length;
@@ -162,7 +182,9 @@ export const runBatch = (
           case Op.PutKv:
           case Op.PutBundle: {
             const kind = op === Op.PutKv ? "k" : "b";
-            const valid = yield* Effect.try(() => (kind === "k" ? Protocol.decodeKv(body) : Protocol.decodeBundle(body))).pipe(
+            const valid = yield* Effect.try(() =>
+              kind === "k" ? Protocol.decodeKv(body) : Protocol.decodeBundle(body),
+            ).pipe(
               Effect.as(true),
               Effect.orElseSucceed(() => false),
             );

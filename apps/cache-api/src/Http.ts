@@ -20,7 +20,12 @@ import { testStats } from "@warmbuild/api/TestStats";
 import { CiReports } from "@warmbuild/backend/CiReports";
 import { sha256Hex } from "@warmbuild/backend/crypto";
 import { TestResults } from "@warmbuild/backend/TestResults";
-import { defaultRegions, ruleAllows, TenantDirectory, type TenantRecord } from "@warmbuild/backend/Tenants";
+import {
+  defaultRegions,
+  ruleAllows,
+  TenantDirectory,
+  type TenantRecord,
+} from "@warmbuild/backend/Tenants";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
@@ -44,7 +49,12 @@ const approved = (record: Option.Option<TenantRecord>, tenantId: string) =>
   Option.isNone(record)
     ? Effect.fail(new NotApproved({ tenant: tenantId, status: "unknown" }))
     : record.value.tenant.status !== "approved"
-      ? Effect.fail(new NotApproved({ tenant: record.value.tenant.login, status: record.value.tenant.status }))
+      ? Effect.fail(
+          new NotApproved({
+            tenant: record.value.tenant.login,
+            status: record.value.tenant.status,
+          }),
+        )
       : Effect.succeed(record.value);
 
 // Jobs the read routes look back over, as on the dashboard.
@@ -60,7 +70,8 @@ const repositoryOf = (named: string | undefined) =>
     const session = yield* CurrentSession;
     const repository = session.repository || named;
     if (!repository) return yield* new BadBatch({ message: "name a repository" });
-    if (!mayRead(session, repository)) return yield* new BadBatch({ message: `this token does not read ${repository}` });
+    if (!mayRead(session, repository))
+      return yield* new BadBatch({ message: `this token does not read ${repository}` });
     return repository;
   });
 
@@ -110,9 +121,17 @@ const SessionLive = HttpApiBuilder.group(
 
     const issue = (claims: Omit<SessionClaims, "expiresAt">, tokenExpiresAt?: number | null) =>
       Effect.gen(function* () {
-        const expiresAt = Math.min(Date.now() + Limits.sessionSeconds * 1000, tokenExpiresAt ?? Number.POSITIVE_INFINITY);
+        const expiresAt = Math.min(
+          Date.now() + Limits.sessionSeconds * 1000,
+          tokenExpiresAt ?? Number.POSITIVE_INFINITY,
+        );
         const full: SessionClaims = { ...claims, expiresAt };
-        yield* usage.record({ kind: "session", ...claims, pool: claims.pool ?? "standard", counters: {} });
+        yield* usage.record({
+          kind: "session",
+          ...claims,
+          pool: claims.pool ?? "standard",
+          counters: {},
+        });
         return {
           token: yield* sessions.sign(full),
           expiresAt,
@@ -126,14 +145,21 @@ const SessionLive = HttpApiBuilder.group(
       Effect.gen(function* () {
         if (env.CACHE_DISABLED === "1") return yield* new CacheDisabled();
         if (payload.kind === "oidc") {
-          const claims = yield* oidc.verify(payload.token).pipe(
-            Effect.mapError((e) => new Unauthorized({ message: `OIDC token rejected: ${e.reason}` })),
-          );
-          const record = yield* tenants.get(claims.repository_owner_id).pipe(Effect.mapError(storeFailure));
+          const claims = yield* oidc
+            .verify(payload.token)
+            .pipe(
+              Effect.mapError(
+                (e) => new Unauthorized({ message: `OIDC token rejected: ${e.reason}` }),
+              ),
+            );
+          const record = yield* tenants
+            .get(claims.repository_owner_id)
+            .pipe(Effect.mapError(storeFailure));
           const { tenant, rules } = yield* approved(record, claims.repository_owner);
           const branch = yield* defaultBranch.get(claims.repository, tenant.installation_id);
           const canWrite =
-            WRITE_EVENTS.has(claims.event_name) && ruleAllows(rules, claims.repository, claims.ref, branch);
+            WRITE_EVENTS.has(claims.event_name) &&
+            ruleAllows(rules, claims.repository, claims.ref, branch);
           yield* activation.mark(tenant.id, "first_ci_session");
           return yield* issue({
             tenantId: tenant.id,
@@ -157,18 +183,30 @@ const SessionLive = HttpApiBuilder.group(
         ) {
           return yield* new Unauthorized({ message: "unknown, revoked or expired API token" });
         }
-        const record = yield* tenants.get(token.value.tenant_id).pipe(Effect.mapError(storeFailure));
+        const record = yield* tenants
+          .get(token.value.tenant_id)
+          .pipe(Effect.mapError(storeFailure));
         const { tenant } = yield* approved(record, token.value.tenant_id);
         // A developer's token reads while GitHub (checked daily) or an invite still grants a
         // repository and no admin revoked them; it never writes.
-        if (yield* tenants.isBlocked(tenant.id, token.value.user_id).pipe(Effect.mapError(storeFailure))) {
-          return yield* new Unauthorized({ message: `an admin of ${tenant.login} revoked your access` });
+        if (
+          yield* tenants
+            .isBlocked(tenant.id, token.value.user_id)
+            .pipe(Effect.mapError(storeFailure))
+        ) {
+          return yield* new Unauthorized({
+            message: `an admin of ${tenant.login} revoked your access`,
+          });
         }
         let repositories: ReadonlyArray<string> | undefined;
         if (token.value.scope === "repositories") {
-          const live = yield* tenants.repositoriesOf(tenant.id, token.value.user_id).pipe(Effect.mapError(storeFailure));
+          const live = yield* tenants
+            .repositoriesOf(tenant.id, token.value.user_id)
+            .pipe(Effect.mapError(storeFailure));
           if (live.length === 0) {
-            return yield* new Unauthorized({ message: `your access to ${tenant.login}'s repositories ended (GitHub access, invite or revoked); run warmbuild login` });
+            return yield* new Unauthorized({
+              message: `your access to ${tenant.login}'s repositories ended (GitHub access, invite or revoked); run warmbuild login`,
+            });
           }
           if (!live.includes("*")) repositories = live;
         }
@@ -210,7 +248,11 @@ const CacheLive = HttpApiBuilder.group(
         const fromGitHub = yield* defaultBranch.get(repository, installation);
         return fromGitHub ?? named ?? null;
       });
-    const event = (session: SessionClaims, kind: "batch" | "build", counters: Parameters<typeof usage.record>[0]["counters"]) =>
+    const event = (
+      session: SessionClaims,
+      kind: "batch" | "build",
+      counters: Parameters<typeof usage.record>[0]["counters"],
+    ) =>
       usage.record({
         kind,
         tenantId: session.tenantId,
@@ -225,23 +267,33 @@ const CacheLive = HttpApiBuilder.group(
       .handle("batch", ({ payload }) =>
         Effect.gen(function* () {
           const session = yield* CurrentSession;
-          if (payload.length > Limits.maxRequestBytes) return yield* new BadBatch({ message: "batch too large" });
+          if (payload.length > Limits.maxRequestBytes)
+            return yield* new BadBatch({ message: "batch too large" });
           const ops = yield* Effect.try({
             try: () => Protocol.decodeBatch(payload),
             catch: (e) => new BadBatch({ message: String(e instanceof Error ? e.message : e) }),
           });
-          if (ops.length > Limits.maxOpsPerBatch) return yield* new BadBatch({ message: "too many operations" });
-          const record = yield* tenants.get(session.tenantId).pipe(Effect.orElseSucceed(() => Option.none()));
+          if (ops.length > Limits.maxOpsPerBatch)
+            return yield* new BadBatch({ message: "too many operations" });
+          const record = yield* tenants
+            .get(session.tenantId)
+            .pipe(Effect.orElseSucceed(() => Option.none()));
           const storageFull = Option.isSome(record) && record.value.tenant.over_quota === "storage";
           const request = yield* HttpServerRequest.HttpServerRequest;
           const raw = request.source as Request & { cf?: { continent?: string } };
           const regions = Option.isSome(record) ? record.value.tenant.regions : defaultRegions;
-          const scope = { tenantId: session.tenantId, regions: orderRegions(regions, raw.cf?.continent) };
+          const scope = {
+            tenantId: session.tenantId,
+            regions: orderRegions(regions, raw.cf?.continent),
+          };
           const started = Date.now();
-          const outcome = yield* runBatch(session, scope, ops, { storageFull }).pipe(Effect.provideService(ObjectStore, store));
+          const outcome = yield* runBatch(session, scope, ops, { storageFull }).pipe(
+            Effect.provideService(ObjectStore, store),
+          );
           yield* event(session, "batch", { ...outcome.counters, durationMs: Date.now() - started });
           const c = outcome.counters;
-          if (c.kvPuts + c.bundlePuts > c.invalid) yield* activation.mark(session.tenantId, "first_write");
+          if (c.kvPuts + c.bundlePuts > c.invalid)
+            yield* activation.mark(session.tenantId, "first_write");
           if (c.kvHits + c.bundleHits > 0) yield* activation.mark(session.tenantId, "first_hit");
           return Protocol.encodeResults(outcome.results);
         }),
@@ -259,7 +311,11 @@ const CacheLive = HttpApiBuilder.group(
             bytesIn: payload.bytesUp,
           });
           // A pull request's build that took at least half its compile results from the cache.
-          if (session.ref.startsWith("refs/pull/") && payload.hits > 0 && payload.hits >= payload.misses) {
+          if (
+            session.ref.startsWith("refs/pull/") &&
+            payload.hits > 0 &&
+            payload.hits >= payload.misses
+          ) {
             yield* activation.mark(session.tenantId, "first_warm_pr");
           }
         }),
@@ -268,8 +324,10 @@ const CacheLive = HttpApiBuilder.group(
         Effect.gen(function* () {
           const session = yield* CurrentSession;
           // Reports belong to a repository, which only a CI session names.
-          if (!session.repository) return yield* new BadBatch({ message: "CI reports come from GitHub Actions jobs" });
-          if (JSON.stringify(payload).length > MAX_REPORT_BYTES) return yield* new BadBatch({ message: "report too large" });
+          if (!session.repository)
+            return yield* new BadBatch({ message: "CI reports come from GitHub Actions jobs" });
+          if (JSON.stringify(payload).length > MAX_REPORT_BYTES)
+            return yield* new BadBatch({ message: "report too large" });
           // The run and the event are what GitHub signed, not what the job says: a pull request's
           // job cannot pass for a push, which the selection hints and summaries read.
           const [runId, runAttempt] = session.build.split("/").slice(-2);
@@ -277,24 +335,58 @@ const CacheLive = HttpApiBuilder.group(
             ...payload,
             job: {
               ...payload.job,
-              ...(runId && /^\d+$/.test(runId) ? { runId, runAttempt: Number(runAttempt) || payload.job.runAttempt } : {}),
+              ...(runId && /^\d+$/.test(runId)
+                ? { runId, runAttempt: Number(runAttempt) || payload.job.runAttempt }
+                : {}),
               ...(session.event ? { event: session.event } : {}),
             },
           };
           yield* reports
-            .save({ tenantId: session.tenantId, repository: session.repository, ref: session.ref, build: session.build, report })
-            .pipe(Effect.mapError(() => new BadBatch({ message: "could not store the report, try again" })));
+            .save({
+              tenantId: session.tenantId,
+              repository: session.repository,
+              ref: session.ref,
+              build: session.build,
+              report,
+            })
+            .pipe(
+              Effect.mapError(
+                () => new BadBatch({ message: "could not store the report, try again" }),
+              ),
+            );
           yield* testResults
-            .record({ tenantId: session.tenantId, repository: session.repository, ref: session.ref, trusted: session.canWrite }, report)
-            .pipe(Effect.mapError(() => new BadBatch({ message: "could not record the passed test targets, try again" })));
+            .record(
+              {
+                tenantId: session.tenantId,
+                repository: session.repository,
+                ref: session.ref,
+                trusted: session.canWrite,
+              },
+              report,
+            )
+            .pipe(
+              Effect.mapError(
+                () =>
+                  new BadBatch({ message: "could not record the passed test targets, try again" }),
+              ),
+            );
         }),
       )
       .handle("testResults", ({ payload }) =>
         Effect.gen(function* () {
           const session = yield* CurrentSession;
-          if (!session.repository) return yield* new BadBatch({ message: "test results belong to GitHub Actions jobs" });
+          if (!session.repository)
+            return yield* new BadBatch({ message: "test results belong to GitHub Actions jobs" });
           const results = yield* testResults
-            .lookup({ tenantId: session.tenantId, repository: session.repository, ref: session.ref, trusted: session.canWrite }, payload.keys)
+            .lookup(
+              {
+                tenantId: session.tenantId,
+                repository: session.repository,
+                ref: session.ref,
+                trusted: session.canWrite,
+              },
+              payload.keys,
+            )
             .pipe(Effect.mapError(readFailed));
           return { results };
         }),
@@ -308,7 +400,11 @@ const CacheLive = HttpApiBuilder.group(
           if (!mayRead(session, repository)) return testHints([]);
           const rows = yield* reports
             .recent(session.tenantId, repository, 40)
-            .pipe(Effect.mapError(() => new BadBatch({ message: "could not read the reports, try again" })));
+            .pipe(
+              Effect.mapError(
+                () => new BadBatch({ message: "could not read the reports, try again" }),
+              ),
+            );
           return testHints(rows.map((r) => r.report));
         }),
       )
@@ -327,23 +423,36 @@ const CacheLive = HttpApiBuilder.group(
       .handle("repositories", () =>
         Effect.gen(function* () {
           const session = yield* CurrentSession;
-          const all = yield* reports.repositories(session.tenantId).pipe(Effect.mapError(readFailed));
-          return session.repository ? all.filter((r) => r.repository === session.repository) : all.filter((r) => mayRead(session, r.repository));
+          const all = yield* reports
+            .repositories(session.tenantId)
+            .pipe(Effect.mapError(readFailed));
+          return session.repository
+            ? all.filter((r) => r.repository === session.repository)
+            : all.filter((r) => mayRead(session, r.repository));
         }),
       )
       .handle("insights", ({ query }) =>
         Effect.gen(function* () {
           const repository = yield* repositoryOf(query.repository);
           const session = yield* CurrentSession;
-          const rows = yield* reports.recent(session.tenantId, repository, query.limit ?? INSIGHT_JOBS).pipe(Effect.mapError(readFailed));
+          const rows = yield* reports
+            .recent(session.tenantId, repository, query.limit ?? INSIGHT_JOBS)
+            .pipe(Effect.mapError(readFailed));
           return insightsOf(repository, rows);
         }),
       )
       .handle("ciReportById", ({ params }) =>
         Effect.gen(function* () {
           const session = yield* CurrentSession;
-          const row = yield* reports.get(session.tenantId, params.id).pipe(Effect.mapError(readFailed));
-          if (!row || (session.repository && row.repository !== session.repository) || !mayRead(session, row.repository)) return yield* new NotFound({ message: `no report ${params.id}` });
+          const row = yield* reports
+            .get(session.tenantId, params.id)
+            .pipe(Effect.mapError(readFailed));
+          if (
+            !row ||
+            (session.repository && row.repository !== session.repository) ||
+            !mayRead(session, row.repository)
+          )
+            return yield* new NotFound({ message: `no report ${params.id}` });
           return row;
         }),
       )
@@ -351,7 +460,9 @@ const CacheLive = HttpApiBuilder.group(
         Effect.gen(function* () {
           const repository = yield* repositoryOf(query.repository);
           const session = yield* CurrentSession;
-          const rows = yield* reports.recent(session.tenantId, repository, INSIGHT_JOBS).pipe(Effect.mapError(readFailed));
+          const rows = yield* reports
+            .recent(session.tenantId, repository, INSIGHT_JOBS)
+            .pipe(Effect.mapError(readFailed));
           return testStats(rows, query.kind, query.limit ?? 30);
         }),
       );

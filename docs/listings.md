@@ -25,15 +25,15 @@ Use the same wording everywhere, so listings agree with each other and with the 
   > on the Warmbuild dashboard; you see your accounts and repositories shared with you.
 - **Tools:**
 
-  | Tool | Description |
-  | --- | --- |
-  | `list_repositories` | Repositories with Warmbuild CI reports you can read, newest report first |
-  | `latest_ci_report` | The newest CI job of a repository, branch or pull request: time by kind of work, cache hits and misses, targets by compile time, slowest tasks, test results, top findings |
-  | `why_cache_miss` | A target's hits and misses over recent jobs, and which of Xcode, runner, ref, event and commit changed since the last job without misses |
-  | `tests` | Slow, flaky or failing tests over recent jobs |
-  | `pr_test_selection` | What test selection ran for a pull request and why |
-  | `build_insights` | The median job's time split, cache hit rate, findings with estimated savings, test selection and test-cache savings |
-  | `ci_checkup` | A public repository's macOS minutes on GitHub Actions and where they go, read from GitHub, with no Warmbuild install |
+  | Tool                | Description                                                                                                                                                                |
+  | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `list_repositories` | Repositories with Warmbuild CI reports you can read, newest report first                                                                                                   |
+  | `latest_ci_report`  | The newest CI job of a repository, branch or pull request: time by kind of work, cache hits and misses, targets by compile time, slowest tasks, test results, top findings |
+  | `why_cache_miss`    | A target's hits and misses over recent jobs, and which of Xcode, runner, ref, event and commit changed since the last job without misses                                   |
+  | `tests`             | Slow, flaky or failing tests over recent jobs                                                                                                                              |
+  | `pr_test_selection` | What test selection ran for a pull request and why                                                                                                                         |
+  | `build_insights`    | The median job's time split, cache hit rate, findings with estimated savings, test selection and test-cache savings                                                        |
+  | `ci_checkup`        | A public repository's macOS minutes on GitHub Actions and where they go, read from GitHub, with no Warmbuild install                                                       |
 
 - **Categories / tags:** developer tools, CI/CD, iOS, Xcode, build performance, GitHub Actions
 - **Homepage:** `https://warmbuild.dev/`
@@ -75,7 +75,7 @@ Pick a namespace:
 - **`io.github.warmbuild/warmbuild`** (recommended, no DNS or keys): needs an **Owner** of the
   `warmbuild` GitHub organisation. `mcp-publisher login github` (device flow) cannot publish to an
   organisation namespace today; use a token instead: a classic PAT with `read:org`, or a
-  fine-grained PAT with *Organization permissions → Members → Read-only* (no repository scopes):
+  fine-grained PAT with _Organization permissions → Members → Read-only_ (no repository scopes):
   `mcp-publisher login github --token <TOKEN>`. Or publish from a GitHub Actions workflow with OIDC.
 - **`dev.warmbuild/warmbuild`** (the domain): needs an Ed25519 key pair the owner generates and keeps
   (in the vault, not in the repository), and its public key either as a TXT record on the
@@ -153,19 +153,22 @@ listing page if the site asks for them.
 
 ## 4. Glama (glama.ai/mcp)
 
-Glama has two lists: *servers* (from GitHub repositories, claimed with a `glama.json` in the
-repository root) and *connectors* (remote servers, which appear to include the official registry's
+Glama has two lists: _servers_ (from GitHub repositories, claimed with a `glama.json` in the
+repository root) and _connectors_ (remote servers, which appear to include the official registry's
 entries).
 
 - **Connector:** after the registry publish, look for `io.github.warmbuild/warmbuild` under
-  `https://glama.ai/mcp/connectors`. If it is not there, use *Add Connector* (signed in with GitHub)
+  `https://glama.ai/mcp/connectors`. If it is not there, use _Add Connector_ (signed in with GitHub)
   with the URL and shared text. Claim it from the listing (sign in as the author), then add a test
-  profile under *Admin → Test Profile* so Glama can sign in for health checks and tool discovery.
+  profile under _Admin → Test Profile_ so Glama can sign in for health checks and tool discovery.
 - **Server (optional):** only relevant if a public repository holds the server's code. For
   `warmbuild/action`, a `glama.json` in its root would claim it:
 
   ```json
-  { "$schema": "https://glama.ai/mcp/schemas/server.json", "maintainers": ["<owner's GitHub username>"] }
+  {
+    "$schema": "https://glama.ai/mcp/schemas/server.json",
+    "maintainers": ["<owner's GitHub username>"]
+  }
   ```
 
   That repository is the GitHub Action, not the MCP server, so a connector listing is the better fit.

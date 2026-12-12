@@ -39,7 +39,10 @@ export class UsageStats extends Context.Service<
   {
     readonly forTenant: (tenantId: string, days: number) => Effect.Effect<Stats>;
     // Undefined when Analytics Engine cannot be read.
-    readonly bySubject: (tenantId: string, days: number) => Effect.Effect<ReadonlyArray<SubjectStats> | undefined>;
+    readonly bySubject: (
+      tenantId: string,
+      days: number,
+    ) => Effect.Effect<ReadonlyArray<SubjectStats> | undefined>;
   }
 >()("warmbuild/UsageStats") {
   // Build reports from the usage dataset (column layout: docs/architecture.md).
@@ -91,7 +94,10 @@ export class UsageStats extends Context.Service<
             durationMs: Number(r.durationMs),
           }));
           // A cold build is what time-saved.ts's isColdBuild says, asked in SQL above.
-          const coldTotals = { durationMs: Number(cold[0]?.ms ?? 0), misses: Number(cold[0]?.misses ?? 0) };
+          const coldTotals = {
+            durationMs: Number(cold[0]?.ms ?? 0),
+            misses: Number(cold[0]?.misses ?? 0),
+          };
           const missCostMs = msPerMiss(coldTotals);
           const hits = daysOut.reduce((s, d) => s + d.hits, 0);
           return { available: true, days: daysOut, timeSavedMs: timeSavedMs(hits, missCostMs) };
@@ -105,5 +111,8 @@ export class UsageStats extends Context.Service<
   });
 
   static readonly fixed = (stats: Stats, subjects: ReadonlyArray<SubjectStats> = []) =>
-    Layer.succeed(UsageStats, { forTenant: () => Effect.succeed(stats), bySubject: () => Effect.succeed(subjects) });
+    Layer.succeed(UsageStats, {
+      forTenant: () => Effect.succeed(stats),
+      bySubject: () => Effect.succeed(subjects),
+    });
 }

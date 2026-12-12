@@ -16,9 +16,15 @@ import { guideInputs, renderGuide } from "./ui/guides/render.ts";
 const ui = (p: string) => fileURLToPath(new URL(`./ui/${p}`, import.meta.url));
 
 // The setup instructions live in ui/content/setup.ts and are rendered into the static pages.
-const setup = (): Plugin => ({ name: "warmbuild-setup", transformIndexHtml: (html) => renderSetup(html) });
+const setup = (): Plugin => ({
+  name: "warmbuild-setup",
+  transformIndexHtml: (html) => renderSetup(html),
+});
 // The /guides/ pages: their code blocks (ui/guides/render.ts).
-const guides = (): Plugin => ({ name: "warmbuild-guides", transformIndexHtml: (html) => renderGuide(html) });
+const guides = (): Plugin => ({
+  name: "warmbuild-guides",
+  transformIndexHtml: (html) => renderGuide(html),
+});
 
 // Pricing, the FAQ and JSON-LD come from ui/content and are rendered into the landing page, and the
 // same data writes /llms.txt, /llms-full.txt and /sitemap.xml, so agents and crawlers read what people read.
@@ -30,15 +36,22 @@ const textFiles = {
 } as const;
 const landing = (): Plugin => ({
   name: "warmbuild-landing",
-  transformIndexHtml: { order: "pre", handler: (html, ctx) => (ctx.filename.endsWith("/ui/index.html") ? renderLanding(html) : html) },
+  transformIndexHtml: {
+    order: "pre",
+    handler: (html, ctx) => (ctx.filename.endsWith("/ui/index.html") ? renderLanding(html) : html),
+  },
   generateBundle() {
-    for (const [fileName, text] of Object.entries(textFiles)) this.emitFile({ type: "asset", fileName, source: text() });
+    for (const [fileName, text] of Object.entries(textFiles))
+      this.emitFile({ type: "asset", fileName, source: text() });
   },
   configureServer(server) {
     server.middlewares.use((req, res, next) => {
       const text = textFiles[req.url?.slice(1) as keyof typeof textFiles];
       if (!text) return next();
-      res.setHeader("content-type", req.url!.endsWith(".xml") ? "application/xml" : "text/plain; charset=utf-8");
+      res.setHeader(
+        "content-type",
+        req.url!.endsWith(".xml") ? "application/xml" : "text/plain; charset=utf-8",
+      );
       res.end(text());
     });
   },
@@ -58,7 +71,10 @@ const seo = (): Plugin => ({
 const outDir = fileURLToPath(new URL("./dist", import.meta.url));
 
 /** The built page at an address, as Markdown; undefined when the bundle has no such page. */
-const builtMarkdown = (bundle: Record<string, { type: string; source?: unknown }>, path: string) => {
+const builtMarkdown = (
+  bundle: Record<string, { type: string; source?: unknown }>,
+  path: string,
+) => {
   const file = bundle[`${path.slice(1)}index.html`];
   if (file?.type !== "asset" || typeof file.source !== "string") return undefined;
   return pageMarkdown(file.source, SITE);
@@ -129,10 +145,22 @@ export default defineConfig({
   build: {
     outDir,
     emptyOutDir: true,
-    rollupOptions: { input: { landing: ui("index.html"), ...docsInputs(ui), app: ui("app/index.html"), checkup: ui("checkup/index.html"), ...guideInputs(ui) } },
+    rollupOptions: {
+      input: {
+        landing: ui("index.html"),
+        ...docsInputs(ui),
+        app: ui("app/index.html"),
+        checkup: ui("checkup/index.html"),
+        ...guideInputs(ui),
+      },
+    },
   },
   server: {
     host: "0.0.0.0",
-    proxy: { "/api": "http://127.0.0.1:8788", "/auth": "http://127.0.0.1:8788", "/setup": "http://127.0.0.1:8788" },
+    proxy: {
+      "/api": "http://127.0.0.1:8788",
+      "/auth": "http://127.0.0.1:8788",
+      "/setup": "http://127.0.0.1:8788",
+    },
   },
 });

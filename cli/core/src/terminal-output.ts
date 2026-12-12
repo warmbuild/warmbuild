@@ -219,10 +219,7 @@ const animate = <A, E, R>(
     (frames) => stopFrames(output, frames),
   );
 
-export const waitingWith = <A, E, R>(
-  label: string,
-  use: (wait: Wait) => Effect.Effect<A, E, R>,
-) =>
+export const waitingWith = <A, E, R>(label: string, use: (wait: Wait) => Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const output = yield* Output;
     if (!output.animates) return yield* use(unanimated);

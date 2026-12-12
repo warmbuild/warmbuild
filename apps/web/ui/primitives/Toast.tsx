@@ -34,7 +34,15 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
           <div key={t.id} className="toast" data-tone={t.tone}>
             <span className="dot" aria-hidden="true" style={{ alignSelf: "flex-start" }} />
             <span>{t.message}</span>
-            <Button variant="ghost" size="sm" icon aria-label="Dismiss" onClick={() => dismiss(t.id)}><Icon name="x" /></Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon
+              aria-label="Dismiss"
+              onClick={() => dismiss(t.id)}
+            >
+              <Icon name="x" />
+            </Button>
           </div>
         ))}
       </div>

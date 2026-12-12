@@ -1,54 +1,190 @@
 /* The /guides/ pages: the docs layout (sidebar + prose from site.css) plus what an article needs.
    Same tokens as site.css; nothing here overrides it outside .guide and .guides. */
 
-.crumbs { display: flex; flex-wrap: wrap; gap: var(--s-2); font: 400 var(--t-xs) / 1.4 var(--mono); color: var(--text-3); }
-.crumbs a { color: var(--text-3); text-decoration: none; }
-.crumbs a:hover { color: var(--text); }
-.byline { font: 400 var(--t-xs) / 1.5 var(--mono); color: var(--text-3); }
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  font: 400 var(--t-xs) / 1.4 var(--mono);
+  color: var(--text-3);
+}
+.crumbs a {
+  color: var(--text-3);
+  text-decoration: none;
+}
+.crumbs a:hover {
+  color: var(--text);
+}
+.byline {
+  font: 400 var(--t-xs) / 1.5 var(--mono);
+  color: var(--text-3);
+}
 
 /* TL;DR: one hairline box at the top. */
-.tldr { display: grid; gap: var(--s-3); padding: var(--s-5) var(--s-6); border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
-.tldr .label { color: var(--text-2); }
-.tldr ul { gap: var(--s-2); }
-.tldr li { color: var(--text); }
+.tldr {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-5) var(--s-6);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.tldr .label {
+  color: var(--text-2);
+}
+.tldr ul {
+  gap: var(--s-2);
+}
+.tldr li {
+  color: var(--text);
+}
 
-.guide h3 { font-size: var(--t-lg); font-weight: 600; letter-spacing: -0.01em; }
-.guide ol { margin: 0; padding-left: var(--s-5); display: grid; gap: var(--s-2); }
-.guide ol li { color: var(--text-2); line-height: 1.65; max-width: 72ch; }
-.guide blockquote { margin: 0; padding: var(--s-1) 0 var(--s-1) var(--s-4); border-left: 2px solid var(--border-strong); }
-.guide blockquote p { color: var(--text); }
-.guide .card { border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; }
-.guide .tbl td { color: var(--text-2); line-height: 1.5; }
-.guide .tbl td:first-child { color: var(--text); }
-.guide figcaption, .guide .note { font-size: var(--t-sm); line-height: 1.55; color: var(--text-3); max-width: 72ch; }
-.guide .code { max-width: 100%; }
+.guide h3 {
+  font-size: var(--t-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.guide ol {
+  margin: 0;
+  padding-left: var(--s-5);
+  display: grid;
+  gap: var(--s-2);
+}
+.guide ol li {
+  color: var(--text-2);
+  line-height: 1.65;
+  max-width: 72ch;
+}
+.guide blockquote {
+  margin: 0;
+  padding: var(--s-1) 0 var(--s-1) var(--s-4);
+  border-left: 2px solid var(--border-strong);
+}
+.guide blockquote p {
+  color: var(--text);
+}
+.guide .card {
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  overflow: hidden;
+}
+.guide .tbl td {
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.guide .tbl td:first-child {
+  color: var(--text);
+}
+.guide figcaption,
+.guide .note {
+  font-size: var(--t-sm);
+  line-height: 1.55;
+  color: var(--text-3);
+  max-width: 72ch;
+}
+.guide .code {
+  max-width: 100%;
+}
 
 /* A pull-out: where the product comes in, kept visibly apart from the general advice. */
-.aside { display: grid; gap: var(--s-3); padding: var(--s-5) var(--s-6); border: 1px solid var(--border); border-left: 2px solid var(--accent); border-radius: var(--r); background: var(--surface); }
-.aside .label { color: var(--text-2); }
+.aside {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-5) var(--s-6);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.aside .label {
+  color: var(--text-2);
+}
 
-.sources ol { font-size: var(--t-sm); }
-.sources li { overflow-wrap: anywhere; }
+.sources ol {
+  font-size: var(--t-sm);
+}
+.sources li {
+  overflow-wrap: anywhere;
+}
 
-.next { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; }
-.next a { display: grid; gap: var(--s-1); padding: var(--s-4) var(--s-5); background: var(--bg); text-decoration: none; }
-.next a:hover { background: var(--hover); }
-.next b { font-weight: 500; color: var(--text); }
-.next span { color: var(--text-3); font-size: var(--t-sm); line-height: 1.5; }
+.next {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  overflow: hidden;
+}
+.next a {
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-4) var(--s-5);
+  background: var(--bg);
+  text-decoration: none;
+}
+.next a:hover {
+  background: var(--hover);
+}
+.next b {
+  font-weight: 500;
+  color: var(--text);
+}
+.next span {
+  color: var(--text-3);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+}
 
 /* The guides index: one row per guide. */
-.guides { display: grid; border-top: 1px solid var(--border); }
-.guides a { display: grid; gap: var(--s-2); padding: var(--s-6) 0; border-bottom: 1px solid var(--border); text-decoration: none; }
-.guides a:hover b { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
-.guides b { font-size: var(--t-xl); font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
-.guides span { color: var(--text-2); line-height: 1.6; max-width: 72ch; }
-.guides small { font: 400 var(--t-xs) / 1 var(--mono); color: var(--text-3); }
+.guides {
+  display: grid;
+  border-top: 1px solid var(--border);
+}
+.guides a {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-6) 0;
+  border-bottom: 1px solid var(--border);
+  text-decoration: none;
+}
+.guides a:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--border-strong);
+}
+.guides b {
+  font-size: var(--t-xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.guides span {
+  color: var(--text-2);
+  line-height: 1.6;
+  max-width: 72ch;
+}
+.guides small {
+  font: 400 var(--t-xs) / 1 var(--mono);
+  color: var(--text-3);
+}
 
 @media (max-width: 640px) {
-  .tldr, .aside { padding: var(--s-4); }
-  .next { grid-template-columns: 1fr; }
+  .tldr,
+  .aside {
+    padding: var(--s-4);
+  }
+  .next {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* The setup prompt is prose, not code: wrap it instead of scrolling sideways. */
-#prompt .code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-#prompt .code pre code { min-width: 0; }
+#prompt .code pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#prompt .code pre code {
+  min-width: 0;
+}

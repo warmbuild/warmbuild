@@ -1,7 +1,7 @@
 {
   "name": "@warmbuild/xcode",
-  "description": "Xcode tools: xcrun, xcresult, build logs, DerivedData, build settings",
   "private": true,
+  "description": "Xcode tools: xcrun, xcresult, build logs, DerivedData, build settings",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

@@ -33,7 +33,15 @@ export interface TableProps<R> {
   readonly stackOnMobile?: boolean | undefined;
 }
 
-export function Table<R>({ caption, columns, rows, rowKey, dense, note, stackOnMobile }: TableProps<R>) {
+export function Table<R>({
+  caption,
+  columns,
+  rows,
+  rowKey,
+  dense,
+  note,
+  stackOnMobile,
+}: TableProps<R>) {
   const cols = columns.filter((c) => !c.hidden);
   const attrs = (c: Column<R>) => ({
     "data-align": c.numeric || c.align === "right" ? "right" : undefined,
@@ -44,18 +52,31 @@ export function Table<R>({ caption, columns, rows, rowKey, dense, note, stackOnM
   return (
     <>
       <div className="tbl-wrap">
-        <table className="tbl" data-dense={dense ? "" : undefined} data-stack={stackOnMobile ? "" : undefined}>
+        <table
+          className="tbl"
+          data-dense={dense ? "" : undefined}
+          data-stack={stackOnMobile ? "" : undefined}
+        >
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
-              {cols.map((c) => <th key={c.key} scope="col" {...attrs(c)}>{c.header}</th>)}
+              {cols.map((c) => (
+                <th key={c.key} scope="col" {...attrs(c)}>
+                  {c.header}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={rowKey(r, i)}>
                 {cols.map((c) => (
-                  <td key={c.key} {...attrs(c)} data-truncate={c.truncate ? "" : undefined} data-label={c.numeric && typeof c.header === "string" ? c.header : undefined}>
+                  <td
+                    key={c.key}
+                    {...attrs(c)}
+                    data-truncate={c.truncate ? "" : undefined}
+                    data-label={c.numeric && typeof c.header === "string" ? c.header : undefined}
+                  >
                     {c.cell(r)}
                   </td>
                 ))}
@@ -70,7 +91,15 @@ export function Table<R>({ caption, columns, rows, rowKey, dense, note, stackOnM
 }
 
 /** One line with an ellipsis; the full text in a tooltip on hover and focus. */
-export function Truncate({ text, full, mono }: { readonly text: string; readonly full?: ReactNode | undefined; readonly mono?: boolean | undefined }) {
+export function Truncate({
+  text,
+  full,
+  mono,
+}: {
+  readonly text: string;
+  readonly full?: ReactNode | undefined;
+  readonly mono?: boolean | undefined;
+}) {
   return (
     <Tooltip content={full ?? text} focusable block>
       <span className={mono ? "tbl-trunc tbl-mono" : "tbl-trunc"}>{text}</span>

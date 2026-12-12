@@ -1,7 +1,10 @@
 {
   "name": "@warmbuild/cli",
-  "description": "The warmbuild command",
   "private": true,
+  "description": "The warmbuild command",
+  "bin": {
+    "warmbuild": "./dist/warmbuild.mjs"
+  },
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"
@@ -32,8 +35,5 @@
     "typescript": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:"
-  },
-  "bin": {
-    "warmbuild": "./dist/warmbuild.mjs"
   }
 }

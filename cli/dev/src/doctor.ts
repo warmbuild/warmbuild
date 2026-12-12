@@ -16,7 +16,6 @@ import { xcconfigCheck } from "./doctor-xcconfig-check.ts";
 import type { LaunchdPid, ServerState } from "./server-state.ts";
 import type { XcodeApp } from "./xcode-restart.ts";
 
-
 export interface Check {
   readonly id: string;
   readonly ok: boolean;

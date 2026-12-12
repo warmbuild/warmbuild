@@ -10,8 +10,13 @@ const key = (secret: string) => `web-session:${secret}`;
 export const signSession = (secret: string, claims: UserClaims) =>
   signJson(key(secret), { ...claims, exp: Date.now() + SESSION_DAYS * 86_400_000 });
 
-export const verifySession = async (secret: string, token: string): Promise<UserClaims | undefined> => {
-  const value = (await verifyJson(key(secret), token)) as (UserClaims & { exp: number }) | undefined;
+export const verifySession = async (
+  secret: string,
+  token: string,
+): Promise<UserClaims | undefined> => {
+  const value = (await verifyJson(key(secret), token)) as
+    | (UserClaims & { exp: number })
+    | undefined;
   if (!value || typeof value.exp !== "number" || value.exp < Date.now()) return undefined;
   return { userId: value.userId, login: value.login, isAdmin: value.isAdmin };
 };
@@ -22,18 +27,32 @@ export const signState = (secret: string, state: { nonce: string; next: string }
   signJson(stateKey(secret), { ...state, exp: Date.now() + 10 * 60_000 });
 
 export const verifyState = async (secret: string, token: string) => {
-  const value = (await verifyJson(stateKey(secret), token)) as { nonce: string; next: string; exp: number } | undefined;
+  const value = (await verifyJson(stateKey(secret), token)) as
+    | { nonce: string; next: string; exp: number }
+    | undefined;
   return value && value.exp >= Date.now() ? value : undefined;
 };
 
-export const cookie = (name: string, value: string, options: { maxAge: number; secure: boolean; path?: string; script?: boolean }) =>
-  [`${name}=${value}`, `Path=${options.path ?? "/"}`, `Max-Age=${options.maxAge}`, ...(options.script ? [] : ["HttpOnly"]), "SameSite=Lax", ...(options.secure ? ["Secure"] : [])].join("; ");
+export const cookie = (
+  name: string,
+  value: string,
+  options: { maxAge: number; secure: boolean; path?: string; script?: boolean },
+) =>
+  [
+    `${name}=${value}`,
+    `Path=${options.path ?? "/"}`,
+    `Max-Age=${options.maxAge}`,
+    ...(options.script ? [] : ["HttpOnly"]),
+    "SameSite=Lax",
+    ...(options.secure ? ["Secure"] : []),
+  ].join("; ");
 
 // A hint the static landing page can read to show "Dashboard" instead of "Sign in". It carries no
 // credential (always "1"); the page confirms the session with /api/me before trusting it.
 export const SIGNED_IN_HINT = "wb_signed_in";
 
-export const readCookie = (request: Request, name: string) => cookieOf(request.headers.get("cookie") ?? undefined, name);
+export const readCookie = (request: Request, name: string) =>
+  cookieOf(request.headers.get("cookie") ?? undefined, name);
 
 export const cookieOf = (header: string | undefined, name: string) => {
   for (const part of (header ?? "").split(";")) {
@@ -54,6 +73,10 @@ export const signInvite = (secret: string, invite: { code: string; visitedAt: nu
 
 export const verifyInvite = async (secret: string, token: string | undefined) => {
   if (!token) return undefined;
-  const value = (await verifyJson(inviteKey(secret), token)) as { code: string; visitedAt: number; exp: number } | undefined;
-  return value && typeof value.code === "string" && value.exp >= Date.now() ? { code: value.code, visitedAt: value.visitedAt } : undefined;
+  const value = (await verifyJson(inviteKey(secret), token)) as
+    | { code: string; visitedAt: number; exp: number }
+    | undefined;
+  return value && typeof value.code === "string" && value.exp >= Date.now()
+    ? { code: value.code, visitedAt: value.visitedAt }
+    : undefined;
 };

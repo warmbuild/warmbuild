@@ -16,7 +16,16 @@ export interface TextProps {
   readonly children?: ReactNode | undefined;
 }
 
-export function Text({ as: As = "p", size = "md", weight, tone, mono, truncate, num, ...rest }: TextProps) {
+export function Text({
+  as: As = "p",
+  size = "md",
+  weight,
+  tone,
+  mono,
+  truncate,
+  num,
+  ...rest
+}: TextProps) {
   return (
     <As
       className="text"

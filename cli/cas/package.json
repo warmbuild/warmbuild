@@ -1,7 +1,7 @@
 {
   "name": "@warmbuild/cas",
-  "description": "The compilation cache: gRPC server, local and remote tiers",
   "private": true,
+  "description": "The compilation cache: gRPC server, local and remote tiers",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

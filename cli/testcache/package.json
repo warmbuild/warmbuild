@@ -1,7 +1,7 @@
 {
   "name": "@warmbuild/testcache",
-  "description": "Test and step result caching",
   "private": true,
+  "description": "Test and step result caching",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

@@ -1,7 +1,7 @@
 {
   "name": "@warmbuild/core",
-  "description": "Shared building blocks: files, processes, environment, terminal output",
   "private": true,
+  "description": "Shared building blocks: files, processes, environment, terminal output",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

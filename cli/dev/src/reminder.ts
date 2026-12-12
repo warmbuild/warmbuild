@@ -6,7 +6,6 @@ import { pbxPlan, pbxWithStep } from "./reminder-pbxproj.ts";
 import type { ReminderPlan } from "./reminder-step.ts";
 import { yamlPlan, yamlWithStep } from "./reminder-yaml.ts";
 
-
 const isSpec = (path: string) => posix.basename(path) === "project.yml";
 
 export const reminderPlans = Effect.fn("reminderPlans")(function* (checkout: string) {
