@@ -18,7 +18,7 @@ import { exitProcess } from "@warmbuild/core/process-signals";
 import { keepXcconfigInLaunchd, launchdOutcomeLine } from "./launchd-environment.ts";
 import { supervise } from "./supervisor.ts";
 import { spawnDaemonOutsideLaunchd } from "./daemon-spawn.ts";
-import { type DaemonOptions, type DaemonState, initialState } from "./daemon-state.ts";
+import { type DaemonOptions, type DaemonState, initialState } from "./daemon-loop-state.ts";
 import { tick } from "./daemon-tick.ts";
 import { makePrivateDirectory } from "./private-directory.ts";
 

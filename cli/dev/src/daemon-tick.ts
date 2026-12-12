@@ -26,7 +26,7 @@ import { syncLinkedIncludes } from "./project-include.ts";
 import { update, updateDue } from "./update.ts";
 import { modeName } from "./cache-mode.ts";
 import { watchBuilds } from "./daemon-builds.ts";
-import type { DaemonState } from "./daemon-state.ts";
+import type { DaemonState } from "./daemon-loop-state.ts";
 import { SELFTEST_MS, selftestFor } from "./server-selftest.ts";
 
 const isMac = process.platform === "darwin";
