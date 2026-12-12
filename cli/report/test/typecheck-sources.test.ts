@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { bodyRange, changedRanges, nthDeclaration } from "@warmbuild/typecheck/plan";
+import { bodyRange, nthDeclaration } from "@warmbuild/typecheck/declaration-lines";
+import { changedRanges } from "@warmbuild/typecheck/changed-swift";
 import { targetIndex } from "@warmbuild/typecheck/targets";
 import { SCREEN_HEAD } from "./typecheck-fixtures.ts";
 

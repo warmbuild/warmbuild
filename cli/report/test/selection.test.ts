@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { testWorkflows } from "@warmbuild/selection/git";
-import { defaultOptions, select, swiftFilter, xcodebuildArgs } from "@warmbuild/selection/select";
+import { defaultOptions, select } from "@warmbuild/selection/select";
+import { swiftFilter } from "@warmbuild/selection/swift-filter";
+import { xcodebuildArgs } from "@warmbuild/selection/xcodebuild-selection";
 import { inRepo, run, trees } from "./selection-repo.ts";
 
 const runsEverything = (files: Record<string, string>, reason: RegExp) =>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { targetOf } from "@warmbuild/selection/select";
+import { targetOf } from "@warmbuild/selection/test-targets";
 import { scanSwift, stripSwift } from "@warmbuild/selection/swift-source";
 
 describe("Swift scanner", () => {

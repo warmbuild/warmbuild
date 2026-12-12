@@ -11,7 +11,6 @@ const HEADS: Record<TestKind, string> = {
   failing: "failing tests (failed every run of a job)",
 };
 
-// In how many jobs the test was slow, flaky or failing.
 const jobsText = (kind: TestKind, test: TestStat) => {
   if (kind === "slow") return `${test.jobs} job${test.jobs === 1 ? "" : "s"}`;
   if (kind === "failing") return `failed in ${test.failedJobs} of ${test.jobs} jobs`;
@@ -23,7 +22,6 @@ const lastText = (test: TestStat) => {
   return `last ${test.lastResult.toLowerCase() || "?"}${pr}`;
 };
 
-// The id, then for slow tests the time and the jobs, for the others the jobs and the last result.
 const rowOf = (kind: TestKind, test: TestStat): [string, string, string] => {
   if (kind === "slow") {
     const time = `${seconds(test.medianMs)} (max ${seconds(test.maxMs)})`;
@@ -32,7 +30,6 @@ const rowOf = (kind: TestKind, test: TestStat): [string, string, string] => {
   return [test.id, jobsText(kind, test), lastText(test)];
 };
 
-// A table of the slowest, flaky or failing tests over a repository's recent CI jobs.
 export const formatTestStats = (
   repository: string,
   kind: TestKind,

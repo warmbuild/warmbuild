@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { schemeTargets } from "@warmbuild/selection/schemes";
-import { packageTargets, swiftFilter, xcodebuildSelection } from "@warmbuild/selection/select";
+import { packageTargets, xcodebuildSelection } from "@warmbuild/selection/xcodebuild-selection";
+import { swiftFilter } from "@warmbuild/selection/swift-filter";
 
 describe("the scheme's test targets", () => {
   const spec = `name: App
