@@ -1,5 +1,3 @@
-// The README badge: its SVG, and GET /badge/<owner>/<repo>.svg for public, private and unknown
-// repositories.
 import { Effect, Layer } from "effect";
 import { describe, expect, it } from "vitest";
 import { makeApp } from "../src/app.ts";
@@ -15,8 +13,6 @@ import { BASE, testEnv } from "./helpers.ts";
 const publicBuilds: PoolUsage = { pool: "open-source", builds: 12, hits: 940, misses: 60 };
 const privateBuilds: PoolUsage = { pool: "standard", builds: 30, hits: 900, misses: 100 };
 
-// A usage source that returns every pool it has, private ones included, so the route has to
-// leave them out itself. Counts its reads, to see the Worker's cache at work.
 const fakeUsage = (byRepository: Record<string, ReadonlyArray<PoolUsage> | undefined>) => {
   const reads: Array<string> = [];
   const layer = Layer.succeed(RepositoryUsage, {

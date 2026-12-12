@@ -11,15 +11,10 @@ import { ApiLive } from "./http.ts";
 import { mcpSignIn } from "./mcp-sign-in.ts";
 import { GrowthSource } from "./growth.ts";
 import { InviteLinks } from "./invite-links.ts";
-import {
-  DASHBOARD,
-  finishLogin,
-  inviteVisit,
-  logout,
-  setup,
-  startLogin,
-  webhook,
-} from "./routes.ts";
+import { finishLogin, logout, setup, startLogin } from "./github-login.ts";
+import { webhook } from "./github-webhook.ts";
+import { inviteVisit } from "./invite-visit.ts";
+import { DASHBOARD } from "./routes.ts";
 import { Store } from "./store.ts";
 import { recheckAccess } from "./team-access.ts";
 import { TeamStore } from "./team-store.ts";
@@ -41,11 +36,8 @@ export interface AppOverrides {
   readonly repositoryUsage?: Layer.Layer<RepositoryUsage>;
 }
 
-// The Workers cache of this zone; absent outside workerd.
 const edgeCache = () => (typeof caches === "undefined" ? undefined : caches.default);
 
-// The landing page and the docs (alchemy.run.ts sends them through the Worker first) and the
-// install script. Only HTML page loads count as views, not the assets they pull in.
 const countView = (env: Env, request: Request, pathname: string) => {
   if (pathname === "/install.sh")
     return recordEvent(env.EVENTS, { ...visitOf(request), name: "install_script" });
@@ -54,8 +46,6 @@ const countView = (env: Env, request: Request, pathname: string) => {
     recordEvent(env.EVENTS, { ...visitOf(request), name: "page_view" });
 };
 
-// POST /api/e: a page's own events (BEACON_EVENTS, e.g. the install command copied), sent with
-// navigator.sendBeacon. No cookies are read; the page's URL comes from the Referer.
 const beacon = async (env: Env, request: Request) => {
   if (request.method !== "POST") return new Response(null, { status: 405 });
   const text = (await request.text()).slice(0, 1024);
@@ -78,8 +68,6 @@ const beacon = async (env: Env, request: Request) => {
   return new Response(null, { status: 204 });
 };
 
-// The static files; the landing page shows the notice for a Team plan request posted without
-// script (team-request-route.ts).
 const serveAsset = async (env: Env, request: Request, pathname: string) => {
   if (!env.ASSETS) return new Response("not found", { status: 404 });
   const response = await env.ASSETS.fetch(request);

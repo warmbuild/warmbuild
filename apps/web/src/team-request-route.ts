@@ -1,6 +1,3 @@
-// POST /api/team-requests: the Team plan request form. The page's script sends JSON and reads a
-// JSON answer; a plain form post (no script) gets a 303 back to the pricing section, where the
-// page shows a notice for ?team-request=sent or =error.
 import { recordEvent, visitOf } from "@warmbuild/backend/events";
 import { Effect, Option, Schema } from "effect";
 import {
@@ -21,13 +18,9 @@ import {
 
 export const TEAM_REQUESTS_PATH = TEAM_REQUEST_ACTION;
 
-/**
- * The longest honest body: every field at its limit, form-encoded, in 3-byte characters (9 bytes
- * each once percent-encoded) is about 22 KB. Anything bigger is not a person filling in the form.
- */
+// Every field at its limit, form-encoded in 3-byte characters, is about 22 KB.
 const MAX_BODY_BYTES = 32 * 1024;
 
-/** The honeypot field: hidden on the page, so only bots fill it in. */
 const HONEYPOT_FIELD = "website";
 
 const redirectTo = (outcome: "sent" | "error") => `/?${TEAM_REQUEST_PARAM}=${outcome}#pricing`;
@@ -42,7 +35,6 @@ class InvalidTeamRequest extends Schema.TaggedError<InvalidTeamRequest>()("Inval
 
 type SubmitError = BodyTooLarge | MalformedBody | InvalidTeamRequest | TeamRequestStoreError;
 
-/** JSON from the page's script, or a plain HTML form post; nothing else is read. */
 const formatOf = (contentType: string | null): BodyFormat | undefined => {
   const type = (contentType ?? "").split(";")[0]!.trim().toLowerCase();
   if (type === "application/json") return "json";
@@ -53,7 +45,7 @@ const formatOf = (contentType: string | null): BodyFormat | undefined => {
 const declaredTooLarge = (request: Request) =>
   Number(request.headers.get("content-length") ?? "0") > MAX_BODY_BYTES;
 
-/** Reads the body, stopping at the limit whatever Content-Length claims. */
+// Stops at the limit whatever Content-Length claims.
 const readCapped = async (body: ReadableStream<Uint8Array> | null) => {
   if (!body) return "";
   const reader = body.getReader();
@@ -109,7 +101,6 @@ const decodeEmail = Schema.decodeUnknownOption(TeamRequestEmail);
 
 const emailIsValid = (raw: unknown) => Option.isSome(decodeEmail(fieldOf(raw, "email")));
 
-/** Names the email when that is what's wrong, so the form can say so. */
 const decodeInput = (raw: unknown) =>
   Schema.decodeUnknownEffect(TeamRequestInput)(raw).pipe(
     Effect.mapError(
@@ -117,7 +108,6 @@ const decodeInput = (raw: unknown) =>
     ),
   );
 
-/** Reads, checks and stores one request; "dropped" for a honeypot hit, which stores nothing. */
 const submit = Effect.fn("submitTeamRequest")(function* (format: BodyFormat, request: Request) {
   const env = yield* WebEnv;
   const store = yield* TeamRequests;
@@ -168,7 +158,6 @@ const logFailure = (error: SubmitError) =>
     ? Effect.logError("team request not stored", error.cause)
     : Effect.void;
 
-/** The whole endpoint: method, body format, then submit and answer in the caller's format. */
 export const teamRequestRoute = (request: Request) => {
   if (request.method !== "POST") {
     return Effect.succeed(new Response(null, { status: 405, headers: { allow: "POST" } }));
@@ -187,7 +176,6 @@ export const teamRequestRoute = (request: Request) => {
   );
 };
 
-/** The landing page after a form post without script: unhides the notice for the outcome. */
 export const withTeamRequestNotice = (request: Request, response: Response) => {
   const outcome = new URL(request.url).searchParams.get(TEAM_REQUEST_PARAM);
   if (outcome !== "sent" && outcome !== "error") return response;

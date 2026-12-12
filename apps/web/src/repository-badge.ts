@@ -1,36 +1,25 @@
-// GET /badge/<owner>/<repo>.svg: the README badge of a public repository, with the share of its
-// compile tasks the cache served in the last two weeks. Only build reports from the open-source
-// pool count (the OIDC token said the repository is public), so a private repository's badge
-// reads exactly like an unknown one's.
+// Only the open-source pool counts (the OIDC token said the repository is public), so a private
+// repository's badge reads exactly like an unknown one's.
 import { Context, Effect, Layer } from "effect";
 import { type Badge, badgeSvg } from "./badge-svg.ts";
 import { type AnalyticsOptions, analyticsQuery } from "./usage-stats.ts";
 
-// Two weeks: a quiet project still has a few builds in it, and a change in its hit rate still
-// shows within days.
 export const BADGE_DAYS = 14;
-// How long GitHub's camo, CDNs and this Worker's cache keep a badge, so a popular README costs at
-// most one Analytics read an hour.
 const BADGE_MAX_AGE_SECONDS = 3600;
-// After a failed Analytics read: short, so the real number replaces the placeholder soon.
 const RETRY_MAX_AGE_SECONDS = 300;
-// From this share on, the cache serves most of a build: shields' brightgreen.
 const GOOD_SHARE = 80;
-// From this share on, the cache serves a good part of it: shields' yellowgreen.
 const FAIR_SHARE = 50;
 
 const OPEN_SOURCE_POOL = "open-source";
 const LABEL = "warmbuild";
 const NO_BUILDS: Badge = { label: LABEL, message: "no builds yet", color: "#9f9f9f" };
 
-// GitHub's rules: an owner is 1-39 letters, digits or inner hyphens; a repository name is up to
-// 100 letters, digits, dots, hyphens and underscores. Neither lets a quote into the SQL.
+// Neither GitHub's owner nor its repository name rules let a quote into the SQL.
 const BADGE_PATH = /^\/badge\/([^/]+)\/([^/]+)\.svg$/;
 const OWNER = /^[a-z0-9][a-z0-9-]{0,38}$/i;
 const REPOSITORY_NAME = /^[\w.-]{1,100}$/;
 const DOT_NAMES = new Set([".", ".."]);
 
-/** One usage pool's build reports for a repository. */
 export interface PoolUsage {
   readonly pool: string;
   readonly builds: number;
@@ -41,16 +30,12 @@ export interface PoolUsage {
 export class RepositoryUsage extends Context.Service<
   RepositoryUsage,
   {
-    // A repository's build reports in the last `days`, per pool; undefined when Analytics Engine
-    // cannot be read. `repository` is `owner/name` in lower case.
     readonly byPool: (
       repository: string,
       days: number,
     ) => Effect.Effect<ReadonlyArray<PoolUsage> | undefined>;
   }
 >()("warmbuild/RepositoryUsage") {
-  // Build rows of the usage dataset (column layout: docs/architecture.md). The query asks for the
-  // open-source pool only; `badgeFor` keeps only that pool again.
   static readonly analyticsEngine = (options: AnalyticsOptions) => {
     const dataset = options.dataset.replace(/[^a-z0-9_]/g, "");
     const query = analyticsQuery(options);
@@ -82,7 +67,6 @@ const poolUsageOf = (row: Record<string, string | number>): PoolUsage => ({
   misses: Number(row.misses),
 });
 
-/** `owner/name` in lower case from a badge path, or undefined when it cannot be a repository. */
 export const repositoryOfBadgePath = (pathname: string) => {
   const match = BADGE_PATH.exec(pathname);
   if (!match) return undefined;
@@ -97,7 +81,6 @@ const colorOf = (share: number) => {
   return "#dfb317";
 };
 
-/** The badge for a repository's pools: open-source rows only, rounded down so 100% means all. */
 export const badgeFor = (pools: ReadonlyArray<PoolUsage>): Badge => {
   const open = pools.filter((usage) => usage.pool === OPEN_SOURCE_POOL);
   const hits = open.reduce((sum, usage) => sum + usage.hits, 0);
@@ -128,10 +111,6 @@ const computeBadge = async (repository: string, usage: RepositoryUsage["Service"
   return { response: svgResponse(badgeFor(pools), BADGE_MAX_AGE_SECONDS), keep: true };
 };
 
-/**
- * Serves a badge from `cache` when it has one, else computes it and keeps it there for as long as
- * its Cache-Control says. A failed Analytics read is answered but not kept.
- */
 export const badgeResponse = async (
   request: Request,
   usage: RepositoryUsage["Service"],

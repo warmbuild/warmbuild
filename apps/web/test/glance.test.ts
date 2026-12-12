@@ -1,5 +1,3 @@
-// The glance block under each docs page's title: rendered from content/glance.ts, at most three
-// steps, and figures only from the measured list.
 import { describe, expect, it } from "vitest";
 import { speedupRange } from "../ui/content/benchmarks.ts";
 import { DOCS_PAGES } from "../ui/content/docs-pages.ts";
@@ -32,12 +30,13 @@ const PAGES: Readonly<Record<string, string>> = {
   troubleshooting,
 };
 
-/** The pages a reader sets up from or turns on a feature with: each must open with a glance. */
-const REQUIRED = DOCS_PAGES.filter((page) => page.group !== "Reference").map((page) => page.slug);
+const PAGES_OPENING_WITH_A_GLANCE = DOCS_PAGES.filter((page) => page.group !== "Reference").map(
+  (page) => page.slug,
+);
 
 describe("the glance block", () => {
   it("opens every setup and feature page", () => {
-    for (const slug of REQUIRED) {
+    for (const slug of PAGES_OPENING_WITH_A_GLANCE) {
       expect(PAGES[slug], slug).toContain(`<!--glance:${slug}-->`);
     }
   });

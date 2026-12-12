@@ -8,22 +8,13 @@ const DAY = 86_400_000;
 
 type Row = Record<string, string | number>;
 
-// What the Growth page reads from Analytics Engine: the events dataset (docs/analytics.md) and
-// the usage dataset (docs/architecture.md). Each part is undefined when it cannot be read.
 export interface GrowthRows {
-  // name, detail, n
   readonly counts?: ReadonlyArray<Row> | undefined;
-  // day, name, n
   readonly daily?: ReadonlyArray<Row> | undefined;
-  // host, n
   readonly referrers?: ReadonlyArray<Row> | undefined;
-  // source, medium, campaign, n
   readonly campaigns?: ReadonlyArray<Row> | undefined;
-  // code, n
   readonly inviteVisits?: ReadonlyArray<Row> | undefined;
-  // tenant, day: cache traffic per tenant and day, 90 days
   readonly activity?: ReadonlyArray<Row> | undefined;
-  // repos
   readonly warm?: ReadonlyArray<Row> | undefined;
 }
 
@@ -103,14 +94,11 @@ export class GrowthSource extends Context.Service<
 }
 
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-// Monday of the UTC week.
-const weekOf = (day: string) => {
+const utcMondayOf = (day: string) => {
   const d = new Date(`${day}T00:00:00Z`);
   return dayOf(d.getTime() - ((d.getUTCDay() + 6) % 7) * DAY);
 };
 
-// The Growth page: Analytics Engine for anonymous visits and activity, D1 for durable facts
-// (new users, installs, approvals, activation, invite redemptions).
 export const growth = (days: number, links: ReadonlyArray<LinkRow>) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -188,7 +176,6 @@ export const growth = (days: number, links: ReadonlyArray<LinkRow>) =>
     );
     const redeemedById = new Map(redemptions.map((r) => [r.invite_link_id, Number(r.n)]));
 
-    // Cache traffic by tenant and day, for weekly actives and retention.
     const active = new Map<string, Set<string>>();
     for (const r of rows.activity ?? []) {
       const tenant = String(r.tenant);
@@ -196,8 +183,8 @@ export const growth = (days: number, links: ReadonlyArray<LinkRow>) =>
       active.get(tenant)!.add(String(r.day));
     }
     const weeks = new Map<string, Set<string>>();
-    for (let i = 11; i >= 0; i--) weeks.set(weekOf(dayOf(now - i * 7 * DAY)), new Set());
-    for (const [tenant, ds] of active) for (const d of ds) weeks.get(weekOf(d))?.add(tenant);
+    for (let i = 11; i >= 0; i--) weeks.set(utcMondayOf(dayOf(now - i * 7 * DAY)), new Set());
+    for (const [tenant, ds] of active) for (const d of ds) weeks.get(utcMondayOf(d))?.add(tenant);
     const retained = (afterDays: number) => {
       let cohort = 0;
       let kept = 0;

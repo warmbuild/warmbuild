@@ -18,13 +18,6 @@ import {
 } from "./github.ts";
 import type { Role } from "./store.ts";
 
-// What the dashboard's "Set up CI" view reads from GitHub, as the account's App installation:
-// the account's repositories, and one repository's workflow files on its default branch. The plan
-// itself is made in the browser (`@warmbuild/api/workflow-setup`), so a workflow pasted by hand
-// gets the same plan. With the App's Contents, Workflows and Pull requests permissions an admin
-// has Warmbuild open the pull request instead: the server plans again from the files it reads
-// itself, so what it commits is the plan and nothing a browser sent.
-
 // What the App needs to commit to `.github/workflows` and open a pull request: GitHub asks for
 // the Workflows permission on top of Contents for any change to a workflow file.
 const PULL_REQUEST_PERMISSIONS = ["contents", "workflows", "pull_requests"];
@@ -47,7 +40,6 @@ const repositoryView = (repository: AppRepository) => ({
   defaultBranch: repository.defaultBranch,
 });
 
-// Every repository the installation sees that the account owns, for an admin of the account.
 export const githubRepositories = Effect.fn("githubRepositories")(function* (
   tenant: TenantRow,
   role: Role,
@@ -63,8 +55,6 @@ export const githubRepositories = Effect.fn("githubRepositories")(function* (
   return repositories.filter((repository) => repository.ownerId === tenant.id).map(repositoryView);
 });
 
-// An admin of the account reads every repository's workflows; a member only those of the
-// repositories GitHub lists them as a collaborator on.
 const mayRead = (
   installationId: string,
   repository: AppRepository,
@@ -82,7 +72,6 @@ export interface Access {
   readonly role: Role;
 }
 
-// One of the account's repositories that the user may read, with the installation that sees it.
 export const readableRepository = Effect.fn("readableRepository")(function* (
   tenant: TenantRow,
   access: Access,
@@ -138,8 +127,6 @@ export const repositoryWorkflows = Effect.fn("repositoryWorkflows")(function* (
   return workflows;
 });
 
-// ---- The setup pull request ----
-
 const jobLines = (plan: WorkflowPlan) => [
   `- \`${plan.path}\`: ${plan.jobs.map((job) => `\`${job.job}\` (${job.status})`).join(", ")}`,
 ];
@@ -157,7 +144,6 @@ const pullRequestBody = (plans: ReadonlyArray<WorkflowPlan>, defaultBranch: stri
     "read what it compiled. The job summary shows each run's time before and after.",
   ].join("\n");
 
-// Each run gets its own branch, so a second try never collides with the first.
 const branchName = (now: number) => `warmbuild/set-up-${now.toString(36)}`;
 
 const draftFile = (plan: WorkflowPlan, files: ReadonlyArray<WorkflowFile>) => {

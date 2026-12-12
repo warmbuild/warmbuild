@@ -10,8 +10,6 @@ import {
 import { UsageStats } from "../src/usage-stats.ts";
 import { accounts, api, codes, fakeGitHub, signIn, testEnv } from "./helpers.ts";
 
-// acme500's installation (alice is an admin, bob a member) sees two of its own repositories and
-// one of someone else. The App has no Contents permission, so the private one's files are closed.
 const repository = (fullName: string, ownerId: string, isPrivate: boolean): AppRepository => ({
   fullName,
   ownerId,

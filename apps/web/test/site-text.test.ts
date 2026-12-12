@@ -1,4 +1,3 @@
-// The text that agents and crawlers read: Markdown twins, head tags, robots and llms.txt.
 import { describe, expect, it } from "vitest";
 import {
   BENCHMARKS,
@@ -128,7 +127,6 @@ describe("agent files", () => {
 });
 
 describe("the benchmarks guide", () => {
-  // The bench's same-runner check (three rounds), which the list does not hold.
   const SAME_RUNNER_CHECK = ["1.7×", "1.0×"];
 
   it("draws its table from the measured list", () => {

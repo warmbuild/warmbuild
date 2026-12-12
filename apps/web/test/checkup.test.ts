@@ -1,4 +1,3 @@
-// /checkup/: the report's wording, and the site's pointers to the page.
 import { checkupChange } from "@warmbuild/api/checkup-change";
 import { ciCheckup, type GitHubJob, type GitHubRun } from "@warmbuild/api/ci-checkup";
 import { describe, expect, it } from "vitest";
@@ -74,7 +73,6 @@ describe("the checkup report", () => {
       expect(html).toContain(`${bench.speedup.median.toFixed(2)}×`);
       expect(html).toContain(`${bench.speedup.min.toFixed(2)}×–${bench.speedup.max.toFixed(2)}×`);
     }
-    // A two-round figure is on its card, never in an estimate for someone else's repository.
     for (const bench of BENCHMARKS.filter((candidate) => candidate.method === "same-runner")) {
       expect(html).not.toContain(`${bench.speedup.median.toFixed(2)}× on ${bench.project}`);
     }

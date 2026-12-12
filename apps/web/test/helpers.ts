@@ -8,6 +8,7 @@ import { UsageStats } from "../src/usage-stats.ts";
 
 export const testEnv = env as unknown as Env;
 export const BASE = "https://web.test";
+export const OTHER_APP_TOKEN_PREFIX = "ghu_other_";
 
 export interface FakeAccount {
   readonly user: GitHubUser;
@@ -15,7 +16,6 @@ export interface FakeAccount {
   readonly orgRoles?: Record<string, "admin" | "member">;
 }
 
-// GitHub as seen through user tokens: each token is one account.
 export const fakeGitHub = (
   accounts: Record<string, FakeAccount>,
   codes: Record<string, string> = {},
@@ -31,8 +31,7 @@ export const fakeGitHub = (
         : Effect.fail(new GitHubError({ message: "401" })),
     installations: (token) => Effect.succeed(accounts[token]?.installations ?? []),
     orgRole: (token, org) => Effect.succeed(accounts[token]?.orgRoles?.[org]),
-    // Tokens of another GitHub App start with `ghu_other_`.
-    ownsToken: (token) => Effect.succeed(!token.startsWith("ghu_other_")),
+    ownsToken: (token) => Effect.succeed(!token.startsWith(OTHER_APP_TOKEN_PREFIX)),
   });
 
 export const admin: FakeAccount = {
@@ -101,7 +100,6 @@ const cookieValue = (response: Response, name: string) => {
   return undefined;
 };
 
-// Signs in through the real OAuth routes and returns the session cookie.
 export const signIn = async (app: App, code: string) => {
   const start = await app.fetch(new Request(`${BASE}/auth/github/login`));
   const location = new URL(start.headers.get("location")!);

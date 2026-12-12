@@ -1,19 +1,13 @@
-// A shields-style badge: a grey label on the left, a coloured message on the right. Pure, so the
-// README badge route and its tests render the same bytes.
-
 export interface Badge {
   readonly label: string;
   readonly message: string;
-  /** The message side's fill, a CSS colour such as `#4c1`. */
   readonly color: string;
 }
 
 // Average advance of an 11px Verdana glyph; `textLength` stretches the text to the width counted
 // from it, so a wider string never spills out of its box.
 const CHAR_WIDTH = 7;
-// Space on either side of each text, as shields.io leaves it.
 const PADDING = 5;
-// Shields' badge height; README badges line up when they share it.
 const HEIGHT = 20;
 const LABEL_COLOR = "#555";
 
@@ -27,7 +21,6 @@ const ESCAPES: Readonly<Record<string, string>> = {
 
 export const escapeXml = (text: string) => text.replace(/[&<>"']/g, (char) => ESCAPES[char]!);
 
-/** The text's width in pixels, counted from its characters (code points, not UTF-16 units). */
 export const textWidth = (text: string) => Array.from(text).length * CHAR_WIDTH;
 
 const boxWidth = (text: string) => textWidth(text) + 2 * PADDING;

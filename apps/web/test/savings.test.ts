@@ -1,5 +1,3 @@
-// The landing page's savings estimate: the arithmetic the page shows, and that bad input never
-// turns into NaN.
 import { describe, expect, it } from "vitest";
 import { RATES } from "../ui/content/pricing.ts";
 import {

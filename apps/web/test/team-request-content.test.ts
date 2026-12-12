@@ -1,4 +1,3 @@
-// The Team plan's button and the request form as the built landing page renders them.
 import { describe, expect, it } from "vitest";
 import { llmsTxt, renderLanding } from "../ui/content/landing.ts";
 import { PLANS } from "../ui/content/pricing.ts";

@@ -2,7 +2,6 @@ import type { DayStats, Stats } from "@warmbuild/api";
 import { COLD_MISSES_PER_HIT, msPerMiss, timeSavedMs } from "@warmbuild/api/time-saved";
 import { Context, Effect, Layer } from "effect";
 
-// Builds reported by one API token (a developer's Mac): its usage subject is `token:<id>`.
 export interface SubjectStats {
   readonly subject: string;
   readonly builds: number;
@@ -19,8 +18,6 @@ export interface AnalyticsOptions {
 
 type AnalyticsRow = Record<string, string | number>;
 
-// Runs one statement through Analytics Engine's SQL API and returns its rows; rejects when the API
-// answers with an error status.
 export const analyticsQuery =
   (options: Omit<AnalyticsOptions, "dataset">) =>
   async (sql: string): Promise<Array<AnalyticsRow>> => {
@@ -38,14 +35,12 @@ export class UsageStats extends Context.Service<
   UsageStats,
   {
     readonly forTenant: (tenantId: string, days: number) => Effect.Effect<Stats>;
-    // Undefined when Analytics Engine cannot be read.
     readonly bySubject: (
       tenantId: string,
       days: number,
     ) => Effect.Effect<ReadonlyArray<SubjectStats> | undefined>;
   }
 >()("warmbuild/UsageStats") {
-  // Build reports from the usage dataset (column layout: docs/architecture.md).
   static readonly analyticsEngine = (options: AnalyticsOptions) => {
     const ds = options.dataset.replace(/[^a-z0-9_]/g, "");
     const whereFor = (tenantId: string, days: number) => {

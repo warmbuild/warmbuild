@@ -1,5 +1,3 @@
-// The prompt a visitor gives a coding agent: the same text everywhere, and only inputs and
-// commands that exist.
 import { describe, expect, it } from "vitest";
 import actionYml from "../../../action.yml?raw";
 import installSh from "../ui/public/install.sh?raw";
@@ -7,11 +5,9 @@ import { agentPrompt, PROMPT_PATH, PROMPT_TITLE } from "../ui/content/agent-prom
 import { llmsTxt, renderLanding } from "../ui/content/landing.ts";
 import landing from "../ui/index.html?raw";
 
-/** The text a data-copy attribute holds once the browser decodes it. */
 const decode = (text: string) =>
   text.replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)));
 
-/** What the landing page's "Copy the prompt" button copies. */
 const copied = () => {
   const button = /data-copy="([^"]*)">Copy the prompt</.exec(renderLanding(landing));
   return decode(button?.[1] ?? "");

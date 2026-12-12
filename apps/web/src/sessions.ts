@@ -3,8 +3,8 @@ import type { UserClaims } from "@warmbuild/api";
 
 export const SESSION_DAYS = 7;
 
-// Dashboard sessions. The key is derived from the shared secret with a purpose prefix, so a
-// cache session token is never a valid dashboard session and the other way round.
+// The purpose prefix keeps a cache session token from ever being a valid dashboard session and
+// the other way round.
 const key = (secret: string) => `web-session:${secret}`;
 
 export const signSession = (secret: string, claims: UserClaims) =>
@@ -47,8 +47,7 @@ export const cookie = (
     ...(options.secure ? ["Secure"] : []),
   ].join("; ");
 
-// A hint the static landing page can read to show "Dashboard" instead of "Sign in". It carries no
-// credential (always "1"); the page confirms the session with /api/me before trusting it.
+// Carries no credential: the page confirms the session with /api/me before trusting it.
 export const SIGNED_IN_HINT = "wb_signed_in";
 
 export const readCookie = (request: Request, name: string) =>
@@ -62,8 +61,6 @@ export const cookieOf = (header: string | undefined, name: string) => {
   return undefined;
 };
 
-// The invite link a browser came through (/r/<code>), carried across GitHub sign-in and the App
-// install. Signed with its own purpose prefix; it grants nothing until a redemption checks the link.
 export const INVITE_COOKIE = "wb_invite";
 export const INVITE_DAYS = 7;
 const inviteKey = (secret: string) => `invite-link:${secret}`;

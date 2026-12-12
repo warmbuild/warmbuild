@@ -11,19 +11,14 @@ import {
   GitHubApp,
 } from "./github.ts";
 
-// "Fill the cache now": the dashboard starts a repository's Warmbuild workflows on its default
-// branch through GitHub's workflow dispatch, so a run that may write (the cache API lets
-// workflow_dispatch write on the default branch) fills the cache without waiting for a push. It
-// needs the GitHub App's Actions permission (read and write); without it, the dashboard says how
-// to start the workflow on GitHub.
+// The cache API lets workflow_dispatch write on the default branch, so a dispatched run fills
+// the cache without waiting for a push.
 
-// Enough recent reports to name every workflow that runs the Action.
 const REPORTS_FOR_NAMES = 60;
 const DISPATCH_PERMISSION = "write";
 
 const storeDown = Effect.die;
 
-// The workflow names the repository's CI reports carry: GitHub's `name:` of each, or its path.
 const reportedWorkflows = (tenantId: string, repository: string) =>
   Effect.gen(function* () {
     const reports = yield* CiReports;
@@ -33,7 +28,6 @@ const reportedWorkflows = (tenantId: string, repository: string) =>
     return new Set(rows.map((row) => row.report.job.workflow));
   });
 
-// The paths of the workflow files on the default branch that run the Action, when readable.
 const filesRunningWarmbuild = (installationId: string, repository: AppRepository) =>
   Effect.gen(function* () {
     const app = yield* GitHubApp;
@@ -50,7 +44,6 @@ const isWarmbuildWorkflow =
   (names: ReadonlySet<string>, paths: ReadonlyArray<string>) => (workflow: ActionsWorkflow) =>
     names.has(workflow.name) || names.has(workflow.path) || paths.includes(workflow.path);
 
-// Without the Actions permission the workflows' names are unknown: their paths stand in.
 const byPath = (path: string): FillWorkflow => ({ name: path, path });
 
 const warmbuildWorkflows = (tenantId: string, installationId: string, repository: AppRepository) =>

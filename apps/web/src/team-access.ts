@@ -3,15 +3,10 @@ import { GitHubApp } from "./github.ts";
 import { TeamStore } from "./team-store.ts";
 
 const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
-// GitHub access is confirmed again after a day; the cron trigger runs every 15 minutes and checks
-// up to this many rows per run.
 export const RECHECK_MS = 24 * 3_600_000;
 const RECHECK_BATCH = 100;
 
-// At `warmbuild login`: for each repository the Mac builds, ask GitHub (as the account's App
-// installation) whether the user is a collaborator, and record or drop the access. A repository
-// of an account that has not installed the App, or one the installation cannot see, grants
-// nothing. When GitHub does not answer, what was recorded stays until the next check.
+// When GitHub does not answer, what was recorded stays until the next check.
 export const checkRepositories = (
   user: { readonly id: string; readonly login: string },
   repositories: ReadonlyArray<string>,
@@ -41,8 +36,6 @@ export const checkRepositories = (
     );
   });
 
-// The cron trigger: GitHub access older than a day is checked again, so a collaborator removed on
-// GitHub loses the cache within a day (their tokens stop at the next session, at most 2 hours on).
 export const recheckAccess = (now = Date.now()) =>
   Effect.gen(function* () {
     const team = yield* TeamStore;
