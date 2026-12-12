@@ -142,6 +142,7 @@ describe("client against the cache API Worker", () => {
 
     const reader = startServer(readerToken);
     const r = xcode(reader.socket);
+    const loadedFiles: Array<string> = [];
     for (let i = 0; i < ACTIONS; i++) {
       const value = await r.getValue(`action ${i}`);
       expect(value.outcome).toBe(2);
@@ -151,11 +152,12 @@ describe("client against the cache API Worker", () => {
       for (const ref of root.data.references) {
         const loaded = await r.load(Buffer.from(ref.id), true);
         expect(loaded.outcome).toBe(2);
-        if (i === 0 && loaded.data.blob.contents === "filePath") {
-          expect(readFileSync(loaded.data.blob.filePath).equals(big)).toBe(true);
-        }
+        if (loaded.data.blob.contents === "filePath") loadedFiles.push(loaded.data.blob.filePath);
       }
     }
+    // Only the 3 MiB blob is over the server's 1 MiB threshold for answering with a file.
+    expect(loadedFiles).toHaveLength(1);
+    expect(readFileSync(loadedFiles[0]!).equals(big)).toBe(true);
     // A read-only build keeps its own writes locally and reads them back.
     const mine = await r.save(Buffer.from("reader's own output"));
     expect((await r.load(mine.casId.id)).outcome).toBe(2);

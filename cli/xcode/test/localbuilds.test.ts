@@ -9,61 +9,55 @@ import { projectsOf, upFrom, worktreeOf } from "../src/worktrees.ts";
 
 const temp = () => realpathSync(mkdtempSync(join(tmpdir(), "wb-builds-")));
 describe("running builds", () => {
-  it.live("reads the project and DerivedData of an xcodebuild from ps", () =>
-    Effect.gen(function* () {
-      expect(
-        parseXcodebuild(
-          "  4242 /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild build -project apps/ios/App.xcodeproj -scheme App -derivedDataPath dd",
-        ),
-      ).toEqual({
-        pid: 4242,
-        project: "apps/ios/App.xcodeproj",
-        derivedData: "dd",
-        settingsInArgs: false,
-      });
-      expect(
-        parseXcodebuild(
-          "20 xcodebuild build -scheme App COMPILATION_CACHE_REMOTE_SERVICE_PATH=/tmp/wb/w.sock",
-        ),
-      ).toMatchObject({ settingsInArgs: true });
-      expect(parseXcodebuild("17 xcodebuild -workspace App.xcworkspace -scheme App")).toMatchObject(
-        { project: "App.xcworkspace" },
-      );
-      expect(parseXcodebuild("18 /usr/bin/node xcodebuild.js")).toBeUndefined();
-      expect(parseXcodebuild("19 /bin/zsh -c xcodebuild build")).toBeUndefined();
-    }).pipe(Effect.provide(NodeServices.layer)),
-  );
+  it("reads the project and DerivedData of an xcodebuild from ps", () => {
+    expect(
+      parseXcodebuild(
+        "  4242 /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild build -project apps/ios/App.xcodeproj -scheme App -derivedDataPath dd",
+      ),
+    ).toEqual({
+      pid: 4242,
+      project: "apps/ios/App.xcodeproj",
+      derivedData: "dd",
+      settingsInArgs: false,
+    });
+    expect(
+      parseXcodebuild(
+        "20 xcodebuild build -scheme App COMPILATION_CACHE_REMOTE_SERVICE_PATH=/tmp/wb/w.sock",
+      ),
+    ).toMatchObject({ settingsInArgs: true });
+    expect(parseXcodebuild("17 xcodebuild -workspace App.xcworkspace -scheme App")).toMatchObject({
+      project: "App.xcworkspace",
+    });
+    expect(parseXcodebuild("18 /usr/bin/node xcodebuild.js")).toBeUndefined();
+    expect(parseXcodebuild("19 /bin/zsh -c xcodebuild build")).toBeUndefined();
+  });
 
-  it.live("finds the linked worktree a build runs in, the deepest when nested", () =>
-    Effect.gen(function* () {
-      const worktrees = ["/Users/a/app", "/Users/a/app/.worktrees/x", "/Users/a/app-2"];
-      expect(
-        worktreeOfBuild({ cwd: "/Users/a/app-2", project: "ios/App.xcodeproj" }, worktrees),
-      ).toBe("/Users/a/app-2");
-      expect(
-        worktreeOfBuild(
-          { cwd: "/", project: "/Users/a/app/.worktrees/x/ios/App.xcodeproj" },
-          worktrees,
-        ),
-      ).toBe("/Users/a/app/.worktrees/x");
-      expect(worktreeOfBuild({ cwd: "/Users/a/app/ios", project: undefined }, worktrees)).toBe(
-        "/Users/a/app",
-      );
-      expect(
-        worktreeOfBuild({ cwd: "/Users/a/other", project: undefined }, worktrees),
-      ).toBeUndefined();
-      expect(worktreeOf("/Users/a/app-2x", worktrees)).toBeUndefined();
-    }).pipe(Effect.provide(NodeServices.layer)),
-  );
+  it("finds the linked worktree a build runs in, the deepest when nested", () => {
+    const worktrees = ["/Users/a/app", "/Users/a/app/.worktrees/x", "/Users/a/app-2"];
+    expect(
+      worktreeOfBuild({ cwd: "/Users/a/app-2", project: "ios/App.xcodeproj" }, worktrees),
+    ).toBe("/Users/a/app-2");
+    expect(
+      worktreeOfBuild(
+        { cwd: "/", project: "/Users/a/app/.worktrees/x/ios/App.xcodeproj" },
+        worktrees,
+      ),
+    ).toBe("/Users/a/app/.worktrees/x");
+    expect(worktreeOfBuild({ cwd: "/Users/a/app/ios", project: undefined }, worktrees)).toBe(
+      "/Users/a/app",
+    );
+    expect(
+      worktreeOfBuild({ cwd: "/Users/a/other", project: undefined }, worktrees),
+    ).toBeUndefined();
+    expect(worktreeOf("/Users/a/app-2x", worktrees)).toBeUndefined();
+  });
 });
 
 describe("projects", () => {
-  it.live("counts the levels from SRCROOT up to the checkout", () =>
-    Effect.gen(function* () {
-      expect(upFrom("")).toBe("");
-      expect(upFrom("apps/ios")).toBe("/../..");
-    }).pipe(Effect.provide(NodeServices.layer)),
-  );
+  it("counts the levels from SRCROOT up to the checkout", () => {
+    expect(upFrom("")).toBe("");
+    expect(upFrom("apps/ios")).toBe("/../..");
+  });
 
   it.live("finds generated projects git ignores, outside dependency folders", () =>
     Effect.gen(function* () {

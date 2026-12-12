@@ -88,7 +88,13 @@ const mapAt = (sha) => {
     let frontier = [t.file];
     for (let hop = 0; hop < depth && frontier.length; hop++) {
       const next = [];
-      for (const f of frontier) for (const n of edges.get(f) ?? []) if (!seen.has(n)) (seen.add(n), next.push(n));
+      for (const f of frontier) {
+        for (const n of edges.get(f) ?? []) {
+          if (seen.has(n)) continue;
+          seen.add(n);
+          next.push(n);
+        }
+      }
       frontier = next;
     }
     reach.set(t.file, seen);

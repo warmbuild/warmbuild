@@ -34,7 +34,7 @@ const fromJob = (ips: Ips) => {
     /\/CoreSimulator\/Devices\//.test(path) ||
     /\/Build\/Products\//.test(path) ||
     /\/DerivedData\//.test(path) ||
-    /^xctest/.test(name)
+    name.startsWith("xctest")
   );
 };
 

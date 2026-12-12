@@ -70,7 +70,8 @@ export const authorize = async (request: Request, env: Env): Promise<Response> =
   if (url.pathname === "/authorize" && request.method === "POST") {
     try {
       const form = await request.formData();
-      const handle = String(form.get("handle") ?? "");
+      const handleField = form.get("handle");
+      const handle = typeof handleField === "string" ? handleField : "";
       if (form.get("decision") !== "approve") {
         const denied = await oauth.denyConsent(request, handle);
         return new Response(null, { status: 302, headers: denied.headers });

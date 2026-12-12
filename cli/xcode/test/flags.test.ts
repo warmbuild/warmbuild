@@ -71,46 +71,40 @@ describe("xcodebuild settings", () => {
       }),
     );
 
-  it.effect(
-    "maps the workspace to the linked root in Swift and Clang alike, after the build products",
-    () =>
-      Effect.gen(function* () {
-        const s = settings(SOURCE_ROOT);
-        const maps = [
-          "$(PROJECT_TEMP_DIR)=/tmp/warmbuild/derived/temp",
-          "$(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products",
-          "$(MODULE_CACHE_DIR)=/tmp/warmbuild/derived/root/ModuleCache.noindex",
-          "$(WARMBUILD_DERIVED_DATA)=/tmp/warmbuild/derived/root",
-          "/Users/runner/work/app/app=/tmp/warmbuild/src",
-        ].join(" ");
-        expect(s.WARMBUILD_SWIFT_MAPS_all).toBe(maps);
-        expect(s.WARMBUILD_SWIFT_MAPS_withoutSources).toBe(
-          [
-            "$(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products",
-            "$(MODULE_CACHE_DIR)=/tmp/warmbuild/derived/root/ModuleCache.noindex",
-          ].join(" "),
-        );
-        expect(s.WARMBUILD_SWIFT_MAPS_FOR_XCODE_2600).toBe("withoutSources");
-        expect(s.WARMBUILD_SWIFT_MAPS_KIND).toBe(
-          "$(WARMBUILD_SWIFT_MAPS_FOR_XCODE_$(XCODE_VERSION_MAJOR):default=all)",
-        );
-        expect(s.SWIFT_OTHER_PREFIX_MAPPINGS).toBe(
-          "$(WARMBUILD_SWIFT_MAPS_$(WARMBUILD_SWIFT_MAPS_KIND))",
-        );
-        expect(s.WARMBUILD_DERIVED_DATA).toBe("$(WARMBUILD_DERIVED_DATA_RAW:standardizepath)");
-        expect(s.WARMBUILD_DERIVED_DATA_RAW).toBe("$(OBJROOT)/../..");
-        expect(s.CLANG_OTHER_PREFIX_MAPPINGS).toBe(maps);
-        expect(s.SWIFT_ENABLE_PROJECT_PREFIX_MAPPING).toBe("NO");
-        expect(s.CLANG_ENABLE_PROJECT_PREFIX_MAPPING).toBe("NO");
-        expect(Object.values(s).join(" ")).not.toContain("/^");
-      }).pipe(Effect.provide(NodeServices.layer)),
-  );
+  it("maps the workspace to the linked root in Swift and Clang alike, after the build products", () => {
+    const s = settings(SOURCE_ROOT);
+    const maps = [
+      "$(PROJECT_TEMP_DIR)=/tmp/warmbuild/derived/temp",
+      "$(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products",
+      "$(MODULE_CACHE_DIR)=/tmp/warmbuild/derived/root/ModuleCache.noindex",
+      "$(WARMBUILD_DERIVED_DATA)=/tmp/warmbuild/derived/root",
+      "/Users/runner/work/app/app=/tmp/warmbuild/src",
+    ].join(" ");
+    expect(s.WARMBUILD_SWIFT_MAPS_all).toBe(maps);
+    expect(s.WARMBUILD_SWIFT_MAPS_withoutSources).toBe(
+      [
+        "$(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products",
+        "$(MODULE_CACHE_DIR)=/tmp/warmbuild/derived/root/ModuleCache.noindex",
+      ].join(" "),
+    );
+    expect(s.WARMBUILD_SWIFT_MAPS_FOR_XCODE_2600).toBe("withoutSources");
+    expect(s.WARMBUILD_SWIFT_MAPS_KIND).toBe(
+      "$(WARMBUILD_SWIFT_MAPS_FOR_XCODE_$(XCODE_VERSION_MAJOR):default=all)",
+    );
+    expect(s.SWIFT_OTHER_PREFIX_MAPPINGS).toBe(
+      "$(WARMBUILD_SWIFT_MAPS_$(WARMBUILD_SWIFT_MAPS_KIND))",
+    );
+    expect(s.WARMBUILD_DERIVED_DATA).toBe("$(WARMBUILD_DERIVED_DATA_RAW:standardizepath)");
+    expect(s.WARMBUILD_DERIVED_DATA_RAW).toBe("$(OBJROOT)/../..");
+    expect(s.CLANG_OTHER_PREFIX_MAPPINGS).toBe(maps);
+    expect(s.SWIFT_ENABLE_PROJECT_PREFIX_MAPPING).toBe("NO");
+    expect(s.CLANG_ENABLE_PROJECT_PREFIX_MAPPING).toBe("NO");
+    expect(Object.values(s).join(" ")).not.toContain("/^");
+  });
 
-  it.effect("keeps the workspace's own path without --link", () =>
-    Effect.gen(function* () {
-      expect(settings(undefined).WARMBUILD_SWIFT_MAPS_all).not.toContain(
-        "/Users/runner/work/app/app",
-      );
-    }).pipe(Effect.provide(NodeServices.layer)),
-  );
+  it("keeps the workspace's own path without --link", () => {
+    expect(settings(undefined).WARMBUILD_SWIFT_MAPS_all).not.toContain(
+      "/Users/runner/work/app/app",
+    );
+  });
 });

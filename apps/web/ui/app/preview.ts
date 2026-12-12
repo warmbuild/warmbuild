@@ -333,7 +333,10 @@ const client = {
       }),
     revokeToken: ({ params }: P) => answer(() => void (tokens = tokens.filter((t) => t.id !== params.tokenId))),
     rules: () => answer(() => ({ rules })),
-    setRules: ({ payload }: P & { payload: { rules: Array<WriteRule> } }) => answer(() => ((rules = [...payload.rules]), { rules })),
+    setRules: ({ payload }: P & { payload: { rules: Array<WriteRule> } }) => answer(() => {
+        rules = [...payload.rules];
+        return { rules };
+      }),
     repositories: () => answer(() => (empty ? [] : setup ? [{ repository: REPO, reports: setupJobs().length, lastAt: NOW }] : [{ repository: REPO, reports: 36, lastAt: NOW }, { repository: `acme-ios/${LONG}`, reports: 2, lastAt: NOW - DAY }])),
     insights: () => answer(() => (setup ? { ...insights, jobs: setupJobs(), findings: [], selection: null } : insights), 500),
     githubRepositories: () =>
@@ -391,7 +394,10 @@ const client = {
         };
       }),
     settings: () => answer(() => ({ autoApprove })),
-    setSettings: ({ payload }: { payload: { autoApprove: boolean } }) => answer(() => ((autoApprove = payload.autoApprove), { autoApprove })),
+    setSettings: ({ payload }: { payload: { autoApprove: boolean } }) => answer(() => {
+        autoApprove = payload.autoApprove;
+        return { autoApprove };
+      }),
     inviteLinks: () => answer(() => inviteLinks),
     createInviteLink: ({ payload }: { payload: { code: string; label: string; creditCents: number; maxRedemptions: number; expiresInDays: number | null } }) =>
       answer(() => {

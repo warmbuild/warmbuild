@@ -27,8 +27,13 @@ const targetEntries = (targets: YAMLMap): Array<YamlTarget> =>
 const hasStep = (target: YamlTarget) =>
   isMap(target.value) && JSON.stringify(target.value.toJSON()).includes(MARKER);
 
-const isApp = (target: YamlTarget) =>
-  isMap(target.value) && APP_TYPES.test(String(target.value.get("type") ?? ""));
+const productType = (target: YamlTarget) =>
+  isMap(target.value) ? target.value.get("type") : undefined;
+
+const isApp = (target: YamlTarget) => {
+  const type = productType(target);
+  return typeof type === "string" && APP_TYPES.test(type);
+};
 
 export const yamlPlan = (specPath: string, text: string | undefined): ReminderPlan => {
   if (text === undefined) {

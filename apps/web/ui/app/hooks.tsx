@@ -19,6 +19,7 @@ export const useLoad = <A,>(load: () => Promise<A>, deps: ReadonlyArray<unknown>
       (data) => setState({ data }),
       (error: ApiError) => setState({ error }),
     );
+    // oxlint-disable-next-line react/use-memo react-hooks/exhaustive-deps -- useLoad forwards its caller's deps
   }, deps);
   useEffect(reload, [reload]);
   return { ...state, reload };

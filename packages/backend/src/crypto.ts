@@ -37,7 +37,7 @@ export const signJson = async (secret: string, value: unknown): Promise<string> 
   return `${payload}.${base64url(new Uint8Array(sig))}`;
 };
 
-export const verifyJson = async (secret: string, token: string): Promise<unknown | undefined> => {
+export const verifyJson = async (secret: string, token: string): Promise<unknown> => {
   const [payload, sig, extra] = token.split(".");
   if (!payload || !sig || extra !== undefined) return undefined;
   let signature: Uint8Array;

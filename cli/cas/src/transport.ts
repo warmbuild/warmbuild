@@ -106,6 +106,7 @@ export const toTransportError = (error: unknown): TransportError => {
         unavailable: false,
         reason: httpClientReason(error),
       });
+    case undefined:
     default:
       return new TransportError({
         message: messageOf(error),

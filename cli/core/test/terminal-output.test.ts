@@ -23,7 +23,9 @@ const TERMINAL: TerminalFacts = {
   colorTerm: undefined,
 };
 
-const withoutEscapes = (line: string) => line.replace(/\x1b\[[0-9;]*m/g, "");
+const ESCAPE = String.fromCharCode(0x1b);
+const STYLE_SEQUENCE = new RegExp(`${ESCAPE}\\[[0-9;]*m`, "g");
+const withoutEscapes = (line: string) => line.replace(STYLE_SEQUENCE, "");
 
 describe("when to style", () => {
   it("styles a terminal, with as many colours as it has", () => {
@@ -111,7 +113,7 @@ describe("in a terminal", () => {
       "\r\x1b[2K⠋ Waiting for GitHub…",
     );
     expect(spinnerFrame(plainStyle, "Waiting for GitHub…", 4_100, 80)).toMatch(
-      /^\r\x1b\[2K. Waiting for GitHub… 4s$/,
+      new RegExp(`^\r${ESCAPE}\\[2K. Waiting for GitHub… 4s$`),
     );
     expect(spinnerFrame(plainStyle, "x".repeat(100), 0, 40)).toHaveLength(
       "\r\x1b[2K⠋ ".length + 28,

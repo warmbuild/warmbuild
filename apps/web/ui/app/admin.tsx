@@ -159,9 +159,9 @@ function AdminTenants() {
                     <Stack direction="row" gap={2} justify="end">
                       <Button size="sm" variant="ghost" onClick={() => setEditing(t)} aria-label={`Edit quotas for ${t.login}`}>Quotas</Button>
                       {t.status === "approved" ? (
-                        <Button size="sm" variant="danger" wide onClick={() => setStatus(t, "revoked")} aria-label={`Revoke ${t.login}`}>Revoke</Button>
+                        <Button size="sm" variant="danger" wide onClick={() => void setStatus(t, "revoked")} aria-label={`Revoke ${t.login}`}>Revoke</Button>
                       ) : (
-                        <Button size="sm" variant={t.status === "pending" ? "primary" : "secondary"} wide onClick={() => setStatus(t, "approved")} aria-label={`Approve ${t.login}`}>Approve</Button>
+                        <Button size="sm" variant={t.status === "pending" ? "primary" : "secondary"} wide onClick={() => void setStatus(t, "approved")} aria-label={`Approve ${t.login}`}>Approve</Button>
                       )}
                     </Stack>
                   ),

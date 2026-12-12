@@ -115,6 +115,8 @@ describe("the test-result cache plan file", () => {
     );
     const decoded = Schema.decodeUnknownSync(Plan)(JSON.parse(JSON.stringify(written)));
     expect(decoded).toEqual(written);
-    expect(() => Schema.decodeUnknownSync(Plan)({ ...written, tests: "maybe" })).toThrow();
+    expect(() => Schema.decodeUnknownSync(Plan)({ ...written, tests: "maybe" })).toThrow(
+      'Expected "all" | "some" | "none"\n  at ["tests"]',
+    );
   });
 });

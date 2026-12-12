@@ -110,9 +110,9 @@ export function Team({ tenantId, tenantLogin, role }: { readonly tenantId: strin
                 hidden: role !== "admin",
                 cell: (d) =>
                   d.access === "admin" ? null : d.revoked ? (
-                    <Button size="sm" onClick={() => restore(d)} aria-label={`Restore ${d.login}`}>Restore</Button>
+                    <Button size="sm" onClick={() => void restore(d)} aria-label={`Restore ${d.login}`}>Restore</Button>
                   ) : (
-                    <Button size="sm" variant="danger" onClick={() => revoke(d)} aria-label={`Revoke ${d.login}`}>Revoke</Button>
+                    <Button size="sm" variant="danger" onClick={() => void revoke(d)} aria-label={`Revoke ${d.login}`}>Revoke</Button>
                   ),
               },
             ]}
@@ -230,7 +230,7 @@ function Invites({ tenantId, tenantLogin, role }: { readonly tenantId: string; r
                 hidden: role !== "admin",
                 // Access through a link ends when the link expires, so only a live link has
                 // anything left to revoke.
-                cell: (i) => (!live(i) ? null : <Button size="sm" variant="danger" onClick={() => revoke(i)} aria-label={`Revoke the invite for ${i.repository}`}>Revoke</Button>),
+                cell: (i) => (!live(i) ? null : <Button size="sm" variant="danger" onClick={() => void revoke(i)} aria-label={`Revoke the invite for ${i.repository}`}>Revoke</Button>),
               },
             ]}
           />

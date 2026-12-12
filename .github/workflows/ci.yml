@@ -26,15 +26,8 @@ jobs:
           cache: true
           run-install: false
       - run: vp install --frozen-lockfile
-      - name: Type-check (TypeScript Go, through Oxlint)
-        run: vp check --no-fmt --no-lint
-      - name: Type-check (tsc)
-        run: vp run typecheck
-      # Report-only until the follow-up PR formats the codebase and fixes the lint errors;
-      # then this step becomes a plain `vp check` and the type-check step above goes.
-      - name: Format and lint
-        continue-on-error: true
-        run: vp check --continue-on-error
+      - name: Format, lint and type-check
+        run: vp check
       - name: Workflow and action files parse
         run: ruby -ryaml -e 'ARGV.each { |f| YAML.safe_load_file(f) }' action.yml .github/workflows/*.yml
       - run: vp run build

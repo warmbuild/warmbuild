@@ -97,6 +97,10 @@ export default defineConfig({
         rules: {
           // Test bodies are long scenario scripts by design.
           "max-lines-per-function": "off",
+          "vitest/no-standalone-expect": [
+            "error",
+            { additionalTestBlockFunctions: ["it.effect", "it.live", "it.effect.each"] },
+          ],
           // Vitest's expect takes an optional message.
           "vitest/valid-expect": ["error", { maxArgs: 2 }],
         },

@@ -31,6 +31,7 @@ type Run = <A, E>(effect: Effect.Effect<A, E, GitHub | Store | InviteLinks | Web
 // parsed the way they parse it and must stay on the origin it was resolved against.
 const NEXT_BASE = "https://next.invalid";
 export const safeNext = (next: string | null) => {
+  // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point
   if (!next || !next.startsWith("/") || /[\\\u0000-\u001f\u007f]/.test(next)) return DASHBOARD;
   try {
     const url = new URL(next, NEXT_BASE);

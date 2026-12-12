@@ -12,7 +12,7 @@ export function CopyButton({ text, label = "Copy" }: { readonly text: string; re
   }, [done]);
   const copy = () => navigator.clipboard.writeText(text).then(() => setDone("copied"), () => setDone("failed"));
   return (
-    <Button variant="ghost" size="sm" icon onClick={copy} aria-label={done === "copied" ? "Copied" : done === "failed" ? "Copy failed" : label} title={label}>
+    <Button variant="ghost" size="sm" icon onClick={() => void copy()} aria-label={done === "copied" ? "Copied" : done === "failed" ? "Copy failed" : label} title={label}>
       <Icon name={done === "copied" ? "check" : "copy"} />
     </Button>
   );

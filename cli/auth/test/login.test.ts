@@ -1,5 +1,5 @@
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
-import { createServer, type IncomingMessage } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,7 +22,9 @@ const body = (req: IncomingMessage) =>
 let base: string;
 let polls = 0;
 const seen: Array<unknown> = [];
-const server = createServer(async (req, res) => {
+const deviceCodeClientIds: Array<string | null> = [];
+
+const answer = async (req: IncomingMessage, res: ServerResponse) => {
   const json = (status: number, v: unknown) => {
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(v));
@@ -31,7 +33,7 @@ const server = createServer(async (req, res) => {
   if (req.url === "/api/cli/config")
     return json(200, { githubClientId: "Iv1.cli", cacheUrl: "https://cache.test" });
   if (req.url === "/login/device/code") {
-    expect(new URLSearchParams(text).get("client_id")).toBe("Iv1.cli");
+    deviceCodeClientIds.push(new URLSearchParams(text).get("client_id"));
     return json(200, {
       device_code: "dev-1",
       user_code: "ABCD-1234",
@@ -60,7 +62,9 @@ const server = createServer(async (req, res) => {
     });
   }
   json(404, {});
-});
+};
+
+const server = createServer((req, res) => void answer(req, res));
 
 let credentialsFile: string;
 
@@ -155,6 +159,7 @@ describe("warmbuild login", () => {
       });
       expect(statSync(credentialsFile).mode & 0o777).toBe(0o600);
       expect(readFileSync(credentialsFile, "utf8")).not.toContain("ghu_user");
+      expect(new Set(deviceCodeClientIds)).toEqual(new Set(["Iv1.cli"]));
     }).pipe(Effect.provide(services())),
   );
 });

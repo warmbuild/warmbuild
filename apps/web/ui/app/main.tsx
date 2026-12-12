@@ -46,23 +46,27 @@ const restorePendingHash = () => {
   }
 };
 
+// An invite code stays in this tab (sessionStorage) across the sign-in: in `next` it would
+// reach the server's request log, which the fragment keeps it out of.
+const goToSignIn = () => {
+  let hash = window.location.hash;
+  if (hash.startsWith("#/invite/")) {
+    try {
+      window.sessionStorage.setItem(PENDING_HASH, hash);
+      hash = "";
+    } catch {
+      // No storage (a private window): the code travels in `next` as before.
+    }
+  }
+  window.location.href = `/auth/github/login?next=${encodeURIComponent("/app/" + hash)}`;
+};
+
 function App() {
   const route = useHash();
   const me = useLoad(() => call((c) => c.account.me()), []);
 
   if (me.error?.tag === "SignedOut") {
-    // An invite code stays in this tab (sessionStorage) across the sign-in: in `next` it would
-    // reach the server's request log, which the fragment keeps it out of.
-    let hash = window.location.hash;
-    if (hash.startsWith("#/invite/")) {
-      try {
-        window.sessionStorage.setItem(PENDING_HASH, hash);
-        hash = "";
-      } catch {
-        // No storage (a private window): the code travels in `next` as before.
-      }
-    }
-    window.location.href = `/auth/github/login?next=${encodeURIComponent("/app/" + hash)}`;
+    goToSignIn();
     return null;
   }
   if (me.error) return <Shell><Problem error={me.error} onRetry={me.reload} /></Shell>;

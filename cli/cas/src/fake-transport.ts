@@ -76,30 +76,32 @@ export class FakeStore {
         return this.getList(hex);
       case Op.PutList:
         return this.keep(this.lists, hex, body);
-      default:
+      case Op.GetObject:
+      case Op.PutObject:
+      case Op.GetBundle:
+      case Op.PutBundle:
         return Protocol.result(Status.Invalid);
     }
   }
 
   private send(ops: ReadonlyArray<Protocol.BatchOp>, canWrite: boolean) {
-    const fake = this;
-    return Effect.gen(function* () {
-      if (fake.latencyMs) yield* Effect.sleep(fake.latencyMs);
-      if (fake.unavailable) {
+    return Effect.gen({ self: this }, function* () {
+      if (this.latencyMs) yield* Effect.sleep(this.latencyMs);
+      if (this.unavailable) {
         return yield* new TransportError({
           message: "not approved",
           unavailable: true,
           reason: "account",
         });
       }
-      if (fake.failNext > 0) {
-        fake.failNext -= 1;
+      if (this.failNext > 0) {
+        this.failNext -= 1;
         const reason = "network";
         return yield* new TransportError({ message: "boom", unavailable: false, reason });
       }
-      fake.batches.push(ops);
-      const capped = fake.responseCap();
-      return ops.map((op) => capped(fake.answer(op, canWrite)));
+      this.batches.push(ops);
+      const capped = this.responseCap();
+      return ops.map((op) => capped(this.answer(op, canWrite)));
     });
   }
 

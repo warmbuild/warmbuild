@@ -7,7 +7,8 @@ const RANDOM_CRYPTEX_MOUNT_SUFFIX = /(cryptexd\/mnt\/[^/\0]+?\.)[A-Za-z0-9]{6}(?
 
 const SOURCE_PATH = /^[A-Za-z0-9_.+\-/ ]+?\.(metal|h|hh|hpp|inc|metalh)/;
 const EMBEDDED_SOURCES = /BZh[1-9]1AY&SY[\s\S]*?(?=ENDT)/g;
-const BITCODE_HASH = /HASH \x00[\s\S]{32}/g;
+const NUL = String.fromCharCode(0);
+const BITCODE_HASH = new RegExp(`HASH ${NUL}[\\s\\S]{32}`, "g");
 const PRINTABLE_RUN = /[\x20-\x7e]{8,}/g;
 const DERIVED_DATA_PATH = /\S*\/Build\/(Intermediates\.noindex|Products)\//g;
 

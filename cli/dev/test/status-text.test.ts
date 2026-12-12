@@ -8,7 +8,9 @@ import {
 } from "../src/status-report.ts";
 import { richStyle } from "@warmbuild/core/terminal-output";
 
-const withoutEscapes = (line: string) => line.replace(/\x1b\[[0-9;]*m/g, "");
+const ESCAPE = String.fromCharCode(0x1b);
+const STYLE_SEQUENCE = new RegExp(`${ESCAPE}\\[[0-9;]*m`, "g");
+const withoutEscapes = (line: string) => line.replace(STYLE_SEQUENCE, "");
 
 const NOW = Date.UTC(2026, 10, 17, 12);
 

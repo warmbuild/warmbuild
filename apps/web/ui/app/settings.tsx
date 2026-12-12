@@ -1,5 +1,5 @@
 import type { ApiToken, WriteRule } from "@warmbuild/api";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Badge, Button, Callout, Card, Checkbox, CodeBlock, EmptyState, Icon, Input, Select, Skeleton, SkeletonCard, Stack, Table, Text, Truncate, useConfirm, useToast } from "../primitives/index.ts";
 import { call } from "./api.ts";
 import { date } from "./format.ts";
@@ -101,7 +101,7 @@ export function Tokens({ tenantId, role }: { readonly tenantId: string; readonly
                 shrink: true,
                 align: "right",
                 hidden: role !== "admin",
-                cell: (t) => <Button size="sm" variant="danger" onClick={() => revoke(t)} aria-label={`Revoke ${t.name}`}>Revoke</Button>,
+                cell: (t) => <Button size="sm" variant="danger" onClick={() => void revoke(t)} aria-label={`Revoke ${t.name}`}>Revoke</Button>,
               },
             ]}
           />
@@ -116,9 +116,11 @@ export function Rules({ tenantId, role }: { readonly tenantId: string; readonly 
   const [draft, setDraft] = useState<Array<WriteRule>>();
   const [error, setError] = useState<string>();
   const toast = useToast();
-  useEffect(() => {
+  const [loadedRules, setLoadedRules] = useState<typeof rules.data>();
+  if (rules.data !== loadedRules) {
+    setLoadedRules(rules.data);
     if (rules.data) setDraft([...rules.data.rules]);
-  }, [rules.data]);
+  }
   if (rules.error) return <Problem error={rules.error} onRetry={rules.reload} />;
   if (!draft) return <SkeletonCard rows={3} label="Loading write rules" />;
   const editable = role === "admin";

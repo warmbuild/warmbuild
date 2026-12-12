@@ -155,7 +155,7 @@ describe("test results", () => {
       )
       .then(async (r) => {
         const text = await r.text();
-        return { status: r.status, body: (text ? JSON.parse(text) : {}) as { results: Array<Record<string, unknown>> } };
+        return { status: r.status, body: (text ? JSON.parse(text) : {}) as { results: Array<{ key: string } & Record<string, unknown>> } };
       });
 
   it("records passed targets; the default branch's count everywhere, a pull request's only on its ref", async () => {
@@ -172,7 +172,7 @@ describe("test results", () => {
     const all = [key("a"), key("b"), key("c"), key("d")];
     const fromPr = await lookup(app, pr.token, all);
     expect(fromPr.status).toBe(200);
-    expect(fromPr.body.results.map((r) => r.key).sort()).toEqual([key("a"), key("d")]);
+    expect(fromPr.body.results.map((r) => r.key).sort((a, b) => a.localeCompare(b))).toEqual([key("a"), key("d")]);
     expect(fromPr.body.results.find((r) => r.key === key("a"))).toMatchObject({ target: "AppTests", runId: "42", sha: "m1", ref: "refs/heads/main", tests: 12, durationMs: 61_000 });
     expect((await lookup(app, other.token, all)).body.results.map((r) => r.key)).toEqual([key("a")]);
     expect((await lookup(app, main.token, all)).body.results.map((r) => r.key)).toEqual([key("a")]);

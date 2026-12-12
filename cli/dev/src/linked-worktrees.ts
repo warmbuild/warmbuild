@@ -66,7 +66,7 @@ export const placeProjects = (places: ReadonlyArray<ProjectPlace>) => {
 };
 
 const forgetGoneWorktrees = (scans: ProjectScans, worktrees: ReadonlyArray<string>) => {
-  for (const worktree of [...scans.keys()]) {
+  for (const worktree of scans.keys()) {
     if (!worktrees.includes(worktree)) scans.delete(worktree);
   }
 };

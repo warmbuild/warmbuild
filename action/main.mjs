@@ -57,7 +57,7 @@ function selectTests() {
 }
 
 function trySelectTests() {
-  const pullRequest = /^pull_request/.test(process.env.GITHUB_EVENT_NAME ?? "");
+  const pullRequest = (process.env.GITHUB_EVENT_NAME ?? "").startsWith("pull_request");
   const everything = (why) => {
     console.log(`Warmbuild: every test runs (${why})`);
     output("tests", "all");
@@ -112,7 +112,7 @@ if (token) console.log(`::add-mask::${token}`);
 // GitHub gives a pull request from a fork no OIDC token and no secrets, so there is nothing to
 // sign in with. Said once, as a notice (nothing is wrong), instead of a failed request per lookup.
 function isForkPullRequest() {
-  if (!/^pull_request/.test(process.env.GITHUB_EVENT_NAME ?? "")) return false;
+  if (!(process.env.GITHUB_EVENT_NAME ?? "").startsWith("pull_request")) return false;
   try {
     const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
     return event.pull_request?.head?.repo?.full_name !== event.pull_request?.base?.repo?.full_name;
@@ -179,7 +179,7 @@ const previous = process.env.XCODE_XCCONFIG_FILE;
 // Pull requests only: the compiler's type-check timers in the targets the pull request changes
 // (`warmbuild typecheck plan` says why only there). Any failure leaves the settings as they were.
 function typecheckLines() {
-  if (!/^pull_request/.test(process.env.GITHUB_EVENT_NAME ?? "") || input("typecheck") === "false") return [];
+  if (!(process.env.GITHUB_EVENT_NAME ?? "").startsWith("pull_request") || input("typecheck") === "false") return [];
   try {
     const planFile = join(home, "typecheck.json");
     const r = spawnSync(

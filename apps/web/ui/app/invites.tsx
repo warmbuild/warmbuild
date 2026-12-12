@@ -59,7 +59,7 @@ export function InviteOffer({ invite, tenant, onRedeemed }: { readonly invite: {
         <span>
           You came through the invite link <code>/r/{invite.code}</code>: redeem it for {tenant.login} for approval{creditText(invite.creditCents)}. Each account redeems one invite.
         </span>
-        <Button size="sm" variant="primary" disabled={busy} onClick={redeem}>Redeem for {tenant.login}</Button>
+        <Button size="sm" variant="primary" disabled={busy} onClick={() => void redeem()}>Redeem for {tenant.login}</Button>
       </Stack>
     </Callout>
   );
@@ -195,9 +195,9 @@ export function InviteLinks() {
                 align: "right",
                 cell: (l) =>
                   l.disabledAt === null ? (
-                    <Button size="sm" variant="danger" onClick={() => setActive(l, false)} aria-label={`Disable /r/${l.code}`}>Disable</Button>
+                    <Button size="sm" variant="danger" onClick={() => void setActive(l, false)} aria-label={`Disable /r/${l.code}`}>Disable</Button>
                   ) : (
-                    <Button size="sm" onClick={() => setActive(l, true)} aria-label={`Enable /r/${l.code}`}>Enable</Button>
+                    <Button size="sm" onClick={() => void setActive(l, true)} aria-label={`Enable /r/${l.code}`}>Enable</Button>
                   ),
               },
             ]}

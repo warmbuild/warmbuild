@@ -35,10 +35,11 @@
 - One branch and PR per change, Conventional Commits, squash-merge once CI is green. Never
   force-push `main`.
 - CI runs on ubuntu. The macOS e2e runs nightly and on manual dispatch only.
-- The toolchain is Vite+ (`vp`), configured in the root `vite.config.ts` (format, lint, test
-  projects); pnpm stays the package manager. Before a PR: `vp check`, `vp run typecheck`,
-  `vp run build`, `vp test`. Without a global `vp`, prefix with `pnpm exec`.
-- After changing `packages/client`, run `vp run --filter @warmbuild/client build:action` and commit
+- The toolchain is Vite+ (`vp`), configured in the root `vite.config.ts` (format, lint with type
+  checking, test projects); pnpm stays the package manager. There is no separate `tsc` step:
+  `vp check` type-checks every file. Before a PR: `vp check`, `vp run build`, `vp test`. Without a
+  global `vp`, prefix with `pnpm exec`.
+- After changing `cli/`, run `vp run --filter @warmbuild/cli build:action` and commit
   `action/client` (CI checks it).
 
 ## Code style

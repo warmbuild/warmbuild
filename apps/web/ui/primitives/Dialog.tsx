@@ -24,7 +24,7 @@ export function Dialog({ open, onClose, title, description, footer, onSubmit, ch
   }, [open]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    onSubmit?.();
+    void onSubmit?.();
   };
   return (
     <dialog ref={ref} className="dlg" aria-labelledby={`${id}-t`} aria-describedby={description ? `${id}-d` : undefined} onClose={onClose}>

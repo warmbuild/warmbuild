@@ -71,7 +71,7 @@ export const syncLinkedIncludes = Effect.fn("syncLinkedIncludes")(function* (
   const due = worktrees.filter((worktree) => scanDue(scans, worktree, now, maxAgeMs));
   for (const worktree of due) scans.set(worktree, now);
   yield* Effect.forEach(due, (worktree) => syncWorktree(worktree, xcconfig));
-  for (const worktree of [...scans.keys()]) {
+  for (const worktree of scans.keys()) {
     if (!worktrees.includes(worktree)) scans.delete(worktree);
   }
 });
