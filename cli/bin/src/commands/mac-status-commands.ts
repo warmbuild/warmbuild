@@ -2,7 +2,10 @@ import { Effect } from "effect";
 import { Command, Flag } from "effect/cli";
 import { reportFailure } from "@warmbuild/core/command-failure";
 import { EXIT_TIMEOUT } from "@warmbuild/core/exit-codes";
-import { devDoctor, devStatus, devUpdate, devWait } from "@warmbuild/dev/dev-commands";
+import { devDoctor } from "@warmbuild/dev/dev-doctor-command";
+import { devStatus } from "@warmbuild/dev/dev-status";
+import { devUpdate } from "@warmbuild/dev/dev-update";
+import { devWait } from "@warmbuild/dev/dev-commands";
 import { exitWith } from "./exit-with.ts";
 import { json } from "./shared-flags.ts";
 

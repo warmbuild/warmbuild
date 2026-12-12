@@ -1,7 +1,7 @@
 import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
 import { currentDevPaths } from "@warmbuild/dev/dev";
-import { devLink } from "@warmbuild/dev/dev-commands";
+import { devLink } from "@warmbuild/dev/dev-link";
 import { devInit, teamMessage, webUrl } from "@warmbuild/dev/team-commands";
 import { SOURCE_ROOT } from "@warmbuild/xcode/flags";
 import { exitWith } from "./exit-with.ts";

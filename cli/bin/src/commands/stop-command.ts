@@ -1,6 +1,6 @@
 import { Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
-import { devStop } from "@warmbuild/dev/dev-commands";
+import { devStop } from "@warmbuild/dev/dev-stop";
 import { stopCiServer } from "./ci-server.ts";
 import { quiet } from "./shared-flags.ts";
 

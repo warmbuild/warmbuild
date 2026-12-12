@@ -5,29 +5,18 @@ import { namesIn, readJsonIfPresent, readTextIfPresent, writeAtomic } from "@war
 import { outputIfSucceeds, runCommand } from "@warmbuild/core/run-command";
 import { worktreeOf } from "@warmbuild/xcode/worktrees";
 
-// What the cache and the worktrees cost on disk: the local tier (the server's store, shared by
-// every worktree) and each worktree's DerivedData. Measuring takes `du` over many large folders,
-// seconds to minutes on a Mac with tens of worktrees, so the daemon measures in the background
-// and `status` reads the last result.
-
-// Numbers that move with builds, not by the second; a measurement costs disk reads.
 export const DISK_MEASURE_EVERY_MS = 10 * 60_000;
-// du over tens of DerivedData folders on a busy Mac; a measurement that takes longer is dropped.
 const DU_TIMEOUT = "5 minutes";
-// du -k counts in KiB.
 const KIB = 1024;
 
 const WorktreeDisk = Schema.Struct({
   path: Schema.String,
-  // The worktree's DerivedData folders together; one folder two worktrees build into counts for
-  // both.
   bytes: Schema.Number,
   derivedData: Schema.Array(Schema.String),
 });
 
 export const DiskUsage = Schema.Struct({
   measuredAt: Schema.Number,
-  // ~/.warmbuild/store; null when du could not read it.
   localTierBytes: Schema.NullOr(Schema.Number),
   worktrees: Schema.Array(WorktreeDisk),
 });
@@ -38,11 +27,8 @@ export const diskUsagePath = (paths: DevPaths) => join(paths.home, "disk-usage.j
 export const readDiskUsage = (paths: DevPaths) =>
   readJsonIfPresent(diskUsagePath(paths), DiskUsage);
 
-// ---- Pure steps
-
 const DU_LINE = /^(\d+)\t(.+)$/;
 
-// `du -sk a b …`: each folder's size in bytes, by path.
 export const parseDu = (output: string): Readonly<Record<string, number>> =>
   Object.fromEntries(
     output.split("\n").flatMap((line) => {
@@ -61,7 +47,6 @@ const XML_ENTITIES: Readonly<Record<string, string>> = {
 
 const WORKSPACE_PATH = /<key>WorkspacePath<\/key>\s*<string>([^<]*)<\/string>/;
 
-// The project or workspace a DerivedData folder belongs to, from its info.plist (XML).
 export const workspacePathOf = (plist: string): string | undefined => {
   const match = WORKSPACE_PATH.exec(plist);
   if (!match) return undefined;
@@ -70,11 +55,9 @@ export const workspacePathOf = (plist: string): string | undefined => {
 
 export interface DerivedDataFolder {
   readonly folder: string;
-  // The worktree the folder's builds came from.
   readonly worktree: string;
 }
 
-// Each worktree's DerivedData folders, each once.
 export const foldersByWorktree = (
   worktrees: ReadonlyArray<string>,
   folders: ReadonlyArray<DerivedDataFolder>,
@@ -102,9 +85,6 @@ export const diskUsageOf = (
   })),
 });
 
-// ---- Finding the folders
-
-// Xcode's default DerivedData, where builds without -derivedDataPath go.
 const xcodeDerivedData = Effect.map(userHome, (home) =>
   join(home, "Library/Developer/Xcode/DerivedData"),
 );
@@ -127,7 +107,6 @@ const defaultFolderOf = (root: string, name: string, worktrees: ReadonlyArray<st
     return worktree === undefined ? [] : [{ folder, worktree }];
   });
 
-// Folders in Xcode's default DerivedData whose project is in one of the worktrees.
 const defaultFolders = (worktrees: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const root = yield* xcodeDerivedData;
@@ -136,7 +115,6 @@ const defaultFolders = (worktrees: ReadonlyArray<string>) =>
     return found.flat();
   });
 
-// Folders builds named with -derivedDataPath, as the daemon saw them start.
 const seenFolders = (paths: DevPaths, worktrees: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const builds = yield* readSeenBuilds(paths);
@@ -146,8 +124,6 @@ const seenFolders = (paths: DevPaths, worktrees: ReadonlyArray<string>) =>
       return [{ folder: build.derivedData, worktree: build.worktree! }];
     });
   });
-
-// ---- Measuring
 
 // du prints what it could read and exits 1 for a folder that is gone: its output still counts.
 const folderSizes = (folders: ReadonlyArray<string>) =>

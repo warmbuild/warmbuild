@@ -1,0 +1,170 @@
+import { Cause, Clock, Console, Effect } from "effect";
+import {
+  assignSlots,
+  closedBuild,
+  IDLE_MS,
+  programHash,
+  readConfig,
+  readProjects,
+  readSlots,
+  readStats,
+  readWorktreeBuilds,
+  scanLinked,
+  type SlotTable,
+  track,
+  trackSlots,
+  writeLastBuild,
+  writeLinked,
+  writeReady,
+  writeWorktreeBuilds,
+  writeXcconfig,
+} from "./dev.ts";
+import { rememberColdBuild } from "@warmbuild/report/cold-builds";
+import { compilersRunning, runningXcodebuilds } from "@warmbuild/xcode/local-builds";
+import { sendSignal } from "@warmbuild/core/process-signals";
+import { syncLinkedIncludes } from "./project-include.ts";
+import { update, updateDue } from "./update.ts";
+import { modeName } from "./cache-mode.ts";
+import { watchBuilds } from "./daemon-builds.ts";
+import type { DaemonState } from "./daemon-state.ts";
+import { SELFTEST_MS, selftestFor } from "./server-selftest.ts";
+
+const isMac = process.platform === "darwin";
+const WORKTREE_SCAN_MS = 5_000;
+const UPDATE_CHECK_MS = 10 * 60_000;
+const BUNDLE_CHECK_MS = 30_000;
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+const enableOnceServing = (state: DaemonState) =>
+  Effect.gen(function* () {
+    if (state.enabled) return;
+    if (!(yield* selftestFor(SELFTEST_MS)(state.paths.socket))) return;
+    state.enabled = true;
+    state.scannedAt = 0;
+    const { paths } = state;
+    yield* writeXcconfig(paths, true, yield* readProjects(paths), yield* readSlots(paths));
+    yield* writeReady(paths, { pid: process.pid, bundle: state.bundle });
+    const mode = modeName(state.options.write);
+    yield* Console.log(`warmbuild: serving on ${paths.socket} (${mode}), ${state.url}`);
+  });
+
+const rescanWorktrees = (state: DaemonState, now: number) =>
+  Effect.gen(function* () {
+    if (!state.enabled || now - state.scannedAt < WORKTREE_SCAN_MS) return;
+    state.scannedAt = now;
+    const linked = yield* scanLinked(state.paths, state.scans);
+    yield* writeLinked(state.paths, linked);
+    state.worktrees = linked.worktrees;
+    state.slots = yield* assignSlots(state.paths, state.worktrees);
+    yield* writeXcconfig(state.paths, true, linked.projects, state.slots);
+    yield* syncLinkedIncludes(state.worktrees, state.paths.xcconfig, state.includeScans);
+  });
+
+const updateOutcome = (state: DaemonState) =>
+  update(state.paths).pipe(
+    Effect.flatMap((result) =>
+      Console.log(
+        result.kind === "installed"
+          ? `warmbuild: installed ${result.to} (sha256 ${result.sha256}); restarting on it ` +
+              "between builds"
+          : `warmbuild: ${result.version} is the latest release`,
+      ),
+    ),
+    Effect.catch((error) => Console.error(`warmbuild: update check failed: ${error.message}`)),
+    Effect.ensuring(
+      Effect.sync(() => {
+        state.updating = false;
+      }),
+    ),
+  );
+
+const checkForUpdate = (state: DaemonState, now: number) =>
+  Effect.gen(function* () {
+    if (state.updating || now - state.updateCheckedAt <= UPDATE_CHECK_MS) return;
+    state.updateCheckedAt = now;
+    const config = yield* readConfig(state.paths);
+    if (config.autoUpdate === false || !(yield* updateDue(state.paths))) return;
+    state.updating = true;
+    yield* Effect.forkDetach(updateOutcome(state));
+  });
+
+const noticeNewBundle = (state: DaemonState, now: number) =>
+  Effect.gen(function* () {
+    if (state.restartPending || now - state.bundleCheckedAt <= BUNDLE_CHECK_MS) return;
+    state.bundleCheckedAt = now;
+    const installed = yield* programHash(state.paths);
+    if (installed && installed !== state.bundle) state.restartPending = true;
+  });
+
+const buildsQuiet = (state: DaemonState, now: number) =>
+  Effect.gen(function* () {
+    if (state.running.length > 0 || now - state.tracker.changedAt <= IDLE_MS) return false;
+    return !(isMac && (yield* compilersRunning));
+  });
+
+const restartWhenQuiet = (state: DaemonState, now: number) =>
+  Effect.gen(function* () {
+    if (!state.restartPending || state.restarting || !state.enabled) return;
+    if (!(yield* buildsQuiet(state, now))) return;
+    state.restarting = true;
+    yield* Console.log("warmbuild: restarting on the new version (no build is running)");
+    yield* sendSignal(process.pid, "SIGTERM");
+  });
+
+const slotOwners = (slots: Readonly<SlotTable>) =>
+  new Map(Object.entries(slots).map(([worktree, slot]) => [String(slot), worktree]));
+
+const recordSlotBuilds = (state: DaemonState, changed: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const owners = slotOwners(state.slots);
+    const builds = yield* readWorktreeBuilds(state.paths);
+    for (const tag of changed) {
+      const worktree = owners.get(tag);
+      const build = state.slotTracker.slots.get(tag)?.build;
+      if (worktree && build) builds[worktree] = build;
+    }
+    yield* writeWorktreeBuilds(state.paths, builds);
+  });
+
+const recordCounters = (state: DaemonState, now: number) =>
+  Effect.gen(function* () {
+    const stats = yield* readStats(state.paths);
+    if (!stats) return;
+    const before = state.tracker.last;
+    const lastChanged = track(state.tracker, stats, now);
+    if (lastChanged && state.tracker.last) yield* writeLastBuild(state.paths, state.tracker.last);
+    const closed = closedBuild(before, state.tracker.last);
+    if (closed) yield* rememberColdBuild(state.paths.store, closed);
+    const changed = stats.tags ? trackSlots(state.slotTracker, stats.tags, now) : [];
+    if (changed.length === 0) return;
+    yield* recordSlotBuilds(state, changed);
+  });
+
+const watchRunningBuilds = (state: DaemonState) =>
+  Effect.gen(function* () {
+    if (!isMac) return;
+    state.running = yield* runningXcodebuilds;
+    if (!state.enabled) return;
+    yield* watchBuilds({
+      paths: state.paths,
+      worktrees: state.worktrees,
+      running: state.running,
+      seenByPid: state.seen,
+      slots: state.slots,
+    });
+  });
+
+export const tick = (state: DaemonState) =>
+  Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    yield* enableOnceServing(state);
+    yield* rescanWorktrees(state, now);
+    yield* watchRunningBuilds(state);
+    yield* checkForUpdate(state, now);
+    yield* noticeNewBundle(state, now);
+    yield* restartWhenQuiet(state, now);
+    yield* recordCounters(state, now);
+  }).pipe(
+    Effect.catchCause((cause) => Console.error(`warmbuild: ${messageOf(Cause.squash(cause))}`)),
+  );

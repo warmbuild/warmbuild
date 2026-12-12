@@ -55,11 +55,9 @@ describe("disk usage", () => {
     const feature = join(home, "src", "app-feature");
     const derivedData = join(home, "Library/Developer/Xcode/DerivedData");
     write(join(paths.store, "obj", "a"), "x".repeat(64 * 1024));
-    // Xcode's default DerivedData for the app worktree, and one for a project elsewhere.
     write(join(derivedData, "App-a", "info.plist"), infoPlist(join(app, "ios/App.xcodeproj")));
     write(join(derivedData, "App-a", "Build", "big"), "y".repeat(256 * 1024));
     write(join(derivedData, "Other-b", "info.plist"), infoPlist("/elsewhere/Other.xcodeproj"));
-    // A -derivedDataPath the daemon saw a build of the feature worktree use.
     const custom = join(home, "dd-feature");
     write(join(custom, "Build", "big"), "z".repeat(128 * 1024));
     const environment = { HOME: home, WARMBUILD_HOME: paths.home };

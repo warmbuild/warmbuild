@@ -7,7 +7,7 @@ import { localTierMaxSize } from "@warmbuild/core/environment-variables";
 import { EXIT_ERROR } from "@warmbuild/core/exit-codes";
 import { removeIfPresent } from "@warmbuild/core/files";
 import { exitProcess, setExitCode } from "@warmbuild/core/process-signals";
-import { runDaemon } from "@warmbuild/dev/dev-commands";
+import { runDaemon } from "@warmbuild/dev/daemon";
 import { supervise } from "@warmbuild/dev/supervisor";
 import { serveArgs, taggedSockets } from "./server-arguments.ts";
 import { serve } from "./server-on-demand.ts";

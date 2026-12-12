@@ -4,18 +4,11 @@ import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import { selfCommand } from "@warmbuild/core/program";
 import { stopRequested } from "@warmbuild/core/process-signals";
 
-// Keeps `serve` running: a crashed server is started again on the same socket and directory, so
-// the local tier survives. SIGTERM stops the server (which flushes) and then the supervisor.
-
 export interface SuperviseOptions {
-  // Crashes after which the supervisor gives up and exits 1.
   readonly maxRestarts: number;
 }
 
-// Enough for a server that crashes now and then over days, few enough to stop a crash loop.
 const DEFAULT_MAX_RESTARTS = 20;
-// The wait before restart n is FIRST_BACKOFF_MS · 2^min(n, 4), at most MAX_BACKOFF_MS: quick after
-// a one-off crash, gentle on a machine where the server cannot start.
 const FIRST_BACKOFF_MS = 250;
 const BACKOFF_DOUBLINGS = 4;
 const MAX_BACKOFF_MS = 4000;
@@ -25,7 +18,6 @@ const backoff = (restarts: number) =>
     Math.min(FIRST_BACKOFF_MS * 2 ** Math.min(restarts, BACKOFF_DOUBLINGS), MAX_BACKOFF_MS),
   );
 
-// How a server run ended: its exit code, or the signal that killed it.
 type Ending = { readonly code: number } | { readonly signal: string };
 
 const describeEnding = (ending: Ending) => ("code" in ending ? String(ending.code) : ending.signal);
@@ -45,8 +37,6 @@ const serveCommand = (serveArgs: ReadonlyArray<string>) => {
   });
 };
 
-// One run of the server, until it exits or a stop is requested. A stop sends it SIGTERM and waits
-// for it to flush and exit.
 const runServerOnce = (serveArgs: ReadonlyArray<string>, stop: Deferred.Deferred<void>) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -73,8 +63,6 @@ const waitOrStop = (wait: Duration.Duration, stop: Deferred.Deferred<void>) =>
     Deferred.await(stop).pipe(Effect.as(true)),
   );
 
-// Runs the server until a stop is requested and returns the exit code for the supervisor: the
-// server's own code after a stop, 1 once it crashed more than `maxRestarts` times.
 export const supervise = Effect.fn("supervise")(function* (
   serveArgs: ReadonlyArray<string>,
   options: SuperviseOptions = { maxRestarts: DEFAULT_MAX_RESTARTS },

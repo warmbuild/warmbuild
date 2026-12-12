@@ -1,6 +1,6 @@
 import { Effect, Option, Terminal } from "effect";
 import { Command, Flag } from "effect/cli";
-import { devStart } from "@warmbuild/dev/dev-commands";
+import { devStart } from "@warmbuild/dev/dev-start";
 import type { ProfileChoice } from "@warmbuild/dev/shell-profile";
 import { startCiServer } from "./ci-server.ts";
 import { exitWith } from "./exit-with.ts";
