@@ -1,4 +1,3 @@
-// /checkup/: reads a repository's GitHub Actions runs from the browser and shows the checkup.
 // The optional token lives in the form field and this module's call only: never stored, never put
 // in the address, sent only to GitHub.
 import "../site/site.css";
@@ -44,7 +43,6 @@ const show = (html: string) => {
 const selfHostedJobs = (report: NonNullable<Checkup>) =>
   report.minutes.runners.find((runner) => runner.kind === "self-hosted")?.jobs ?? 0;
 
-/** The workflow change for the files read from the default branch. */
 const changeFor = (data: CheckupData, report: NonNullable<Checkup>) =>
   changeHtml(
     checkupChange({
@@ -58,7 +56,6 @@ const changeFor = (data: CheckupData, report: NonNullable<Checkup>) =>
     }),
   );
 
-/** The address names the repository, so a checkup can be shared; never the token. */
 const rememberRepository = (repository: string) => {
   history.replaceState(null, "", `${location.pathname}?${REPO_PARAM}=${repository}`);
 };

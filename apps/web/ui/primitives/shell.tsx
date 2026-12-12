@@ -4,7 +4,6 @@ import { FLAME_RADIUS, FLAME_SQUARE, FLAME_VIEW_BOX, flameSquares } from "../con
 
 const SQUARES = flameSquares();
 
-/** The Warmbuild mark, the pixel flame of the site, at its first frame (tokens.css colours it). */
 export function FlameMark() {
   return (
     <svg className="flame" viewBox={FLAME_VIEW_BOX} aria-hidden="true">
@@ -32,7 +31,6 @@ export function Logo({ href = "/" }: { readonly href?: string | undefined }) {
   );
 }
 
-/** Header (logo, `nav` after a slash, `actions` on the right) and the page column. */
 export function AppShell({
   nav,
   actions,
@@ -88,7 +86,6 @@ export function PageHeader({
   );
 }
 
-/** Hidden below 640px wide. */
 export const HideOnMobile = ({ children }: { readonly children: ReactNode }) => (
   <span className="hide-sm">{children}</span>
 );

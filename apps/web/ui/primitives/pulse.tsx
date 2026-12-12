@@ -3,16 +3,11 @@ import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "./icon.tsx";
 import { Tooltip } from "./tooltip.tsx";
 
-// The dashboard's "warmth" vocabulary, the same as the landing's build timeline: ember is work that
-// came from the cache, gray is work that compiled. A hit rate is drawn as a mix of the two.
-
-/** 0..1 → a colour between cold (gray) and warm (ember). Hit rates under `floor` read as fully cold. */
 export const heat = (share: number, floor = 0.5): CSSProperties => {
   const t = Math.max(0, Math.min(1, (share - floor) / (1 - floor)));
   return { "--heat": `${Math.round(t * 100)}%` } as CSSProperties;
 };
 
-/** The page's one big number, with what it is and how it moved. */
 export function Figure({
   label,
   value,
@@ -23,7 +18,6 @@ export function Figure({
   readonly label: ReactNode;
   readonly value: ReactNode;
   readonly sub?: ReactNode | undefined;
-  /** E.g. "+4 pts vs the week before"; `up` decides its colour, not its sign. */
   readonly delta?: { readonly text: string; readonly good: boolean } | undefined;
   readonly warm?: boolean | undefined;
 }) {
@@ -47,7 +41,6 @@ export function Figure({
   );
 }
 
-/** Small figures beside the big one: label over value, hairlines between. */
 export function FigureRow({ children }: { readonly children: ReactNode }) {
   return <dl className="figure-row">{children}</dl>;
 }
@@ -71,14 +64,11 @@ export function MiniFigure({
 
 export interface HeatBar {
   readonly key: string;
-  /** Bar height, e.g. builds that day. */
   readonly value: number;
-  /** 0..1, e.g. that day's hit rate; null draws the bar neutral. */
   readonly share: number | null;
   readonly tip: ReactNode;
 }
 
-/** Columns whose height is a count and whose colour is a rate: builds per day, warm by hit rate. */
 export function HeatBars({
   label,
   bars,
@@ -120,7 +110,6 @@ export function HeatBars({
   );
 }
 
-/** A hit rate in one table cell: the percentage over a short bar, warm by how high it is. */
 export function HitRate({ hits, misses }: { readonly hits: number; readonly misses: number }) {
   const total = hits + misses;
   if (total === 0)
@@ -149,14 +138,11 @@ export interface Ranked {
   readonly name: ReactNode;
   readonly sub?: ReactNode | undefined;
   readonly value: ReactNode;
-  /** 0..1 of the longest row: the bar behind the name. */
   readonly size: number;
-  /** 0..1 hit rate: tints the bar; omit for a neutral bar. */
   readonly share?: number | undefined;
   readonly href?: string | undefined;
 }
 
-/** A ranked list with a bar behind each row: slowest targets, busiest repositories. */
 export function RankList({
   label,
   rows,
@@ -209,7 +195,6 @@ export interface Step {
   readonly done?: boolean | undefined;
 }
 
-/** A numbered checklist: what is done, and the next thing to do. The first open step is current. */
 export function Steps({
   label,
   steps,

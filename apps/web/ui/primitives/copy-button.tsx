@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Button } from "./button.tsx";
 import { Icon } from "./icon.tsx";
 
-/** An icon button that copies `text` and says so for a moment, also to screen readers. */
 export function CopyButton({
   text,
   label = "Copy",

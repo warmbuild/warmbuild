@@ -1,7 +1,3 @@
-// Groups of cards rise into place, one after another, the first time they scroll into view
-// (landing.css, "Reveal"). Called only when motion is allowed, so without it nothing is hidden.
-
-/** How much of a group shows before it rises, so the motion is seen rather than missed. */
 const REVEAL_VISIBLE = 0.2;
 
 const arm = (group: HTMLElement) => {

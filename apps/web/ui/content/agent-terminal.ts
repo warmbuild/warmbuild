@@ -1,16 +1,7 @@
-// The terminal in the agents section: `warmbuild status` on a repository where coding agents each
-// work in their own worktree, and every worktree's first build read the cache CI filled. The
-// figures are an illustration, not a measured run; the page's measured numbers live in the
-// benchmarks. The lines are the CLI's own layout (cli/dev/test/landing-terminal.test.ts
-// renders them with `formatStatus`), minus the fields an agent does not need here.
-// landing/agent-terminal.ts prints them line by line.
-
 import { ACTION_VERSION } from "./setup.ts";
 
-/** The CLI's version without the tag's "v": the Action and the CLI share one version. */
 const CLI_VERSION = ACTION_VERSION.replace(/^v/, "");
 
-/** What `warmbuild status` prints for the sample, in order; the test checks each line. */
 export const STATUS_SAMPLE_LINES: ReadonlyArray<string> = [
   `● Warmbuild ${CLI_VERSION}: on (read-only), pid 4182`,
   "",
@@ -28,7 +19,6 @@ export const STATUS_SAMPLE_LINES: ReadonlyArray<string> = [
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
-// The field labels dimmed; the state, the hit rates and the savings lit, as in a terminal.
 const LABEL = /^( {2}[A-Z][a-z]+(?: [a-z]+)? +)/;
 const HIT_RATE = /(hit rate \d+%)$/;
 const STATE = /^● /;

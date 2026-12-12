@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { BENCHMARKS, benchmarksText } from "../ui/content/benchmarks.ts";
 import {
-  BENCHMARKS,
-  benchmarksText,
   MAC_BUILD,
   type MacTaskWork,
   macBuildText,
   macTasksText,
   macWorkRatio,
-} from "../ui/content/benchmarks.ts";
+} from "../ui/content/mac-benchmark.ts";
 import { macMeasuredHtml } from "../ui/content/mac-build.ts";
 import { llmsFullTxt, llmsTxt, renderLanding, sitemapXml } from "../ui/content/landing.ts";
 import { raceHtml } from "../ui/content/race.ts";

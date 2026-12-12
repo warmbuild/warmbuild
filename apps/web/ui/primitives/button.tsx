@@ -7,9 +7,7 @@ export type ButtonSize = "sm" | "md" | "lg";
 interface Common {
   readonly variant?: ButtonVariant | undefined;
   readonly size?: ButtonSize | undefined;
-  /** An icon-only button: square, and `aria-label` becomes required in practice. */
   readonly icon?: boolean | undefined;
-  /** A fixed minimum width, so buttons whose label changes from row to row line up. */
   readonly wide?: boolean | undefined;
   readonly children?: ReactNode | undefined;
 }

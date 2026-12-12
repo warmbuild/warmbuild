@@ -4,16 +4,12 @@ import { CopyButton } from "./copy-button.tsx";
 
 export interface CodeBlockProps {
   readonly code: string;
-  /** Shown in the bar, e.g. `.github/workflows/build.yml`. */
   readonly name?: string | undefined;
-  /** 1-based line numbers to mark as added. */
   readonly added?: ReadonlyArray<number> | undefined;
-  /** Wrap long values instead of scrolling (tokens). */
   readonly secret?: boolean | undefined;
   readonly copyLabel?: string | undefined;
 }
 
-// YAML-ish highlighting: keys muted, comments subtle; nothing else.
 const highlight = (line: string): ReactNode => {
   const comment = line.indexOf(" #");
   const body = comment >= 0 ? line.slice(0, comment) : line;

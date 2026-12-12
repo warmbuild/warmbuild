@@ -10,7 +10,6 @@ export interface TabItem {
 const Count = ({ n }: { readonly n?: number | undefined }) =>
   n === undefined ? null : <span className="tab-count">{n}</span>;
 
-/** Tabs that switch a panel in place (ARIA tabs, arrow keys move between them). */
 export function Tabs({
   label,
   items,
@@ -24,10 +23,8 @@ export function Tabs({
   readonly items: ReadonlyArray<TabItem>;
   readonly value: string;
   readonly onChange: (id: string) => void;
-  /** Prefix for tab and panel ids; `TabPanel` takes the same one. */
   readonly idBase: string;
   readonly size?: "sm" | "md" | undefined;
-  /** Pad the row to line up with a card's content. */
   readonly inset?: boolean | undefined;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -97,7 +94,6 @@ export function TabPanel({
   );
 }
 
-/** Tabs that are links (page sections with their own URL). */
 export function TabLinks({
   label,
   items,

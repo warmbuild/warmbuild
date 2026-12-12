@@ -13,7 +13,6 @@ export function EmptyState({
   readonly description?: ReactNode | undefined;
   readonly action?: ReactNode | undefined;
   readonly icon?: IconName | undefined;
-  /** The title's heading level: 2 directly under a page title, 3 inside a titled card. */
   readonly level?: 2 | 3 | undefined;
 }) {
   const H = level === 2 ? "h2" : "h3";

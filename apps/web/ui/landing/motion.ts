@@ -1,11 +1,3 @@
-// Shared timing for the landing page's diagrams.
-//
-// Each diagram is a story written as an async function that awaits its own SceneClock. The clock
-// only advances while the diagram is on screen and the tab is visible, so a story never runs
-// unseen and picks up exactly where it stopped. Everything moves by changing colours, opacity and
-// transforms, never sizes, so nothing on the page shifts.
-
-/** The longest step the clock takes in one frame: a stalled frame resumes instead of skipping. */
 const MAX_FRAME_MS = 50;
 
 export const prefersReducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -70,10 +62,6 @@ export class SceneClock {
   }
 }
 
-/**
- * Runs `clock` only while `root` is in view and the tab is visible, and pauses the root's own
- * animations (packets, pulses) along with it.
- */
 export const bindToViewport = (root: Element, clock: SceneClock) => {
   let inView = false;
   const sync = () => {
@@ -92,7 +80,6 @@ export const bindToViewport = (root: Element, clock: SceneClock) => {
   document.addEventListener("visibilitychange", sync);
 };
 
-/** Calls `start` once, the first time `root` scrolls into view. */
 export const onFirstView = (root: Element, start: () => void, threshold = 0.3) => {
   const observer = new IntersectionObserver(
     (entries) => {
@@ -110,13 +97,11 @@ export interface Point {
   readonly y: number;
 }
 
-/** Moves a dot from `from` to `to` with a slight arc, and removes it when it lands. */
 export const flyDot = (layer: SVGGElement, from: Point, to: Point, durationMs: number) => {
   const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
   dot.setAttribute("class", "packet");
   dot.setAttribute("r", "2.2");
   layer.append(dot);
-  // The midpoint lifts a little, so packets read as thrown, not slid.
   const lift = Math.min(18, Math.abs(to.x - from.x) * 0.12);
   const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 - lift };
   const animation = dot.animate(

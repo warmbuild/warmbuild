@@ -8,15 +8,12 @@ import {
 
 export interface FieldProps {
   readonly label: ReactNode;
-  /** Keep the label for screen readers only. */
   readonly hideLabel?: boolean | undefined;
   readonly hint?: ReactNode | undefined;
   readonly error?: ReactNode | undefined;
-  /** Pixel width, or `grow` to take the free space in a row. */
   readonly width?: number | "grow" | undefined;
 }
 
-/** The label, hint and error around a control; `children` gets the control's id. */
 export function Field({
   label,
   hideLabel,
@@ -86,7 +83,6 @@ export function Input({
 export type TextareaProps = FieldProps &
   TextareaHTMLAttributes<HTMLTextAreaElement> & { readonly mono?: boolean | undefined };
 
-/** A multi-line input in the same field shell, e.g. for pasting a file. */
 export function Textarea({ label, hideLabel, hint, error, width, mono, ...rest }: TextareaProps) {
   return (
     <Field label={label} hideLabel={hideLabel} hint={hint} error={error} width={width}>

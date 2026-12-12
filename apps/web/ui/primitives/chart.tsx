@@ -2,14 +2,12 @@ import "./chart.css";
 import type { CSSProperties, ReactNode } from "react";
 import { Tooltip } from "./tooltip.tsx";
 
-/** A series colour from the categorical tokens (`--k-<key>`). */
 export const series = (key: string): CSSProperties => ({ background: `var(--k-${key})` });
 
 export const Swatch = ({ k }: { readonly k: string }) => (
   <span className="swatch" style={series(k)} aria-hidden="true" />
 );
 
-/** A legend entry: the swatch and its name. */
 export const LegendName = ({
   k,
   children,
@@ -29,7 +27,6 @@ export interface Bar {
   readonly tip: ReactNode;
 }
 
-/** One series of bars, e.g. builds per day, with a tooltip per bar. */
 export function BarChart({
   label,
   bars,
@@ -64,7 +61,6 @@ export interface Segment {
   readonly label: string;
 }
 
-/** One horizontal bar split into parts, e.g. where a job's time goes. */
 export function SplitBar({
   label,
   segments,
@@ -90,11 +86,9 @@ export interface Column {
   readonly tip: ReactNode;
   readonly href?: string | undefined;
   readonly label: string;
-  // Marks the column with a dashed line, e.g. the job where the environment changed.
   readonly mark?: boolean | undefined;
 }
 
-/** Stacked columns, oldest to newest, e.g. job time by kind of work. Columns with `href` are links. */
 export function StackedColumns({
   label,
   columns,

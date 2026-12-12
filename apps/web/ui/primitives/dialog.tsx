@@ -15,7 +15,6 @@ export interface DialogProps {
   readonly onClose: () => void;
   readonly title: ReactNode;
   readonly description?: ReactNode | undefined;
-  /** Buttons; a submit button submits `onSubmit`. */
   readonly footer: ReactNode;
   readonly onSubmit?: (() => void | Promise<void>) | undefined;
   readonly children?: ReactNode | undefined;
@@ -75,7 +74,6 @@ export interface ConfirmOptions {
   readonly danger?: boolean | undefined;
 }
 
-/** `confirm(options)` opens a dialog and resolves to whether the user confirmed. Render `dialog`. */
 export function useConfirm(): {
   readonly dialog: ReactNode;
   readonly confirm: (o: ConfirmOptions) => Promise<boolean>;

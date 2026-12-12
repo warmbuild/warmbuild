@@ -1,5 +1,3 @@
-// Build-time pieces of the landing page that come from data: the diagrams, pricing, the FAQ,
-// JSON-LD, and the agent-facing text files (/llms.txt, /llms-full.txt) and sitemap.
 import { agentTerminalHtml } from "./agent-terminal.ts";
 import { setupOutcomeHtml } from "./setup-outcome.ts";
 import { agentPrompt, PROMPT_PATH } from "./agent-prompt.ts";
@@ -13,112 +11,26 @@ import {
   benchmarksScope,
   benchmarksSummary,
   benchmarksText,
-  macBuildText,
-  macTasksText,
   speedupRange,
 } from "./benchmarks.ts";
+import { macBuildText, macTasksText } from "./mac-benchmark.ts";
 import { AGENT_DOCS_PAGES, DOCS_PAGES, docsPath } from "./docs-pages.ts";
 import { FAQ, plain } from "./faq.ts";
 import { CHECKUP_DESCRIPTION, CHECKUP_PATH, GUIDE_PAGES, guidePath } from "./guides.ts";
-import { ENTERPRISE, PLANS, PRICING, PRICING_STATUS } from "./pricing.ts";
-import { esc, inline } from "./render.ts";
-import { savingsHtml } from "./savings.ts";
-import { teamRequestHtml, teamRequestNoticesHtml } from "./team-request-form.ts";
-import { ldScript } from "./seo.ts";
 import { ACTION_VERSION, MCP_URL, SETUP, SITE, SUPPORT_EMAIL } from "./setup.ts";
+import { ENTERPRISE, PLANS, PRICING, PRICING_STATUS } from "./pricing.ts";
+import { esc } from "./render.ts";
+import { faqHtml, jsonLd, pricingHtml } from "./landing-sections.ts";
 
 export const TITLE = "Warmbuild · Shared compilation cache for Xcode";
 export const DESCRIPTION =
   "Warmbuild shares Xcode 26's compilation cache between GitHub Actions and every Mac on your team, so builds reuse what earlier builds compiled. Plus test selection, cached test results and CI reports.";
 
-/**
- * The billet case note on /docs/case-billet/: the hit rate of a pull request reading main, and
- * the median tests run per commit with test selection (docs/test-selection.md).
- */
 export const CASE = { app: "billet", hitRate: 97, testsRun: 34, testsTotal: 505 } as const;
-
-const planButton = (p: (typeof PLANS)[number]) =>
-  `<a class="btn" data-variant="${p.featured ? "primary" : "secondary"}" href="${p.cta.href}"` +
-  (p.cta.opens ? ` data-team-open aria-haspopup="dialog"` : "") +
-  `>${esc(p.cta.label)}</a>`;
-
-const planCard = (p: (typeof PLANS)[number]) =>
-  `<li class="plan"${p.featured ? " data-featured" : ""} id="plan-${p.id}">` +
-  `<h3 class="plan-name">${esc(p.name)}</h3>` +
-  `<p class="plan-price"><span class="plan-fig">${esc(p.price)}</span> <span class="plan-unit">${esc(p.unit)}</span></p>` +
-  `<p class="plan-sum">${esc(p.summary)}</p>` +
-  `<ul class="plan-points">${p.points.map((x) => `<li>${inline(x)}</li>`).join("")}</ul>` +
-  planButton(p) +
-  `</li>`;
-
-export const pricingHtml = () =>
-  (PRICING_STATUS === "final"
-    ? ""
-    : `<p class="price-status"><span class="ex">Proposed</span>Rates are not final yet and may change before billing starts.</p>`) +
-  teamRequestNoticesHtml() +
-  `<ul class="plans" data-reveal>${PLANS.map(planCard).join("")}</ul>` +
-  teamRequestHtml() +
-  savingsHtml() +
-  `<div class="price-foot">` +
-  `<div class="price-incl"><p class="label">On every plan, unlimited</p><ul>${PRICING.included.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` +
-  // At most two short lines: the beta terms with access, and Enterprise.
-  `<div class="price-notes">` +
-  `<p>${esc(PRICING.betaShort)} ${esc(PRICING.access.replace(/:.*$/, "."))}` +
-  (PRICING.inviteCredit ? ` An invite link adds ${esc(PRICING.inviteCredit)} in credit.` : "") +
-  `</p>` +
-  `<p>${esc(ENTERPRISE.name)} or custom terms: ` +
-  `<a href="${ENTERPRISE.href}" rel="noopener">talk to us</a>.</p>` +
-  `</div></div>`;
-
-export const faqHtml = () =>
-  FAQ.map(
-    (f) =>
-      `<details class="faq-item" id="${f.id}"><summary><h3>${esc(f.q)}</h3></summary><p>${inline(f.a)}</p></details>`,
-  ).join("");
-
-export const jsonLd = () => {
-  const app = {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    name: "Warmbuild",
-    url: `${SITE}/`,
-    description: DESCRIPTION,
-    applicationCategory: "DeveloperApplication",
-    operatingSystem: "macOS",
-    softwareRequirements: "Xcode 26 or 27; GitHub Actions or macOS",
-    publisher: { "@id": `${SITE}/#organization` },
-    offers: PLANS.filter((p) => p.ldPrice !== undefined).map((p) => ({
-      "@type": "Offer",
-      name: p.name,
-      price: p.ldPrice,
-      priceCurrency: "USD",
-    })),
-  };
-  const faq = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: FAQ.map((f) => ({
-      "@type": "Question",
-      name: f.q,
-      acceptedAnswer: { "@type": "Answer", text: plain(f.a) },
-    })),
-  };
-  const organization = {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    "@id": `${SITE}/#organization`,
-    name: "Warmbuild",
-    url: `${SITE}/`,
-    email: SUPPORT_EMAIL,
-    sameAs: ["https://github.com/warmbuild"],
-  };
-  return ldScript(organization) + ldScript(app) + ldScript(faq);
-};
 
 const abs = (s: string) => plain(s.replace(/\]\(\//g, `](${SITE}/`));
 const md = (s: string) => s.replace(/\]\(\//g, `](${SITE}/`);
 
-/** How to get the Team plan while billing is closed, for /llms.txt and /llms-full.txt. */
 const TEAM_REQUEST_LLMS =
   "Team plan before billing opens: request it with the form under the plans on " +
   `${SITE}/#pricing or write to ${SUPPORT_EMAIL}; we reply within one working day.`;
@@ -139,7 +51,6 @@ const priceText = () =>
     ...(PRICING.inviteCredit ? [`- An invite link adds ${PRICING.inviteCredit} in credit.`] : []),
   ].join("\n");
 
-// One line per page, from the same lists as the sidebar and the build inputs.
 const DOCS_LINKS = AGENT_DOCS_PAGES.map(
   (page) => `- [${page.title}](${SITE}${docsPath(page)}): ${page.description}`,
 );
@@ -198,7 +109,6 @@ const setupText = () =>
       b.notes.map((n) => `- ${abs(n)}`).join("\n"),
   ).join("\n\n")}`;
 
-/** One level deeper for every heading outside code fences, so a page's "#" sits under "##". */
 const demoteHeadings = (markdown: string) => {
   let inFence = false;
   return markdown
@@ -210,20 +120,14 @@ const demoteHeadings = (markdown: string) => {
     .join("\n");
 };
 
-/** A built page as Markdown, from its twin (see markdown.ts). */
 export interface PageText {
   readonly path: string;
   readonly markdown: string;
 }
 
-/** The docs, then the guides, in sidebar order: the same pages a reader of the site has. */
 const pagesText = (pages: ReadonlyArray<PageText>) =>
   `## Docs and guides\n\n${pages.map((page) => demoteHeadings(page.markdown.trim())).join("\n\n")}`;
 
-/**
- * Everything an agent needs in one file. The build passes every docs page and guide as Markdown;
- * the dev server has no built pages and shows the setup steps instead.
- */
 export const llmsFullTxt = (pages: ReadonlyArray<PageText> = []) => `# Warmbuild
 
 ${SUMMARY}
@@ -279,14 +183,12 @@ ${GUIDE_PAGES.map((guide) => `  <url><loc>${SITE}${guidePath(guide)}</loc></url>
 </urlset>
 `;
 
-/** The case note's figures, so the proof strip and the test-selection figure quote the same numbers. */
 const renderCase = (html: string) =>
   html
     .replaceAll("{{CASE_HIT_RATE}}", String(CASE.hitRate))
     .replaceAll("{{CASE_TESTS_RUN}}", String(CASE.testsRun))
     .replaceAll("{{CASE_TESTS_TOTAL}}", String(CASE.testsTotal));
 
-/** Replaces the landing page's data placeholders. */
 export const renderLanding = (html: string) =>
   renderCase(html)
     .replace("<!--landing-bar-->", landingBar())
@@ -297,7 +199,7 @@ export const renderLanding = (html: string) =>
     .replace("<!--mac-build-->", macBuildHtml())
     .replace("<!--pricing-->", pricingHtml())
     .replace("<!--faq-->", faqHtml())
-    .replace("<!--jsonld-->", jsonLd())
+    .replace("<!--jsonld-->", jsonLd(DESCRIPTION))
     .replaceAll("{{RACE_NOTE}}", esc(raceNote()))
     .replaceAll("{{SPEEDUP_RANGE}}", esc(speedupRange()))
     .replaceAll("{{MAC_TASKS}}", esc(macTasksText()))

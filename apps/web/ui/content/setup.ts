@@ -1,25 +1,15 @@
-// Setup instructions shown on the landing page (#setup) and on /docs/. One source for both: the
-// build renders them into the static HTML (see vite.config.ts), so they need no JavaScript.
-// Content owner: the dev-cache work (t22). Wording rules: say what each piece does; no speed claims;
-// no names of the infrastructure behind the service.
-
 export const ACTION_VERSION = "v1.14.2";
 export const SITE = "https://warmbuild.dev";
 export const MCP_URL = "https://mcp.warmbuild.dev/mcp";
-/** Where people write with a question or a problem: shown in the footer, the FAQ and llms.txt. */
 export const SUPPORT_EMAIL = "support@warmbuild.dev";
 
 export interface SetupBlock {
   readonly id: string;
   readonly title: string;
-  /** One or two sentences: what this piece does. */
   readonly intro: string;
-  /** Shown in the code block's bar. */
   readonly file: string;
   readonly code: string;
-  /** 1-based lines to mark as added (for the workflow). */
   readonly added?: ReadonlyArray<number>;
-  /** Short facts under the block. Inline `code` in backticks. */
   readonly notes: ReadonlyArray<string>;
 }
 

@@ -2,7 +2,6 @@ import "../site/site.css";
 import "./guides.css";
 import "../site/site.ts";
 
-// The "On this page" list marks the section being read: the last one whose top has passed the top bar.
 {
   const links = new Map(
     [...document.querySelectorAll<HTMLAnchorElement>(".toc a[href^='#']")].map((a) => [

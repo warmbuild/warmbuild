@@ -1,6 +1,3 @@
-// Behaviour shared by the static pages: theme toggle, copy buttons, the account menu and the
-// session-aware header. Signed-out is what the HTML shows; a signed-in hint cookie (no credential in
-// it) makes the page ask /api/me, and only then is the header swapped. Everyone else makes no request.
 import { openSearch, preloadSearch } from "./search.ts";
 import { track } from "./track.ts";
 
@@ -9,7 +6,6 @@ const $$ = <T extends Element>(sel: string, root: ParentNode = document) => [
 ];
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-// Theme: follow the system until the visitor picks one.
 {
   const KEY = "warmbuild-theme";
   const root = document.documentElement;
@@ -30,7 +26,6 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
     } catch {}
     sync();
   };
-  // A cross-fade between the themes where the browser has view transitions and motion is welcome.
   const animate = () =>
     "startViewTransition" in document && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   for (const b of $$<HTMLButtonElement>("[data-theme-toggle]")) {
@@ -42,9 +37,6 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
   sync();
 }
 
-// Copy buttons: the text is in data-copy. A copy swaps the icon for a drawn check and shows
-// "Copied" beside the button (site.css); a failure says how to copy by hand.
-// Long enough to read "Copied", short enough that a second copy finds the button at rest.
 const COPY_FEEDBACK_MS = 1600;
 const CHECK_ICON =
   '<svg class="copy-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" ' +
@@ -52,10 +44,7 @@ const CHECK_ICON =
   '<path pathLength="1" d="M3.5 8.5l3 3 6-7"/></svg>';
 const copyTimers = new WeakMap<HTMLButtonElement, number>();
 
-/**
- * The older copy path, for pages served over plain http (a preview on the local network), where
- * the browser gives no Clipboard API: a hidden field, selected and copied.
- */
+// Pages served over plain http (a preview on the local network) get no Clipboard API.
 const copyThroughSelection = (text: string) => {
   const field = document.createElement("textarea");
   field.value = text;
@@ -85,8 +74,6 @@ const restartFeedback = (button: HTMLButtonElement) => {
   button.getBoundingClientRect();
 };
 
-// A button with words instead of an icon says the outcome in its own label; its width is held,
-// so the shorter word does not shift the buttons beside it.
 const swapTextLabel = (button: HTMLButtonElement, ok: boolean) => {
   const original = button.dataset.copyText ?? "";
   button.style.minWidth = `${button.getBoundingClientRect().width}px`;
@@ -118,7 +105,6 @@ const copyFrom = async (button: HTMLButtonElement, label: string) => {
   showCopyResult(button, ok, label);
 };
 
-/** Wires a copy button; pages that add buttons after load (the checkup's report) call it too. */
 export const wireCopyButton = (button: HTMLButtonElement) => {
   const hasIcon = button.querySelector("svg") !== null;
   const label = button.getAttribute("aria-label") ?? button.textContent?.trim() ?? "Copy";
@@ -132,7 +118,6 @@ export const wireCopyButton = (button: HTMLButtonElement) => {
 
 for (const button of $$<HTMLButtonElement>("[data-copy]")) wireCopyButton(button);
 
-// Menus close on Escape and on a click outside.
 const wireMenus = () => {
   for (const d of $$<HTMLDetailsElement>("details.menu")) {
     if (d.dataset.wired) continue;
@@ -147,14 +132,9 @@ const wireMenus = () => {
   }
 };
 
-// Search shortcut label: ⌘K on Apple platforms, Ctrl K elsewhere (same width, see site.css).
 if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent))
   for (const k of $$("[data-search] kbd")) k.textContent = "Ctrl K";
 
-// Search: the button, ⌘K / Ctrl+K and "/" open a dialog over the docs' sections. The script is
-// part of this bundle (a few kB), so the dialog opens complete on the first click; only the
-// sections are fetched, ahead of time: on idle on docs pages, and as soon as a pointer or focus
-// reaches the button on any page.
 {
   const open = () => openSearch();
   for (const b of $$<HTMLButtonElement>("[data-search]")) {
@@ -182,7 +162,6 @@ if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent))
   });
 }
 
-// Session-aware header and calls to action.
 interface MeLite {
   readonly user: { readonly login: string; readonly avatarUrl: string | null };
   readonly tenants: ReadonlyArray<{ readonly status: string }>;
@@ -206,7 +185,6 @@ if (/(?:^|;\s*)wb_signed_in=1/.test(document.cookie)) {
           `<details class="menu"><summary aria-label="Account menu for ${login}">${avatar}</summary><div class="menu-pop">` +
           `<div class="menu-head">Signed in as ${login}</div><a href="/app/">Dashboard</a><a href="/docs/">Docs</a><a href="/auth/logout">Sign out</a></div></details>`;
       }
-      // The bar's session slot already shows "Dashboard", so its own call to action would repeat it.
       for (const element of $$<HTMLElement>("[data-signed-out-only]")) {
         element.remove();
       }

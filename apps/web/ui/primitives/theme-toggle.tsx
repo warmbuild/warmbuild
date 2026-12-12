@@ -15,7 +15,6 @@ const stored = (): Theme | undefined => {
 };
 const system = (): Theme => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 
-/** Switches between light and dark; remembers the choice, otherwise follows the system. */
 export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme>(() => stored() ?? system());
   useEffect(() => {

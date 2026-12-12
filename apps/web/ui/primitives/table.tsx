@@ -6,30 +6,21 @@ export interface Column<R> {
   readonly key: string;
   readonly header: ReactNode;
   readonly cell: (row: R) => ReactNode;
-  /** Right-aligned, tabular figures, never wrapped, as narrow as its content. */
   readonly numeric?: boolean | undefined;
-  /** As narrow as its content, never wrapped (badges, actions). */
   readonly shrink?: boolean | undefined;
-  /** Takes the free width; the cell's content should be one line (see `Truncate`). */
   readonly truncate?: boolean | undefined;
   readonly align?: "left" | "right" | undefined;
-  /** Hidden below 640px wide. */
   readonly hideOnMobile?: boolean | undefined;
-  /** Leave the column out, e.g. when no row has data for it. */
   readonly hidden?: boolean | undefined;
 }
 
 export interface TableProps<R> {
-  /** Read by screen readers; visually hidden. */
   readonly caption: string;
   readonly columns: ReadonlyArray<Column<R>>;
   readonly rows: ReadonlyArray<R>;
   readonly rowKey: (row: R, index: number) => Key;
   readonly dense?: boolean | undefined;
-  /** A line under the table, e.g. why a column is missing. */
   readonly note?: ReactNode | undefined;
-  /** Below 640px wide, show each row as a block: the truncating column on its own line, the other
-      cells wrapped under it with their header as a label. Otherwise the table scrolls in its card. */
   readonly stackOnMobile?: boolean | undefined;
 }
 
@@ -90,7 +81,6 @@ export function Table<R>({
   );
 }
 
-/** One line with an ellipsis; the full text in a tooltip on hover and focus. */
 export function Truncate({
   text,
   full,
@@ -107,7 +97,6 @@ export function Truncate({
   );
 }
 
-/** A cell with a main line and a muted line under it, both truncated. */
 export function TwoLine({ top, bottom }: { readonly top: ReactNode; readonly bottom: ReactNode }) {
   return (
     <span className="tbl-cell-two">

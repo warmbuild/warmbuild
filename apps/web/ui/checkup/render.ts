@@ -1,60 +1,17 @@
-// The checkup's result as HTML for /checkup/: plain functions from the numbers (ci-checkup.ts in
-// @warmbuild/api) to markup, so the page script only fetches and swaps. Every claim about
-// Warmbuild comes from the benchmarks' measured speedups, and says what is not known.
 import type { Checkup } from "@warmbuild/api/ci-checkup";
 import type { CheckupFailure } from "@warmbuild/api/ci-checkup-fetch";
 import { CATEGORY_LABELS } from "@warmbuild/api/step-category";
-import {
-  BENCH_REPO,
-  BENCHMARKS,
-  roundsText,
-  TEST_COMPILE_RUN,
-  TEST_COMPILE_SHARES,
-  TEST_STEP_WARM,
-} from "../content/benchmarks.ts";
+import { atLeastOne, count, duration, escapeHtml, hours, percent, usd } from "./figures.ts";
+import { warmbuildHtml } from "./warmbuild-estimate.ts";
 
 type Report = NonNullable<Checkup>;
 
-// Below a week of runs, a week's figures are a projection, and the page says so.
 const SHORT_WINDOW_DAYS = 7;
-// A category with a few seconds still shows as a dot, so its row does not look empty.
 const MIN_BAR_PERCENT = 0.5;
-const SECONDS_PER_MINUTE = 60;
-const MINUTES_PER_HOUR = 60;
-
-export const escapeHtml = (text: string) =>
-  text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-
-const count = (value: number) => Math.round(value).toLocaleString("en-US");
-
-const percent = (fraction: number) => `${Math.round(fraction * 100)}%`;
-
-/** A share or a count that rounds to nothing but is not nothing. */
-const atLeastOne = (value: number, text: string, unit: string) =>
-  value > 0 && text === `0${unit}` ? `<1${unit}` : text;
-
-const usd = (value: number) =>
-  value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-
-/** 95 → "1m 35s", 3725 → "1h 02m". */
-export const duration = (seconds: number) => {
-  const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
-  if (minutes < MINUTES_PER_HOUR)
-    return `${minutes}m ${String(Math.round(seconds % 60)).padStart(2, "0")}s`;
-  const hours = Math.floor(minutes / MINUTES_PER_HOUR);
-  return `${hours}h ${String(minutes % MINUTES_PER_HOUR).padStart(2, "0")}m`;
-};
-
-const hours = (minutes: number) => (minutes / MINUTES_PER_HOUR).toFixed(1);
-
-// As benchmarks.ts records them: two decimals, nothing rounded away.
-const times = (speedup: number) => `${speedup.toFixed(2)}×`;
 
 const stat = (label: string, value: string, detail: string) =>
   `<div class="checkup-stat"><p class="label">${label}</p><b>${value}</b>` +
   `<span>${detail}</span></div>`;
-
-// ---------- the headline figures
 
 const minutesStat = (report: Report) =>
   stat(
@@ -119,8 +76,6 @@ const selfHostedNote = (report: Report) => {
   );
 };
 
-// ---------- where the time goes
-
 const categoryRow = (entry: Report["categories"][number]) =>
   `<li><span class="checkup-bar-label">${entry.label}</span>` +
   `<span class="checkup-bar" aria-hidden="true">` +
@@ -152,8 +107,6 @@ const slowest = (report: Report) =>
   `<th scope="col" data-align="right">Runs</th><th scope="col" data-align="right">Median</th>` +
   `<th scope="col" data-align="right">p90</th></tr></thead>` +
   `<tbody>${report.slowestSteps.map(stepRow).join("")}</tbody></table></div></div>`;
-
-// ---------- pull requests, re-runs and failures
 
 const pullRequests = (report: Report) => {
   const feedback = report.pullRequests;
@@ -191,90 +144,11 @@ const failures = (report: Report) =>
   `Each attempt’s minutes are in the totals above.</p>` +
   failureTable(report);
 
-// ---------- what Warmbuild would change
-
-/** "median of 9 rounds" for a project of the list, or nothing for one that is not in it. */
-const roundsOf = (project: string) => {
-  const bench = BENCHMARKS.find((candidate) => candidate.project === project);
-  return bench ? `${roundsText(bench)}, ` : "";
-};
-
-const benchmarkFigures = (report: Report) =>
-  report.warmbuild.benchmarks
-    .map(
-      (benchmark) =>
-        `${times(benchmark.median)} on ${escapeHtml(benchmark.project)} ` +
-        `(${roundsOf(benchmark.project)}rounds ${times(benchmark.min)}–${times(benchmark.max)})`,
-    )
-    .join("; ");
-
-const buildEstimate = (report: Report) => {
-  const { buildMinutesPerWeek, buildSavedMinutesPerWeek } = report.warmbuild;
-  if (buildMinutesPerWeek === 0 || buildSavedMinutesPerWeek === undefined) {
-    return "<p>No build steps were found in these runs, so no measured figure applies.</p>";
-  }
-  const { low, high } = buildSavedMinutesPerWeek;
-  const saved = `${count(low)}–${count(high)} min less`;
-  return (
-    `<p><b>Build steps: ${count(buildMinutesPerWeek)} min a week, ${saved}</b> if your builds ` +
-    `behave like the public benchmarks.</p>`
-  );
-};
-
-/** Where the build figure comes from, for the closed toggle. */
-const buildEvidence = (report: Report) =>
-  report.warmbuild.buildSavedMinutesPerWeek === undefined
-    ? ""
-    : `<p>On the public benchmarks, a fresh runner building from the cache was faster by ` +
-      `${benchmarkFigures(report)}. Those were ` +
-      `full builds where nothing changed, the best case for a cache; ` +
-      `<a href="${BENCH_REPO}" rel="noopener">every run is public</a>.</p>`;
-
-const testEstimate = (report: Report) => {
-  const minutes = report.warmbuild.testMinutesPerWeek;
-  if (minutes === 0) return "";
-  return (
-    `<p><b>Test steps: ${count(minutes)} min a week.</b> They compile the test targets too; ` +
-    `how much of yours is compiling is unknown until the Action’s CI report runs.</p>`
-  );
-};
-
-/** The evidence behind both lines, closed so the box reads as its two figures. */
-const evidence = (report: Report) =>
-  `<details class="checkup-evidence"><summary>What these figures rest on</summary>` +
-  buildEvidence(report) +
-  (report.warmbuild.testMinutesPerWeek === 0 ? "" : `<p>${testCompileSeen()}</p>`) +
-  `</details>`;
-
-const compileShare = (seen: (typeof TEST_COMPILE_SHARES)[number]) =>
-  `${seen.project} ${seen.compileSec} s of ${seen.testStepSec} s ` +
-  `(${percent(seen.compileSec / seen.testStepSec)}${"approximate" in seen ? ", approximate" : ""})`;
-
-/** What one bench run measured of test steps: an example, never a figure for this repository. */
-const testCompileSeen = () => {
-  const warm = TEST_STEP_WARM;
-  return (
-    `What we have seen: compiling took ${TEST_COMPILE_SHARES.map(compileShare).join(" and ")} ` +
-    `of a test step on one GitHub runner, and with Warmbuild warm ${warm.project}’s whole test ` +
-    `step took ${warm.warmSec} s instead of ${warm.coldSec} s ` +
-    `(<a href="${TEST_COMPILE_RUN}" rel="noopener">the run</a>).`
-  );
-};
-
-const warmbuild = (report: Report) =>
-  `<div class="aside"><p class="label">What Warmbuild would change</p>` +
-  buildEstimate(report) +
-  testEstimate(report) +
-  evidence(report) +
-  `<p><a href="#next">Add the Action</a> or <a href="${BENCH_REPO}" rel="noopener">measure it ` +
-  `on your repository</a>.</p></div>`;
-
 const shareLink = (report: Report) => {
   const path = `/checkup/?repo=${encodeURIComponent(report.repository).replace("%2F", "/")}`;
   return `<p class="note">Link to this checkup: <a href="${path}">${escapeHtml(path)}</a></p>`;
 };
 
-/** The whole report. */
 export const reportHtml = (report: Report, rateRemaining?: number, change = "") =>
   `<section class="checkup-report" aria-labelledby="report-title">` +
   `<h2 id="report-title"><a href="https://github.com/${escapeHtml(report.repository)}/actions" ` +
@@ -287,15 +161,13 @@ export const reportHtml = (report: Report, rateRemaining?: number, change = "") 
   slowest(report) +
   pullRequests(report) +
   failures(report) +
-  warmbuild(report) +
+  warmbuildHtml(report) +
   change +
   shareLink(report) +
   (rateRemaining === undefined
     ? ""
     : `<p class="note">GitHub allows ${rateRemaining} more requests from here this hour.</p>`) +
   `</section>`;
-
-// ---------- waiting and failing
 
 export const loadingHtml = (repository: string) =>
   `<p class="checkup-status" role="status">Reading the GitHub Actions runs of ` +

@@ -7,9 +7,7 @@ export interface TextProps {
   readonly weight?: "regular" | "medium" | "semibold" | undefined;
   readonly tone?: "default" | "muted" | "subtle" | "error" | "success" | undefined;
   readonly mono?: boolean | undefined;
-  /** One line, ellipsis; pair with a title or Tooltip for the full text. */
   readonly truncate?: boolean | undefined;
-  /** Tabular figures, never wrapped. */
   readonly num?: boolean | undefined;
   readonly title?: string | undefined;
   readonly id?: string | undefined;

@@ -1,5 +1,3 @@
-// The landing page's FAQ. Rendered into the static HTML, into the FAQPage JSON-LD and into
-// /llms-full.txt, so the three always agree. Answers take inline `code` and [text](url).
 import { BENCH_REPO, benchmarksScope, benchmarksSummary } from "./benchmarks.ts";
 import { COMPARISON, PRICING } from "./pricing.ts";
 import { MCP_URL, SITE, SUPPORT_EMAIL } from "./setup.ts";
@@ -99,6 +97,5 @@ export const FAQ: ReadonlyArray<Faq> = [
   { id: "faq-tuist", q: COMPARISON.question, a: COMPARISON.answer },
 ];
 
-/** Inline markdown to plain text, for JSON-LD and llms.txt. */
 export const plain = (s: string) =>
   s.replace(/`([^`]+)`/g, "$1").replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "$1");

@@ -20,7 +20,6 @@ export function Badge({ tone = "neutral", dot, mono, title, children }: BadgePro
   );
 }
 
-/** A coloured dot and a label, for statuses in tables and headers. */
 export function StatusDot({
   tone,
   children,
@@ -42,7 +41,6 @@ const TENANT: Record<string, { tone: Tone; label: string }> = {
   revoked: { tone: "error", label: "Revoked" },
 };
 
-/** An account's approval status. */
 export function TenantStatus({ status }: { readonly status: string }) {
   const s = TENANT[status] ?? { tone: "neutral" as const, label: status };
   return (
