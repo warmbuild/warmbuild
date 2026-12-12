@@ -1,8 +1,5 @@
 import { Effect, FileSystem, Option } from "effect";
 
-// The UUIDs of a Mach-O file's slices (thin or universal), read from its load commands: what a
-// crash report's image UUID is matched against to find the binary or dSYM that built it.
-
 export interface SliceUuid {
   readonly arch: string;
   readonly uuid: string;
@@ -18,7 +15,6 @@ const MH_MAGIC_64 = 0xfeedfacf;
 const FAT_MAGIC = 0xcafebabe;
 const FAT_MAGIC_64 = 0xcafebabf;
 const LC_UUID = 0x1b;
-// The load commands sit right after the header; LC_UUID comes early, well within this.
 const HEADER_BYTES = 64 * 1024;
 const MACH_HEADER_BYTES = 28;
 const MACH_HEADER_64_BYTES = 32;
@@ -30,18 +26,21 @@ const FAT_ARCH_64_BYTES = 32;
 // A fat_arch entry starts with cputype and cpusubtype; the slice's offset follows them, 32 bits
 // wide in FAT_MAGIC, 64 in FAT_MAGIC_64.
 const FAT_ARCH_OFFSET_AT = 8;
-// No universal binary has more slices than this; a bigger count is not a Mach-O file.
 const MAX_SLICES = 16;
 
 type ReadAt = (offset: number, length: number) => Effect.Effect<Buffer>;
 
 const uuidString = (bytes: Buffer) => {
   const hex = bytes.toString("hex");
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)]
-    .join("-");
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join("-");
 };
 
-// The LC_UUID of one thin Mach-O image whose header starts at `offset`.
 const thinSlice = (readAt: ReadAt, offset: number) =>
   Effect.map(readAt(offset, HEADER_BYTES), (header): SliceUuid | undefined => {
     if (header.length < MACH_HEADER_64_BYTES) return undefined;
@@ -63,7 +62,6 @@ const thinSlice = (readAt: ReadAt, offset: number) =>
     return undefined;
   });
 
-// The slice offsets a universal binary's fat header lists.
 const fatOffsets = (readAt: ReadAt, header: Buffer) =>
   Effect.gen(function* () {
     const wide = header.readUInt32BE(0) === FAT_MAGIC_64;
@@ -109,7 +107,6 @@ const readSlices = (path: string) =>
     }),
   );
 
-// Every slice's UUID; none when the file is missing, unreadable or not Mach-O.
 export const machOUuids = Effect.fn("machOUuids")(function* (path: string) {
   return yield* readSlices(path).pipe(Effect.orElseSucceed((): Array<SliceUuid> => []));
 });

@@ -2,12 +2,6 @@ import { Clock, Context, Duration, Effect, Layer, Ref } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { runCommand } from "@warmbuild/core/run-command";
 
-// The xcrun tools a CI report runs (xcresulttool, atos, dsymutil, xcodebuild -version) share one
-// time budget, so the report does not make the job much longer. On a fresh runner the first xcrun
-// tool can wait minutes for the CPU (a Simulator still booting); whatever does not fit is then
-// skipped, and `budgetUsedUp` says so for the report's problems.
-
-// Runs one tool with at most `timeout`: its stdout when it exits 0 in time, else undefined.
 export type XcrunTool = (
   args: ReadonlyArray<string>,
   timeout: Duration.Duration,
@@ -15,7 +9,6 @@ export type XcrunTool = (
 
 export interface XcrunShape {
   readonly run: (args: ReadonlyArray<string>) => Effect.Effect<string | undefined>;
-  // True once a call found the budget used up, or used up the rest of it.
   readonly budgetUsedUp: Effect.Effect<boolean>;
   readonly budget: Duration.Duration;
 }
@@ -61,7 +54,6 @@ export class Xcrun extends Context.Service<Xcrun, XcrunShape>()("warmbuild/Xcrun
       Effect.flatMap(xcrunTool, (tool) => makeBudgeted(tool, budget)),
     );
 
-  // Another tool under the same budget rules: a stand-in, for tests.
   static readonly layerWith = (tool: XcrunTool, budget: Duration.Duration = DEFAULT_XCRUN_BUDGET) =>
     Layer.effect(Xcrun, makeBudgeted(tool, budget));
 }

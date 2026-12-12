@@ -16,7 +16,6 @@ describe("the xcrun budget", () => {
         (args, timeout) =>
           Effect.gen(function* () {
             timeouts.push(Duration.toMillis(timeout));
-            // Each call takes 40 s of the job.
             yield* TestClock.adjust("40 seconds");
             return args.join(" ");
           }),
@@ -27,7 +26,6 @@ describe("the xcrun budget", () => {
         expect(yield* xcrun.run(["one"])).toBe("one");
         expect(yield* xcrun.run(["two"])).toBe("two");
         expect(yield* xcrun.budgetUsedUp).toBe(false);
-        // 10 s left: the call gets them, finishes late, and the budget is used up.
         expect(yield* xcrun.run(["three"])).toBe("three");
         expect(yield* xcrun.run(["four"])).toBeUndefined();
         expect(yield* xcrun.budgetUsedUp).toBe(true);

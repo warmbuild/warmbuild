@@ -3,9 +3,6 @@ import { Effect } from "effect";
 import { outputIfSucceeds, runCommand } from "@warmbuild/core/run-command";
 import { worktreeOf } from "./worktrees.ts";
 
-// The xcodebuilds running on this Mac and the linked worktree each one builds, from `ps` and
-// `lsof`: the daemon points /tmp/warmbuild/src at the newest one.
-
 // `ps` and `lsof` answer at once; the daemon runs them every few seconds and must not pile up.
 const PROBE_TIMEOUT = "5 seconds";
 
@@ -13,12 +10,8 @@ export interface RunningBuild {
   readonly pid: number;
   readonly cwd: string | undefined;
   readonly project: string | undefined;
-  // -derivedDataPath, when given (otherwise Xcode's default or the Xcode app's setting).
   readonly derivedData?: string | undefined;
-  // Whether XCODE_XCCONFIG_FILE was in its environment (undefined when ps could not tell).
   readonly xcconfigEnv?: boolean | undefined;
-  // Whether the cache settings were on its command line (`warmbuild run`, or the Action): such a
-  // build needs neither the xcconfig nor the daemon's socket.
   readonly settingsInArgs?: boolean | undefined;
 }
 
@@ -32,8 +25,7 @@ const flagValue = (args: ReadonlyArray<string>, flag: string) => {
   return at >= 0 ? args[at + 1] : undefined;
 };
 
-// Splits a `ps` command line. Arguments with spaces cannot be told apart from two arguments there;
-// such paths are not mapped anyway.
+// Arguments with spaces cannot be told apart from two arguments; such paths are not mapped anyway.
 export const parseXcodebuild = (
   line: string,
 ): Omit<RunningBuild, "cwd" | "xcconfigEnv"> | undefined => {
@@ -61,8 +53,7 @@ const cwdOf = (pid: number) =>
 
 const XCCONFIG_VARIABLE = /(^|\s)XCODE_XCCONFIG_FILE=\S/;
 
-// Whether XCODE_XCCONFIG_FILE is in a process's environment: macOS ps -E appends the environment
-// of the user's own processes to the command line. Undefined when ps could not tell.
+// macOS ps -E appends the environment of the user's own processes to the command line.
 export const xcconfigEnvOf = (pid: number) =>
   Effect.gen(function* () {
     const args = ["-E", "-ww", "-p", String(pid), "-o", "command="];
@@ -98,7 +89,6 @@ export const runningXcodebuilds = Effect.gen(function* () {
   return yield* Effect.forEach(builds, describeBuild);
 });
 
-// The checkout a running build belongs to, among the linked worktrees.
 export const worktreeOfBuild = (
   build: Pick<RunningBuild, "cwd" | "project">,
   worktrees: ReadonlyArray<string>,

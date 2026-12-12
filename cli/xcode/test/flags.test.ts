@@ -84,8 +84,6 @@ describe("xcodebuild settings", () => {
           "/Users/runner/work/app/app=/tmp/warmbuild/src",
         ].join(" ");
         expect(s.WARMBUILD_SWIFT_MAPS_all).toBe(maps);
-        // Xcode 26's Swift compiler crashes on a diagnostic when a map renames a source file: it
-        // gets the maps that cover none, every other Xcode gets them all.
         expect(s.WARMBUILD_SWIFT_MAPS_withoutSources).toBe(
           [
             "$(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products",
@@ -99,7 +97,6 @@ describe("xcodebuild settings", () => {
         expect(s.SWIFT_OTHER_PREFIX_MAPPINGS).toBe(
           "$(WARMBUILD_SWIFT_MAPS_$(WARMBUILD_SWIFT_MAPS_KIND))",
         );
-        // The compilers match prefixes as text: DerivedData without `..` in it.
         expect(s.WARMBUILD_DERIVED_DATA).toBe("$(WARMBUILD_DERIVED_DATA_RAW:standardizepath)");
         expect(s.WARMBUILD_DERIVED_DATA_RAW).toBe("$(OBJROOT)/../..");
         expect(s.CLANG_OTHER_PREFIX_MAPPINGS).toBe(maps);

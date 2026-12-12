@@ -1,26 +1,17 @@
-import { join } from "node:path";
 import { type Crash, crashSignature, MAX_CRASHES } from "@warmbuild/api/Crashes";
-import { Effect, FileSystem, Schema } from "effect";
-import { home } from "@warmbuild/core/environment-variables";
-import { modifiedAt, namesIn, readJsonIfPresent, readTextIfPresent } from "@warmbuild/core/files";
+import { Effect, FileSystem } from "effect";
 import type { TestNode } from "@warmbuild/xcode/xcresult";
-import { Xcrun } from "@warmbuild/xcode/xcrun";
 import {
-  crashText,
-  exceptionOf,
-  type Ips,
-  parseIps,
-  reasonOf,
-  scrub,
-  threadLabel,
-  topFrames,
-} from "./ips.ts";
+  defaultReportDirs,
+  type FoundCrash,
+  fromDiagnosticReports,
+  fromResultBundles,
+  recentReports,
+} from "./crash-reports.ts";
+import { crashText } from "./crash-text.ts";
+import { crashedTests } from "./crashed-tests.ts";
+import { exceptionOf, type Ips, reasonOf, scrub, threadLabel, topFrames } from "./ips.ts";
 import { type ReportSymbols, symbolicate } from "./symbolicate.ts";
-
-// The crashes of a job's tests: crash reports (.ips) attached to failed tests in the result
-// bundles, and those macOS wrote to ~/Library/Logs/DiagnosticReports since the job started
-// (Simulator apps, test hosts and runners). A job with no failed test that crashed and no new
-// report does nothing more than list one directory.
 
 export interface BundleTests {
   readonly path: string;
@@ -30,11 +21,8 @@ export interface BundleTests {
 export interface CrashOptions {
   readonly since: number;
   readonly bundles: ReadonlyArray<BundleTests>;
-  // Build/Products directories of the job's DerivedData.
   readonly products: ReadonlyArray<string>;
-  // Removed when done: exported attachments (screen recordings too) and linked dSYMs.
   readonly tmp: string;
-  // Default ~/Library/Logs/DiagnosticReports.
   readonly diagnosticReports?: ReadonlyArray<string>;
 }
 
@@ -43,200 +31,8 @@ export interface CrashResult {
   readonly problems: Array<string>;
 }
 
-// ---- Failed tests that crashed
-
-const CRASH_MESSAGE = /crash|unexpected exit|lost connection to the test/i;
-// Report fields hold 300 characters.
 const FIELD_CHARS = 300;
 
-// A failed test that crashed: its id as -only-testing takes it (target/class/method), the id
-// xcresulttool takes (class/method()), and its failure messages.
-interface CrashedTest {
-  readonly id: string;
-  readonly nodeIdentifier: string;
-  readonly messages: ReadonlyArray<string>;
-}
-
-const isTestBundle = (node: TestNode) =>
-  node.nodeType === "Unit test bundle" || node.nodeType === "UI test bundle";
-
-const failureMessages = (nodes: ReadonlyArray<TestNode>): Array<string> =>
-  nodes.flatMap((node) => [
-    ...(node.nodeType === "Failure Message" && node.name ? [node.name] : []),
-    ...failureMessages(node.children ?? []),
-  ]);
-
-const crashedTest = (node: TestNode, bundle: string): Array<CrashedTest> => {
-  const messages = failureMessages(node.children ?? []);
-  if (node.result === "Passed" || !messages.some((message) => CRASH_MESSAGE.test(message))) {
-    return [];
-  }
-  const nodeIdentifier = node.nodeIdentifier ?? node.name ?? "";
-  const name = nodeIdentifier.replace(/\(\)$/, "");
-  const id = (bundle ? `${bundle}/${name}` : name).slice(0, FIELD_CHARS);
-  return [{ id, nodeIdentifier, messages }];
-};
-
-const crashedIn = (nodes: ReadonlyArray<TestNode>, bundle: string): Array<CrashedTest> =>
-  nodes.flatMap((node) => {
-    if (isTestBundle(node)) return crashedIn(node.children ?? [], node.name ?? "");
-    if (node.nodeType === "Test Case") return crashedTest(node, bundle);
-    return crashedIn(node.children ?? [], bundle);
-  });
-
-export const crashedTests = (nodes: ReadonlyArray<TestNode>): Array<CrashedTest> =>
-  crashedIn(nodes, "");
-
-// ---- Crash report files
-
-const ipsFilesIn = (dir: string) =>
-  Effect.map(namesIn(dir), (names) =>
-    names.filter((name) => name.endsWith(".ips")).map((name) => join(dir, name)),
-  );
-
-const readIps = (path: string) =>
-  Effect.map(readTextIfPresent(path), (text) => (text === undefined ? null : parseIps(text)));
-
-// Crash reports macOS wrote since the job started.
-const recentReports = (dirs: ReadonlyArray<string>, since: number) =>
-  Effect.gen(function* () {
-    const files = (yield* Effect.forEach(dirs, ipsFilesIn)).flat();
-    return yield* Effect.filter(files, (file) =>
-      Effect.map(modifiedAt(file), (modified) => modified >= since),
-    );
-  });
-
-const defaultReportDirs = Effect.map(home, (homeDir) => [
-  join(homeDir ?? "", "Library/Logs/DiagnosticReports"),
-]);
-
-// A process the job ran: an app in a Simulator, a build product, a test runner.
-const fromJob = (ips: Ips) => {
-  const path = ips.body.procPath ?? "";
-  const name = ips.body.procName ?? "";
-  return (
-    /\/CoreSimulator\/Devices\//.test(path) ||
-    /\/Build\/Products\//.test(path) ||
-    /\/DerivedData\//.test(path) ||
-    /^xctest/.test(name)
-  );
-};
-
-// ---- Attachments exported from a result bundle
-
-// What `xcresulttool export attachments` writes beside the files: per test, its attachments.
-const Manifest = Schema.Array(
-  Schema.Struct({
-    testIdentifier: Schema.optional(Schema.String),
-    attachments: Schema.optional(
-      Schema.Array(
-        Schema.Struct({
-          exportedFileName: Schema.optional(Schema.String),
-          suggestedHumanReadableName: Schema.optional(Schema.String),
-        }),
-      ),
-    ),
-  }),
-);
-type Manifest = typeof Manifest.Type;
-
-const ipsInManifest = (dir: string, manifest: Manifest) =>
-  manifest.flatMap((entry) =>
-    (entry.attachments ?? [])
-      .filter((attachment) => attachment.exportedFileName)
-      .filter((attachment) =>
-        /\.ips$/i.test(attachment.suggestedHumanReadableName ?? attachment.exportedFileName!),
-      )
-      .map((attachment) => join(dir, attachment.exportedFileName!)),
-  );
-
-// Without a readable manifest, any crash report in the directory.
-const exportedReports = (dir: string) =>
-  Effect.gen(function* () {
-    const manifest = yield* readJsonIfPresent(join(dir, "manifest.json"), Manifest);
-    if (manifest === undefined) return yield* ipsFilesIn(dir);
-    return ipsInManifest(dir, manifest);
-  });
-
-// Only this test's attachments; an xcresulttool without --test-id exports the failures'.
-const exportAttachments = (test: CrashedTest & { readonly bundle: string }, out: string) =>
-  Effect.gen(function* () {
-    const xcrun = yield* Xcrun;
-    const exportArgs = [
-      "xcresulttool",
-      "export",
-      "attachments",
-      "--path",
-      test.bundle,
-      "--output-path",
-      out,
-    ];
-    const forTest = yield* xcrun.run([...exportArgs, "--test-id", test.nodeIdentifier]);
-    if (forTest !== undefined) return true;
-    return (yield* xcrun.run([...exportArgs, "--only-failures"])) !== undefined;
-  });
-
-// ---- Collecting
-
-interface FoundCrash {
-  readonly ips: Ips;
-  readonly test: string | null;
-  readonly source: Crash["source"];
-}
-
-// By incident id: the result bundle's copy (tied to a test) wins over the same report on disk.
-const crashKey = (ips: Ips, file: string) => ips.header.incident_id ?? file;
-
-const fromResultBundles = (
-  crashed: ReadonlyArray<CrashedTest & { readonly bundle: string }>,
-  tmp: string,
-  found: Map<string, FoundCrash>,
-  problems: Array<string>,
-) =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-    yield* Effect.ignore(fileSystem.makeDirectory(tmp, { recursive: true }));
-    let exported = 0;
-    for (const test of crashed.slice(0, MAX_CRASHES)) {
-      const out = join(tmp, `attachments-${exported}`);
-      exported++;
-      yield* Effect.ignore(fileSystem.makeDirectory(out, { recursive: true }));
-      if (!(yield* exportAttachments(test, out))) {
-        problems.push(`crash reports of ${test.id}: xcresulttool could not export them`);
-        continue;
-      }
-      for (const file of yield* exportedReports(out)) {
-        const ips = yield* readIps(file);
-        if (ips) found.set(crashKey(ips, file), { ips, test: test.id, source: "result bundle" });
-      }
-    }
-  });
-
-// The failed test whose message names the process, or the only one that crashed.
-const testOf = (ips: Ips, crashed: ReadonlyArray<CrashedTest>) => {
-  const names = [ips.body.bundleInfo?.CFBundleIdentifier, ips.body.procName, ips.header.bundleID]
-    .filter((name): name is string => !!name);
-  const named = crashed.find((test) =>
-    test.messages.some((message) => names.some((name) => message.includes(name))),
-  );
-  return named ?? (crashed.length === 1 ? crashed[0] : undefined);
-};
-
-const fromDiagnosticReports = (
-  files: ReadonlyArray<string>,
-  crashed: ReadonlyArray<CrashedTest>,
-  found: Map<string, FoundCrash>,
-) =>
-  Effect.gen(function* () {
-    for (const file of files) {
-      const ips = yield* readIps(file);
-      if (!ips || !fromJob(ips) || found.has(crashKey(ips, file))) continue;
-      const test = testOf(ips, crashed);
-      found.set(crashKey(ips, file), { ips, test: test?.id ?? null, source: "DiagnosticReports" });
-    }
-  });
-
-// "2026-11-12 17:50:15.0071 +0000", the reports' time format.
 const REPORT_TIME = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)(\.\d+)? ([+-]\d\d)(\d\d)$/;
 
 export const reportTime = (ips: Ips) => {
@@ -295,7 +91,6 @@ const collectIn = (options: CrashOptions) =>
     );
     const dirs = options.diagnosticReports ?? (yield* defaultReportDirs);
     const recent = yield* recentReports(dirs, options.since);
-    // Green runs end here.
     if (crashed.length === 0 && recent.length === 0) return { crashes: [], problems };
 
     const found = new Map<string, FoundCrash>();

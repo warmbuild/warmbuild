@@ -4,11 +4,6 @@ import { findDirs } from "./catalogs.ts";
 import { home, runnerTemp } from "@warmbuild/core/environment-variables";
 import { modifiedAt, namesIn, realPathIfPresent } from "@warmbuild/core/files";
 
-// Where Xcode wrote a job's build logs and result bundles: DerivedData directories (those with
-// Logs/Build, Logs/Test or Logs/Package) below the roots, and result bundles written with
-// -resultBundlePath anywhere near them.
-
-// DerivedData's own subdirectories that never hold logs or bundles, and hold many files.
 const SKIP = new Set([
   ".git",
   "node_modules",
@@ -21,18 +16,14 @@ const SKIP = new Set([
   "SDKStatCaches.noindex",
   "Data",
 ]);
-// <root>/DerivedData/<project>-<hash>/Logs is three levels down; one more for a custom path.
 const MAX_LOGS_DEPTH = 4;
 const MAX_LOGS_DIRS = 100;
-// -resultBundlePath points next to the checkout or into RUNNER_TEMP, rarely deeper.
 const MAX_BUNDLE_DEPTH = 3;
 const MAX_BUNDLES_FOUND = 50;
-// The report reads the newest of these; a job rarely runs more.
 const MAX_BUILD_LOGS = 12;
 const MAX_RESULT_BUNDLES = 10;
 const LOG_KINDS = ["Build", "Test", "Package"];
 
-// The runner's temporary directory, Xcode's default DerivedData, and the checkout.
 export const defaultRoots = Effect.fn("defaultRoots")(function* (workspace: string) {
   const temporary = yield* runnerTemp;
   const homeDir = yield* home;
@@ -45,7 +36,6 @@ const realPath = (path: string) => Effect.map(realPathIfPresent(path), (real) =>
 const hasLogs = (logs: string) =>
   Effect.map(namesIn(logs), (names) => LOG_KINDS.some((kind) => names.includes(kind)));
 
-// DerivedData directories below the roots, each once.
 export const findDerivedData = Effect.fn("findDerivedData")(function* (
   roots: ReadonlyArray<string>,
 ) {
@@ -78,7 +68,6 @@ const filesIn = (dir: string, extension: string) =>
     names.filter((name) => name.endsWith(extension)).map((name) => join(dir, name)),
   );
 
-// The activity logs of one kind (Logs/Build, Logs/Package) written since `since`.
 export const activityLogs = Effect.fn("activityLogs")(function* (
   derived: ReadonlyArray<string>,
   kind: "Build" | "Package",
@@ -91,7 +80,6 @@ export const activityLogs = Effect.fn("activityLogs")(function* (
   return withTimes.filter((file) => file.modified >= since);
 });
 
-// The build logs written since `since`, oldest first, the newest MAX_BUILD_LOGS.
 export const recentBuildLogs = Effect.fn("recentBuildLogs")(function* (
   derived: ReadonlyArray<string>,
   since: number,
@@ -112,8 +100,7 @@ const bundlesBelow = (roots: ReadonlyArray<string>) =>
     }),
   );
 
-// Result bundles written since `since`, in Logs/Test or below the roots: newest first, so a short
-// budget goes to the last test run.
+// Newest first, so a short budget goes to the last test run.
 export const recentResultBundles = Effect.fn("recentResultBundles")(function* (
   derived: ReadonlyArray<string>,
   roots: ReadonlyArray<string>,
@@ -132,6 +119,5 @@ export const recentResultBundles = Effect.fn("recentResultBundles")(function* (
     .map((bundle) => bundle.path);
 });
 
-// Build/Products of each DerivedData directory.
 export const productsDirs = (derived: ReadonlyArray<string>) =>
   derived.map((dir) => join(dir, "Build/Products"));

@@ -18,7 +18,8 @@ import {
 } from "@warmbuild/api/CiReport";
 import { MAX_TYPECHECK_ENTRIES, type TypecheckEntry } from "@warmbuild/api/Typecheck";
 import { Array as Arr } from "effect";
-import { cacheLine, type ActivityLog, type CachingNote, type LogSection } from "@warmbuild/xcode/activity-log";
+import type { ActivityLog } from "@warmbuild/xcode/activity-log";
+import { cacheLine, type CachingNote, type LogSection } from "@warmbuild/xcode/activity-log-section";
 import { compilerCrashNotes } from "@warmbuild/xcode/compiler-crash";
 import { typecheckNotes } from "@warmbuild/xcode/typecheck-notes";
 import type { XcresultBuildLog } from "@warmbuild/xcode/xcresult";
