@@ -1,9 +1,5 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 
-const bindings = env as unknown as {
-  DB: D1Database;
-  TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1];
-};
-await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
-await bindings.DB.prepare("UPDATE settings SET value = '0' WHERE key = 'auto_approve'").run();
+await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+await env.DB.prepare("UPDATE settings SET value = '0' WHERE key = 'auto_approve'").run();

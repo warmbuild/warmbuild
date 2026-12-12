@@ -1,6 +1,7 @@
 import type { DayStats, Stats } from "@warmbuild/api";
 import { COLD_MISSES_PER_HIT, msPerMiss, timeSavedMs } from "@warmbuild/api/time-saved";
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Option, Redacted } from "effect";
+import { type AnalyticsConfig, WebConfig } from "./config.ts";
 
 export interface SubjectStats {
   readonly subject: string;
@@ -12,9 +13,15 @@ export interface SubjectStats {
 
 export interface AnalyticsOptions {
   readonly accountId: string;
-  readonly token: string;
+  readonly token: Redacted.Redacted;
   readonly dataset: string;
 }
+
+export const usageDatasetOf = (analytics: AnalyticsConfig): AnalyticsOptions => ({
+  accountId: analytics.accountId,
+  token: analytics.token,
+  dataset: analytics.usageDataset,
+});
 
 type AnalyticsRow = Record<string, string | number>;
 
@@ -24,7 +31,7 @@ export const analyticsQuery =
     const account = `https://api.cloudflare.com/client/v4/accounts/${options.accountId}`;
     const response = await fetch(`${account}/analytics_engine/sql`, {
       method: "POST",
-      headers: { authorization: `Bearer ${options.token}` },
+      headers: { authorization: `Bearer ${Redacted.value(options.token)}` },
       body: sql,
     });
     if (!response.ok) throw new Error(`analytics ${response.status}`);
@@ -104,6 +111,15 @@ export class UsageStats extends Context.Service<
     forTenant: () => Effect.succeed({ available: false, days: [], timeSavedMs: 0 }),
     bySubject: () => Effect.succeed(undefined),
   });
+
+  static readonly layer = Layer.unwrap(
+    WebConfig.useSync(({ analytics }) =>
+      Option.match(analytics, {
+        onNone: () => UsageStats.unavailable,
+        onSome: (config) => UsageStats.analyticsEngine(usageDatasetOf(config)),
+      }),
+    ),
+  );
 
   static readonly fixed = (stats: Stats, subjects: ReadonlyArray<SubjectStats> = []) =>
     Layer.succeed(UsageStats, {

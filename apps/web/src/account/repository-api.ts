@@ -2,7 +2,7 @@ import { CurrentUser, Findings, NotFound } from "@warmbuild/api";
 import { CiReports } from "@warmbuild/backend/ci-reports";
 import { Effect } from "effect";
 import type { AccountDeps } from "./deps.ts";
-import { actionRef, storeDown, tenantFor } from "../api-access.ts";
+import { storeDown, tenantFor } from "../api-access.ts";
 import { cacheFill, fillCache } from "./cache-fill.ts";
 import { githubRepositories, openSetupPullRequest, repositoryWorkflows } from "./ci-setup.ts";
 import { GitHubApp } from "../github/github.ts";
@@ -23,7 +23,7 @@ interface CrashParams {
   readonly params: { readonly tenantId: string; readonly reportId: number; readonly index: number };
 }
 
-export const repositoryHandlers = ({ env, store, stats, reports, app }: AccountDeps) => {
+export const repositoryHandlers = ({ config, store, stats, reports, app }: AccountDeps) => {
   const signedInAccess = (tenantId: string) =>
     Effect.gen(function* () {
       const user = yield* CurrentUser;
@@ -69,7 +69,7 @@ export const repositoryHandlers = ({ env, store, stats, reports, app }: AccountD
   const openPullRequest = ({ params, payload }: RepositoryPayload) =>
     Effect.gen(function* () {
       const { tenant, viewer } = yield* signedInAccess(params.tenantId);
-      return yield* openSetupPullRequest(tenant, viewer, payload.repository, actionRef(env)).pipe(
+      return yield* openSetupPullRequest(tenant, viewer, payload.repository, config.actionRef).pipe(
         Effect.provideService(GitHubApp, app),
       );
     });

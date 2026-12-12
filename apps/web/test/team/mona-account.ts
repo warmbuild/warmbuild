@@ -1,9 +1,8 @@
 import { sha256Hex } from "@warmbuild/backend/crypto";
 import { Effect, Layer } from "effect";
-import { makeApp } from "../../src/app.ts";
 import { GitHubApp, GitHubError, type GitHubInstallation } from "../../src/github/github.ts";
 import { type SubjectStats, UsageStats } from "../../src/usage-stats.ts";
-import { api, fakeGitHub, signIn, testEnv, type FakeAccount } from "../helpers.ts";
+import { api, fakeGitHub, makeApp, signIn, testEnv, type FakeAccount } from "../helpers.ts";
 
 const monaInstall: GitHubInstallation = {
   id: "inst-700",
@@ -70,7 +69,7 @@ const stats = Layer.succeed(UsageStats, {
   bySubject: () => Effect.succeed(subjects),
 });
 
-export const app = makeApp(testEnv, {
+export const app = makeApp({
   github: fakeGitHub(accounts, codes),
   githubApp: fakeApp,
   stats,

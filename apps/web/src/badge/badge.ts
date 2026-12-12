@@ -1,8 +1,10 @@
 // Only the open-source pool counts (the OIDC token said the repository is public), so a private
 // repository's badge reads exactly like an unknown one's.
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Option } from "effect";
 import { type Badge, badgeSvg } from "./svg.ts";
-import { type AnalyticsOptions, analyticsQuery } from "../usage-stats.ts";
+import { WebConfig } from "../config.ts";
+import { webRoute } from "../routes.ts";
+import { type AnalyticsOptions, analyticsQuery, usageDatasetOf } from "../usage-stats.ts";
 
 export const BADGE_DAYS = 14;
 const BADGE_MAX_AGE_SECONDS = 3600;
@@ -58,7 +60,21 @@ export class RepositoryUsage extends Context.Service<
   static readonly unavailable = Layer.succeed(RepositoryUsage, {
     byPool: () => Effect.succeed(undefined),
   });
+
+  static readonly layer = Layer.unwrap(
+    WebConfig.useSync(({ analytics }) =>
+      Option.match(analytics, {
+        onNone: () => RepositoryUsage.unavailable,
+        onSome: (config) => RepositoryUsage.analyticsEngine(usageDatasetOf(config)),
+      }),
+    ),
+  );
 }
+
+// The Workers cache, where the runtime has one.
+const edgeCache = Effect.sync(() =>
+  typeof caches === "undefined" ? Option.none<Cache>() : Option.some(caches.default),
+);
 
 const poolUsageOf = (row: Record<string, string | number>): PoolUsage => ({
   pool: String(row.pool),
@@ -105,23 +121,36 @@ const svgResponse = (badge: Badge, maxAgeSeconds: number) =>
 const fromCache = (cached: Response) =>
   new Response(cached.body, { headers: svgHeaders(BADGE_MAX_AGE_SECONDS) });
 
-const computeBadge = async (repository: string, usage: RepositoryUsage["Service"]) => {
-  const pools = await Effect.runPromise(usage.byPool(repository, BADGE_DAYS));
-  if (pools === undefined) return { response: svgResponse(NO_BUILDS, RETRY_MAX_AGE_SECONDS) };
-  return { response: svgResponse(badgeFor(pools), BADGE_MAX_AGE_SECONDS), keep: true };
-};
+const computeBadge = (repository: string) =>
+  Effect.gen(function* () {
+    const usage = yield* RepositoryUsage;
+    const pools = yield* usage.byPool(repository, BADGE_DAYS);
+    if (pools === undefined) return { response: svgResponse(NO_BUILDS, RETRY_MAX_AGE_SECONDS) };
+    return { response: svgResponse(badgeFor(pools), BADGE_MAX_AGE_SECONDS), keep: true };
+  });
 
-export const badgeResponse = async (
-  request: Request,
-  usage: RepositoryUsage["Service"],
-  cache: Cache | undefined,
-) => {
-  const repository = repositoryOfBadgePath(new URL(request.url).pathname);
-  if (repository === undefined) return new Response("not found", { status: 404 });
-  const key = new Request(new URL(`/badge/${repository}.svg`, request.url));
-  const cached = await cache?.match(key);
-  if (cached) return fromCache(cached);
-  const computed = await computeBadge(repository, usage);
-  if (computed.keep && cache) await cache.put(key, computed.response.clone());
-  return computed.response;
-};
+const cachedBadge = (cache: Option.Option<Cache>, key: Request) =>
+  Option.match(cache, {
+    onNone: () => Effect.succeed(undefined),
+    onSome: (edge) => Effect.promise(() => edge.match(key)),
+  });
+
+const keepBadge = (cache: Option.Option<Cache>, key: Request, response: Response) =>
+  Option.match(cache, {
+    onNone: () => Effect.void,
+    onSome: (edge) => Effect.promise(() => edge.put(key, response.clone())),
+  });
+
+export const badge = webRoute((request) =>
+  Effect.gen(function* () {
+    const repository = repositoryOfBadgePath(new URL(request.url).pathname);
+    if (repository === undefined) return new Response("not found", { status: 404 });
+    const cache = yield* edgeCache;
+    const key = new Request(new URL(`/badge/${repository}.svg`, request.url));
+    const cached = yield* cachedBadge(cache, key);
+    if (cached) return fromCache(cached);
+    const computed = yield* computeBadge(repository);
+    if (computed.keep) yield* keepBadge(cache, key, computed.response);
+    return computed.response;
+  }),
+);

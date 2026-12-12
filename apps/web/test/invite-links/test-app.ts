@@ -1,6 +1,5 @@
 import { SESSION_COOKIE } from "@warmbuild/api";
 import { expect } from "vitest";
-import { makeApp } from "../../src/app.ts";
 import {
   accounts,
   type api,
@@ -8,6 +7,7 @@ import {
   codes,
   fakeGitHub,
   type FakeAccount,
+  makeApp,
   signWebhook,
   testEnv,
 } from "../helpers.ts";
@@ -29,7 +29,7 @@ const kim: FakeAccount = {
   installations: [{ id: "4200", account: { id: "42", login: "kim", type: "User" } }],
 };
 
-export const app = makeApp(testEnv, {
+export const app = makeApp({
   github: fakeGitHub(
     { ...accounts, gho_zed: zed, gho_zed2: zedInstalled, gho_yan: yan, gho_kim: kim },
     {

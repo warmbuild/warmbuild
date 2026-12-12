@@ -1,6 +1,5 @@
 import { Effect, Layer } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
-import { makeApp } from "../../src/app.ts";
 import {
   type AppRepository,
   GitHubApp,
@@ -8,7 +7,7 @@ import {
   type PullRequestDraft,
 } from "../../src/github/github.ts";
 import { UsageStats } from "../../src/usage-stats.ts";
-import { accounts, api, codes, fakeGitHub, signIn, testEnv } from "../helpers.ts";
+import { accounts, api, codes, fakeGitHub, makeApp, signIn } from "../helpers.ts";
 
 const repository = (fullName: string, ownerId: string, isPrivate: boolean): AppRepository => ({
   fullName,
@@ -65,7 +64,7 @@ const fakeApp = Layer.succeed(GitHubApp, {
     }),
 });
 
-const app = makeApp(testEnv, {
+const app = makeApp({
   github: fakeGitHub(accounts, codes),
   githubApp: fakeApp,
   stats: UsageStats.unavailable,

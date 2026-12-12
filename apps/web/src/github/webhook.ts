@@ -1,45 +1,46 @@
 import { Protocol } from "@warmbuild/api";
 import { hmacKey } from "@warmbuild/backend/crypto";
-import { recordEvent } from "@warmbuild/backend/events";
-import { Effect } from "effect";
+import { Effect, Option, Redacted, Schema } from "effect";
 import { auditAutoApproved } from "../approval-audit.ts";
-import type { Env } from "../env.ts";
+import { WebConfig } from "../config.ts";
 import type { GitHubInstallation } from "./github.ts";
 import { redeemClaim } from "../invite-links/claims.ts";
-import type { Run } from "../routes.ts";
+import { ProductEvents } from "../product-events.ts";
+import { webRoute } from "../routes.ts";
 import { Store } from "../store/store.ts";
 
 const SIGNATURE_PREFIX = "sha256=";
 const INSTALLED_ACTIONS = new Set(["created", "unsuspend", "new_permissions_accepted"]);
 const REMOVED_ACTIONS = new Set(["deleted", "suspend"]);
 
-interface InstallationEvent {
-  readonly action: string;
-  readonly installation: {
-    readonly id: number;
-    readonly account: { readonly id: number; readonly login: string; readonly type: string };
-  };
-  readonly sender?: { readonly id: number; readonly login: string };
-}
+const GitHubAccount = Schema.Struct({ id: Schema.Number, login: Schema.String });
 
-const verifySignature = async (secret: string, body: Uint8Array, header: string | null) => {
-  if (!header?.startsWith(SIGNATURE_PREFIX)) return false;
-  let expected: Uint8Array;
-  try {
-    expected = Protocol.fromHex(header.slice(SIGNATURE_PREFIX.length));
-  } catch {
-    return false;
-  }
-  return crypto.subtle.verify("HMAC", await hmacKey(secret), expected, body);
-};
+const InstallationEvent = Schema.Struct({
+  action: Schema.String,
+  installation: Schema.Struct({
+    id: Schema.Number,
+    account: Schema.Struct({ ...GitHubAccount.fields, type: Schema.String }),
+  }),
+  sender: Schema.optionalKey(GitHubAccount),
+});
+type InstallationEvent = typeof InstallationEvent.Type;
 
-const parseEvent = (body: Uint8Array): { readonly event: InstallationEvent } | undefined => {
-  try {
-    return { event: JSON.parse(new TextDecoder().decode(body)) as InstallationEvent };
-  } catch {
-    return undefined;
-  }
-};
+const decodeInstallationEvent = Schema.decodeUnknownOption(
+  Schema.fromJsonString(InstallationEvent),
+);
+
+const signatureOf = (header: string | null) =>
+  header?.startsWith(SIGNATURE_PREFIX)
+    ? Effect.try(() => Protocol.fromHex(header.slice(SIGNATURE_PREFIX.length))).pipe(Effect.option)
+    : Effect.succeedNone;
+
+const verifySignature = (secret: Redacted.Redacted, body: Uint8Array, header: string | null) =>
+  Effect.gen(function* () {
+    const signature = yield* signatureOf(header);
+    if (Option.isNone(signature)) return false;
+    const key = yield* Effect.promise(() => hmacKey(Redacted.value(secret)));
+    return yield* Effect.promise(() => crypto.subtle.verify("HMAC", key, signature.value, body));
+  });
 
 const installationOf = (event: InstallationEvent) => {
   const { id, account } = event.installation;
@@ -53,9 +54,10 @@ const installationOf = (event: InstallationEvent) => {
   } satisfies GitHubInstallation;
 };
 
-const installed = (env: Env, event: InstallationEvent, installation: GitHubInstallation) =>
+const installed = (event: InstallationEvent, installation: GitHubInstallation) =>
   Effect.gen(function* () {
     const store = yield* Store;
+    const events = yield* ProductEvents;
     const created = yield* store.installed(installation);
     yield* store.audit({
       adminId: "github",
@@ -63,9 +65,9 @@ const installed = (env: Env, event: InstallationEvent, installation: GitHubInsta
       tenantId: installation.account.id,
       detail: { login: installation.account.login },
     });
-    yield* auditAutoApproved(env, created._tag === "Some" ? [created.value] : []);
+    yield* auditAutoApproved(Option.toArray(created));
     if (event.action === "created")
-      recordEvent(env.EVENTS, {
+      yield* events.record({
         name: "app_install",
         tenantId: installation.account.id,
         detail: installation.account.type,
@@ -75,38 +77,48 @@ const installed = (env: Env, event: InstallationEvent, installation: GitHubInsta
   });
 
 // The tenant keeps its status: whether it stays approved is the admin's call.
-const removed = (env: Env, event: InstallationEvent, installation: GitHubInstallation) =>
+const removed = (event: InstallationEvent, installation: GitHubInstallation) =>
   Effect.gen(function* () {
     const store = yield* Store;
+    const events = yield* ProductEvents;
     const tenant = yield* store.uninstalled(installation.id);
     if (event.action === "deleted")
-      recordEvent(env.EVENTS, { name: "app_uninstall", tenantId: installation.account.id });
+      yield* events.record({ name: "app_uninstall", tenantId: installation.account.id });
     yield* store.audit({
       adminId: "github",
       action: `installation:${event.action}`,
-      tenantId: tenant._tag === "Some" ? tenant.value : installation.account.id,
+      tenantId: Option.getOrElse(tenant, () => installation.account.id),
       detail: { login: installation.account.login },
     });
   });
 
-const handleInstallationEvent = (env: Env, event: InstallationEvent) => {
+const handleInstallationEvent = (event: InstallationEvent) => {
   const installation = installationOf(event);
-  if (INSTALLED_ACTIONS.has(event.action)) return installed(env, event, installation);
-  if (REMOVED_ACTIONS.has(event.action)) return removed(env, event, installation);
+  if (INSTALLED_ACTIONS.has(event.action)) return installed(event, installation);
+  if (REMOVED_ACTIONS.has(event.action)) return removed(event, installation);
   return Effect.void;
 };
 
-export const webhook = async (env: Env, request: Request, run: Run) => {
-  if (!env.GITHUB_WEBHOOK_SECRET)
-    return new Response("webhook secret not configured", { status: 503 });
-  const body = new Uint8Array(await request.arrayBuffer());
-  const signature = request.headers.get("x-hub-signature-256");
-  const verified = await verifySignature(env.GITHUB_WEBHOOK_SECRET, body, signature);
-  if (!verified) return new Response("bad signature", { status: 401 });
-  const event = request.headers.get("x-github-event");
-  if (event !== "installation") return new Response(null, { status: 204 });
-  const parsed = parseEvent(body);
-  if (!parsed) return new Response("bad payload", { status: 400 });
-  await run(handleInstallationEvent(env, parsed.event));
-  return new Response(null, { status: 204 });
-};
+const noContent = () => new Response(null, { status: 204 });
+
+const receive = (request: Request, secret: Redacted.Redacted) =>
+  Effect.gen(function* () {
+    const body = new Uint8Array(yield* Effect.promise(() => request.arrayBuffer()));
+    const signature = request.headers.get("x-hub-signature-256");
+    const verified = yield* verifySignature(secret, body, signature);
+    if (!verified) return new Response("bad signature", { status: 401 });
+    if (request.headers.get("x-github-event") !== "installation") return noContent();
+    const event = decodeInstallationEvent(new TextDecoder().decode(body));
+    if (Option.isNone(event)) return new Response("bad payload", { status: 400 });
+    yield* handleInstallationEvent(event.value).pipe(Effect.orDie);
+    return noContent();
+  });
+
+export const webhook = webRoute((request) =>
+  Effect.gen(function* () {
+    const { githubWebhookSecret } = yield* WebConfig;
+    if (Option.isNone(githubWebhookSecret))
+      return new Response("webhook secret not configured", { status: 503 });
+    return yield* receive(request, githubWebhookSecret.value);
+  }),
+);

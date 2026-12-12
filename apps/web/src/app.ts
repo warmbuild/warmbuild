@@ -1,29 +1,20 @@
 import { D1Client } from "@effect/sql-d1";
 import { CiReports } from "@warmbuild/backend/ci-reports";
+import { UsageSource } from "@warmbuild/backend/quota-sweep";
 import { TestResults } from "@warmbuild/backend/test-results";
-import { sweepQuotas, UsageSource } from "@warmbuild/backend/quota-sweep";
-import { BEACON_EVENTS, type EventName, recordEvent, visitOf } from "@warmbuild/backend/events";
-import { Effect, Layer } from "effect";
-import { HttpRouter, HttpServer } from "effect/http";
-import { type Env, WebEnv } from "./env.ts";
+import { Context, Effect, Layer, Option, Redacted, type Scope } from "effect";
+import { HttpEffect, type HttpServerRequest, type HttpServerResponse } from "effect/http";
+import { RepositoryUsage } from "./badge/badge.ts";
+import { DatabaseBinding } from "./bindings.ts";
+import { WebConfig } from "./config.ts";
 import { GitHub, GitHubApp } from "./github/github.ts";
-import { ApiLive } from "./http.ts";
-import { mcpSignIn } from "./mcp-sign-in.ts";
 import { GrowthSource } from "./growth.ts";
+import { webHttp } from "./http.ts";
 import { InviteLinks } from "./invite-links/invite-links.ts";
-import { finishLogin, logout, setup, startLogin } from "./github/login.ts";
-import { webhook } from "./github/webhook.ts";
-import { inviteVisit } from "./invite-links/visit.ts";
-import { DASHBOARD } from "./routes.ts";
+import { ProductEvents } from "./product-events.ts";
 import { Store } from "./store/store.ts";
-import { recheckAccess } from "./team/access.ts";
 import { TeamStore } from "./team/team-store.ts";
-import { badgeResponse, RepositoryUsage } from "./badge/badge.ts";
-import {
-  TEAM_REQUESTS_PATH,
-  teamRequestRoute,
-  withTeamRequestNotice,
-} from "./team-requests/route.ts";
+import { TeamRequestNotifier } from "./team-requests/email.ts";
 import { TeamRequests } from "./team-requests/team-requests.ts";
 import { UsageStats } from "./usage-stats.ts";
 
@@ -36,162 +27,63 @@ export interface AppOverrides {
   readonly repositoryUsage?: Layer.Layer<RepositoryUsage>;
 }
 
-const edgeCache = () => (typeof caches === "undefined" ? undefined : caches.default);
+const SqlLive = Layer.unwrap(DatabaseBinding.useSync((db) => D1Client.layer({ db }))).pipe(
+  Layer.orDie,
+);
 
-const countView = (env: Env, request: Request, pathname: string) => {
-  if (pathname === "/install.sh")
-    return recordEvent(env.EVENTS, { ...visitOf(request), name: "install_script" });
-  const page = pathname === "/" || pathname === "/docs" || pathname.startsWith("/docs/");
-  if (page && (request.headers.get("accept") ?? "").includes("text/html"))
-    recordEvent(env.EVENTS, { ...visitOf(request), name: "page_view" });
-};
+const StoresLive = Layer.mergeAll(
+  Store.layer,
+  InviteLinks.layer,
+  TeamRequests.layer,
+  TeamStore.layer,
+  CiReports.layer,
+  TestResults.layer,
+).pipe(Layer.provideMerge(SqlLive));
 
-const beacon = async (env: Env, request: Request) => {
-  if (request.method !== "POST") return new Response(null, { status: 405 });
-  const text = (await request.text()).slice(0, 1024);
-  let name: unknown;
-  try {
-    name = (JSON.parse(text) as { name?: unknown }).name;
-  } catch {
-    name = undefined;
-  }
-  if (typeof name !== "string" || !BEACON_EVENTS.has(name))
-    return new Response("unknown event", { status: 400 });
-  const visit = visitOf(request);
-  let path = "";
-  try {
-    path = new URL(request.headers.get("referer") ?? "").pathname;
-  } catch {
-    path = "";
-  }
-  recordEvent(env.EVENTS, { ...visit, referrer: "", path, name: name as EventName });
-  return new Response(null, { status: 204 });
-};
+// Without Analytics Engine there is no usage to sweep quotas against, so nothing provides it.
+const UsageSourceLive = Layer.unwrap(
+  WebConfig.useSync(({ analytics }) =>
+    Option.match(analytics, {
+      onNone: () => Layer.empty,
+      onSome: (config) =>
+        UsageSource.analyticsEngine({
+          accountId: config.accountId,
+          token: Redacted.value(config.token),
+          dataset: config.usageDataset,
+        }),
+    }),
+  ),
+);
 
-const serveAsset = async (env: Env, request: Request, pathname: string) => {
-  if (!env.ASSETS) return new Response("not found", { status: 404 });
-  const response = await env.ASSETS.fetch(request);
-  return pathname === "/" ? withTeamRequestNotice(request, response) : response;
-};
-
-const dataset = (env: Env) => env.USAGE_DATASET ?? `warmbuild_${env.STAGE}_usage`;
-
-export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
-  const sql = D1Client.layer({ db: env.DB }).pipe(Layer.orDie);
-  const analytics =
-    env.CLOUDFLARE_ACCOUNT_ID && env.ANALYTICS_API_TOKEN
-      ? {
-          accountId: env.CLOUDFLARE_ACCOUNT_ID,
-          token: env.ANALYTICS_API_TOKEN,
-          dataset: dataset(env),
-        }
-      : undefined;
-  const github =
-    overrides.github ??
-    (env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
-      ? GitHub.live({ clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET })
-      : GitHub.unconfigured);
-  const githubApp =
-    overrides.githubApp ??
-    (env.GITHUB_APP_ID && env.GITHUB_APP_PRIVATE_KEY
-      ? GitHubApp.live({ appId: env.GITHUB_APP_ID, privateKey: env.GITHUB_APP_PRIVATE_KEY })
-      : GitHubApp.unconfigured);
-  const team = TeamStore.layer.pipe(Layer.provide(sql));
-  const services = Layer.mergeAll(
-    Store.layer.pipe(Layer.provide(sql)),
-    InviteLinks.layer.pipe(Layer.provide(sql)),
-    TeamRequests.layer.pipe(Layer.provide(sql)),
-    team,
-    githubApp,
-    CiReports.layer.pipe(Layer.provide(sql)),
-    github,
-    overrides.stats ?? (analytics ? UsageStats.analyticsEngine(analytics) : UsageStats.unavailable),
-    overrides.growth ??
-      (analytics
-        ? GrowthSource.analyticsEngine({
-            accountId: analytics.accountId,
-            token: analytics.token,
-            usage: analytics.dataset,
-            events: env.EVENTS_DATASET ?? `warmbuild_${env.STAGE}_events`,
-          })
-        : GrowthSource.unavailable),
-    sql,
-    Layer.succeed(WebEnv, env),
+const integrationsLive = (overrides: AppOverrides) =>
+  Layer.mergeAll(
+    overrides.github ?? GitHub.layer,
+    overrides.githubApp ?? GitHubApp.layer,
+    overrides.stats ?? UsageStats.layer,
+    overrides.growth ?? GrowthSource.layer,
+    overrides.repositoryUsage ?? RepositoryUsage.layer,
+    overrides.usage ?? UsageSourceLive,
+    ProductEvents.layer,
+    TeamRequestNotifier.layer,
   );
 
-  const api = HttpRouter.toWebHandler(
-    ApiLive.pipe(Layer.provide(services), Layer.provide(HttpServer.layerServices)),
-    {
-      disableLogger: true,
-    },
+type ServedBy<R> = Exclude<R, Scope.Scope | HttpServerRequest.HttpServerRequest>;
+
+const webHandlerFor = <E, R>(http: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
+  Effect.map(Effect.context<ServedBy<R>>(), (context) =>
+    HttpEffect.toWebHandlerWith<ServedBy<R>, R>(context)(http),
   );
-  const repositoryUsage = Effect.runSync(
-    Effect.gen(function* () {
-      return yield* RepositoryUsage;
-    }).pipe(
-      Effect.provide(
-        overrides.repositoryUsage ??
-          (analytics ? RepositoryUsage.analyticsEngine(analytics) : RepositoryUsage.unavailable),
-      ),
-    ),
+
+export class WebHandler extends Context.Service<
+  WebHandler,
+  (request: Request) => Promise<Response>
+>()("warmbuild/WebHandler") {
+  static readonly layer = Layer.effect(WebHandler, webHttp.pipe(Effect.flatMap(webHandlerFor)));
+}
+
+export const makeAppLayer = (overrides: AppOverrides = {}) =>
+  WebHandler.layer.pipe(
+    Layer.provideMerge(integrationsLive(overrides)),
+    Layer.provideMerge(StoresLive),
+    Layer.provideMerge(WebConfig.layer),
   );
-  const teamRequest = (request: Request) =>
-    Effect.runPromise(teamRequestRoute(request).pipe(Effect.provide(services)));
-  const run = <A, E>(effect: Effect.Effect<A, E, GitHub | Store | InviteLinks | WebEnv>) =>
-    Effect.runPromise(effect.pipe(Effect.provide(services), Effect.orDie));
-
-  const fetch = async (request: Request): Promise<Response> => {
-    const { pathname } = new URL(request.url);
-    if (pathname === "/api/e") return beacon(env, request);
-    if (pathname === TEAM_REQUESTS_PATH) return teamRequest(request);
-    if (pathname.startsWith("/api/")) return api.handler(request);
-    if (
-      request.method === "GET" &&
-      (pathname === "/auth/github/login" || pathname === "/auth/github")
-    )
-      return startLogin(env, request);
-    if (request.method === "GET" && pathname === "/auth/github/callback")
-      return finishLogin(env, request, run);
-    if (pathname === "/auth/logout") return logout(env);
-    if (request.method === "GET" && pathname === "/auth/mcp") return mcpSignIn(env, request);
-    if (request.method === "GET" && pathname === "/setup") return setup(request);
-    if (request.method === "GET" && pathname.startsWith("/r/"))
-      return inviteVisit(env, request, run);
-    if (request.method === "POST" && pathname === "/github/webhook")
-      return webhook(env, request, run);
-    if (request.method === "GET" && pathname.startsWith("/badge/")) {
-      return badgeResponse(request, repositoryUsage, edgeCache());
-    }
-    if (pathname === "/app")
-      return Response.redirect(new URL(DASHBOARD, request.url).toString(), 301);
-    if (request.method === "GET") countView(env, request, pathname);
-    return serveAsset(env, request, pathname);
-  };
-
-  const usage = overrides.usage ?? (analytics ? UsageSource.analyticsEngine(analytics) : undefined);
-  const prune = Effect.all([
-    CiReports.use((r) => r.prune(Date.now())).pipe(
-      Effect.provide(CiReports.layer.pipe(Layer.provide(sql))),
-      Effect.ignore,
-    ),
-    TestResults.use((r) => r.prune(Date.now())).pipe(
-      Effect.provide(TestResults.layer.pipe(Layer.provide(sql))),
-      Effect.ignore,
-    ),
-  ]);
-  const sweep = () =>
-    Effect.runPromise(
-      Effect.gen(function* () {
-        yield* prune;
-        const access = yield* recheckAccess().pipe(
-          Effect.provide(Layer.mergeAll(team, githubApp)),
-          Effect.orElseSucceed(() => undefined),
-        );
-        if (access && access.checked > 0) console.log(`access re-check: ${JSON.stringify(access)}`);
-        if (usage) return yield* sweepQuotas.pipe(Effect.provide(Layer.mergeAll(usage, sql)));
-        return undefined;
-      }),
-    );
-
-  return { fetch, sweep, dispose: api.dispose };
-};

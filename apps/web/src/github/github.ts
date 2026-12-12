@@ -1,4 +1,5 @@
-import { Context, Effect, Layer, Schema } from "effect";
+import { Context, Effect, Layer, Option, Schema } from "effect";
+import { WebConfig } from "../config.ts";
 import { gitHubAppApi } from "./app-api.ts";
 import type { GitHubAppCredentials } from "./installation-http.ts";
 import {
@@ -72,6 +73,12 @@ export class GitHub extends Context.Service<
     orgRole: () => Effect.succeed(undefined),
     ownsToken: () => Effect.succeed(false),
   });
+
+  static readonly layer = Layer.unwrap(
+    WebConfig.useSync(({ githubOAuth }) =>
+      Option.match(githubOAuth, { onNone: () => GitHub.unconfigured, onSome: GitHub.live }),
+    ),
+  );
 }
 
 export interface AppRepository {
@@ -190,4 +197,10 @@ export class GitHubApp extends Context.Service<
     dispatchWorkflow: appKeyMissing,
     openPullRequest: appKeyMissing,
   });
+
+  static readonly layer = Layer.unwrap(
+    WebConfig.useSync(({ githubApp }) =>
+      Option.match(githubApp, { onNone: () => GitHubApp.unconfigured, onSome: GitHubApp.live }),
+    ),
+  );
 }

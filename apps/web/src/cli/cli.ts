@@ -1,17 +1,17 @@
 import { type CliLogin, SignedOut, WebApi } from "@warmbuild/api";
-import { recordEvent } from "@warmbuild/backend/events";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
-import { actionRef, DAY_MS, requireTenantAdmin, storeDown } from "../api-access.ts";
+import { DAY_MS, requireTenantAdmin, storeDown } from "../api-access.ts";
 import {
   type Candidate,
   chosenCandidate,
   loginCandidates,
   noCandidateError,
 } from "./login-candidates.ts";
-import { WebEnv } from "../env.ts";
+import { WebConfig } from "../config.ts";
 import { GitHub, GitHubApp, type GitHubUser } from "../github/github.ts";
 import { membershipsOf } from "../github/memberships.ts";
+import { ProductEvents } from "../product-events.ts";
 import { Store } from "../store/store.ts";
 import { checkRepositories } from "../team/access.ts";
 import { TeamStore } from "../team/team-store.ts";
@@ -36,7 +36,8 @@ export const CliLive = HttpApiBuilder.group(
   WebApi,
   "cli",
   Effect.fn(function* (handlers) {
-    const env = yield* WebEnv;
+    const config = yield* WebConfig;
+    const events = yield* ProductEvents;
     const store = yield* Store;
     const github = yield* GitHub;
     const app = yield* GitHubApp;
@@ -62,7 +63,7 @@ export const CliLive = HttpApiBuilder.group(
       Effect.gen(function* () {
         const { user, memberships } = yield* signedInUser(payload.githubToken);
         const signedIn = yield* store.signIn(user, memberships).pipe(Effect.catch(storeDown));
-        recordEvent(env.EVENTS, {
+        yield* events.record({
           name: "cli_login",
           detail: signedIn.newUser ? "new" : "returning",
         });
@@ -104,9 +105,9 @@ export const CliLive = HttpApiBuilder.group(
     return handlers
       .handle("config", () =>
         Effect.succeed({
-          githubClientId: env.GITHUB_CLIENT_ID || null,
-          cacheUrl: env.CACHE_URL,
-          actionRef: actionRef(env),
+          githubClientId: Option.getOrNull(config.githubClientId),
+          cacheUrl: config.cacheUrl,
+          actionRef: config.actionRef,
         }),
       )
       .handle("login", login);
