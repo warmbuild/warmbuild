@@ -12,16 +12,12 @@ import {
 import { applyReminders, type ReminderPlan, reminderPlans, STEP_NAME } from "./reminder.ts";
 import { DEFAULT_WEB } from "@warmbuild/core/service-urls";
 
-// So a team never has to remember the CLI: `init` commits the project's side once, `invite`
-// prints what to tell everyone else.
-
 export const webUrl: Effect.Effect<string> = Effect.map(warmbuildWeb, (web) =>
   (web ?? DEFAULT_WEB).replace(/\/$/, ""),
 );
 
 export const installLine = (web: string) => `curl -fsSL ${web}/install.sh | sh`;
 
-// The message `warmbuild invite` prints (and the dashboard's Team tab shows), for the team chat.
 export const teamMessage = (web: string) =>
   [
     "Our Xcode builds can reuse what CI already compiled (Warmbuild, read-only, nothing to " +
@@ -37,8 +33,6 @@ export const teamMessage = (web: string) =>
     "No GitHub access to the repository? Ask an admin for an invite link (dashboard, Team tab).",
   ].join("\n");
 
-// Adds both project changes a team commits once: the optional include (ProjectInclude.ts) and the
-// build step that, on Macs without Warmbuild, prints how to get it (Reminder.ts).
 export const addProjectSetup = Effect.fn("addProjectSetup")(function* (
   checkout: string,
   paths: DevPaths,
@@ -104,7 +98,6 @@ const nothingChangedLine = (include: IncludeState, reminders: ReadonlyArray<Remi
     : "Found no Xcode project (project.yml or .xcodeproj) in this repository.";
 };
 
-// What `init` did, line by line.
 const initReport = (
   include: IncludeState,
   reminders: ReadonlyArray<ReminderPlan>,
@@ -127,7 +120,6 @@ const initReport = (
   ];
 };
 
-// `warmbuild init`: the exit code.
 export const devInit = Effect.fn("devInit")(function* (options: {
   readonly dir: string;
   readonly paths: DevPaths;

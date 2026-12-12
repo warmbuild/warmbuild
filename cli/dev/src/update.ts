@@ -9,21 +9,11 @@ import { readJsonIfPresent, writeAtomic } from "@warmbuild/core/files";
 import { binaryAsset } from "@warmbuild/core/program";
 import { VERSION } from "@warmbuild/core/version";
 
-// Self-update: the newest published release of the Action repository, checked the way install.sh
-// checks it (the download against the SHA-256 published beside it), installed over the program in
-// ~/.warmbuild/bin: the single binary for this Mac's architecture, or warmbuild.mjs when the CLI
-// runs on node. The daemon notices the new program and restarts on it between builds.
-
 export const DEFAULT_RELEASES = "https://github.com/warmbuild/action/releases";
-// The daemon checks once a day: releases are rare, and GitHub rate-limits anonymous callers.
 export const CHECK_EVERY_MS = 24 * 3600_000;
-// A failed check (offline, GitHub down) is tried again sooner.
 const RETRY_FAILED_CHECK_MS = 3600_000;
-// GitHub answers the redirect quickly; a hung connection must not stall the daemon's loop.
 const LATEST_TIMEOUT = "30 seconds";
-// The gzipped binary is about 45 MB (the bundle 1.5 MB); this leaves room for a slow link.
 const DOWNLOAD_TIMEOUT = "10 minutes";
-// The installed bundle is read by node, not executed directly; the binary is executed.
 const BUNDLE_MODE = 0o644;
 const BINARY_MODE = 0o755;
 
@@ -43,7 +33,6 @@ export const parseVersion = (version: string) => {
   return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : undefined;
 };
 
-// > 0 when a is newer than b; 0 when either is not a version.
 export const compareVersions = (a: string, b: string) => {
   const left = parseVersion(a);
   const right = parseVersion(b);
@@ -62,8 +51,8 @@ const failure = (error: unknown) => {
 
 const RELEASE_TAG = /\/tag\/(v?\d+\.\d+\.\d+)$/;
 
-// The newest release's version: GitHub redirects /releases/latest to /releases/tag/vX.Y.Z, so the
-// redirect is read, not followed.
+// GitHub redirects /releases/latest to /releases/tag/vX.Y.Z, so the redirect is read, not
+// followed.
 export const latestVersion = Effect.fn("latestVersion")(
   function* (releasesBase: string) {
     const client = yield* HttpClient.HttpClient;
@@ -128,7 +117,6 @@ export type UpdateResult =
 
 const SHA256 = /^[0-9a-f]{64}$/;
 
-// The checksum published beside an asset, in `sha256sum` form.
 const publishedChecksum = (base: string, asset: string) =>
   Effect.gen(function* () {
     const sums = new TextDecoder().decode(yield* download(`${base}/${asset}.sha256`));
@@ -141,8 +129,6 @@ const publishedChecksum = (base: string, asset: string) =>
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
-// What a release holds for this kind of install: the asset's name, and how its bytes become the
-// installed program.
 const releaseAsset = (paths: DevPaths) =>
   paths.kind === "binary"
     ? { name: binaryAsset(), mode: BINARY_MODE, unpack: gunzipSync }
@@ -154,8 +140,6 @@ const unpack = (asset: ReturnType<typeof releaseAsset>, bytes: Uint8Array) =>
     catch: () => new UpdateError({ message: `${asset.name} is not a valid download` }),
   });
 
-// Downloads, checks and installs `version`. Atomic: the running daemon keeps the file it loaded
-// until it restarts, and a failed check installs nothing.
 const install = (paths: DevPaths, releasesBase: string, version: string) =>
   Effect.gen(function* () {
     const base = `${releasesBase}/download/v${version}`;
@@ -171,20 +155,15 @@ const install = (paths: DevPaths, releasesBase: string, version: string) =>
       });
     }
     const program = yield* unpack(asset, downloaded);
-    yield* writeAtomic(paths.program, program, { mode: asset.mode }).pipe(
-      Effect.mapError(failure),
-    );
+    yield* writeAtomic(paths.program, program, { mode: asset.mode }).pipe(Effect.mapError(failure));
     return actual;
   });
 
 export interface UpdateOptions {
-  // The version running now (tests pretend to be older).
   readonly current?: string;
   readonly releases?: string;
 }
 
-// Installs the latest release when it is newer than the running one. The outcome, success or
-// failure, is recorded for `updateDue` and `status`.
 export const update = Effect.fn("update")(function* (paths: DevPaths, options: UpdateOptions = {}) {
   const releasesBase = options.releases ?? (yield* releases);
   const current = options.current ?? VERSION;
@@ -210,7 +189,6 @@ export const update = Effect.fn("update")(function* (paths: DevPaths, options: U
   );
 });
 
-// The daemon's once-a-day check.
 export const updateDue = Effect.fn("updateDue")(function* (paths: DevPaths) {
   const now = yield* Clock.currentTimeMillis;
   const state = yield* readUpdateState(paths);

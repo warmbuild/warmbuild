@@ -1,8 +1,7 @@
-// The landing page's agents terminal quotes `warmbuild status`. Its lines must be what the CLI
-// prints for the same report, so a change to the status layout shows up here, not on the site.
 import { describe, expect, it } from "vitest";
 import { STATUS_SAMPLE_LINES } from "../../../apps/web/ui/content/agent-terminal.ts";
-import { dateOf, formatStatus, type StatusReport } from "../src/status-report.ts";
+import { formatStatus, type StatusReport } from "../src/status-report.ts";
+import { dateOf } from "../src/status-format.ts";
 import { VERSION } from "@warmbuild/core/version";
 
 const NOW = Date.UTC(2026, 10, 30, 10, 0, 0);
@@ -79,7 +78,6 @@ const REPORT: StatusReport = {
 // The sample writes the date as en-US does; the test machine's locale may write it otherwise.
 const withLocalDate = (line: string) => line.replace("2/18/2027", dateOf(TOKEN_EXPIRES_AT));
 
-// Each wanted line appears in the output, in order; lines left out of the sample are skipped.
 const isInOrder = (output: ReadonlyArray<string>, wanted: ReadonlyArray<string>) => {
   let from = 0;
   for (const line of wanted) {

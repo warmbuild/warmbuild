@@ -14,10 +14,6 @@ import {
   sweepLine,
 } from "@warmbuild/cas/local-tier-gc";
 
-// `warmbuild gc`: one sweep of the local tier now, the same one the server runs in the
-// background. Safe while the server runs: a file removed under a build is a local miss, which
-// the remote cache answers; files used in the last minutes are kept.
-
 const printSummary = (summary: SweepSummary, json: boolean) =>
   Effect.gen(function* () {
     if (json) return yield* Console.log(JSON.stringify(summary, null, 2));

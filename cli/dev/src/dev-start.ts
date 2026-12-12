@@ -1,0 +1,127 @@
+import { Console, Effect } from "effect";
+import {
+  assignSlots,
+  currentDevPaths,
+  type DevPaths,
+  install,
+  readRepos,
+  scanLinked,
+  writeLinked,
+  writeXcconfig,
+} from "./dev.ts";
+import { EXIT_ERROR, EXIT_OK, EXIT_TIMEOUT } from "@warmbuild/core/exit-codes";
+import { quietly } from "@warmbuild/core/quiet";
+import {
+  type Field,
+  fieldLines,
+  headerLine,
+  noticesLines,
+  Output,
+  printLines,
+  type Wait,
+  waitingWith,
+} from "@warmbuild/core/terminal-output";
+import { syncLinkedIncludes } from "./project-include.ts";
+import { modeName } from "./cache-mode.ts";
+import { type Starting, stillStartingLabel, waitForDaemon } from "./dev-commands.ts";
+import { linkHere } from "./dev-link.ts";
+import { makePrivateDirectory } from "./private-directory.ts";
+import { ciFillOf, lookUpCiFill } from "./start-ci-fill.ts";
+import { NO_INCLUDE, projectInclude } from "./start-include.ts";
+import { startDaemon } from "./start-launch.ts";
+import {
+  accountParts,
+  noCheckoutLine,
+  pathNotices,
+  reportNotReady,
+  repositoryFields,
+  xcconfigAdvice,
+} from "./start-notices.ts";
+import type { StartOptions } from "./start-options.ts";
+
+const STARTING_LABEL = "Starting the cache server…";
+
+const startAndWait = (
+  paths: DevPaths,
+  options: StartOptions,
+  start: ReadonlyArray<string>,
+  wait: Wait,
+) =>
+  Effect.gen(function* () {
+    if (!(yield* startDaemon(paths, options, start))) return "refused" as const;
+    const slowStart = (starting: Starting) => wait.relabel(stillStartingLabel(starting));
+    return yield* waitForDaemon(paths, wait.animates ? { slowStart } : {});
+  });
+
+const onHeader = (write: boolean) =>
+  ({ state: "on", title: "Warmbuild is", rest: ` (${modeName(write)}).` }) as const;
+
+const startedExitCode = (paths: DevPaths, ready: "starting" | "dead") =>
+  Effect.as(reportNotReady(paths, ready), ready === "starting" ? EXIT_TIMEOUT : EXIT_ERROR);
+
+const rescanNow = (paths: DevPaths) =>
+  Effect.gen(function* () {
+    const linked = yield* scanLinked(paths);
+    yield* writeLinked(paths, linked);
+    const slots = yield* assignSlots(paths, linked.worktrees);
+    yield* writeXcconfig(paths, true, linked.projects, slots);
+    return linked;
+  });
+
+const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
+  const { style } = yield* Output;
+  const paths = yield* currentDevPaths;
+  yield* makePrivateDirectory(paths.home);
+  const installed = yield* install(paths);
+  const repo = yield* linkHere(paths, process.cwd());
+  const checkout = repo?.checkout;
+  if (!checkout) yield* Console.log(noCheckoutLine((yield* readRepos(paths)).length));
+  const ciFill = options.quiet ? undefined : yield* Effect.forkChild(lookUpCiFill(checkout));
+
+  const ready = yield* waitingWith(STARTING_LABEL, (wait) =>
+    startAndWait(paths, options, installed.launcher, wait),
+  );
+  if (ready === "refused") return EXIT_ERROR;
+  if (ready !== "ready") return yield* startedExitCode(paths, ready);
+  const linked = yield* rescanNow(paths);
+
+  const account = yield* accountParts;
+  const repository = checkout && repo ? yield* repositoryFields(checkout, repo, linked, style) : [];
+  const xcconfig: Field = { label: "xcconfig", value: style.dim(paths.xcconfig) };
+  yield* printLines([
+    headerLine(style, onHeader(options.write)),
+    "",
+    ...fieldLines(style, [...account.fields, ...repository, xcconfig]),
+  ]);
+  yield* syncLinkedIncludes(linked.worktrees, paths.xcconfig, new Map());
+  const choice = options.include ?? "suggest";
+  const include =
+    checkout && repo
+      ? yield* projectInclude(paths, checkout, repo.root, choice, options.ask)
+      : NO_INCLUDE;
+  const notices = [
+    ...account.notices,
+    ...include.notices,
+    ...(yield* xcconfigAdvice(paths, include, options)),
+    ...(yield* pathNotices(paths)),
+    ...(ciFill ? yield* ciFillOf(ciFill) : []),
+  ];
+  if (notices.length) yield* printLines(["", ...noticesLines(style, notices)]);
+  return EXIT_OK;
+});
+
+const quietStartLine = (code: number, paths: DevPaths, write: boolean) => {
+  if (code === EXIT_OK) return `Warmbuild: on (${modeName(write)})`;
+  if (code === EXIT_TIMEOUT) return `Warmbuild: starting, not ready yet (see ${paths.log})`;
+  return `Warmbuild: off, the cache server did not start (see ${paths.log})`;
+};
+
+export const devStart = Effect.fn("devStart")(function* (options: StartOptions) {
+  if (!options.quiet) return yield* turnOn(options);
+  const paths = yield* currentDevPaths;
+  const include = options.include === "add" ? "add" : "suggest";
+  const profile = options.profile === "add" ? "add" : "print";
+  const code = yield* quietly(turnOn({ ...options, include, profile }));
+  yield* Console.log(quietStartLine(code, paths, options.write));
+  return code;
+});

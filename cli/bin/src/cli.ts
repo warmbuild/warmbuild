@@ -32,16 +32,14 @@ import {
   slotSockets,
   summarize,
 } from "@warmbuild/dev/dev";
-import {
-  devDoctor,
-  devLink,
-  devStart,
-  devStatus,
-  devStop,
-  devUpdate,
-  devWait,
-  runDaemon,
-} from "@warmbuild/dev/dev-commands";
+import { devDoctor } from "@warmbuild/dev/dev-doctor-command";
+import { devLink } from "@warmbuild/dev/dev-link";
+import { devStart } from "@warmbuild/dev/dev-start";
+import { devStatus } from "@warmbuild/dev/dev-status";
+import { devStop } from "@warmbuild/dev/dev-stop";
+import { devUpdate } from "@warmbuild/dev/dev-update";
+import { devWait } from "@warmbuild/dev/dev-commands";
+import { runDaemon } from "@warmbuild/dev/daemon";
 import { DEFAULT_MAX_BYTES, formatBytes, maxBytesFrom } from "@warmbuild/cas/local-tier-gc";
 import {
   githubActionsSet,

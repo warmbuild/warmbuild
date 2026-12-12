@@ -5,12 +5,6 @@ import { home, loginShell, xcodeXcconfigFile } from "@warmbuild/core/environment
 import { readTextIfPresent } from "@warmbuild/core/files";
 import type { Notice } from "@warmbuild/core/terminal-output";
 
-// XCODE_XCCONFIG_FILE for xcodebuild in new shells. Apps (Xcode) get it from launchd, where the
-// daemon sets it with `launchctl setenv`; a shell gets its environment from the terminal app, which
-// started before that, so a shell needs one line in its profile. `start` adds that line only when
-// the user agrees (or passed --add-to-profile), never silently.
-
-// add: without asking (--add-to-profile); ask: in a terminal; print: show the line, edit nothing.
 export type ProfileChoice = "add" | "ask" | "print";
 
 type Ask = (question: string) => Effect.Effect<boolean>;
@@ -20,12 +14,9 @@ export type ProfileOutcome =
   | { readonly kind: "added"; readonly profile: string }
   | { readonly kind: "not-added"; readonly profile: string };
 
-// The profile of the login shell, as install.sh picks it for PATH.
 export const profileFor = (shell: string | undefined, homeDirectory: string) =>
   shell?.endsWith("/bash") ? join(homeDirectory, ".bash_profile") : join(homeDirectory, ".zshrc");
 
-// Every file the login shell reads at start that may already set the variable, the profile that
-// `start` writes to last. zsh reads ~/.zshenv and ~/.zprofile before ~/.zshrc.
 export const startupFilesFor = (shell: string | undefined, homeDirectory: string) => {
   const profile = profileFor(shell, homeDirectory);
   if (shell?.endsWith("/bash")) return [profile];
@@ -34,8 +25,7 @@ export const startupFilesFor = (shell: string | undefined, homeDirectory: string
 
 export const xcconfigExport = (xcconfig: string) => `export XCODE_XCCONFIG_FILE="${xcconfig}"`;
 
-// Any assignment counts, so a value the user chose stays theirs: indented (inside an `if`), with
-// or without `export`, and with any value ("$HOME/.warmbuild/…" as well as the absolute path).
+// Any assignment counts, so a value the user chose stays theirs.
 const XCCONFIG_ASSIGNMENT = /^\s*(export\s+)?XCODE_XCCONFIG_FILE=/m;
 
 export const setsXcconfig = (profileText: string) => XCCONFIG_ASSIGNMENT.test(profileText);
@@ -60,7 +50,6 @@ const currentProfile = Effect.gen(function* () {
 const fileSetsXcconfig = (path: string) =>
   Effect.map(readTextIfPresent(path), (text) => setsXcconfig(text ?? ""));
 
-// The first of the shell's start-up files that sets XCODE_XCCONFIG_FILE.
 const fileSettingXcconfig = (files: ReadonlyArray<string>) =>
   Effect.map(Effect.filter(files, fileSetsXcconfig), (setting) => setting[0]);
 
@@ -77,8 +66,6 @@ const agreed = (choice: ProfileChoice, question: string, ask: Ask | undefined) =
   return ask(question);
 };
 
-// Adds the export line to the login shell's profile when none of its start-up files sets
-// XCODE_XCCONFIG_FILE yet and the choice allows it.
 export const ensureXcconfigInProfile = Effect.fn("ensureXcconfigInProfile")(function* (
   xcconfig: string,
   choice: ProfileChoice,
@@ -99,7 +86,6 @@ export const ensureXcconfigInProfile = Effect.fn("ensureXcconfigInProfile")(func
   return { kind: "added", profile: shown(profile) } satisfies ProfileOutcome;
 });
 
-// What `start` says about shells: nothing when this shell already has the variable.
 export const profileNotices = Effect.fn("profileNotices")(function* (
   outcome: ProfileOutcome,
   xcconfig: string,
@@ -118,7 +104,6 @@ export const profileNotices = Effect.fn("profileNotices")(function* (
     const text = `xcodebuild: new shells use the cache (${outcome.profile}).`;
     return [{ mark: "ok", text } satisfies Notice, ...thisShell];
   }
-  const text =
-    `xcodebuild in a shell: add this line to ${outcome.profile} (new shells pick it up):`;
+  const text = `xcodebuild in a shell: add this line to ${outcome.profile} (new shells pick it up):`;
   return [{ mark: "warn", text, command } satisfies Notice];
 });

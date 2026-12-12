@@ -22,7 +22,6 @@ describe("the node path the LaunchAgent runs", () => {
         expect(yield* stableNode(join(brew, "opt/node/bin/node"))).toBe(
           join(brew, "opt/node/bin/node"),
         );
-        // node@22 linked under its own name; without an opt link the real path stays.
         mkdirSync(join(brew, "Cellar/node@22/22.9.0/bin"), { recursive: true });
         writeFileSync(join(brew, "Cellar/node@22/22.9.0/bin/node"), "");
         expect(yield* stableNode(join(brew, "Cellar/node@22/22.9.0/bin/node"))).toBe(

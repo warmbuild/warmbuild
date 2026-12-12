@@ -13,10 +13,6 @@ import {
 } from "@warmbuild/xcode/flags";
 import { type Levels, mapPath, prefixMaps, settingsLevel } from "./xcode-macros.ts";
 
-// The paths a Swift compile puts into its cache key, after the prefix maps Xcode hands it. Equal
-// mapped paths on CI and on a Mac are what lets the Mac hit what CI filled; Xcode's own SDK and
-// toolchain maps (SWIFT_ENABLE_PREFIX_MAPPING) cover the rest of the command line.
-
 type Machine = { readonly checkout: string; readonly derivedData: string };
 type Target = { readonly projectName: string; readonly dir: string };
 
@@ -29,7 +25,6 @@ const MAC: Machine = {
   derivedData: "/Users/dev/Library/Developer/Xcode/DerivedData/billet-dd",
 };
 
-// Billet's app target and one of its local Swift packages, which Xcode builds as its own project.
 const APP: Target = { projectName: "Billet", dir: "apps/ios" };
 const PACKAGE: Target = { projectName: "BilletCore", dir: "packages/ios/core" };
 const PROJECTS = new Map([
@@ -40,7 +35,6 @@ const PROJECTS = new Map([
 const XCODE_27 = "2700";
 const XCODE_26 = "2600";
 
-// What Xcode sets for a target of a build with -derivedDataPath.
 const targetSettings = (machine: Machine, target: Target, xcodeMajor: string) => {
   const objectRoot = `${machine.derivedData}/Build/Intermediates.noindex`;
   return {
@@ -54,8 +48,6 @@ const targetSettings = (machine: Machine, target: Target, xcodeMajor: string) =>
   };
 };
 
-// Files of each kind a compile of `target` names: its sources, its intermediates, products of the
-// targets it imports, explicit modules, Xcode's module cache and resolved package checkouts.
 const keyedPaths = (machine: Machine, target: Target) => {
   const settings = targetSettings(machine, target, XCODE_27);
   return [
@@ -80,14 +72,11 @@ const mappedPaths = (
 
 const SERVER = { socket: "/tmp/s.sock", casPath: "/tmp/cas" };
 
-// The Action's xcconfig (XCODE_XCCONFIG_FILE): `warmbuild flags --link` on the runner.
 const actionLevels = (target: Target, xcodeMajor: string, root = SOURCE_ROOT): Levels => [
   targetSettings(CI, target, xcodeMajor),
   settingsLevel(xcodebuildSettings({ ...SERVER, workspace: CI.checkout, sourceRoot: root })),
 ];
 
-// A developer's Mac with `warmbuild start`: ~/.warmbuild/warmbuild.xcconfig, which finds the
-// checkout from SRCROOT.
 const devLevels = (target: Target, xcodeMajor: string): Levels => [
   targetSettings(MAC, target, xcodeMajor),
   settingsLevel(xcconfigText(devPaths("/Users/dev/.warmbuild"), PROJECTS).split("\n")),
@@ -95,7 +84,6 @@ const devLevels = (target: Target, xcodeMajor: string): Levels => [
 
 const temp = () => mkdtempSync(join(tmpdir(), "wb-keys-"));
 
-// A root that cannot be linked: a real directory is never replaced.
 const unlinkableRoot = () => {
   const root = join(temp(), "src");
   mkdirSync(root);
@@ -111,7 +99,6 @@ describe("a Mac's keys match CI's", () => {
       const { settings, link } = yield* linkedBuildSettings({ ...SERVER, workspace }, root);
       expect(link.linked).toBe(false);
       for (const target of [APP, PACKAGE]) {
-        // xcodebuild arguments outrank the Mac's own xcconfig.
         const mac = [targetSettings(MAC, target, XCODE_27), settingsLevel(settings)];
         const ci = actionLevels(target, XCODE_27, root);
         expect(mappedPaths(mac, MAC, target)).toEqual(mappedPaths(ci, CI, target));
@@ -140,7 +127,6 @@ describe("a Mac's keys match CI's", () => {
     const mac = mappedPaths(devLevels(APP, XCODE_26), MAC, APP);
     expect(ci[0]).toBe(keyedPaths(CI, APP)[0]);
     expect(mac[0]).not.toBe(ci[0]);
-    // Products and the module cache stay mapped.
     expect(mac[2]).toBe(ci[2]);
     expect(mac[4]).toBe(ci[4]);
   });

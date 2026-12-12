@@ -1,16 +1,10 @@
 import { posix } from "node:path";
 
-// Just enough of Xcode's build setting language to evaluate Warmbuild's own settings: `$(NAME)`,
-// names built from other macros (`$(A_$(B))`), and the operators the settings use (`default=`,
-// `standardizepath`, `identifier`). Later levels win, as in Xcode: the target's own settings,
-// then an xcconfig (XCODE_XCCONFIG_FILE), then the command line.
-
 export type Levels = ReadonlyArray<Readonly<Record<string, string>>>;
 
 // Xcode stops expanding a macro that refers to itself; this bounds the recursion likewise.
 const MAX_DEPTH = 32;
 
-// `KEY=value` lines (xcodebuild arguments) or `KEY = value` lines (an xcconfig) as a level.
 export const settingsLevel = (lines: ReadonlyArray<string>) =>
   Object.fromEntries(
     lines
@@ -31,7 +25,6 @@ const applyOperator = (value: string, operator: string) => {
   throw new Error(`unknown operator ${operator}`);
 };
 
-// The offset of the `)` that closes the `$(` at `start`.
 const closing = (text: string, start: number) => {
   let depth = 0;
   for (let index = start; index < text.length; index++) {
@@ -60,8 +53,6 @@ export const expand = (levels: Levels, text: string, depth = 0): string => {
 
 export type PrefixMap = { readonly from: string; readonly to: string };
 
-// A prefix map setting (`old=new old=new`) after expansion. Entries whose old side is empty (a
-// macro that is not set) map nothing.
 export const prefixMaps = (levels: Levels, setting: string): ReadonlyArray<PrefixMap> =>
   expand(levels, lookup(levels, setting) ?? "")
     .split(" ")
@@ -75,8 +66,6 @@ export const prefixMaps = (levels: Levels, setting: string): ReadonlyArray<Prefi
 const underPrefix = (path: string, prefix: string) =>
   path === prefix || path.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`);
 
-// The path the compiler puts into a cache key: the first map whose prefix covers it, as LLVM's
-// prefix mapper does, or the path itself.
 export const mapPath = (maps: ReadonlyArray<PrefixMap>, path: string) => {
   const map = maps.find((candidate) => underPrefix(path, candidate.from));
   return map ? map.to + path.slice(map.from.length) : path;
