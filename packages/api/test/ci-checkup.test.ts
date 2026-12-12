@@ -5,14 +5,13 @@ import {
   type GitHubJob,
   type GitHubRun,
   MACOS_PRICES,
-  percentile,
   runnerKind,
 } from "../src/ci-checkup.ts";
+import { percentile } from "../src/ci-checkup-statistics.ts";
 import { workflowSteps } from "../src/step-category.ts";
 import alamofire from "./fixtures/checkup/alamofire.json";
 import sqliteData from "./fixtures/checkup/sqlite-data.json";
 
-// Cut from public runs of Alamofire/Alamofire and pointfreeco/sqlite-data (GitHub's API shape).
 const workflows = import.meta.glob<string>("./fixtures/checkup/*.yml", {
   query: "?raw",
   import: "default",
@@ -20,7 +19,6 @@ const workflows = import.meta.glob<string>("./fixtures/checkup/*.yml", {
 });
 const alamofireWorkflow = workflows["./fixtures/checkup/alamofire-ci.yml"] ?? "";
 
-// The two medians and ranges of apps/web/ui/content/benchmarks.ts.
 const benchmarks = [
   { project: "IceCubes", median: 2.16, min: 1.14, max: 3.68 },
   { project: "Wikipedia iOS", median: 1.93, min: 1.14, max: 2.77 },

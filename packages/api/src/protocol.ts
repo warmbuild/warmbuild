@@ -1,7 +1,4 @@
-// The binary batch format of POST /v1/batch, and the byte layouts of what the store holds.
-//
-// Every key on the wire is 32 bytes: an object id (sha256 of its encoding) or the sha256 of an
-// action-cache key. Integers are little-endian.
+import { ProtocolError, Reader, Writer } from "./protocol-bytes.ts";
 
 export const KEY_BYTES = 32;
 
@@ -12,13 +9,9 @@ export const Op = {
   PutKv: 4,
   GetBundle: 5,
   PutBundle: 6,
-  // An object as its writer packed it (`Packing`), under its id. The API cannot check these
-  // against the id; the reader does, after unpacking.
+  // The API cannot check a packed object against its id; the reader does, after unpacking.
   GetPacked: 7,
   PutPacked: 8,
-  // A list a repository's builds keep for each other (what to preload). The API stores it under
-  // the session's repository and the key, so a session reaches only its own repository's lists;
-  // a session without a repository gets Denied.
   GetList: 9,
   PutList: 10,
 } as const;
@@ -27,12 +20,9 @@ export type Op = (typeof Op)[keyof typeof Op];
 export const Status = {
   Ok: 0,
   NotFound: 1,
-  // The response was full; ask again in another batch.
   Deferred: 2,
-  // A write without write permission.
   Denied: 3,
   Error: 4,
-  // The bytes do not hash to the id they were put under.
   Invalid: 5,
 } as const;
 export type Status = (typeof Status)[keyof typeof Status];
@@ -48,81 +38,9 @@ export interface BatchResult {
   readonly body: Uint8Array;
 }
 
-const REQUEST_MAGIC = 0x31424257; // "WBB1"
-const RESPONSE_MAGIC = 0x31524257; // "WBR1"
+const REQUEST_MAGIC = 0x31424257;
+const RESPONSE_MAGIC = 0x31524257;
 const EMPTY = new Uint8Array(0);
-
-export class ProtocolError extends Error {}
-
-class Writer {
-  private readonly parts: Array<Uint8Array> = [];
-  private size = 0;
-  u8(v: number) {
-    this.push(Uint8Array.of(v));
-  }
-  u16(v: number) {
-    const b = new Uint8Array(2);
-    new DataView(b.buffer).setUint16(0, v, true);
-    this.push(b);
-  }
-  u32(v: number) {
-    const b = new Uint8Array(4);
-    new DataView(b.buffer).setUint32(0, v, true);
-    this.push(b);
-  }
-  push(b: Uint8Array) {
-    this.parts.push(b);
-    this.size += b.length;
-  }
-  finish(): Uint8Array {
-    const out = new Uint8Array(this.size);
-    let at = 0;
-    for (const p of this.parts) {
-      out.set(p, at);
-      at += p.length;
-    }
-    return out;
-  }
-}
-
-class Reader {
-  private at = 0;
-  private readonly view: DataView;
-  constructor(private readonly bytes: Uint8Array) {
-    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  }
-  private need(n: number) {
-    if (this.at + n > this.bytes.length) throw new ProtocolError("truncated");
-  }
-  u8() {
-    this.need(1);
-    return this.view.getUint8(this.at++);
-  }
-  u16() {
-    this.need(2);
-    const v = this.view.getUint16(this.at, true);
-    this.at += 2;
-    return v;
-  }
-  u32() {
-    this.need(4);
-    const v = this.view.getUint32(this.at, true);
-    this.at += 4;
-    return v;
-  }
-  take(n: number) {
-    this.need(n);
-    const v = this.bytes.subarray(this.at, this.at + n);
-    this.at += n;
-    return v;
-  }
-  rest() {
-    return this.take(this.bytes.length - this.at);
-  }
-  get done() {
-    return this.at === this.bytes.length;
-  }
-}
 
 export const encodeBatch = (ops: ReadonlyArray<BatchOp>): Uint8Array => {
   const w = new Writer();
@@ -177,22 +95,18 @@ export const decodeResults = (bytes: Uint8Array): Array<BatchResult> => {
   return results;
 };
 
-// How a packed object's bytes are stored: its first byte.
 export const Packing = {
   Plain: 0,
   Zstd: 1,
 } as const;
 export type Packing = (typeof Packing)[keyof typeof Packing];
 
-// After the byte that says Zstd: the object's length (four bytes, little-endian), then a zstd
-// frame, which starts with these four bytes.
 export const PACKED_LENGTH_BYTES = 4;
-const ZSTD_MAGIC = [0x28, 0xb5, 0x2f, 0xfd];
+const ZSTD_FRAME_MAGIC = [0x28, 0xb5, 0x2f, 0xfd];
 
 const startsWithZstdFrame = (bytes: Uint8Array, at: number) =>
-  ZSTD_MAGIC.every((byte, index) => bytes[at + index] === byte);
+  ZSTD_FRAME_MAGIC.every((byte, index) => bytes[at + index] === byte);
 
-// Whether bytes have the shape of a packed object. What they unpack to is the reader's to check.
 export const isPacked = (bytes: Uint8Array): boolean => {
   if (bytes[0] === Packing.Plain) return true;
   return bytes[0] === Packing.Zstd && startsWithZstdFrame(bytes, 1 + PACKED_LENGTH_BYTES);
@@ -200,8 +114,7 @@ export const isPacked = (bytes: Uint8Array): boolean => {
 
 export const result = (status: Status, body: Uint8Array = EMPTY): BatchResult => ({ status, body });
 
-// A CAS object: reference count, each reference as length + id, then the payload. Its id is the
-// sha256 of exactly these bytes, so anyone holding them can check them.
+// An object's id is the sha256 of exactly its encoding, so anyone holding the bytes can check them.
 export interface CasObject {
   readonly refs: ReadonlyArray<Uint8Array>;
   readonly blob: Uint8Array;
@@ -225,7 +138,6 @@ export const decodeObject = (bytes: Uint8Array): CasObject => {
   return { refs, blob: r.rest() };
 };
 
-// An action-cache value: Xcode's map of names to bytes, in key order.
 export type KvValue = ReadonlyMap<string, Uint8Array>;
 
 const utf8 = new TextEncoder();
@@ -257,8 +169,6 @@ export const decodeKv = (bytes: Uint8Array): Map<string, Uint8Array> => {
   return out;
 };
 
-// What a reader of one action-cache entry needs, in one object: the encoded KV value and the
-// objects it references (each an id and its encoding).
 export interface Bundle {
   readonly kv: Uint8Array;
   readonly objects: ReadonlyArray<{ readonly id: Uint8Array; readonly bytes: Uint8Array }>;

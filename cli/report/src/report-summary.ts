@@ -8,7 +8,8 @@ import {
   hitRateOf,
   type EnvironmentView,
 } from "@warmbuild/api/Environment";
-import { findings, seconds, timeSplit, type Finding } from "@warmbuild/api/Findings";
+import { findings, timeSplit, type Finding } from "@warmbuild/api/Findings";
+import { seconds } from "@warmbuild/api/report-figures";
 import {
   clock,
   comparedText,

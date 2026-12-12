@@ -1,4 +1,4 @@
-import { NotFound } from "@warmbuild/api/WebApi";
+import { NotFound } from "@warmbuild/api/web-api-errors";
 import {
   BadBatch,
   CacheApi,

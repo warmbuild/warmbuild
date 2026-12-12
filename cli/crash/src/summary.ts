@@ -5,7 +5,7 @@ import {
   earlierOccurrence,
 } from "@warmbuild/api/Crashes";
 import type { CiReport } from "@warmbuild/api/CiReport";
-import type { Insights } from "@warmbuild/api/WebApi";
+import type { Insights } from "@warmbuild/api/web-api-insights";
 import { crashMarkdown } from "./markdown.ts";
 
 // After the upload: the job's crashes in the job summary, with the earlier run that had the same

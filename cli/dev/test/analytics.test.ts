@@ -1,6 +1,6 @@
 import type { StoredCiReport } from "@warmbuild/api";
 import type { CiReport } from "@warmbuild/api/CiReport";
-import type { JobRow } from "@warmbuild/api/WebApi";
+import type { JobRow } from "@warmbuild/api/web-api-insights";
 import { describe, expect, it } from "vitest";
 import { builds, formatBuilds, formatReport, formatTargetHistory, reportView, targetHistory } from "../src/analytics.ts";
 
