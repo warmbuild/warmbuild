@@ -1,10 +1,10 @@
 import { Console, Effect, Option } from "effect";
 import { Command } from "effect/cli";
-import { reportFailure } from "@warmbuild/core/command-failure";
-import { EXIT_USAGE } from "@warmbuild/core/exit-codes";
-import { setExitCode } from "@warmbuild/core/process-signals";
+import { reportFailure } from "@warmbuild/core/process/command-failure";
+import { EXIT_USAGE } from "@warmbuild/core/process/exit-codes";
+import { setExitCode } from "@warmbuild/core/process/signals";
 import { testStatsOf } from "./ci-test-stats.ts";
-import { repoRoot, resolveBase, worktree } from "./git.ts";
+import { repoRoot, resolveBase, worktree } from "./git/git.ts";
 import { runAll } from "./select.ts";
 import { alwaysRun, schemeOf, selectAgainst } from "./selection-inputs.ts";
 import { announce, type Printed, printSelection, writeOutputs } from "./selection-output.ts";

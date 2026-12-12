@@ -59,15 +59,17 @@ Readability comes first: a module reads top to bottom as a list of small, named 
    `Array.groupBy`, …) over hand-rolled `Map` spreading such as `[...(m.get(k) ?? []), x]`.
 6. Names say what things are: no `o`, `t`, `p`, or `fs` for something that is not a file system.
    Options objects get descriptive field names.
-7. Files are kebab-case (`grpc-server.ts`). New files in `apps/` and `packages/` are too; their
-   existing PascalCase files keep their names until the repository-wide rename.
-8. A file has at most 250 non-blank lines (`max-lines`, an error in `cli/` and `packages/api`).
-   Split by job into sibling modules, not into a `utils` file.
+7. Files are kebab-case (`grpc-server.ts`; `unicorn/filename-case`).
+8. A file has at most 250 non-blank lines (`max-lines`). Split by job into sibling modules, not
+   into a `utils` file.
+9. A folder holds at most 15 files (`scripts/check-folder-size.sh`, run in CI). Group files into
+   feature folders (`doctor/`, `checkup/`), and drop the prefix the folder now says
+   (`doctor/checks.ts`, not `doctor/doctor-checks.ts`). Tests mirror their source folders.
 
 ### Effect in `cli/`
 
 - Side effects go through Effect services: `FileSystem` and `Path` for files, `ChildProcess` (via
-  `src/run-command.ts`) for processes, `HttpClient` for the network, `Config` for environment
+  `src/process/run-command.ts`) for processes, `HttpClient` for the network, `Config` for environment
   variables (`src/environment-variables.ts`), `Console` for the CLI's output and `Effect.log*` for
   diagnostics.
 - Expected failures are tagged errors in the error channel (`Schema.TaggedError`), never

@@ -1,10 +1,10 @@
-import type { CiReport } from "@warmbuild/api/ci-report";
+import type { CiReport } from "@warmbuild/api/ci-report/ci-report";
 import { Console, Effect } from "effect";
 import { githubRepository, githubServerUrl } from "@warmbuild/core/environment-variables";
 import { listedTests } from "./failed-tests-summary.ts";
 import { defaultBranchOf } from "./report-inputs.ts";
 import type { History } from "./report-summary.ts";
-import { Transport } from "@warmbuild/cas/transport";
+import { Transport } from "@warmbuild/cas/transport/transport";
 
 export const HISTORY_JOBS = 60;
 const HISTORY_TIMEOUT = "20 seconds";

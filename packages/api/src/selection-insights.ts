@@ -1,4 +1,4 @@
-import type { CiReport } from "./ci-report.ts";
+import type { CiReport } from "./ci-report/ci-report.ts";
 
 const median = (xs: ReadonlyArray<number>) => {
   if (xs.length === 0) return 0;

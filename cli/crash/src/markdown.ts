@@ -4,7 +4,7 @@ import {
   frameText,
   meaningfulFrames,
   refLabel,
-} from "@warmbuild/api/crashes";
+} from "@warmbuild/api/ci-report/crashes";
 
 export interface CrashMarkdownOptions {
   readonly repository: string;

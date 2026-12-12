@@ -1,4 +1,4 @@
-import type { Checkup } from "@warmbuild/api/ci-checkup";
+import type { Checkup } from "@warmbuild/api/checkup/checkup";
 import {
   BENCH_REPO,
   BENCHMARKS,

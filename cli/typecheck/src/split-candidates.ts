@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import type { SplitCandidate } from "@warmbuild/api/modules";
+import type { SplitCandidate } from "@warmbuild/api/ci-report/modules";
 import { Array as Arr } from "effect";
 import { referenceGraph } from "@warmbuild/selection/reference-graph";
 import { scanSwift } from "@warmbuild/selection/swift-source";

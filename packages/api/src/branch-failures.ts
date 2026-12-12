@@ -1,5 +1,5 @@
 import { Array as Arr, pipe, Schema } from "effect";
-import type { CiReport, TestCase } from "./ci-report.ts";
+import type { CiReport, TestCase } from "./ci-report/ci-report.ts";
 
 export const MAX_BRANCH_FAILURES = 300;
 

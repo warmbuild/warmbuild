@@ -2,7 +2,7 @@ import type { Growth } from "@warmbuild/api";
 import { EventColumns as C } from "@warmbuild/backend/events";
 import { Context, Effect, Layer } from "effect";
 import { SqlClient } from "effect/sql";
-import { linkStatus, type LinkRow } from "./invite-links.ts";
+import { linkStatus, type LinkRow } from "./invite-links/invite-links.ts";
 
 const DAY = 86_400_000;
 

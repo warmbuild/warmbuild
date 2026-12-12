@@ -1,8 +1,8 @@
 import type { Effect } from "effect";
 import type { WebEnv } from "./env.ts";
-import type { GitHub } from "./github.ts";
-import type { InviteLinks } from "./invite-links.ts";
-import type { Store } from "./store.ts";
+import type { GitHub } from "./github/github.ts";
+import type { InviteLinks } from "./invite-links/invite-links.ts";
+import type { Store } from "./store/store.ts";
 
 export const DASHBOARD = "/app/";
 

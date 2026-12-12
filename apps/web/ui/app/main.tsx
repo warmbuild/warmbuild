@@ -2,12 +2,12 @@ import type { TenantSummary } from "@warmbuild/api";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Callout, SkeletonCard, Stack, ToastProvider } from "../primitives/index.ts";
-import { Admin } from "./admin.tsx";
+import { Admin } from "./admin/admin.tsx";
 import { call } from "./api.ts";
 import { Shell } from "./dashboard-shell.tsx";
 import { Problem, useHash, useLoad } from "./hooks.tsx";
 import { NoTenants } from "./no-tenants.tsx";
-import { RedeemInvite } from "./redeem-invite.tsx";
+import { RedeemInvite } from "./invites/redeem-invite.tsx";
 import { goToSignIn, restorePendingHash } from "./sign-in-redirect.ts";
 import { TenantView } from "./tenant-view.tsx";
 

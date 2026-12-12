@@ -1,9 +1,9 @@
 import { BadBatch, CurrentSession, type SessionClaims } from "@warmbuild/api";
 import { branchFailures } from "@warmbuild/api/branch-failures";
-import { insightsOf } from "@warmbuild/api/findings";
+import { insightsOf } from "@warmbuild/api/findings/findings";
 import { testHints } from "@warmbuild/api/selection-insights";
 import { testStats, type TestKind } from "@warmbuild/api/test-stats";
-import { NotFound } from "@warmbuild/api/web-api-errors";
+import { NotFound } from "@warmbuild/api/web-api/errors";
 import { CiReports } from "@warmbuild/backend/ci-reports";
 import { TenantDirectory } from "@warmbuild/backend/tenants";
 import { Effect, Option } from "effect";

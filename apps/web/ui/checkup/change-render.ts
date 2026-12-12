@@ -1,5 +1,5 @@
-import type { CheckupChange, FileChange } from "@warmbuild/api/checkup-change";
-import type { JobPlan } from "@warmbuild/api/workflow-setup";
+import type { CheckupChange, FileChange } from "@warmbuild/api/checkup/change";
+import type { JobPlan } from "@warmbuild/api/workflow/setup";
 import { Array, Record } from "effect";
 import { escapeHtml } from "./figures.ts";
 

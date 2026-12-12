@@ -1,7 +1,7 @@
 import { dirname } from "node:path";
 import { Effect } from "effect";
 import { withCheckoutFiles } from "@warmbuild/core/checkout-files";
-import { gitIfSucceeds } from "@warmbuild/selection/git-command";
+import { gitIfSucceeds } from "@warmbuild/selection/git/git-command";
 import { isSwiftSource } from "./changed-swift.ts";
 import { type TargetIndex, targetIndex } from "./targets.ts";
 

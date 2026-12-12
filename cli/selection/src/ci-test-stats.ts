@@ -1,16 +1,16 @@
 import type { TestKind } from "@warmbuild/api/test-stats";
 import { Console, Effect, FileSystem, Layer } from "effect";
 import { readCredentials } from "@warmbuild/auth/credentials";
-import { CredentialSource } from "@warmbuild/cas/credential-source";
-import { httpTransport } from "@warmbuild/cas/http-transport";
-import { Transport, TransportError } from "@warmbuild/cas/transport";
-import { reportFailure } from "@warmbuild/core/command-failure";
+import { CredentialSource } from "@warmbuild/cas/transport/credential-source";
+import { httpTransport } from "@warmbuild/cas/transport/http-transport";
+import { Transport, TransportError } from "@warmbuild/cas/transport/transport";
+import { reportFailure } from "@warmbuild/core/process/command-failure";
 import {
   githubActionsSet,
   githubRepository as githubRepositoryVariable,
   warmbuildUrl,
 } from "@warmbuild/core/environment-variables";
-import { githubRepository, repoRoot } from "./git.ts";
+import { githubRepository, repoRoot } from "./git/git.ts";
 import { formatTestStats } from "./test-stats.ts";
 
 const DEFAULT_URL = "https://cache.warmbuild.dev";

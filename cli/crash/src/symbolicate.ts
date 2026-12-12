@@ -1,4 +1,4 @@
-import type { SymbolicationStatus } from "@warmbuild/api/crashes";
+import type { SymbolicationStatus } from "@warmbuild/api/ci-report/crashes";
 import { Clock, Effect } from "effect";
 import { home } from "@warmbuild/core/environment-variables";
 import { symbolicateImage, type WantedImage } from "./atos.ts";

@@ -1,9 +1,9 @@
 import type { Me, Tenant } from "@warmbuild/api";
-import { CiSetup } from "./ci-setup.tsx";
-import { CrashPage } from "./crashes.tsx";
-import { Overview } from "./overview.tsx";
-import { Rules, Tokens } from "./settings.tsx";
-import { Team } from "./team.tsx";
+import { CiSetup } from "./ci-setup/ci-setup.tsx";
+import { CrashPage } from "./crashes/crashes.tsx";
+import { Overview } from "./overview/overview.tsx";
+import { Rules, Tokens } from "./settings/settings.tsx";
+import { Team } from "./team/team.tsx";
 import { CiTab } from "./tenant-ci-tab.tsx";
 
 const repositoryInRoute = (rest: ReadonlyArray<string>) =>

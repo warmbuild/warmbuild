@@ -9,7 +9,7 @@ import {
 } from "../primitives/index.ts";
 import { call } from "./api.ts";
 import { Problem, useLoad } from "./hooks.tsx";
-import { InviteOffer } from "./invites.tsx";
+import { InviteOffer } from "./invites/invites.tsx";
 import { TenantNotices, UnknownAccount } from "./tenant-notices.tsx";
 import { TenantTab } from "./tenant-tab.tsx";
 

@@ -1,7 +1,7 @@
 import { Clock, Console, Effect, Schema } from "effect";
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http";
 import { credentialsPath, saveCredentials, SecretStore } from "./credentials.ts";
-import { markGlyph, Output, type Style, waiting } from "@warmbuild/core/terminal-output";
+import { markGlyph, Output, type Style, waiting } from "@warmbuild/core/terminal/output";
 
 export class LoginError extends Schema.TaggedError<LoginError>()("LoginError", {
   message: Schema.String,

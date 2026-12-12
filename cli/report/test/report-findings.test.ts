@@ -1,5 +1,5 @@
-import type { CiReport } from "@warmbuild/api/ci-report";
-import { findings } from "@warmbuild/api/findings";
+import type { CiReport } from "@warmbuild/api/ci-report/ci-report";
+import { findings } from "@warmbuild/api/findings/findings";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { collected } from "./collected-report.ts";

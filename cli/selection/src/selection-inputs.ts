@@ -1,9 +1,9 @@
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { withCheckoutFiles } from "@warmbuild/core/checkout-files";
-import type { Base } from "./base-commit.ts";
+import type { Base } from "./git/base-commit.ts";
 import { cacheUrl, defaultBranchHints, errorMessage } from "./ci-test-stats.ts";
-import { changedPaths, commitTree, headSha, testWorkflows } from "./git.ts";
-import { schemeTargets } from "./schemes.ts";
+import { changedPaths, commitTree, headSha, testWorkflows } from "./git/git.ts";
+import { schemeTargets } from "./project/schemes.ts";
 import { select, type Tree } from "./select.ts";
 import type { SelectFlags, TestsFlags } from "./tests-flags.ts";
 

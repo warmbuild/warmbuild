@@ -4,15 +4,15 @@ import "../site/site.css";
 import "../guides/guides.css";
 import "./checkup.css";
 import { wireCopyButton } from "../site/site.ts";
-import { checkupChange } from "@warmbuild/api/checkup-change";
-import { ciCheckup, type Checkup } from "@warmbuild/api/ci-checkup";
+import { checkupChange } from "@warmbuild/api/checkup/change";
+import { ciCheckup, type Checkup } from "@warmbuild/api/checkup/checkup";
 import {
   CheckupError,
   fetchCheckupData,
   parseRepository,
   type CheckupData,
   type CheckupFailure,
-} from "@warmbuild/api/ci-checkup-fetch";
+} from "@warmbuild/api/checkup/fetch";
 import { CHECKUP_BENCHMARKS } from "../content/benchmarks.ts";
 import { changeHtml } from "./change-render.ts";
 import { failureHtml, loadingHtml, reportHtml } from "./render.ts";

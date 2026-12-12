@@ -1,8 +1,8 @@
 import type { StoredCiReport } from "@warmbuild/api";
-import { insightsOf, timeSplit } from "@warmbuild/api/findings";
+import { insightsOf, timeSplit } from "@warmbuild/api/findings/findings";
 import { selectionSummary } from "@warmbuild/api/selection-insights";
 import { testStats, type TestKind } from "@warmbuild/api/test-stats";
-import { refMatches, reportView } from "@warmbuild/dev/analytics";
+import { refMatches, reportView } from "@warmbuild/dev/analytics/analytics";
 
 // Tool results land in an agent's context, so each view keeps the numbers an agent acts on and
 // drops the rest: seconds with one decimal, short lists, no logs.

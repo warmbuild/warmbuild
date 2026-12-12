@@ -4,7 +4,7 @@ import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { WebEnv } from "./env.ts";
 import { verifySession } from "./sessions.ts";
-import type { Store } from "./store.ts";
+import type { Store } from "./store/store.ts";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 export const DAY_MS = 86_400_000;

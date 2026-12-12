@@ -1,4 +1,4 @@
-import type { CiReport } from "./ci-report.ts";
+import type { CiReport } from "./ci-report/ci-report.ts";
 
 export interface TestCacheSummary {
   readonly jobs: number;

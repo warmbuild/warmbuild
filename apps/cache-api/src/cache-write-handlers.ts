@@ -7,7 +7,7 @@ import {
   type CiReport,
   type SessionClaims,
 } from "@warmbuild/api";
-import { MAX_REPORT_BYTES } from "@warmbuild/api/ci-report";
+import { MAX_REPORT_BYTES } from "@warmbuild/api/ci-report/ci-report";
 import { CiReports } from "@warmbuild/backend/ci-reports";
 import { TestResults } from "@warmbuild/backend/test-results";
 import { defaultRegions, TenantDirectory } from "@warmbuild/backend/tenants";

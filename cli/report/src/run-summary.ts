@@ -1,12 +1,12 @@
 import { join, resolve } from "node:path";
 import { Effect, Result } from "effect";
 import { parseActivityLog } from "@warmbuild/xcode/activity-log";
-import { summarizeBuild } from "./build-summary.ts";
+import { summarizeBuild } from "./build/summary.ts";
 import { activityLogs, findDerivedData } from "@warmbuild/xcode/derived-data";
 import { home } from "@warmbuild/core/environment-variables";
 import { readBytesIfPresent } from "@warmbuild/core/files";
 import { savedLine } from "@warmbuild/core/saved-line";
-import { plainStyle, type Style } from "@warmbuild/core/terminal-output";
+import { plainStyle, type Style } from "@warmbuild/core/terminal/output";
 
 // Xcode looks in its on-disk cache (COMPILATION_CACHE_CAS_PATH) before the server, so a build
 // served from it never asks the server; its log still has a `Cache hit` or `Cache miss` line per

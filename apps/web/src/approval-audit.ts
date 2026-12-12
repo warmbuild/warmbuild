@@ -1,7 +1,7 @@
 import { markMilestone } from "@warmbuild/backend/events";
 import { Effect } from "effect";
 import type { Env } from "./env.ts";
-import { type NewTenant, Store } from "./store.ts";
+import { type NewTenant, Store } from "./store/store.ts";
 
 export const auditAutoApproved = (env: Env, created: ReadonlyArray<NewTenant>) =>
   Effect.gen(function* () {

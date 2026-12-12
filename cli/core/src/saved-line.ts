@@ -1,5 +1,5 @@
 import { timeSavedMs } from "@warmbuild/api/time-saved";
-import { plainStyle, type Style } from "./terminal-output.ts";
+import { plainStyle, type Style } from "./terminal/output.ts";
 
 export interface BuildSavings {
   readonly hits: number;

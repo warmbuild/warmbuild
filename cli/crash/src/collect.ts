@@ -1,4 +1,4 @@
-import { type Crash, crashSignature, MAX_CRASHES } from "@warmbuild/api/crashes";
+import { type Crash, crashSignature, MAX_CRASHES } from "@warmbuild/api/ci-report/crashes";
 import { Effect, FileSystem } from "effect";
 import type { TestNode } from "@warmbuild/xcode/xcresult";
 import {

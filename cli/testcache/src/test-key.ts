@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import { Effect } from "effect";
 import { exists } from "@warmbuild/core/files";
-import { treeHash } from "./products.ts";
+import { treeHash } from "./products/products.ts";
 import type { TestTarget } from "./xctestrun-targets.ts";
 
 export const KEY_VERSION = 1;

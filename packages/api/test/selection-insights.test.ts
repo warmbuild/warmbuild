@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { CiReport, TestCase } from "../src/ci-report.ts";
+import type { CiReport, TestCase } from "../src/ci-report/ci-report.ts";
 import { selects, selectionSummary } from "../src/selection-insights.ts";
 
 const run = (cases: Array<TestCase>, testMs = 600_000): CiReport["tests"][number] => ({

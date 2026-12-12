@@ -1,5 +1,5 @@
 import { extname, join, relative } from "node:path";
-import type { AssetCatalog } from "@warmbuild/api/ci-report";
+import type { AssetCatalog } from "@warmbuild/api/ci-report/ci-report";
 import { Effect, FileSystem, Schema } from "effect";
 import { readJsonIfPresent } from "@warmbuild/core/files";
 

@@ -3,7 +3,7 @@ import { Protocol } from "@warmbuild/api";
 import { Effect } from "effect";
 import { pack, unpack } from "@warmbuild/core/packing";
 import { sha256 } from "../src/cas-keys.ts";
-import { FakeStore } from "../src/fake-transport.ts";
+import { FakeStore } from "../src/transport/fake-transport.ts";
 import { client, fill, run, text } from "./cas-harness.ts";
 
 describe("client store", () => {

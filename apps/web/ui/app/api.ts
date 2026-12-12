@@ -26,7 +26,9 @@ export const errorMessage = (error: unknown) =>
 // Under the dev server, `?preview` swaps in fake data (see preview.ts); builds drop this branch.
 const client: Effect.Effect<Client, unknown, HttpClient.HttpClient> =
   import.meta.env.DEV && new URLSearchParams(window.location.search).has("preview")
-    ? Effect.promise(() => import("./preview.ts")).pipe(Effect.flatMap((m) => m.previewClient))
+    ? Effect.promise(() => import("./preview/preview.ts")).pipe(
+        Effect.flatMap((m) => m.previewClient),
+      )
     : makeClient;
 
 export const call = async <A>(f: (client: Client) => Effect.Effect<A, unknown>): Promise<A> => {

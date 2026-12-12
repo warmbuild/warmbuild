@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { CiReport } from "@warmbuild/api/ci-report";
+import type { CiReport } from "@warmbuild/api/ci-report/ci-report";
 import { markdown } from "../src/report-summary.ts";
 
 const MINUTE = 60_000;

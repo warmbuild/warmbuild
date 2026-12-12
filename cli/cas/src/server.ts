@@ -1,16 +1,16 @@
 import { Deferred, Effect, FileSystem, Layer, type Path } from "effect";
 import { Cas } from "./cas.ts";
 import { GrpcServer } from "./grpc-server.ts";
-import { DEFAULT_MAX_BYTES } from "./local-tier-gc.ts";
-import { sweepLocalTier } from "./local-tier-sweeper.ts";
-import { LocalStore } from "./local-store.ts";
+import { DEFAULT_MAX_BYTES } from "./local-tier/gc.ts";
+import { sweepLocalTier } from "./local-tier/sweeper.ts";
+import { LocalStore } from "./local-tier/local-store.ts";
 import { preloadLastBuild, preloadListedKeys, rememberBuild } from "./preload.ts";
-import { stopRequested } from "@warmbuild/core/process-signals";
+import { stopRequested } from "@warmbuild/core/process/signals";
 import { defaultRemoteOptions, Remote } from "./remote.ts";
 import { type StatName, Stats } from "./stats.ts";
-import { CredentialSource } from "./credential-source.ts";
-import { httpTransport } from "./http-transport.ts";
-import { Transport } from "./transport.ts";
+import { CredentialSource } from "./transport/credential-source.ts";
+import { httpTransport } from "./transport/http-transport.ts";
+import { Transport } from "./transport/transport.ts";
 
 export interface ServeOptions {
   readonly socket: string;

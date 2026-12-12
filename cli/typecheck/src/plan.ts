@@ -1,7 +1,7 @@
 import { Clock, Effect, Schema } from "effect";
 import { githubEventName } from "@warmbuild/core/environment-variables";
 import { readTextIfPresent } from "@warmbuild/core/files";
-import { resolveBase } from "@warmbuild/selection/git";
+import { resolveBase } from "@warmbuild/selection/git/git";
 import { changedSwiftFiles } from "./changed-swift.ts";
 import {
   changedTargets,

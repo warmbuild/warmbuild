@@ -1,6 +1,6 @@
 import type { Me } from "@warmbuild/api";
 import { EmptyState, GitHubIcon, LinkButton, PageHeader, Text } from "../primitives/index.ts";
-import { InviteWaiting } from "./invites.tsx";
+import { InviteWaiting } from "./invites/invites.tsx";
 
 export function NoTenants({ me }: { readonly me: Me }) {
   return (

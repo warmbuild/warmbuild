@@ -1,5 +1,5 @@
 import type { StoredCiReport } from "@warmbuild/api";
-import { missingTargets, targetHistory } from "@warmbuild/dev/analytics";
+import { missingTargets, targetHistory } from "@warmbuild/dev/analytics/analytics";
 import { iso, sec } from "./views.ts";
 
 const missVerdict = (

@@ -1,6 +1,6 @@
 import { Clock, Context, Duration, Effect, Layer, Ref } from "effect";
 import { ChildProcessSpawner } from "effect/process";
-import { runCommand } from "@warmbuild/core/run-command";
+import { runCommand } from "@warmbuild/core/process/run-command";
 
 export type XcrunTool = (
   args: ReadonlyArray<string>,

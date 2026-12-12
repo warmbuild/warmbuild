@@ -4,7 +4,7 @@ import { readTextIfPresent, writeIfChanged } from "@warmbuild/core/files";
 import { SOURCE_ROOT, xcodebuildSettings } from "@warmbuild/xcode/flags";
 import type { DevPaths } from "./dev.ts";
 import { writeState } from "./state-file.ts";
-import { type SlotTable, xcodeIdentifier } from "./worktree-slots.ts";
+import { type SlotTable, xcodeIdentifier } from "./linked/worktree-slots.ts";
 
 // The projects' Warmbuild build step (reminder.ts) reads this, so it stays silent on every Mac
 // that has Warmbuild, running or stopped.

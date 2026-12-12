@@ -6,8 +6,8 @@ import { NodeServices } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
 import { Cas } from "../src/cas.ts";
 import { sha256 } from "../src/cas-keys.ts";
-import type { FakeStore } from "../src/fake-transport.ts";
-import { LocalStore } from "../src/local-store.ts";
+import type { FakeStore } from "../src/transport/fake-transport.ts";
+import { LocalStore } from "../src/local-tier/local-store.ts";
 import { defaultRemoteOptions, Remote } from "../src/remote.ts";
 import { Stats } from "../src/stats.ts";
 

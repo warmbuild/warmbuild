@@ -10,10 +10,10 @@ import {
   sha256,
 } from "./cas-keys.ts";
 import { makeUploads } from "./cas-uploads.ts";
-import { LocalStore } from "./local-store.ts";
+import { LocalStore } from "./local-tier/local-store.ts";
 import { Remote } from "./remote.ts";
 import { Stats } from "./stats.ts";
-import { Transport } from "./transport.ts";
+import { Transport } from "./transport/transport.ts";
 
 const { Op, Status, toHex } = Protocol;
 

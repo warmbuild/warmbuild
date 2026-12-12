@@ -1,6 +1,6 @@
 import { isAbsolute, resolve } from "node:path";
 import { Effect } from "effect";
-import { outputIfSucceeds, runCommand } from "@warmbuild/core/run-command";
+import { outputIfSucceeds, runCommand } from "@warmbuild/core/process/run-command";
 import { worktreeOf } from "./worktrees.ts";
 
 // `ps` and `lsof` answer at once; the daemon runs them every few seconds and must not pile up.

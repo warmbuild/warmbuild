@@ -1,13 +1,17 @@
 import { Array as Arr, Console, Effect } from "effect";
 import { type DevPaths } from "./dev.ts";
-import { gitCheckout } from "./linked-repos.ts";
+import { gitCheckout } from "./linked/repos.ts";
 import { warmbuildWeb } from "@warmbuild/core/environment-variables";
-import { EXIT_ERROR, EXIT_OK } from "@warmbuild/core/exit-codes";
-import { describePlan, ensureProjectInclude, type IncludeState } from "./project-include.ts";
-import { INCLUDE_LINE } from "./include-line.ts";
-import { packagesNote } from "./swift-packages.ts";
-import { applyReminders, reminderPlans } from "./reminder.ts";
-import { type ReminderPlan, STEP_NAME } from "./reminder-step.ts";
+import { EXIT_ERROR, EXIT_OK } from "@warmbuild/core/process/exit-codes";
+import {
+  describePlan,
+  ensureProjectInclude,
+  type IncludeState,
+} from "./include/project-include.ts";
+import { INCLUDE_LINE } from "./include/line.ts";
+import { packagesNote } from "./include/swift-packages.ts";
+import { applyReminders, reminderPlans } from "./reminder/reminder.ts";
+import { type ReminderPlan, STEP_NAME } from "./reminder/step.ts";
 import { DEFAULT_WEB } from "@warmbuild/core/service-urls";
 
 export const webUrl: Effect.Effect<string> = Effect.map(warmbuildWeb, (web) =>

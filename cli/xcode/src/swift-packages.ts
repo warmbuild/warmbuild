@@ -1,10 +1,10 @@
 import { basename, join } from "node:path";
-import type { CiReport } from "@warmbuild/api/ci-report";
+import type { CiReport } from "@warmbuild/api/ci-report/ci-report";
 import { Effect, Result, Schema } from "effect";
 import { parseActivityLog } from "./activity-log.ts";
 import { activityLogs } from "./derived-data.ts";
 import { readBytesIfPresent, readJsonIfPresent } from "@warmbuild/core/files";
-import { outputIfSucceeds } from "@warmbuild/core/run-command";
+import { outputIfSucceeds } from "@warmbuild/core/process/run-command";
 
 export interface PackagesResult {
   readonly packages: CiReport["packages"];

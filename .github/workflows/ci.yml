@@ -29,6 +29,8 @@ jobs:
       - run: vp install --frozen-lockfile
       - name: Format, lint and type-check
         run: vp check
+      - name: No folder holds more than 15 files
+        run: scripts/check-folder-size.sh
       - name: Workflow and action files parse
         run: ruby -ryaml -e 'ARGV.each { |f| YAML.safe_load_file(f) }' action.yml .github/workflows/*.yml
       - run: vp run build

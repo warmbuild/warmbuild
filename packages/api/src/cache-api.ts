@@ -8,10 +8,10 @@ import {
   HttpApiSecurity,
 } from "effect/http-api";
 import { BranchFailures } from "./branch-failures.ts";
-import { CiReport, TestCacheKey, TestResultSource } from "./ci-report.ts";
+import { CiReport, TestCacheKey, TestResultSource } from "./ci-report/ci-report.ts";
 import { TestKinds, TestStat } from "./test-stats.ts";
-import { NotFound } from "./web-api-errors.ts";
-import { Insights, Repository } from "./web-api-insights.ts";
+import { NotFound } from "./web-api/errors.ts";
+import { Insights, Repository } from "./web-api/insights.ts";
 
 export class Unauthorized extends Schema.TaggedError<Unauthorized>()(
   "Unauthorized",

@@ -1,4 +1,4 @@
-import { MACOS_PRICES } from "@warmbuild/api/ci-checkup";
+import { MACOS_PRICES } from "@warmbuild/api/checkup/checkup";
 import { footer, icons, topbar } from "./chrome.ts";
 import { docsPager, docsToc } from "./docs-pages.ts";
 import { GLANCES, type Glance, type GlanceStep } from "./glance.ts";

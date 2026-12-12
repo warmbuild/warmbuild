@@ -6,25 +6,25 @@ import { BEACON_EVENTS, type EventName, recordEvent, visitOf } from "@warmbuild/
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { type Env, WebEnv } from "./env.ts";
-import { GitHub, GitHubApp } from "./github.ts";
+import { GitHub, GitHubApp } from "./github/github.ts";
 import { ApiLive } from "./http.ts";
 import { mcpSignIn } from "./mcp-sign-in.ts";
 import { GrowthSource } from "./growth.ts";
-import { InviteLinks } from "./invite-links.ts";
-import { finishLogin, logout, setup, startLogin } from "./github-login.ts";
-import { webhook } from "./github-webhook.ts";
-import { inviteVisit } from "./invite-visit.ts";
+import { InviteLinks } from "./invite-links/invite-links.ts";
+import { finishLogin, logout, setup, startLogin } from "./github/login.ts";
+import { webhook } from "./github/webhook.ts";
+import { inviteVisit } from "./invite-links/visit.ts";
 import { DASHBOARD } from "./routes.ts";
-import { Store } from "./store.ts";
-import { recheckAccess } from "./team-access.ts";
-import { TeamStore } from "./team-store.ts";
-import { badgeResponse, RepositoryUsage } from "./repository-badge.ts";
+import { Store } from "./store/store.ts";
+import { recheckAccess } from "./team/access.ts";
+import { TeamStore } from "./team/team-store.ts";
+import { badgeResponse, RepositoryUsage } from "./badge/badge.ts";
 import {
   TEAM_REQUESTS_PATH,
   teamRequestRoute,
   withTeamRequestNotice,
-} from "./team-request-route.ts";
-import { TeamRequests } from "./team-requests.ts";
+} from "./team-requests/route.ts";
+import { TeamRequests } from "./team-requests/team-requests.ts";
 import { UsageStats } from "./usage-stats.ts";
 
 export interface AppOverrides {

@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { home as homeVariable, warmbuildHome } from "@warmbuild/core/environment-variables";
-import { type ProgramKind, programKind } from "@warmbuild/core/program";
+import { type ProgramKind, programKind } from "@warmbuild/core/process/program";
 import { AGENT_LABEL } from "./launch-agent.ts";
 
 export const devHome: Effect.Effect<string> = Effect.map(

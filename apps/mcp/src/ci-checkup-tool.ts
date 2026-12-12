@@ -1,11 +1,11 @@
-import { checkupChange } from "@warmbuild/api/checkup-change";
-import { ciCheckup, PRICE_SOURCE, type Checkup } from "@warmbuild/api/ci-checkup";
+import { checkupChange } from "@warmbuild/api/checkup/change";
+import { ciCheckup, PRICE_SOURCE, type Checkup } from "@warmbuild/api/checkup/checkup";
 import {
   type CheckupData,
   type CheckupFailure,
   CheckupError,
   fetchCheckupData,
-} from "@warmbuild/api/ci-checkup-fetch";
+} from "@warmbuild/api/checkup/fetch";
 import {
   BENCH_REPO,
   CHECKUP_BENCHMARKS,

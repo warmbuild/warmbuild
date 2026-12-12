@@ -3,7 +3,12 @@ import { env } from "cloudflare:workers";
 import { Effect, Layer } from "effect";
 import { makeApp } from "../src/app.ts";
 import type { Env } from "../src/env.ts";
-import { GitHub, GitHubError, type GitHubInstallation, type GitHubUser } from "../src/github.ts";
+import {
+  GitHub,
+  GitHubError,
+  type GitHubInstallation,
+  type GitHubUser,
+} from "../src/github/github.ts";
 import { UsageStats } from "../src/usage-stats.ts";
 
 export const testEnv = env as unknown as Env;

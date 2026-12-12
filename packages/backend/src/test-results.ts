@@ -1,4 +1,4 @@
-import type { CiReport } from "@warmbuild/api/ci-report";
+import type { CiReport } from "@warmbuild/api/ci-report/ci-report";
 import type { TestResult } from "@warmbuild/api";
 import { Context, Effect, Layer, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";

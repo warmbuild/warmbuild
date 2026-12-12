@@ -1,5 +1,5 @@
 import { Context } from "effect";
-import type { TeamRequestMailer } from "./team-request-email.ts";
+import type { TeamRequestMailer } from "./team-requests/email.ts";
 
 // Must match the bindings `alchemy.run.ts` gives the Web Worker.
 export interface Env {

@@ -5,7 +5,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Protocol } from "@warmbuild/api";
 import { Effect } from "effect";
 import { sha256 } from "../src/cas-keys.ts";
-import { FakeStore } from "../src/fake-transport.ts";
+import { FakeStore } from "../src/transport/fake-transport.ts";
 import { client, fill, fillLikeXcode, isObjectRead, run, text } from "./cas-harness.ts";
 
 describe("client store", () => {

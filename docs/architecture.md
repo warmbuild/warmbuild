@@ -34,14 +34,14 @@ dashboard / admin ──▶ web Worker ──▶ D1 (tenants, tokens, rules, aud
 - Xcode's value is one protobuf message (`value`) that names each output by the digest of Xcode's
   own store and by the 32-byte id this server gave the object; its schema is not public, so the
   client takes every place that reads as such an id field and keeps those that name a stored
-  object (`namedObjectIds` in `Cas.ts`).
+  object (`namedObjectIds` in `cli/cas/src/cas-keys.ts`).
 - On a remote hit the client fetches the objects the entry names, and what they reference,
   without waiting for Xcode to ask for them one after another.
 - **Packing.** The client uploads an object as one byte naming the packing and the object
   compressed with zstd, or as it is when that saves nothing (`packing.ts`, `PutPacked`, R2 key
   `t/<tenantId>/z/<id>`). Compiler outputs about halve. The API cannot check a packed object
   against its id; the client checks every one it reads, after unpacking. Entries of packing
-  clients are stored under a hash of their own (`entryKey` in `Cas.ts`), so a client that does
+  clients are stored under a hash of their own (`entryKey` in `cli/cas/src/cas-keys.ts`), so a client that does
   not pack never finds an entry whose objects it cannot read.
 - **Preload.** When a CI build stops, a session that may write stores the list of the entries the
   build found or wrote, as a list (`GetList`/`PutList`, kind `l`) under a key made of the
@@ -159,7 +159,7 @@ is one R2 bucket, `warmbuild-store-<region>-<stage>`, bound as `STORE_<REGION>`.
   and the module cache), and its keys depend on where the checkout and DerivedData are: a CI
   runner, which always builds at the same paths, still hits; another worktree or another
   developer's checkout does not, for Swift. Clang keeps every map. The choice is made by the
-  xcconfig itself (`Flags.ts`), so a Mac that switches Xcodes gets the right one per build.
+  xcconfig itself (`cli/xcode/src/flags.ts`), so a Mac that switches Xcodes gets the right one per build.
 - **Developers' Macs** ([dev-cache.md](dev-cache.md)). `warmbuild start` without `--socket`
   installs a LaunchAgent that runs `daemon`: the supervised server (read-only unless `--write`),
   `~/.warmbuild/warmbuild.xcconfig` (enabled only while the server answers, emptied when it stops),
@@ -181,7 +181,7 @@ denied, invalid. On a batch row, bytesIn is the bytes the store kept, without ob
 already (rows before 23 November 2026 count every write); on a build row, the client's upload.
 Analytics Engine takes at most 20 doubles, so there is no room for a new column.
 The README badge (`GET /badge/<owner>/<repo>.svg` on the web Worker,
-`apps/web/src/repository-badge.ts`) reads build rows of the `open-source` pool only, hits over
+`apps/web/src/badge/badge.ts`) reads build rows of the `open-source` pool only, hits over
 hits plus misses for the last 14 days, and keeps each badge in the Workers cache for an hour. R2 reads per build = sum of `r2Reads` over rows with that build.
 
 ## Quotas
@@ -200,16 +200,16 @@ Where a CI job's minutes go, from files Xcode writes anyway. The Action's post s
 
 - **Build logs.** Every `Logs/Build/*.xcactivitylog` written since the main step, in DerivedData
   below `$RUNNER_TEMP`, `~/Library/Developer/Xcode/DerivedData` and the checkout (so
-  `-derivedDataPath` anywhere there is found). `ActivityLog.ts` reads the gzipped SLF0 format
+  `-derivedDataPath` anywhere there is found). `cli/xcode/src/activity-log.ts` reads the gzipped SLF0 format
   (format 12, Xcode 26) into a flat list of sections; a log Xcode had not finished is read up to
   its last complete task. Each top-level section is a task: its rule (`SwiftCompile`, `Ld`,
   `CompileAssetCatalogVariant`…, the first word of its signature), its target (`in target '…'`),
   its wall-clock time (the `TaskMetrics` attachment) and, for compile tasks, `Cache hit` or
   `Cache miss` (the first line of its text, the same lines xcodebuild prints). `xcodebuild build`
   (unlike `test`) leaves no `.xcactivitylog` behind, only the build log inside a result bundle when
-  given `-resultBundlePath`; `get log --type build` has the same tasks, which `BuildSummary.ts`
+  given `-resultBundlePath`; `get log --type build` has the same tasks, which `cli/report/src/build/summary.ts`
   reads too. A test bundle's build log repeats its `.xcactivitylog` and is counted once.
-- **Kinds of work** (`BuildSummary.ts`): compile, cache (cache hits, key queries, materializing),
+- **Kinds of work** (`cli/report/src/build/summary.ts`): compile, cache (cache hits, key queries, materializing),
   assets, link, scripts, other. Per kind: task time (parallel tasks each count), wall time (some
   task of the kind ran), sole time (only that kind ran; about what the build saves without it) and
   share (the build's wall time, time shared between kinds split evenly, idle time as other), so
@@ -246,7 +246,7 @@ Where a CI job's minutes go, from files Xcode writes anyway. The Action's post s
 
 The report goes to `POST /v1/ci-report` with the job's session (CI sessions only: the repository
 comes from the OIDC token, not the report) and lands in D1 `ci_reports`, one row per job, kept 90
-days (the web Worker's cron prunes). `packages/api/src/findings.ts` turns a repository's recent
+days (the web Worker's cron prunes). `packages/api/src/findings/findings.ts` turns a repository's recent
 reports into the time split and findings; the job summary uses the same code on the one job. Each
 finding states its estimate's assumption:
 
@@ -268,16 +268,16 @@ finding states its estimate's assumption:
 
 ### Type-checking
 
-`cli/typecheck`, `packages/api/src/typecheck.ts`.
+`cli/typecheck`, `packages/api/src/ci-report/typecheck.ts`.
 
 - **Failures** need nothing: every build log's compile output is scanned for "… in reasonable time"
-  errors (`Notes.ts`), in `.xcactivitylog` section text and in a result bundle's `emittedOutput`.
+  errors (`cli/xcode/src/typecheck-notes.ts`), in `.xcactivitylog` section text and in a result bundle's `emittedOutput`.
 - **Times** need the compiler's timers. Measured with swiftc 6.4.2 and `-cache-compile-job`: every
   timing flag (`-warn-long-function-bodies`, `-warn-long-expression-type-checking`,
   `-debug-time-function-bodies`, `-debug-time-expression-type-checking`, `-stats-output-dir`) changes
   the cache key; only output paths (`-serialize-diagnostics-path`) do not. So `warmbuild typecheck plan`
-  (`Plan.ts`, the Action's main step) turns them on in pull requests only, and only in the targets
-  whose Swift files the pull request changed (`Targets.ts`: `Sources/<Target>` or a literal `path:`
+  (`cli/typecheck/src/plan.ts`, the Action's main step) turns them on in pull requests only, and only in the targets
+  whose Swift files the pull request changed (`cli/typecheck/src/targets.ts`: `Sources/<Target>` or a literal `path:`
   in a Package.swift, XcodeGen `sources:`, an .xcodeproj's synchronized folders or Sources phases).
   Those targets compile without the cache in that job; one with more than `typecheck-max-files` (60)
   unchanged Swift files is left out. The default branch never gets the flags, so its fills keep their
@@ -310,7 +310,7 @@ finding states its estimate's assumption:
 
 ### Modules
 
-`packages/api/src/modules.ts`, `cli/typecheck (module-local, module-structure)`. A change to any file of a Swift module
+`packages/api/src/ci-report/modules.ts`, `cli/typecheck (module-local, module-structure)`. A change to any file of a Swift module
 misses every compile job of it, and the targets that depend on it miss with it. Xcode compiles a module in batches of
 files in a clean build (billet's app target: 7 batches of about 25 files, plus emit-module) and per
 file in an incremental one, but each job's cache key covers every source file of the module, since
@@ -324,7 +324,7 @@ mode alike.
   side by side, so their task time adds up to two or three times more); reports without it scale the
   target's compile task time by the build's compile parallelism.
 - **Where to split.** Default-branch jobs add `modules`: for each non-test target with 30 or more
-  Swift files (`Targets.ts` decides membership), parts that could move into a package: a folder (up to
+  Swift files (`cli/typecheck/src/targets.ts` decides membership), parts that could move into a package: a folder (up to
   three levels below the module's root) plus every module file it references, directly or not, by type
   name (test selection's reference graph). Parts over 60% or under 4% of the module's lines are
   dropped. Pull request jobs add `changes`, their changed Swift files (from the type-check plan).
@@ -345,7 +345,7 @@ would pay is a module that most changes leave alone.
 
 ### Environment
 
-`packages/api/src/environment.ts`. Reports carry `environment`: the runner image (`ImageVersion`,
+`packages/api/src/ci-report/environment.ts`. Reports carry `environment`: the runner image (`ImageVersion`,
 `ImageOS`; null on self-hosted runners) and the runtimes the tests ran on with their builds (from the
 result bundles' `osBuildNumber`). Xcode is `job.xcode`. Older reports give the image version at the
 end of `job.runner` and no runtimes.
@@ -365,7 +365,7 @@ end of `job.runner` and no runtimes.
 
 ### Cacheability
 
-`packages/api/src/cacheability.ts`. With caching on, every cacheable compile task (`SwiftCompile`,
+`packages/api/src/ci-report/cacheability.ts`. With caching on, every cacheable compile task (`SwiftCompile`,
 `SwiftEmitModule`, `CompileC`, `PrecompileModule`, the explicit-module PCM and interface builds)
 prints `Cache hit` or `Cache miss`. One that prints neither ran without the cache. Per build,
 `cacheability` counts both per target and keeps the reasons Xcode gave. Planning puts them on the
@@ -409,7 +409,7 @@ only its own repository, an API or CLI token names one of its tenant's with `?re
 | `GET /v1/repositories`                                       | repositories with reports, newest first                                                                                       |
 | `GET /v1/insights?repository=&limit=`                        | the dashboard's view: jobs, median split, findings, the latest report, test selection (`limit` jobs, default 60, at most 200) |
 | `GET /v1/ci-reports/:id`                                     | one job's report (a job's `id` comes from `insights`)                                                                         |
-| `GET /v1/tests?repository=&kind=slow\|flaky\|failing&limit=` | tests over the last 60 jobs (`TestStats.ts`); reports keep each run's slowest, failed and flaky tests only                    |
+| `GET /v1/tests?repository=&kind=slow\|flaky\|failing&limit=` | tests over the last 60 jobs (`packages/api/src/test-stats.ts`); reports keep each run's slowest, failed and flaky tests only  |
 
 Build logs are read in format 12 (Xcode 26) and 13 (Xcode 27, which follows every section with an
 integer). A log the parser stops reading before its end is reported as a problem, not summarised.
@@ -430,7 +430,7 @@ test: adding `-DTEST` changes the key; the output and CAS paths do not), so `-O`
 `-DDEBUG`, `-enable-testing` and `-g` already separate Debug from Release. Warmbuild adds nothing
 per configuration: `XCODE_XCCONFIG_FILE` applies to every configuration and action, archive
 included, and settings passed on the `xcodebuild` command line still win over it. On a Mac, the
-`#include?` line goes into the xcconfig of every configuration (`ProjectInclude.ts`).
+`#include?` line goes into the xcconfig of every configuration (`cli/dev/src/include/project-include.ts`).
 
 What follows from that:
 
@@ -455,7 +455,7 @@ What follows from that:
 | How much of a real archive is compile?                                                  | bounds the saving                                                                                                                                                                                                                                                                                                                                                    | not the fixture: a customer's archive log, compile tasks against the rest                                  |
 
 If the second row shows misses, the fix is a DerivedData root that does not depend on the action
-(for example a map for `SourcePackages` itself), with a test in `test/flags.test.ts`.
+(for example a map for `SourcePackages` itself), with a test in `cli/xcode/test/flags.test.ts`.
 
 ## Test selection
 
@@ -463,25 +463,25 @@ If the second row shows misses, the fix is a DerivedData root that does not depe
 `warmbuild tests` builds the reference map from the checkout on every run, so there is no map to
 store or keep fresh:
 
-- `SwiftSource.ts` scans a Swift file (comments and strings blanked, brace depth tracked) for its
+- `cli/selection/src/swift-source.ts` scans a Swift file (comments and strings blanked, brace depth tracked) for its
   top-level declarations and extensions, the capitalised names it mentions, and its test suites
   (XCTest classes with `test…()` methods, Swift Testing types holding `@Test` functions, free
   `@Test` functions).
-- `Select.ts` links each file to the files declaring the types it names, from both the base and the
+- `cli/selection/src/select.ts` links each file to the files declaring the types it names, from both the base and the
   changed tree, and selects test files within two links of a changed file, plus the rules
   (run-everything triggers, fixtures, UI tests, always-run suites, a seeded sample).
-- `Schemes.ts` reads the test targets `xcodebuild` may name: the named scheme's (XcodeGen
+- `cli/selection/src/project/schemes.ts` reads the test targets `xcodebuild` may name: the named scheme's (XcodeGen
   `schemes:`, a target's own `scheme:`, test plans, or a shared `.xcscheme`), else every test target
   of `project.yml` or `project.pbxproj`. `xcodebuildSelection` keeps only those in `-only-testing`
   (xcodebuild refuses a run naming a target its scheme lacks); package test targets (nearest root
   a `Package.swift`) go to the swift filter only; any other selected target runs everything.
-- `Git.ts` finds the base: the merge commit's first parent in a pull-request job (fetching one more
+- `cli/selection/src/git/base-commit.ts` finds the base: the merge commit's first parent in a pull-request job (fetching one more
   commit when the checkout is shallow), else the merge base with the default branch.
 
 The Action's main step runs it on pull requests (`select-tests: true`) before starting the cache
 server, writes the selection to `$RUNNER_TEMP/warmbuild/selection.json`, and the post step's CI
 report carries it (`selection`; ids capped at 3000), with `merged`, the pull requests a push's
-commit messages name. The dashboard (`SelectionInsights.ts`) counts a miss when a default-branch
+commit messages name. The dashboard (`packages/api/src/selection-insights.ts`) counts a miss when a default-branch
 job fails a test the job before it did not fail, the test never flaked in the window, and a pull
 request merged in between (pushes with no test run pass their `merged` on) skipped it.
 `GET /v1/test-hints` answers with suites that failed or flaked in the last ten default-branch jobs;
@@ -490,16 +490,17 @@ request merged in between (pushes with no test run pass their `merged` on) skipp
 ## Test-result cache
 
 [test-cache.md](test-cache.md) has the design and the measurements. `cli/testcache`:
-`Products.ts` hashes product trees (Mach-O UUID, debug-map times and signature zeroed; App Intents
-metadata as canonical JSON; a Metal library with debug info by its strings and sources), `Plan.ts`
-reads the `.xctestrun`, keys each test target and decides what to skip, `command.ts` is
+`cli/testcache/src/products/products.ts` hashes product trees (Mach-O UUID, debug-map times and signature zeroed; App Intents
+metadata as canonical JSON; a Metal library with debug info by its strings and sources), `cli/testcache/src/xctestrun-targets.ts`
+reads the `.xctestrun`, `cli/testcache/src/keyed-targets.ts` keys each test target and
+`cli/testcache/src/plan.ts` decides what to skip, `cli/testcache/src/command.ts` is
 `warmbuild test-cache plan|keys`. The Action repository's `test-cache/action.yml` (a composite step
 running `action/test-cache.mjs`) writes the plan to `$RUNNER_TEMP/warmbuild/test-cache.json` and
 `WARMBUILD_TEST_CACHE`; the post step's CI report turns it into `testCache` with each target's
 status from the result bundles (`TestRun.bundles`). The cache API stores passed targets in D1
-`test_results` when it stores the report (`TestResults.ts`, `trusted` from the session's
+`test_results` when it stores the report (`packages/backend/src/test-results.ts`, `trusted` from the session's
 `canWrite`), and answers `POST /v1/test-results {keys}` with the newest usable pass per key. The
-web Worker's sweep deletes rows after 30 days. `TestCacheInsights.ts` feeds the dashboard card.
+web Worker's sweep deletes rows after 30 days. `packages/api/src/test-cache-insights.ts` feeds the dashboard card.
 
 ## GitHub Action
 
@@ -535,7 +536,7 @@ built into `apps/web/dist` and served as static assets), plus the Worker routes,
 | `GET /r/<code>`                  | An invite link (docs/runbook.md, _Invite links_): sets the signed `wb_invite` cookie and goes on to `/?invite=<code>` (or `/app/` when signed in); an unusable link gets a page that still offers sign-up                                                                                                                  |
 | `GET /`, `/docs…`, `/install.sh` | Counted (docs/analytics.md), then served from the assets                                                                                                                                                                                                                                                                   |
 | `POST /api/e`                    | The pages' beacon: whitelisted event names only, no cookies (docs/analytics.md)                                                                                                                                                                                                                                            |
-| `/api/*`                         | `WebApi` (`packages/api/src/web-api.ts`): account, tokens, write rules, stats, CI reports (repositories, insights), team and invites, admin, CLI login                                                                                                                                                                     |
+| `/api/*`                         | `WebApi` (`packages/api/src/web-api/web-api.ts`): account, tokens, write rules, stats, CI reports (repositories, insights), team and invites, admin, CLI login                                                                                                                                                             |
 
 - **Sessions:** HMAC-signed cookie (`HttpOnly`, `SameSite=Lax`, `Secure`), key derived from
   `SESSION_SECRET` with a purpose prefix, so cache and dashboard tokens never verify as each other.
@@ -558,8 +559,8 @@ built into `apps/web/dist` and served as static assets), plus the Worker routes,
   semantic colours, 4px spacing, light and dark) and one file per primitive (Button, Input, Select,
   Badge, Card, Table, Tabs, Tooltip, Dialog, Toast, CodeBlock, EmptyState, Skeleton, Stat, Meter,
   Chart, Shell). Dashboard pages compose them and carry no CSS of their own; the landing page and the
-  docs use the same classes in plain HTML (`ui/site/`). The setup instructions on both come from
-  `ui/content/setup.ts`, rendered into the HTML at build time.
+  docs use the same classes in plain HTML (`apps/web/ui/site/`). The setup instructions on both come from
+  `apps/web/ui/content/setup.ts`, rendered into the HTML at build time.
 - **GitHub tokens are never stored.** A user token is used during the callback (or a CLI login)
   and then dropped, so expiring user tokens and refresh tokens need no handling. Later checks (team
   access) use the App's own installation tokens.
@@ -572,7 +573,7 @@ built into `apps/web/dist` and served as static assets), plus the Worker routes,
   Keychain (generic password, service `warmbuild`, written through `security -i` on stdin), and
   `~/.config/warmbuild/credentials.json` keeps only the account, expiry and cache URL; elsewhere
   that file (mode 600) holds the token too. The client reads it when `WARMBUILD_TOKEN` is unset.
-- **Team access** (`migrations/0005_team_access.sql`, `apps/web/src/team-access.ts`): GitHub
+- **Team access** (`migrations/0005_team_access.sql`, `apps/web/src/team/access.ts`): GitHub
   lists an installation in `/user/installations` also to collaborators on one of its repositories,
   so that list makes nobody a member beyond the above. Instead `POST /api/cli/login` takes the
   repositories the Mac builds (`repositories`), and for each, through the owning tenant's

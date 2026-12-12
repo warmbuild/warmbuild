@@ -1,4 +1,4 @@
-import { CACHING_NOTE } from "@warmbuild/api/cacheability";
+import { CACHING_NOTE } from "@warmbuild/api/ci-report/cacheability";
 import type { CompilerCrashNote } from "./compiler-crash.ts";
 import type { TypecheckNote } from "./typecheck-notes.ts";
 

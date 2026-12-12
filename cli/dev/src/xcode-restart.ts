@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect";
 import type { DevPaths } from "./dev.ts";
 import { readJsonIfPresent, writeAtomic } from "@warmbuild/core/files";
 import { xcconfigEnvOf } from "@warmbuild/xcode/local-builds";
-import { outputIfSucceeds } from "@warmbuild/core/run-command";
+import { outputIfSucceeds } from "@warmbuild/core/process/run-command";
 
 const PGREP_TIMEOUT = "5 seconds";
 

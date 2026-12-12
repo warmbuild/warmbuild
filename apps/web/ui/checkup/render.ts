@@ -1,6 +1,6 @@
-import type { Checkup } from "@warmbuild/api/ci-checkup";
-import type { CheckupFailure } from "@warmbuild/api/ci-checkup-fetch";
-import { CATEGORY_LABELS } from "@warmbuild/api/step-category";
+import type { Checkup } from "@warmbuild/api/checkup/checkup";
+import type { CheckupFailure } from "@warmbuild/api/checkup/fetch";
+import { CATEGORY_LABELS } from "@warmbuild/api/checkup/step-category";
 import { atLeastOne, count, duration, escapeHtml, hours, percent, usd } from "./figures.ts";
 import { warmbuildHtml } from "./warmbuild-estimate.ts";
 

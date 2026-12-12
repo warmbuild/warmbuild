@@ -1,5 +1,5 @@
 import type { StoredCiReport } from "@warmbuild/api";
-import type { CiReport } from "@warmbuild/api/ci-report";
+import type { CiReport } from "@warmbuild/api/ci-report/ci-report";
 
 export const T0 = 1_800_000_000_000;
 const category = (ms: number) => ({ tasks: 1, taskMs: ms, wallMs: ms, soleMs: 0, shareMs: ms });

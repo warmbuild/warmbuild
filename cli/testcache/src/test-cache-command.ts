@@ -1,6 +1,6 @@
 import { Command } from "effect/cli";
 import { keysCommand, planCommand } from "./command.ts";
-import { stepCommand } from "./step-command.ts";
+import { stepCommand } from "./step/command.ts";
 
 export const testCacheCommand = Command.make("test-cache").pipe(
   Command.withDescription(

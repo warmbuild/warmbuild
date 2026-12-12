@@ -1,6 +1,6 @@
 import { EmptyState, LinkButton, Select, SkeletonCard, Stack } from "../primitives/index.ts";
 import { call } from "./api.ts";
-import { CiInsights } from "./ci.tsx";
+import { CiInsights } from "./ci/ci.tsx";
 import { Problem, useLoad } from "./hooks.tsx";
 
 export function CiTab({

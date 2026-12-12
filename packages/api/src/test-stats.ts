@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import type { CiReport } from "./ci-report.ts";
+import type { CiReport } from "./ci-report/ci-report.ts";
 import { median } from "./report-figures.ts";
 
 export const TestKinds = ["slow", "flaky", "failing"] as const;

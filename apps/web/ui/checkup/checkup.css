@@ -1,4 +1,4 @@
-@import "../primitives/field.css";
+@import "../primitives/controls/field.css";
 
 .checkup-page {
   padding-top: var(--s-12);
