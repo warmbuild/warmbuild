@@ -1,5 +1,5 @@
 import type { CiReport } from "@warmbuild/api/CiReport";
-import { seconds } from "@warmbuild/api/Findings";
+import { seconds } from "@warmbuild/api/report-figures";
 import {
   entriesOf,
   type TypecheckBaseline,

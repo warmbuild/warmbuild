@@ -12,7 +12,7 @@ import {
 import type { BranchFailures } from "@warmbuild/api/branch-failures";
 import type { CiReport } from "@warmbuild/api/CiReport";
 import type { TestKind, TestStat } from "@warmbuild/api/TestStats";
-import type { Insights } from "@warmbuild/api/WebApi";
+import type { Insights } from "@warmbuild/api/web-api-insights";
 import { Context, Effect, FileSystem, Layer, Path, Redacted, Schema, Semaphore } from "effect";
 import { NodeHttpClient } from "@effect/platform-node";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";

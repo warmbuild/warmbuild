@@ -1,8 +1,3 @@
-// A unified diff of two texts, line by line, as `git apply` and GitHub read it. For workflow files
-// of a few hundred lines with a few small edits: the common head and tail are cut off first, so the
-// quadratic table only covers the part that changed.
-
-// Lines of context around each change, as `diff -u` and git print by default.
 const CONTEXT_LINES = 3;
 
 type Kind = " " | "-" | "+";
@@ -10,14 +5,12 @@ type Kind = " " | "-" | "+";
 interface Line {
   readonly kind: Kind;
   readonly text: string;
-  // 0-based index in the old text (context and removed) or the new one (added).
   readonly oldIndex: number;
   readonly newIndex: number;
 }
 
 interface Lines {
   readonly lines: ReadonlyArray<string>;
-  // False when the text does not end in a newline, so the patch must say so.
   readonly endsWithNewline: boolean;
 }
 
@@ -51,7 +44,6 @@ const commonSuffix = (
   return length;
 };
 
-// lengths[i][j]: the longest common subsequence of before[i..] and after[j..].
 const lcsTable = (before: ReadonlyArray<string>, after: ReadonlyArray<string>) => {
   const lengths = Array.from({ length: before.length + 1 }, () =>
     Array.from({ length: after.length + 1 }, () => 0),
@@ -68,7 +60,6 @@ const lcsTable = (before: ReadonlyArray<string>, after: ReadonlyArray<string>) =
   return lengths;
 };
 
-// The middle part's edit script, with indexes offset by the common head.
 const middleLines = (
   before: ReadonlyArray<string>,
   after: ReadonlyArray<string>,
@@ -129,7 +120,6 @@ interface Hunk {
   readonly to: number;
 }
 
-// Ranges of the edit script to print: each change with its context, overlapping ranges merged.
 const hunkRanges = (script: ReadonlyArray<Line>): ReadonlyArray<Hunk> => {
   const ranges: Array<{ from: number; to: number }> = [];
   script.forEach((line, index) => {
@@ -145,7 +135,6 @@ const hunkRanges = (script: ReadonlyArray<Line>): ReadonlyArray<Hunk> => {
 
 const NO_NEWLINE = "\\ No newline at end of file";
 
-// A line of the hunk, with git's marker after the last line of a text that lacks its newline.
 const printLine = (line: Line, before: Lines, after: Lines): ReadonlyArray<string> => {
   const lastOld =
     line.kind !== "+" && line.oldIndex === before.lines.length - 1 && !before.endsWithNewline;
@@ -170,7 +159,6 @@ const hunkHeader = (lines: ReadonlyArray<Line>) => {
   return `@@ -${oldStart},${oldLines.length} +${newStart},${newLines.length} @@`;
 };
 
-/** A `git apply`-able patch from `before` to `after` of one file; "" when they are equal. */
 export const unifiedDiff = (path: string, beforeText: string, afterText: string): string => {
   if (beforeText === afterText) return "";
   const before = splitLines(beforeText);
@@ -185,7 +173,6 @@ export const unifiedDiff = (path: string, beforeText: string, afterText: string)
   );
 };
 
-/** The 1-based lines of `after` that `before` does not have, for marking them in a code block. */
 export const addedLines = (beforeText: string, afterText: string): ReadonlyArray<number> =>
   editScript(splitLines(beforeText).lines, splitLines(afterText).lines)
     .filter((line) => line.kind === "+")

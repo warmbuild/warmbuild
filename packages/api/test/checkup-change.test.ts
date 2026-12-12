@@ -1,4 +1,3 @@
-// The change a checkup ends with: the planner run on real-shaped workflows, and what it leaves out.
 import { describe, expect, it } from "@effect/vitest";
 import {
   checkupChange,
@@ -8,7 +7,6 @@ import {
 } from "../src/checkup-change.ts";
 import { buildsInAction, localActions } from "../src/workflow-setup.ts";
 
-// Alamofire's ci.yml, as the checkup's own fixtures have it.
 const workflows = import.meta.glob<string>("./fixtures/checkup/*.yml", {
   query: "?raw",
   import: "default",

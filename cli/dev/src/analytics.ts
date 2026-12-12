@@ -1,5 +1,5 @@
 import type { StoredCiReport } from "@warmbuild/api";
-import type { FindingView, Insights, JobRow } from "@warmbuild/api/WebApi";
+import type { FindingView, Insights, JobRow } from "@warmbuild/api/web-api-insights";
 
 // Read-only views of the CI report data the dashboard shows: what CI jobs spent their time on, how
 // the cache did per target, and the findings. Names, durations and counts only; no source or logs.
