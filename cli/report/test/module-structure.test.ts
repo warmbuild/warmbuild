@@ -4,11 +4,13 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import type { SplitCandidate } from "@warmbuild/api/Modules";
 import { Effect } from "effect";
-import { moduleStructure, readModuleStructure, withoutNested } from "@warmbuild/typecheck/module-structure";
+import {
+  moduleStructure,
+  readModuleStructure,
+  withoutNested,
+} from "@warmbuild/typecheck/module-structure";
 import { inReport } from "./report-harness.ts";
 
-// An app whose Server layer holds a Push folder that only the screens use: Push alone is inside the
-// Server candidate and has the same users, so it says nothing new.
 const app = (): Record<string, string> => {
   const files: Record<string, string> = {
     "apps/ios/project.yml": "targets:\n  App:\n    type: application\n    sources: [App]\n",

@@ -4,8 +4,6 @@ import { compilerCrashNotes } from "@warmbuild/xcode/compiler-crash";
 import { parsedLog } from "./report-harness.ts";
 import { slf } from "./slf.ts";
 
-// What swift-frontend of Xcode 26.6 printed for Wikipedia's WMFComponents, shortened: an error on
-// a member the SDK does not have, lost in a crash of the diagnostics cache.
 const FILE = "/tmp/warmbuild/src/Components/Sources/Navigation Bar/BarConfiguring.swift";
 const DUMP = [
   "Cache miss",
