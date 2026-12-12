@@ -1,9 +1,12 @@
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
-import { d1OAuthStore } from "../src/oauth-store.ts";
-import { testEnv } from "./helpers.ts";
+import { oauthKvNamespace } from "../../src/oauth/kv-namespace.ts";
+import { TestServices } from "../helpers.ts";
 
 describe("the OAuth provider's store in D1", () => {
-  const kv = d1OAuthStore(testEnv.DB);
+  const kv = oauthKvNamespace((effect) =>
+    Effect.runPromise(effect.pipe(Effect.provide(TestServices))),
+  );
 
   it("gets text and JSON, overwrites, deletes, and hides expired keys", async () => {
     await kv.put("client:a", JSON.stringify({ n: 1 }));
