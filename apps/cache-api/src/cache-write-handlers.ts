@@ -37,6 +37,11 @@ const withSignedRun = (payload: CiReport, session: SessionClaims): CiReport => {
   };
 };
 
+const continentOf = (source: object) => {
+  const continent = source instanceof Request ? source.cf?.continent : undefined;
+  return typeof continent === "string" ? continent : undefined;
+};
+
 const sessionRecorder = (session: SessionClaims) => ({
   tenantId: session.tenantId,
   repository: session.repository,
@@ -84,11 +89,10 @@ export const makeCacheWriteHandlers = Effect.gen(function* () {
         .pipe(Effect.orElseSucceed(() => Option.none()));
       const storageFull = Option.isSome(record) && record.value.tenant.over_quota === "storage";
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const raw = request.source as Request & { cf?: { continent?: string } };
       const regions = Option.isSome(record) ? record.value.tenant.regions : defaultRegions;
       const scope = {
         tenantId: session.tenantId,
-        regions: orderRegions(regions, raw.cf?.continent),
+        regions: orderRegions(regions, continentOf(request.source)),
       };
       const started = Date.now();
       const outcome = yield* runBatch(session, scope, ops, { storageFull }).pipe(

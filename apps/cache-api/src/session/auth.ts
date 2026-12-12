@@ -8,8 +8,8 @@ import {
 } from "@warmbuild/api";
 import { TenantDirectory, type TenantRecord } from "@warmbuild/backend/tenants";
 import { Effect, Layer, Option, Redacted } from "effect";
-import { WorkerEnv } from "./env.ts";
-import { Sessions } from "./sessions.ts";
+import { CacheConfig } from "../config.ts";
+import { Sessions } from "./tokens.ts";
 
 export const approved = (record: Option.Option<TenantRecord>, tenantId: string) =>
   Option.isNone(record)
@@ -29,13 +29,13 @@ export const storeFailure = () =>
 export const SessionAuthLive = Layer.effect(
   SessionAuth,
   Effect.gen(function* () {
-    const env = yield* WorkerEnv;
+    const { cacheDisabled } = yield* CacheConfig;
     const sessions = yield* Sessions;
     const tenants = yield* TenantDirectory;
     return SessionAuth.of({
       bearer: (httpEffect, { credential }) =>
         Effect.gen(function* () {
-          if (env.CACHE_DISABLED === "1") return yield* new CacheDisabled();
+          if (cacheDisabled) return yield* new CacheDisabled();
           const claims = yield* sessions.verify(Redacted.value(credential));
           if (!claims) return yield* new Unauthorized({ message: "invalid or expired session" });
           const record = yield* tenants.get(claims.tenantId).pipe(Effect.mapError(storeFailure));

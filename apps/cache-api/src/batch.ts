@@ -6,7 +6,10 @@ import type { Counter } from "./usage.ts";
 const { Op, Status } = Protocol;
 
 const sha256 = (bytes: Uint8Array) =>
-  Effect.promise(async () => new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+  Effect.map(
+    Effect.promise(() => crypto.subtle.digest("SHA-256", bytes)),
+    (digest) => new Uint8Array(digest),
+  );
 
 export interface BatchOutcome {
   readonly results: ReadonlyArray<Protocol.BatchResult>;
@@ -38,6 +41,29 @@ const plainMatchesId = (key: Uint8Array, body: Uint8Array) =>
   });
 const isWrite = (op: Protocol.Op) => WRITES.has(op);
 
+const emptyCounters = (): Record<Counter, number> => ({
+  ops: 0,
+  objectGets: 0,
+  objectHits: 0,
+  objectPuts: 0,
+  kvGets: 0,
+  kvHits: 0,
+  kvPuts: 0,
+  bundleGets: 0,
+  bundleHits: 0,
+  bundlePuts: 0,
+  r2Reads: 0,
+  r2Writes: 0,
+  edgeHits: 0,
+  bytesIn: 0,
+  bytesOut: 0,
+  hits: 0,
+  misses: 0,
+  durationMs: 0,
+  denied: 0,
+  invalid: 0,
+});
+
 export const runBatch = (
   session: SessionClaims,
   scope: Scope,
@@ -46,32 +72,7 @@ export const runBatch = (
 ) =>
   Effect.gen(function* () {
     const store = yield* ObjectStore;
-    const counters = Object.fromEntries(
-      (
-        [
-          "ops",
-          "objectGets",
-          "objectHits",
-          "objectPuts",
-          "kvGets",
-          "kvHits",
-          "kvPuts",
-          "bundleGets",
-          "bundleHits",
-          "bundlePuts",
-          "r2Reads",
-          "r2Writes",
-          "edgeHits",
-          "bytesIn",
-          "bytesOut",
-          "hits",
-          "misses",
-          "durationMs",
-          "denied",
-          "invalid",
-        ] as const
-      ).map((c) => [c, 0]),
-    ) as Record<Counter, number>;
+    const counters = emptyCounters();
     counters.ops = ops.length;
     let responseBytes = 0;
 

@@ -1,6 +1,7 @@
 import { markMilestone, type Milestone } from "@warmbuild/backend/events";
 import { Context, Effect, Layer, Option } from "effect";
-import { ExecutionCtx, WorkerEnv } from "./env.ts";
+import { Database, EventsDataset } from "./bindings.ts";
+import { ExecutionCtx } from "./execution-context.ts";
 
 export class Activation extends Context.Service<
   Activation,
@@ -9,7 +10,8 @@ export class Activation extends Context.Service<
   static readonly layer = Layer.effect(
     Activation,
     Effect.gen(function* () {
-      const env = yield* WorkerEnv;
+      const db = yield* Database;
+      const events = Option.getOrUndefined(yield* EventsDataset);
       const seen = new Set<string>();
       return {
         mark: (tenantId, name) =>
@@ -17,7 +19,7 @@ export class Activation extends Context.Service<
             const key = `${tenantId}:${name}`;
             if (seen.has(key)) return;
             seen.add(key);
-            const write = markMilestone(env.DB, env.EVENTS, tenantId, name).catch(
+            const write = markMilestone(db, events, tenantId, name).catch(
               () => void seen.delete(key),
             );
             const ctx = yield* Effect.serviceOption(ExecutionCtx);

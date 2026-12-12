@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
-import { WorkerEnv, type Env } from "../src/env.ts";
+import { bindingsLayer, type WorkerBindings } from "../src/bindings.ts";
 import { ObjectStore, orderRegions, type Scope } from "../src/object-store.ts";
 import { testEnv } from "./helpers.ts";
 
@@ -32,15 +32,16 @@ const fakeBucket = () => {
   return { bucket: bucket as unknown as R2Bucket, objects, age, puts: () => puts };
 };
 
-const run = <A, E>(buckets: Partial<Env>, f: (s: ObjectStore["Service"]) => Effect.Effect<A, E>) =>
+const run = <A, E>(
+  buckets: Partial<WorkerBindings>,
+  f: (s: ObjectStore["Service"]) => Effect.Effect<A, E>,
+) =>
   Effect.runPromise(
     Effect.gen(function* () {
       return yield* f(yield* ObjectStore);
     }).pipe(
       Effect.provide(
-        ObjectStore.layer.pipe(
-          Layer.provide(Layer.succeed(WorkerEnv, { ...testEnv, ...buckets } as Env)),
-        ),
+        ObjectStore.layer.pipe(Layer.provide(bindingsLayer({ ...testEnv, ...buckets }))),
       ),
     ),
   );
@@ -83,7 +84,7 @@ describe("regions", () => {
   it("writes to the nearest region, reads the others on a miss and copies objects back", async () => {
     const us = fakeBucket();
     const eu = fakeBucket();
-    const env = { STORE_ENAM: us.bucket, STORE_WEUR: eu.bucket } as Partial<Env>;
+    const env: Partial<WorkerBindings> = { STORE_ENAM: us.bucket, STORE_WEUR: eu.bucket };
     const fromUs: Scope = { tenantId: "t2", regions: ["enam", "weur"] };
     const fromEu: Scope = { tenantId: "t2", regions: ["weur", "enam"] };
     await run(env, (s) => s.putObject(fromUs, "o", "cc", new Uint8Array([3])));

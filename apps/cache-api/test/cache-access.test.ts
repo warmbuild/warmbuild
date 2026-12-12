@@ -112,7 +112,7 @@ describe("batch", () => {
   });
 
   it("answers 503 everywhere when the kill switch is on", async () => {
-    const { app } = makeTestApp({ env: { CACHE_DISABLED: "1" } });
+    const { app } = makeTestApp({ config: { CACHE_DISABLED: "1" } });
     expect((await exchange(app, { kind: "oidc", token: await oidcToken() })).status).toBe(503);
     const live = makeTestApp().app;
     const s = await session(live);
