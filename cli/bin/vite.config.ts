@@ -6,8 +6,7 @@ import { defineConfig } from "vite-plus";
 const path = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const protos = path("../cas/src/protos");
 const dist = path("./dist");
-// `build:binary` bundles the input of the single binary (scripts/build-binary.sh): a Node single
-// executable application runs only CommonJS, and its `require` already loads node's modules.
+// A Node single executable application (scripts/build-binary.sh) runs only CommonJS.
 const forBinary = process.env.WARMBUILD_BINARY === "1";
 const bundleFormat = forBinary
   ? { outDir: path("./dist-binary"), format: "cjs" as const }
@@ -30,7 +29,6 @@ export default defineConfig({
     // every package's tests share four cores, and those starts alone can pass the default 5 s.
     testTimeout: 30_000,
   },
-  // `vp pack` bundles the CLI into one ESM file, dist/warmbuild.mjs, that runs on Node 20 and later.
   pack: {
     entry: { warmbuild: path("./src/main.ts") },
     ...bundleFormat,
@@ -40,10 +38,8 @@ export default defineConfig({
     sourcemap: false,
     dts: false,
     hash: false,
-    // Every dependency goes into the bundle, so the file runs without node_modules.
     deps: { alwaysBundle: [/.*/], onlyBundle: false },
     outputOptions: { codeSplitting: false },
-    // The protos travel inside the bundle, so warmbuild.mjs runs as one downloaded file.
     define: {
       __WARMBUILD_PROTOS__: JSON.stringify(
         Object.fromEntries(protoFiles.map((f) => [f, readFileSync(`${protos}/${f}`, "utf8")])),
@@ -51,7 +47,6 @@ export default defineConfig({
     },
     copy: [{ from: protos, to: dist }],
     hooks: {
-      // The GitHub Action runs the bundle from the repository, so `build:action` commits a copy of it.
       "build:done": () => {
         if (process.env.WARMBUILD_ACTION !== "1") return;
         const target = path("../../action/client");
