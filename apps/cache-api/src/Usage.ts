@@ -39,9 +39,10 @@ export const Counters = [
 ] as const;
 export type Counter = (typeof Counters)[number];
 
-export class Usage extends Context.Service<Usage, { readonly record: (event: UsageEvent) => Effect.Effect<void> }>()(
-  "warmbuild/Usage",
-) {
+export class Usage extends Context.Service<
+  Usage,
+  { readonly record: (event: UsageEvent) => Effect.Effect<void> }
+>()("warmbuild/Usage") {
   static readonly layer = Layer.effect(
     Usage,
     Effect.gen(function* () {
@@ -51,7 +52,15 @@ export class Usage extends Context.Service<Usage, { readonly record: (event: Usa
           Effect.sync(() => {
             env.USAGE?.writeDataPoint({
               indexes: [event.tenantId],
-              blobs: [event.kind, event.tenantId, event.repository, event.ref, event.build, event.subject, event.pool],
+              blobs: [
+                event.kind,
+                event.tenantId,
+                event.repository,
+                event.ref,
+                event.build,
+                event.subject,
+                event.pool,
+              ],
               doubles: Counters.map((c) => event.counters[c] ?? 0),
             });
           }),

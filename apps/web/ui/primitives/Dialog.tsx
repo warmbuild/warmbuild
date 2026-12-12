@@ -1,5 +1,13 @@
 import "./Dialog.css";
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Button } from "./Button.tsx";
 
 export interface DialogProps {
@@ -13,7 +21,15 @@ export interface DialogProps {
   readonly children?: ReactNode | undefined;
 }
 
-export function Dialog({ open, onClose, title, description, footer, onSubmit, children }: DialogProps) {
+export function Dialog({
+  open,
+  onClose,
+  title,
+  description,
+  footer,
+  onSubmit,
+  children,
+}: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {
@@ -24,14 +40,26 @@ export function Dialog({ open, onClose, title, description, footer, onSubmit, ch
   }, [open]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    onSubmit?.();
+    void onSubmit?.();
   };
   return (
-    <dialog ref={ref} className="dlg" aria-labelledby={`${id}-t`} aria-describedby={description ? `${id}-d` : undefined} onClose={onClose}>
+    <dialog
+      ref={ref}
+      className="dlg"
+      aria-labelledby={`${id}-t`}
+      aria-describedby={description ? `${id}-d` : undefined}
+      onClose={onClose}
+    >
       <form onSubmit={submit}>
         <div className="dlg-body">
-          <h2 className="dlg-title" id={`${id}-t`}>{title}</h2>
-          {description && <p className="dlg-desc" id={`${id}-d`}>{description}</p>}
+          <h2 className="dlg-title" id={`${id}-t`}>
+            {title}
+          </h2>
+          {description && (
+            <p className="dlg-desc" id={`${id}-d`}>
+              {description}
+            </p>
+          )}
           {children}
         </div>
         <div className="dlg-foot">{footer}</div>
@@ -48,9 +76,15 @@ export interface ConfirmOptions {
 }
 
 /** `confirm(options)` opens a dialog and resolves to whether the user confirmed. Render `dialog`. */
-export function useConfirm(): { readonly dialog: ReactNode; readonly confirm: (o: ConfirmOptions) => Promise<boolean> } {
+export function useConfirm(): {
+  readonly dialog: ReactNode;
+  readonly confirm: (o: ConfirmOptions) => Promise<boolean>;
+} {
   const [state, setState] = useState<ConfirmOptions & { resolve: (ok: boolean) => void }>();
-  const confirm = useCallback((o: ConfirmOptions) => new Promise<boolean>((resolve) => setState({ ...o, resolve })), []);
+  const confirm = useCallback(
+    (o: ConfirmOptions) => new Promise<boolean>((resolve) => setState({ ...o, resolve })),
+    [],
+  );
   const done = (ok: boolean) => {
     state?.resolve(ok);
     setState(undefined);
@@ -65,7 +99,9 @@ export function useConfirm(): { readonly dialog: ReactNode; readonly confirm: (o
       footer={
         <>
           <Button onClick={() => done(false)}>Cancel</Button>
-          <Button type="submit" variant={state?.danger ? "danger-solid" : "primary"} autoFocus>{state?.confirmLabel}</Button>
+          <Button type="submit" variant={state?.danger ? "danger-solid" : "primary"} autoFocus>
+            {state?.confirmLabel}
+          </Button>
         </>
       }
     />

@@ -13,7 +13,7 @@ shares results through Cloudflare. A fresh CI runner then builds from what earli
 
 ```yaml
 permissions:
-  id-token: write   # the Action signs in with GitHub's OIDC token
+  id-token: write # the Action signs in with GitHub's OIDC token
   contents: read
 jobs:
   build:
@@ -26,12 +26,12 @@ jobs:
 
 The Action starts the client and exports `XCODE_XCCONFIG_FILE`, so `xcodebuild` itself stays
 unchanged. Pushes to each repository's default branch write; everything else only reads (change
-this under *Write rules*). If anything goes wrong, the build runs without the cache. Hits, misses
+this under _Write rules_). If anything goes wrong, the build runs without the cache. Hits, misses
 and bytes appear in the job summary.
 
 After each job the Action also reports where its minutes went (compile, cache, asset catalogs,
 link, tests, waiting for the Simulator) with findings and an estimated saving for each, in the job
-summary and per repository on the dashboard's *CI report* tab. See
+summary and per repository on the dashboard's _CI report_ tab. See
 [docs/architecture.md](docs/architecture.md#ci-report).
 
 On pull requests the summary also names where Swift is slow to type-check and what the pull
@@ -64,7 +64,6 @@ task runner), configured in `vite.config.ts`; pnpm stays the package manager. Wi
 ```sh
 vp install
 vp check                               # format, lint and type-check (TypeScript Go)
-vp run typecheck                       # tsc in every package, cached
 vp run build                           # the dashboard (vp build) and the CLI bundle (vp pack), cached
 vp test                                # every package's tests (build first: e2e runs the bundle);
                                        # Workers in workerd, the client against the Worker in Miniflare
@@ -79,12 +78,12 @@ replays it when its inputs have not changed. It passes only a few environment va
 The macOS e2e (`.github/workflows/e2e-macos.yml`) builds `fixtures/ios` against the dev stage
 on Blacksmith macOS runners, nightly when main changed and on manual dispatch.
 
-| Doc | |
-| --- | --- |
-| [docs/architecture.md](docs/architecture.md) | packages, store layout, bundles, expiry, auth, regions, web |
-| [docs/runbook.md](docs/runbook.md) | deploy, kill switch, approve tenants, invite links, rotate secrets, prod |
-| [docs/analytics.md](docs/analytics.md) | first-party product analytics: events, the Growth page |
-| [docs/costs.md](docs/costs.md) | what a build costs and what the quotas bound |
-| [docs/crashes.md](docs/crashes.md) | crashes during CI tests: collected, symbolicated on the runner, grouped on the dashboard |
-| [docs/dev-cache.md](docs/dev-cache.md) | the cache on developers' Macs: setup, worktrees, status, agents |
-| [AGENTS.md](AGENTS.md) | rules for agents: secrets, Cloudflare, repository |
+| Doc                                          |                                                                                          |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [docs/architecture.md](docs/architecture.md) | packages, store layout, bundles, expiry, auth, regions, web                              |
+| [docs/runbook.md](docs/runbook.md)           | deploy, kill switch, approve tenants, invite links, rotate secrets, prod                 |
+| [docs/analytics.md](docs/analytics.md)       | first-party product analytics: events, the Growth page                                   |
+| [docs/costs.md](docs/costs.md)               | what a build costs and what the quotas bound                                             |
+| [docs/crashes.md](docs/crashes.md)           | crashes during CI tests: collected, symbolicated on the runner, grouped on the dashboard |
+| [docs/dev-cache.md](docs/dev-cache.md)       | the cache on developers' Macs: setup, worktrees, status, agents                          |
+| [AGENTS.md](AGENTS.md)                       | rules for agents: secrets, Cloudflare, repository                                        |

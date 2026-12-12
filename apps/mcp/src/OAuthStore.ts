@@ -21,8 +21,16 @@ const MAX_LIST = 1000;
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 export const d1OAuthStore = (db: D1Database) => {
-  const get = async (key: string, options?: "text" | "json" | { readonly type?: "text" | "json" }) => {
-    const row = await db.prepare("SELECT value FROM mcp_oauth WHERE key = ? AND (expires_at IS NULL OR expires_at > ?)").bind(key, nowSeconds()).first<{ value: string }>();
+  const get = async (
+    key: string,
+    options?: "text" | "json" | { readonly type?: "text" | "json" },
+  ) => {
+    const row = await db
+      .prepare(
+        "SELECT value FROM mcp_oauth WHERE key = ? AND (expires_at IS NULL OR expires_at > ?)",
+      )
+      .bind(key, nowSeconds())
+      .first<{ value: string }>();
     if (!row) return null;
     const type = typeof options === "string" ? options : options?.type;
     return type === "json" ? (JSON.parse(row.value) as unknown) : row.value;
@@ -30,12 +38,23 @@ export const d1OAuthStore = (db: D1Database) => {
 
   const put = async (key: string, value: string, options: PutOptions = {}) => {
     const now = nowSeconds();
-    const expiresAt = options.expiration ?? (options.expirationTtl !== undefined ? now + options.expirationTtl : null);
+    const expiresAt =
+      options.expiration ??
+      (options.expirationTtl !== undefined ? now + options.expirationTtl : null);
     await db.batch([
-      db.prepare("DELETE FROM mcp_oauth WHERE expires_at IS NOT NULL AND expires_at <= ?").bind(now),
       db
-        .prepare("INSERT INTO mcp_oauth (key, value, metadata, expires_at) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, metadata = excluded.metadata, expires_at = excluded.expires_at")
-        .bind(key, value, options.metadata === undefined ? null : JSON.stringify(options.metadata), expiresAt),
+        .prepare("DELETE FROM mcp_oauth WHERE expires_at IS NOT NULL AND expires_at <= ?")
+        .bind(now),
+      db
+        .prepare(
+          "INSERT INTO mcp_oauth (key, value, metadata, expires_at) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, metadata = excluded.metadata, expires_at = excluded.expires_at",
+        )
+        .bind(
+          key,
+          value,
+          options.metadata === undefined ? null : JSON.stringify(options.metadata),
+          expiresAt,
+        ),
     ]);
   };
 

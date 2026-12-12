@@ -21,18 +21,26 @@ export class UsageSource extends Context.Service<
   { readonly usage: Effect.Effect<ReadonlyArray<TenantUsage>, UsageSourceError> }
 >()("warmbuild/UsageSource") {
   // Analytics Engine's SQL API over the usage dataset (column layout: docs/architecture.md).
-  static readonly analyticsEngine = (options: { readonly accountId: string; readonly token: string; readonly dataset: string }) =>
+  static readonly analyticsEngine = (options: {
+    readonly accountId: string;
+    readonly token: string;
+    readonly dataset: string;
+  }) =>
     Layer.succeed(UsageSource, {
       usage: Effect.tryPromise({
         try: async () => {
           const query = async (sql: string) => {
-            const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${options.accountId}/analytics_engine/sql`, {
-              method: "POST",
-              headers: { authorization: `Bearer ${options.token}` },
-              body: sql,
-            });
+            const response = await fetch(
+              `https://api.cloudflare.com/client/v4/accounts/${options.accountId}/analytics_engine/sql`,
+              {
+                method: "POST",
+                headers: { authorization: `Bearer ${options.token}` },
+                body: sql,
+              },
+            );
             if (!response.ok) throw new Error(`analytics ${response.status}`);
-            return ((await response.json()) as { data: Array<Record<string, string | number>> }).data;
+            return ((await response.json()) as { data: Array<Record<string, string | number>> })
+              .data;
           };
           const ds = options.dataset.replace(/[^a-z0-9_]/g, "");
           const storage = await query(
@@ -41,7 +49,10 @@ export class UsageSource extends Context.Service<
           const month = await query(
             `SELECT index1 AS tenant, SUM(_sample_interval * double15) AS egress, SUM(_sample_interval * double1) AS ops FROM ${ds} WHERE blob1 = 'batch' AND timestamp >= toStartOfMonth(NOW()) GROUP BY tenant`,
           );
-          const byTenant = new Map<string, { storageBytes: number; egressBytes: number; ops: number }>();
+          const byTenant = new Map<
+            string,
+            { storageBytes: number; egressBytes: number; ops: number }
+          >();
           const entry = (t: string) => {
             let e = byTenant.get(t);
             if (!e) byTenant.set(t, (e = { storageBytes: 0, egressBytes: 0, ops: 0 }));
@@ -59,7 +70,8 @@ export class UsageSource extends Context.Service<
       }),
     });
 
-  static readonly fixed = (usage: ReadonlyArray<TenantUsage>) => Layer.succeed(UsageSource, { usage: Effect.succeed(usage) });
+  static readonly fixed = (usage: ReadonlyArray<TenantUsage>) =>
+    Layer.succeed(UsageSource, { usage: Effect.succeed(usage) });
 }
 
 export interface Quotas {
@@ -85,7 +97,9 @@ export const sweepQuotas = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const source = yield* UsageSource;
   const usage = new Map((yield* source.usage).map((u) => [u.tenantId, u]));
-  const tenants = yield* sql<{ id: string } & Quotas>`SELECT id, quota_storage_bytes, quota_egress_bytes, quota_ops FROM tenants`;
+  const tenants = yield* sql<
+    { id: string } & Quotas
+  >`SELECT id, quota_storage_bytes, quota_egress_bytes, quota_ops FROM tenants`;
   const now = Date.now();
   let flagged = 0;
   for (const tenant of tenants) {

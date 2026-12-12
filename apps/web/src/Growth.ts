@@ -27,17 +27,29 @@ export interface GrowthRows {
   readonly warm?: ReadonlyArray<Row> | undefined;
 }
 
-export class GrowthSource extends Context.Service<GrowthSource, { readonly read: (days: number) => Effect.Effect<GrowthRows> }>()("warmbuild/GrowthSource") {
-  static readonly analyticsEngine = (options: { readonly accountId: string; readonly token: string; readonly events: string; readonly usage: string }) => {
+export class GrowthSource extends Context.Service<
+  GrowthSource,
+  { readonly read: (days: number) => Effect.Effect<GrowthRows> }
+>()("warmbuild/GrowthSource") {
+  static readonly analyticsEngine = (options: {
+    readonly accountId: string;
+    readonly token: string;
+    readonly events: string;
+    readonly usage: string;
+  }) => {
     const ev = options.events.replace(/[^a-z0-9_]/g, "");
     const us = options.usage.replace(/[^a-z0-9_]/g, "");
     const query = async (sql: string) => {
-      const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${options.accountId}/analytics_engine/sql`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${options.token}` },
-        body: sql,
-      });
-      if (!response.ok) throw new Error(`analytics ${response.status}: ${(await response.text()).slice(0, 200)}`);
+      const response = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${options.accountId}/analytics_engine/sql`,
+        {
+          method: "POST",
+          headers: { authorization: `Bearer ${options.token}` },
+          body: sql,
+        },
+      );
+      if (!response.ok)
+        throw new Error(`analytics ${response.status}: ${(await response.text()).slice(0, 200)}`);
       return ((await response.json()) as { data: Array<Row> }).data;
     };
     const safe = (sql: string) =>
@@ -51,27 +63,34 @@ export class GrowthSource extends Context.Service<GrowthSource, { readonly read:
           const n = Math.max(1, Math.min(90, Math.floor(days)));
           const since = `timestamp > NOW() - INTERVAL '${n}' DAY`;
           const human = `${C.device} != 'bot'`;
-          const [counts, daily, referrers, campaigns, inviteVisits, activity, warm] = await Promise.all([
-            safe(`SELECT ${C.name} AS name, ${C.detail} AS detail, SUM(_sample_interval) AS n FROM ${ev} WHERE ${since} AND ${human} GROUP BY name, detail`),
-            safe(
-              `SELECT formatDateTime(toStartOfDay(timestamp), '%Y-%m-%d') AS day, ${C.name} AS name, SUM(_sample_interval) AS n FROM ${ev}
+          const [counts, daily, referrers, campaigns, inviteVisits, activity, warm] =
+            await Promise.all([
+              safe(
+                `SELECT ${C.name} AS name, ${C.detail} AS detail, SUM(_sample_interval) AS n FROM ${ev} WHERE ${since} AND ${human} GROUP BY name, detail`,
+              ),
+              safe(
+                `SELECT formatDateTime(toStartOfDay(timestamp), '%Y-%m-%d') AS day, ${C.name} AS name, SUM(_sample_interval) AS n FROM ${ev}
                WHERE ${since} AND ${human} AND ${C.name} IN ('page_view', 'install_script', 'sign_in') GROUP BY day, name`,
-            ),
-            safe(`SELECT ${C.referrer} AS host, SUM(_sample_interval) AS n FROM ${ev} WHERE ${since} AND ${human} AND ${C.name} = 'page_view' AND ${C.referrer} != '' GROUP BY host ORDER BY n DESC LIMIT 15`),
-            safe(
-              `SELECT ${C.utmSource} AS source, ${C.utmMedium} AS medium, ${C.utmCampaign} AS campaign, SUM(_sample_interval) AS n FROM ${ev}
+              ),
+              safe(
+                `SELECT ${C.referrer} AS host, SUM(_sample_interval) AS n FROM ${ev} WHERE ${since} AND ${human} AND ${C.name} = 'page_view' AND ${C.referrer} != '' GROUP BY host ORDER BY n DESC LIMIT 15`,
+              ),
+              safe(
+                `SELECT ${C.utmSource} AS source, ${C.utmMedium} AS medium, ${C.utmCampaign} AS campaign, SUM(_sample_interval) AS n FROM ${ev}
                WHERE ${since} AND ${human} AND ${C.name} = 'page_view' AND (${C.utmSource} != '' OR ${C.utmCampaign} != '') GROUP BY source, medium, campaign ORDER BY n DESC LIMIT 15`,
-            ),
-            safe(`SELECT ${C.invite} AS code, SUM(_sample_interval) AS n FROM ${ev} WHERE ${since} AND ${human} AND ${C.name} = 'invite_visit' GROUP BY code`),
-            safe(
-              `SELECT index1 AS tenant, formatDateTime(toStartOfDay(timestamp), '%Y-%m-%d') AS day, SUM(_sample_interval) AS n FROM ${us}
+              ),
+              safe(
+                `SELECT ${C.invite} AS code, SUM(_sample_interval) AS n FROM ${ev} WHERE ${since} AND ${human} AND ${C.name} = 'invite_visit' GROUP BY code`,
+              ),
+              safe(
+                `SELECT index1 AS tenant, formatDateTime(toStartOfDay(timestamp), '%Y-%m-%d') AS day, SUM(_sample_interval) AS n FROM ${us}
                WHERE blob1 = 'batch' AND timestamp > NOW() - INTERVAL '90' DAY GROUP BY tenant, day`,
-            ),
-            safe(
-              `SELECT COUNT(DISTINCT blob3) AS repos FROM ${us} WHERE blob1 = 'build' AND timestamp > NOW() - INTERVAL '7' DAY
+              ),
+              safe(
+                `SELECT COUNT(DISTINCT blob3) AS repos FROM ${us} WHERE blob1 = 'build' AND timestamp > NOW() - INTERVAL '7' DAY
                AND startsWith(blob4, 'refs/pull/') AND double16 > 0 AND double16 >= double17`,
-            ),
-          ]);
+              ),
+            ]);
           return { counts, daily, referrers, campaigns, inviteVisits, activity, warm };
         }),
     });
@@ -79,7 +98,8 @@ export class GrowthSource extends Context.Service<GrowthSource, { readonly read:
 
   static readonly unavailable = Layer.succeed(GrowthSource, { read: () => Effect.succeed({}) });
 
-  static readonly fixed = (rows: GrowthRows) => Layer.succeed(GrowthSource, { read: () => Effect.succeed(rows) });
+  static readonly fixed = (rows: GrowthRows) =>
+    Layer.succeed(GrowthSource, { read: () => Effect.succeed(rows) });
 }
 
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -98,10 +118,21 @@ export const growth = (days: number, links: ReadonlyArray<LinkRow>) =>
     const now = Date.now();
     const since = now - days * DAY;
 
-    const users = yield* sql<{ created_at: number }>`SELECT created_at FROM users WHERE created_at > ${since}`;
-    const tenants = yield* sql<{ created_at: number }>`SELECT created_at FROM tenants WHERE created_at > ${since}`;
-    const milestones = yield* sql<{ tenant_id: string; name: string; at: number }>`SELECT tenant_id, name, at FROM tenant_milestones WHERE at > ${now - 90 * DAY}`;
-    const redemptions = yield* sql<{ invite_link_id: string; n: number }>`SELECT invite_link_id, COUNT(*) AS n FROM invite_redemptions WHERE created_at > ${since} GROUP BY invite_link_id`;
+    const users = yield* sql<{
+      created_at: number;
+    }>`SELECT created_at FROM users WHERE created_at > ${since}`;
+    const tenants = yield* sql<{
+      created_at: number;
+    }>`SELECT created_at FROM tenants WHERE created_at > ${since}`;
+    const milestones = yield* sql<{
+      tenant_id: string;
+      name: string;
+      at: number;
+    }>`SELECT tenant_id, name, at FROM tenant_milestones WHERE at > ${now - 90 * DAY}`;
+    const redemptions = yield* sql<{
+      invite_link_id: string;
+      n: number;
+    }>`SELECT invite_link_id, COUNT(*) AS n FROM invite_redemptions WHERE created_at > ${since} GROUP BY invite_link_id`;
 
     const events: Record<string, number> = {};
     for (const r of rows.counts ?? []) {
@@ -112,8 +143,26 @@ export const growth = (days: number, links: ReadonlyArray<LinkRow>) =>
     const inPeriod = milestones.filter((m) => m.at > since);
     const reached = (name: string) => inPeriod.filter((m) => m.name === name).length;
 
-    const daily = new Map<string, { day: string; visits: number; installScripts: number; signIns: number; installs: number; activated: number }>();
-    for (let t = now - (days - 1) * DAY; t <= now; t += DAY) daily.set(dayOf(t), { day: dayOf(t), visits: 0, installScripts: 0, signIns: 0, installs: 0, activated: 0 });
+    const daily = new Map<
+      string,
+      {
+        day: string;
+        visits: number;
+        installScripts: number;
+        signIns: number;
+        installs: number;
+        activated: number;
+      }
+    >();
+    for (let t = now - (days - 1) * DAY; t <= now; t += DAY)
+      daily.set(dayOf(t), {
+        day: dayOf(t),
+        visits: 0,
+        installScripts: 0,
+        signIns: 0,
+        installs: 0,
+        activated: 0,
+      });
     const on = (day: string) => daily.get(day);
     for (const r of rows.daily ?? []) {
       const d = on(String(r.day));
@@ -134,7 +183,9 @@ export const growth = (days: number, links: ReadonlyArray<LinkRow>) =>
       if (d) d.activated++;
     }
 
-    const visitsByCode = new Map((rows.inviteVisits ?? []).map((r) => [String(r.code), Number(r.n)]));
+    const visitsByCode = new Map(
+      (rows.inviteVisits ?? []).map((r) => [String(r.code), Number(r.n)]),
+    );
     const redeemedById = new Map(redemptions.map((r) => [r.invite_link_id, Number(r.n)]));
 
     // Cache traffic by tenant and day, for weekly actives and retention.
@@ -182,7 +233,12 @@ export const growth = (days: number, links: ReadonlyArray<LinkRow>) =>
       events,
       daily: [...daily.values()],
       referrers: (rows.referrers ?? []).map((r) => ({ host: String(r.host), visits: Number(r.n) })),
-      campaigns: (rows.campaigns ?? []).map((r) => ({ source: String(r.source), medium: String(r.medium), campaign: String(r.campaign), visits: Number(r.n) })),
+      campaigns: (rows.campaigns ?? []).map((r) => ({
+        source: String(r.source),
+        medium: String(r.medium),
+        campaign: String(r.campaign),
+        visits: Number(r.n),
+      })),
       invites: links.map((l) => ({
         code: l.code,
         label: l.label,

@@ -1,0 +1,24 @@
+{
+  "name": "@warmbuild/selection",
+  "private": true,
+  "description": "Test selection from changed files",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "test": "vp test --passWithNoTests"
+  },
+  "dependencies": {
+    "@warmbuild/api": "workspace:*",
+    "@warmbuild/auth": "workspace:*",
+    "@warmbuild/cas": "workspace:*",
+    "@warmbuild/core": "workspace:*",
+    "effect": "catalog:",
+    "yaml": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

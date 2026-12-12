@@ -106,14 +106,24 @@ export class TenantStoreError extends Schema.TaggedError<TenantStoreError>()("Te
 export class TenantDirectory extends Context.Service<
   TenantDirectory,
   {
-    readonly get: (tenantId: string) => Effect.Effect<Option.Option<TenantRecord>, TenantStoreError>;
-    readonly tokenByHash: (hash: string) => Effect.Effect<Option.Option<ApiTokenRow>, TenantStoreError>;
+    readonly get: (
+      tenantId: string,
+    ) => Effect.Effect<Option.Option<TenantRecord>, TenantStoreError>;
+    readonly tokenByHash: (
+      hash: string,
+    ) => Effect.Effect<Option.Option<ApiTokenRow>, TenantStoreError>;
     readonly touchToken: (id: string) => Effect.Effect<void, TenantStoreError>;
     // The repositories a developer without membership may read on the account right now: live
     // repo_access rows, none when an admin revoked them. `*` is the whole account (an invite).
     // An admin of the account revoked the user on the team page (and the user is not one of its admins).
-    readonly isBlocked: (tenantId: string, userId: string) => Effect.Effect<boolean, TenantStoreError>;
-    readonly repositoriesOf: (tenantId: string, userId: string) => Effect.Effect<ReadonlyArray<string>, TenantStoreError>;
+    readonly isBlocked: (
+      tenantId: string,
+      userId: string,
+    ) => Effect.Effect<boolean, TenantStoreError>;
+    readonly repositoriesOf: (
+      tenantId: string,
+      userId: string,
+    ) => Effect.Effect<ReadonlyArray<string>, TenantStoreError>;
   }
 >()("warmbuild/TenantDirectory") {
   static readonly layer = (options: { readonly ttlMillis: number }) =>
@@ -140,14 +150,20 @@ export class TenantDirectory extends Context.Service<
           execute: (hash) => sql`SELECT * FROM api_tokens WHERE hash = ${hash}`,
         });
 
-        const cache = new Map<string, { readonly at: number; readonly value: Option.Option<TenantRecord> }>();
+        const cache = new Map<
+          string,
+          { readonly at: number; readonly value: Option.Option<TenantRecord> }
+        >();
 
         const load = (tenantId: string) =>
           Effect.gen(function* () {
             const tenant = yield* findTenant(tenantId);
             if (Option.isNone(tenant)) return Option.none<TenantRecord>();
             const rows = yield* findRules(tenantId);
-            const rules = rows.length > 0 ? rows.map((r) => ({ repository: r.repository, ref: r.ref })) : defaultWriteRules;
+            const rules =
+              rows.length > 0
+                ? rows.map((r) => ({ repository: r.repository, ref: r.ref }))
+                : defaultWriteRules;
             return Option.some({ tenant: tenant.value, rules });
           });
 
@@ -163,10 +179,17 @@ export class TenantDirectory extends Context.Service<
               return value;
             }),
           tokenByHash: (hash) => wrap(findToken(hash)),
-          touchToken: (id) => wrap(sql`UPDATE api_tokens SET last_used_at = ${Date.now()} WHERE id = ${id}`.pipe(Effect.asVoid)),
+          touchToken: (id) =>
+            wrap(
+              sql`UPDATE api_tokens SET last_used_at = ${Date.now()} WHERE id = ${id}`.pipe(
+                Effect.asVoid,
+              ),
+            ),
           isBlocked: (tenantId, userId) =>
             wrap(
-              sql<{ n: number }>`SELECT COUNT(*) AS n FROM access_blocks b WHERE b.tenant_id = ${tenantId} AND b.user_id = ${userId}
+              sql<{
+                n: number;
+              }>`SELECT COUNT(*) AS n FROM access_blocks b WHERE b.tenant_id = ${tenantId} AND b.user_id = ${userId}
                 AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.tenant_id = b.tenant_id AND m.user_id = b.user_id AND m.role = 'admin')`.pipe(
                 Effect.map((rows) => (rows[0]?.n ?? 0) > 0),
               ),

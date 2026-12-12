@@ -21,7 +21,8 @@ export const PRICING = {
   /** Section headline. */
   headline: "Free for most teams. Half the usual rate after that.",
   /** One sentence under the headline. */
-  summary: "Pay only for cache traffic beyond a generous free allowance. Every feature is on every plan.",
+  summary:
+    "Pay only for cache traffic beyond a generous free allowance. Every feature is on every plan.",
   /** Shown while accounts are in beta. */
   beta: "Free during beta. Beta accounts get 3 months free after billing starts, and these rates locked for 24 months.",
   /** The beta terms in one short line, under the plans. */
@@ -36,7 +37,14 @@ export const PRICING = {
     source: "https://docs.github.com/en/billing/reference/actions-runner-pricing",
   },
   /** Free and unlimited on every plan. */
-  included: ["Test selection", "Test-result caching", "CI reports", "Crash symbolication", "MCP server", "Unlimited seats, repositories and Macs"],
+  included: [
+    "Test selection",
+    "Test-result caching",
+    "CI reports",
+    "Crash symbolication",
+    "MCP server",
+    "Unlimited seats, repositories and Macs",
+  ],
 } as const;
 
 export interface Plan {
@@ -66,7 +74,12 @@ export const PLANS: ReadonlyArray<Plan> = [
     price: "$0",
     unit: "a month",
     summary: "Every feature, no card.",
-    points: [`${RATES.freeDownloadGb} GB of cache downloads a month`, "2M cache requests a month", "50 GB of storage (14-day window)", "Uploads free"],
+    points: [
+      `${RATES.freeDownloadGb} GB of cache downloads a month`,
+      "2M cache requests a month",
+      "50 GB of storage (14-day window)",
+      "Uploads free",
+    ],
     cta: { label: "Get started", href: "/app/" },
     ldPrice: "0",
   },
@@ -99,7 +112,11 @@ export const PLANS: ReadonlyArray<Plan> = [
 ];
 
 /** PLACEHOLDER: `href` until there is a sales address. */
-export const ENTERPRISE = { name: "Enterprise", text: "Larger teams and custom terms: talk to us.", href: "https://github.com/warmbuild/action/issues/new" } as const;
+export const ENTERPRISE = {
+  name: "Enterprise",
+  text: "Larger teams and custom terms: talk to us.",
+  href: "https://github.com/warmbuild/action/issues/new",
+} as const;
 
 /** The only place a competitor's prices appear (one FAQ entry). Re-check the source before changing. */
 export const COMPARISON = {

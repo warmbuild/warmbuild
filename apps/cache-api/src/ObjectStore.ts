@@ -14,7 +14,9 @@ const EDGE_BUNDLE_SECONDS = 24 * 60 * 60;
 
 export type Source = "edge" | "r2" | "r2-remote";
 
-export class StoreError extends Schema.TaggedError<StoreError>()("StoreError", { cause: Schema.Defect() }) {}
+export class StoreError extends Schema.TaggedError<StoreError>()("StoreError", {
+  cause: Schema.Defect(),
+}) {}
 
 export interface Found {
   readonly bytes: Uint8Array;
@@ -36,13 +38,17 @@ export type MutableKind = "k" | "l";
 const isObjectKind = (kind: Kind): kind is ObjectKind => kind === "o" || kind === "z";
 const isMutableKind = (kind: Kind): kind is MutableKind => kind === "k" || kind === "l";
 
-export const storeKey = (tenantId: string, kind: Kind, hex: string) => `t/${tenantId}/${kind}/${hex}`;
+export const storeKey = (tenantId: string, kind: Kind, hex: string) =>
+  `t/${tenantId}/${kind}/${hex}`;
 
 // Which bucket serves a request first: the one on the caller's continent when the tenant has it,
 // else the tenant's first region. The others follow in the tenant's order.
 const continentRegion: Record<string, Region> = { NA: "enam", EU: "weur", AS: "apac", OC: "oc" };
 
-export const orderRegions = (regions: ReadonlyArray<Region>, continent: string | undefined): ReadonlyArray<Region> => {
+export const orderRegions = (
+  regions: ReadonlyArray<Region>,
+  continent: string | undefined,
+): ReadonlyArray<Region> => {
   const near = continent ? continentRegion[continent] : undefined;
   if (!near || !regions.includes(near)) return regions;
   return [near, ...regions.filter((r) => r !== near)];
@@ -85,7 +91,8 @@ export class ObjectStore extends Context.Service<
     Effect.gen(function* () {
       const env = yield* WorkerEnv;
       const edge: Cache | undefined = typeof caches === "undefined" ? undefined : caches.default;
-      const attempt = <A>(f: () => Promise<A>) => Effect.tryPromise({ try: f, catch: (cause) => new StoreError({ cause }) });
+      const attempt = <A>(f: () => Promise<A>) =>
+        Effect.tryPromise({ try: f, catch: (cause) => new StoreError({ cause }) });
 
       const later = (p: Promise<unknown>) =>
         Effect.gen(function* () {
@@ -101,7 +108,10 @@ export class ObjectStore extends Context.Service<
                 .put(
                   edgeUrl(key),
                   new Response(bytes, {
-                    headers: { "cache-control": `public, max-age=${seconds}, immutable`, "content-type": "application/octet-stream" },
+                    headers: {
+                      "cache-control": `public, max-age=${seconds}, immutable`,
+                      "content-type": "application/octet-stream",
+                    },
                   }),
                 )
                 .catch(() => undefined),
@@ -124,7 +134,9 @@ export class ObjectStore extends Context.Service<
 
       const home = (scope: Scope) => {
         const first = buckets(scope)[0];
-        return first ? Effect.succeed(first.bucket) : Effect.fail(new StoreError({ cause: new Error("no store region") }));
+        return first
+          ? Effect.succeed(first.bucket)
+          : Effect.fail(new StoreError({ cause: new Error("no store region") }));
       };
 
       const readFrom = (bucket: R2Bucket, key: string, kind: Kind) =>
@@ -144,7 +156,8 @@ export class ObjectStore extends Context.Service<
             const key = storeKey(scope.tenantId, kind, hex);
             if (!isMutableKind(kind)) {
               const cached = yield* edgeGet(key);
-              if (cached) return { found: Option.some<Found>({ bytes: cached, source: "edge" }), reads: 0 };
+              if (cached)
+                return { found: Option.some<Found>({ bytes: cached, source: "edge" }), reads: 0 };
             }
             const all = buckets(scope);
             let reads = 0;
@@ -152,11 +165,20 @@ export class ObjectStore extends Context.Service<
               reads++;
               const bytes = yield* readFrom(bucket, key, kind);
               if (!bytes) continue;
-              if (!isMutableKind(kind)) yield* edgePut(key, bytes, isObjectKind(kind) ? EDGE_OBJECT_SECONDS : EDGE_BUNDLE_SECONDS);
+              if (!isMutableKind(kind))
+                yield* edgePut(
+                  key,
+                  bytes,
+                  isObjectKind(kind) ? EDGE_OBJECT_SECONDS : EDGE_BUNDLE_SECONDS,
+                );
               // Lazy replication: an object or bundle found elsewhere is copied to the nearest
               // region. A bare KV entry is not: it may name objects that region lacks.
-              if (i > 0 && !isMutableKind(kind)) yield* later(all[0]!.bucket.put(key, bytes).catch(() => undefined));
-              return { found: Option.some<Found>({ bytes, source: i === 0 ? "r2" : "r2-remote" }), reads };
+              if (i > 0 && !isMutableKind(kind))
+                yield* later(all[0]!.bucket.put(key, bytes).catch(() => undefined));
+              return {
+                found: Option.some<Found>({ bytes, source: i === 0 ? "r2" : "r2-remote" }),
+                reads,
+              };
             }
             return { found: Option.none(), reads };
           }),

@@ -3,10 +3,18 @@ import { base64url } from "./crypto.ts";
 // GitHub hands out PKCS#1 keys ("BEGIN RSA PRIVATE KEY"); WebCrypto imports PKCS#8 only, so a
 // PKCS#1 key is wrapped in the PKCS#8 envelope for rsaEncryption.
 const derLength = (n: number): Array<number> =>
-  n < 0x80 ? [n] : n < 0x100 ? [0x81, n] : n < 0x10000 ? [0x82, n >> 8, n & 0xff] : [0x83, n >> 16, (n >> 8) & 0xff, n & 0xff];
+  n < 0x80
+    ? [n]
+    : n < 0x100
+      ? [0x81, n]
+      : n < 0x10000
+        ? [0x82, n >> 8, n & 0xff]
+        : [0x83, n >> 16, (n >> 8) & 0xff, n & 0xff];
 
 const pkcs1ToPkcs8 = (pkcs1: Uint8Array): Uint8Array => {
-  const algorithm = [0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00];
+  const algorithm = [
+    0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00,
+  ];
   const octet = [0x04, ...derLength(pkcs1.length)];
   const body = [0x02, 0x01, 0x00, ...algorithm, ...octet];
   const total = body.length + pkcs1.length;
@@ -24,14 +32,24 @@ const pemBody = (pem: string) => {
 
 export const importAppKey = (pem: string): Promise<CryptoKey> => {
   const der = pem.includes("BEGIN RSA PRIVATE KEY") ? pkcs1ToPkcs8(pemBody(pem)) : pemBody(pem);
-  return crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  return crypto.subtle.importKey(
+    "pkcs8",
+    der,
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
 };
 
 export const appJwt = async (appId: string, key: CryptoKey): Promise<string> => {
   const now = Math.floor(Date.now() / 1000);
   const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const payload = base64url(JSON.stringify({ iat: now - 60, exp: now + 9 * 60, iss: appId }));
-  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${header}.${payload}`));
+  const sig = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    key,
+    new TextEncoder().encode(`${header}.${payload}`),
+  );
   return `${header}.${payload}.${base64url(new Uint8Array(sig))}`;
 };
 
@@ -42,11 +60,18 @@ export const githubHeaders = (token: string) => ({
   "x-github-api-version": "2022-11-28",
 });
 
-export const installationToken = async (appId: string, key: CryptoKey, installationId: string): Promise<string> => {
-  const response = await fetch(`https://api.github.com/app/installations/${installationId}/access_tokens`, {
-    method: "POST",
-    headers: githubHeaders(await appJwt(appId, key)),
-  });
+export const installationToken = async (
+  appId: string,
+  key: CryptoKey,
+  installationId: string,
+): Promise<string> => {
+  const response = await fetch(
+    `https://api.github.com/app/installations/${installationId}/access_tokens`,
+    {
+      method: "POST",
+      headers: githubHeaders(await appJwt(appId, key)),
+    },
+  );
   if (!response.ok) throw new Error(`installation token ${response.status}`);
   return ((await response.json()) as { token: string }).token;
 };

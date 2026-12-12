@@ -8,8 +8,15 @@ import { api, fakeGitHub, signIn, testEnv, type FakeAccount } from "./helpers.ts
 
 // A personal account (mona) with one private and one public repository. GitHub lists mona's
 // installation to her collaborators too, as it does for real.
-const monaInstall: GitHubInstallation = { id: "inst-700", account: { id: "700", login: "mona", type: "User" } };
-const account = (id: string, login: string, installations: ReadonlyArray<GitHubInstallation> = []): FakeAccount => ({
+const monaInstall: GitHubInstallation = {
+  id: "inst-700",
+  account: { id: "700", login: "mona", type: "User" },
+};
+const account = (
+  id: string,
+  login: string,
+  installations: ReadonlyArray<GitHubInstallation> = [],
+): FakeAccount => ({
   user: { id, login, name: null, avatarUrl: null },
   installations,
 });
@@ -25,18 +32,35 @@ const codes = { "code-mona": "gho_mona", "code-erin": "gho_erin", "code-carl": "
 const github = {
   repos: new Map([
     ["mona/app", { fullName: "mona/App", ownerId: "700", private: true, defaultBranch: "main" }],
-    ["mona/public", { fullName: "mona/public", ownerId: "700", private: false, defaultBranch: "main" }],
+    [
+      "mona/public",
+      { fullName: "mona/public", ownerId: "700", private: false, defaultBranch: "main" },
+    ],
   ]),
   collaborators: new Set(["mona/app:carl", "mona/app:mona"]),
-  logins: new Map([["700", "mona"], ["701", "carl"], ["702", "dave"], ["703", "erin"]]),
+  logins: new Map([
+    ["700", "mona"],
+    ["701", "carl"],
+    ["702", "dave"],
+    ["703", "erin"],
+  ]),
   down: false,
 };
 const fakeApp = Layer.succeed(GitHubApp, {
   repository: (installationId, repository) =>
-    github.down ? Effect.fail(new GitHubError({ message: "503" })) : Effect.succeed(installationId === "inst-700" ? github.repos.get(repository.toLowerCase()) : undefined),
+    github.down
+      ? Effect.fail(new GitHubError({ message: "503" }))
+      : Effect.succeed(
+          installationId === "inst-700" ? github.repos.get(repository.toLowerCase()) : undefined,
+        ),
   isCollaborator: (_installationId, repository, login) =>
-    github.down ? Effect.fail(new GitHubError({ message: "503" })) : Effect.succeed(github.collaborators.has(`${repository.toLowerCase()}:${login}`)),
-  loginOf: (_installationId, userId) => (github.down ? Effect.fail(new GitHubError({ message: "503" })) : Effect.succeed(github.logins.get(userId))),
+    github.down
+      ? Effect.fail(new GitHubError({ message: "503" }))
+      : Effect.succeed(github.collaborators.has(`${repository.toLowerCase()}:${login}`)),
+  loginOf: (_installationId, userId) =>
+    github.down
+      ? Effect.fail(new GitHubError({ message: "503" }))
+      : Effect.succeed(github.logins.get(userId)),
   repositories: () => Effect.succeed([...github.repos.values()]),
   workflowFiles: () => Effect.succeed([]),
   permissions: () => Effect.succeed({}),
@@ -51,15 +75,20 @@ const stats = Layer.succeed(UsageStats, {
 });
 
 const app = makeApp(testEnv, { github: fakeGitHub(accounts, codes), githubApp: fakeApp, stats });
-const cli = (body: Record<string, unknown>) => api(app, undefined)("POST", "/api/cli/login", body, false);
+const cli = (body: Record<string, unknown>) =>
+  api(app, undefined)("POST", "/api/cli/login", body, false);
 const tokenRow = async (token: string) =>
-  testEnv.DB.prepare("SELECT tenant_id, can_write, scope, expires_at, revoked_at FROM api_tokens WHERE hash = ?").bind(await sha256Hex(token)).first<{
-    tenant_id: string;
-    can_write: number;
-    scope: string;
-    expires_at: number;
-    revoked_at: number | null;
-  }>();
+  testEnv.DB.prepare(
+    "SELECT tenant_id, can_write, scope, expires_at, revoked_at FROM api_tokens WHERE hash = ?",
+  )
+    .bind(await sha256Hex(token))
+    .first<{
+      tenant_id: string;
+      can_write: number;
+      scope: string;
+      expires_at: number;
+      revoked_at: number | null;
+    }>();
 
 let mona: ReturnType<typeof api>;
 let erin: ReturnType<typeof api>;
@@ -74,16 +103,33 @@ beforeAll(async () => {
 
 describe("access through GitHub", () => {
   it("makes only the owner a member of a personal account, not the collaborators GitHub also lists it to", async () => {
-    expect((await mona("GET", "/api/me")).body.tenants).toEqual([expect.objectContaining({ login: "mona", role: "admin" })]);
+    expect((await mona("GET", "/api/me")).body.tenants).toEqual([
+      expect.objectContaining({ login: "mona", role: "admin" }),
+    ]);
     expect((await carlWeb("GET", "/api/me")).body.tenants).toEqual([]);
     expect((await carlWeb("GET", "/api/tenants/700/team")).status).toBe(404);
   });
 
   it("gives a collaborator a read-only token for the repositories their Mac builds", async () => {
-    const r = await cli({ githubToken: "gho_carl", repositories: ["mona/App", "mona/public", "someone/else", "not a repo"] });
+    const r = await cli({
+      githubToken: "gho_carl",
+      repositories: ["mona/App", "mona/public", "someone/else", "not a repo"],
+    });
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ token: expect.stringMatching(/^wbt_/), tenant: "mona", expiresAt: expect.any(Number), repositories: ["mona/app"] });
-    expect(await tokenRow(r.body.token)).toEqual(expect.objectContaining({ tenant_id: "700", can_write: 0, scope: "repositories", revoked_at: null }));
+    expect(r.body).toEqual({
+      token: expect.stringMatching(/^wbt_/),
+      tenant: "mona",
+      expiresAt: expect.any(Number),
+      repositories: ["mona/app"],
+    });
+    expect(await tokenRow(r.body.token)).toEqual(
+      expect.objectContaining({
+        tenant_id: "700",
+        can_write: 0,
+        scope: "repositories",
+        revoked_at: null,
+      }),
+    );
   });
 
   it("refuses write for a collaborator", async () => {
@@ -118,14 +164,20 @@ describe("access through GitHub", () => {
   it("closes the cache within a day of GitHub removing the collaborator", async () => {
     const r = await cli({ githubToken: "gho_carl", repositories: ["mona/app"] });
     // Checked a day ago and still a collaborator: kept.
-    await testEnv.DB.prepare("UPDATE repo_access SET checked_at = ? WHERE user_id = '701'").bind(Date.now() - 25 * 3_600_000).run();
+    await testEnv.DB.prepare("UPDATE repo_access SET checked_at = ? WHERE user_id = '701'")
+      .bind(Date.now() - 25 * 3_600_000)
+      .run();
     await app.sweep();
-    const kept = await testEnv.DB.prepare("SELECT checked_at, revoked_at FROM repo_access WHERE user_id = '701' AND repository = 'mona/app'").first<{ checked_at: number; revoked_at: number | null }>();
+    const kept = await testEnv.DB.prepare(
+      "SELECT checked_at, revoked_at FROM repo_access WHERE user_id = '701' AND repository = 'mona/app'",
+    ).first<{ checked_at: number; revoked_at: number | null }>();
     expect(kept!.revoked_at).toBeNull();
     expect(kept!.checked_at).toBeGreaterThan(Date.now() - 60_000);
     // Removed on GitHub: the next check after a day drops the access and revokes the token.
     github.collaborators.delete("mona/app:carl");
-    await testEnv.DB.prepare("UPDATE repo_access SET checked_at = ? WHERE user_id = '701'").bind(Date.now() - 25 * 3_600_000).run();
+    await testEnv.DB.prepare("UPDATE repo_access SET checked_at = ? WHERE user_id = '701'")
+      .bind(Date.now() - 25 * 3_600_000)
+      .run();
     await app.sweep();
     expect((await tokenRow(r.body.token))!.revoked_at).not.toBeNull();
     expect((await cli({ githubToken: "gho_carl", repositories: ["mona/app"] })).status).toBe(403);
@@ -138,15 +190,45 @@ describe("invite links", () => {
   let inviteId: string;
 
   it("lets an admin create one for a repository of the account, and nobody else", async () => {
-    expect((await mona("POST", "/api/tenants/700/invites", { repository: "other/app", note: "", expiresInDays: 7 })).status).toBe(400);
-    expect((await carlWeb("POST", "/api/tenants/700/invites", { repository: "mona/app", note: "", expiresInDays: 7 })).status).toBe(404);
-    const r = await mona("POST", "/api/tenants/700/invites", { repository: "mona/App", note: "Contractor Erin", expiresInDays: 7 });
+    expect(
+      (
+        await mona("POST", "/api/tenants/700/invites", {
+          repository: "other/app",
+          note: "",
+          expiresInDays: 7,
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await carlWeb("POST", "/api/tenants/700/invites", {
+          repository: "mona/app",
+          note: "",
+          expiresInDays: 7,
+        })
+      ).status,
+    ).toBe(404);
+    const r = await mona("POST", "/api/tenants/700/invites", {
+      repository: "mona/App",
+      note: "Contractor Erin",
+      expiresInDays: 7,
+    });
     expect(r.status).toBe(200);
     expect(r.body.url).toMatch(/^https:\/\/web\.test\/app\/#\/invite\/wbi_/);
-    expect(r.body.invite).toEqual(expect.objectContaining({ repository: "mona/app", note: "Contractor Erin", createdBy: "mona", uses: 0, revoked: false }));
+    expect(r.body.invite).toEqual(
+      expect.objectContaining({
+        repository: "mona/app",
+        note: "Contractor Erin",
+        createdBy: "mona",
+        uses: 0,
+        revoked: false,
+      }),
+    );
     url = r.body.url;
     inviteId = r.body.invite.id;
-    const stored = await testEnv.DB.prepare("SELECT hash FROM invites WHERE id = ?").bind(inviteId).first<{ hash: string }>();
+    const stored = await testEnv.DB.prepare("SELECT hash FROM invites WHERE id = ?")
+      .bind(inviteId)
+      .first<{ hash: string }>();
     expect(stored!.hash).not.toContain("wbi_");
   });
 
@@ -154,7 +236,12 @@ describe("invite links", () => {
     const code = url.split("#/invite/")[1]!;
     const redeemed = await erin("POST", "/api/invites/redeem", { code });
     expect(redeemed.status).toBe(200);
-    expect(redeemed.body).toEqual({ tenant: "mona", repository: "mona/app", expiresAt: expect.any(Number), webUrl: "https://web.test" });
+    expect(redeemed.body).toEqual({
+      tenant: "mona",
+      repository: "mona/app",
+      expiresAt: expect.any(Number),
+      webUrl: "https://web.test",
+    });
     // Taking it up twice counts once.
     await erin("POST", "/api/invites/redeem", { code });
     expect((await mona("GET", "/api/tenants/700/invites")).body[0].uses).toBe(1);
@@ -174,20 +261,42 @@ describe("invite links", () => {
     expect((await mona("DELETE", `/api/tenants/700/invites/${inviteId}`)).status).toBe(204);
     expect((await tokenRow(r.body.token))!.revoked_at).not.toBeNull();
     expect((await cli({ githubToken: "gho_erin" })).status).toBe(403);
-    expect((await erin("POST", "/api/invites/redeem", { code: url.split("#/invite/")[1] })).status).toBe(404);
+    expect(
+      (await erin("POST", "/api/invites/redeem", { code: url.split("#/invite/")[1] })).status,
+    ).toBe(404);
   });
 });
 
 describe("team page", () => {
   it("lists members and collaborators with their builds, and lets an admin revoke and restore", async () => {
     const carl = await cli({ githubToken: "gho_carl", repositories: ["mona/app"] });
-    const id = (await testEnv.DB.prepare("SELECT id FROM api_tokens WHERE hash = ?").bind(await sha256Hex(carl.body.token)).first<{ id: string }>())!.id;
-    subjects.push({ subject: `token:${id}`, builds: 3, hits: 90, misses: 10, lastAt: Date.now() - 60_000 });
+    const id = (await testEnv.DB.prepare("SELECT id FROM api_tokens WHERE hash = ?")
+      .bind(await sha256Hex(carl.body.token))
+      .first<{ id: string }>())!.id;
+    subjects.push({
+      subject: `token:${id}`,
+      builds: 3,
+      hits: 90,
+      misses: 10,
+      lastAt: Date.now() - 60_000,
+    });
     const team = await mona("GET", "/api/tenants/700/team");
     expect(team.status).toBe(200);
     expect(team.body.statsAvailable).toBe(true);
-    const byLogin = Object.fromEntries(team.body.developers.map((d: { login: string }) => [d.login, d]));
-    expect(byLogin.carl).toEqual(expect.objectContaining({ access: "github", repositories: ["mona/app"], builds: 3, hits: 90, misses: 10, revoked: false, accessUntil: null }));
+    const byLogin = Object.fromEntries(
+      team.body.developers.map((d: { login: string }) => [d.login, d]),
+    );
+    expect(byLogin.carl).toEqual(
+      expect.objectContaining({
+        access: "github",
+        repositories: ["mona/app"],
+        builds: 3,
+        hits: 90,
+        misses: 10,
+        revoked: false,
+        accessUntil: null,
+      }),
+    );
     expect(byLogin.mona).toEqual(expect.objectContaining({ access: "admin", revoked: false }));
     // Her revoked token was never used: nothing to show.
     expect(byLogin.erin).toBeUndefined();
@@ -198,7 +307,11 @@ describe("team page", () => {
     expect((await tokenRow(carl.body.token))!.revoked_at).not.toBeNull();
     // GitHub still says yes, but the admin's revoke wins.
     expect((await cli({ githubToken: "gho_carl", repositories: ["mona/app"] })).status).toBe(403);
-    expect((await mona("GET", "/api/tenants/700/team")).body.developers.find((d: { login: string }) => d.login === "carl").revoked).toBe(true);
+    expect(
+      (await mona("GET", "/api/tenants/700/team")).body.developers.find(
+        (d: { login: string }) => d.login === "carl",
+      ).revoked,
+    ).toBe(true);
     expect((await mona("POST", "/api/tenants/700/team/701/restore")).status).toBe(204);
     expect((await cli({ githubToken: "gho_carl", repositories: ["mona/app"] })).status).toBe(200);
   });

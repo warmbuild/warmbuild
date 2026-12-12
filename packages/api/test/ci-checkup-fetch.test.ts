@@ -46,7 +46,6 @@ const json = (
 
 const RAW = "https://raw.githubusercontent.com";
 
-// What the fake's raw.githubusercontent.com serves at main: w1 builds through a local action.
 const MAIN_FILES: Readonly<Record<string, string>> = {
   ".github/workflows/w1.yml":
     "jobs:\n  build:\n    runs-on: macos-26\n    steps:\n" +
@@ -55,7 +54,6 @@ const MAIN_FILES: Readonly<Record<string, string>> = {
     "runs:\n  using: composite\n  steps:\n    - run: xcodebuild build\n      shell: bash\n",
 };
 
-/** A GitHub with the given runs, newest first; records every API path and raw file read. */
 const fakeGitHub = (runs: ReadonlyArray<FakeRun>) => {
   const paths: Array<string> = [];
   const raw: Array<string> = [];
@@ -117,7 +115,6 @@ describe("fetchCheckupData", () => {
     expect(data.workflowSteps[".github/workflows/w1.yml"]).toEqual([]);
     const jobRequests = github.paths.filter((path) => path.includes("/jobs"));
     expect(jobRequests).toHaveLength(new Set(jobRequests).size);
-    // The repository, one page of runs, one probe per workflow, then run 6.
     expect(github.paths).toHaveLength(5);
     expect(data.rateRemaining).toBe(40);
   });

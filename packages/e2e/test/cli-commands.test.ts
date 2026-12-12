@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
-const cli = join(root, "packages/client/dist/warmbuild.mjs");
+const cli = join(root, "cli/bin/dist/warmbuild.mjs");
 
 // Help prints each entry as "  <name and type>  <description>", the columns two or more spaces
 // apart; an entry without a description ends after its name.

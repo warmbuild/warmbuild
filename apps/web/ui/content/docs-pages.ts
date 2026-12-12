@@ -72,7 +72,8 @@ export const DOCS_PAGES: ReadonlyArray<DocsPage> = [
   {
     slug: "release-builds",
     title: "Release and archive builds",
-    description: "What the cache serves for xcodebuild archive and Release builds, and what it needs.",
+    description:
+      "What the cache serves for xcodebuild archive and Release builds, and what it needs.",
     group: "Features",
     sections: ["archive"],
   },
@@ -101,7 +102,8 @@ export const DOCS_PAGES: ReadonlyArray<DocsPage> = [
   {
     slug: "changelog",
     title: "Changelog",
-    description: "What each release of the Action and the CLI changed, and what to do when upgrading.",
+    description:
+      "What each release of the Action and the CLI changed, and what to do when upgrading.",
     group: "Reference",
     sections: ["changelog"],
   },

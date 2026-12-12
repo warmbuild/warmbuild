@@ -8,32 +8,31 @@
   "scripts": {
     "build": "vp build",
     "dev:ui": "vp dev --host 0.0.0.0",
-    "typecheck": "tsc -p . && tsc -p ui",
     "test": "vp test"
   },
   "dependencies": {
+    "@effect/sql-d1": "catalog:",
     "@fontsource-variable/geist": "catalog:",
     "@fontsource-variable/geist-mono": "catalog:",
     "@warmbuild/api": "workspace:*",
-    "effect": "catalog:",
-    "@effect/sql-d1": "catalog:",
     "@warmbuild/backend": "workspace:*",
+    "effect": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@fontsource-variable/bricolage-grotesque": "catalog:",
-    "@fontsource-variable/instrument-sans": "catalog:",
-    "@fontsource-variable/martian-mono": "catalog:",
     "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
     "@effect/vitest": "catalog:",
-    "typescript": "catalog:",
-    "vitest": "catalog:",
+    "@fontsource-variable/bricolage-grotesque": "catalog:",
+    "@fontsource-variable/instrument-sans": "catalog:",
+    "@fontsource-variable/martian-mono": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "typescript": "catalog:",
     "vite": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
   }
 }

@@ -1,7 +1,3 @@
-// What kind of work a GitHub Actions step is, from its name and, when the workflow file is known,
-// the command it runs. GitHub's jobs API gives only names: an unnamed step is "Run <first line>",
-// a named one is whatever the author wrote ("macOS 26, Xcode 26.2"), so the workflow's `run:` or
-// `uses:` decides wherever it can be found, and the name decides the rest.
 import { parse } from "yaml";
 
 export const STEP_CATEGORIES = [
@@ -30,30 +26,22 @@ export const CATEGORY_LABELS: Record<StepCategory, string> = {
   other: "Other",
 };
 
-/** A step as the workflow file writes it. */
 export interface WorkflowStep {
   readonly name?: string;
   readonly run?: string;
   readonly uses?: string;
 }
 
-// GitHub's own steps around every job.
 const RUNNER_STEP = /^(set up job|complete job|post job cleanup\.?|set up runner)$/i;
-// "Post Run actions/checkout@v4", "Post Cache": the cleanup half of an earlier step.
 const POST_STEP = /^post (run )?/i;
 const RUN_PREFIX = /^run /i;
-// What GitHub puts before a post step's name, which may itself be "Run …".
 const POST_PREFIX = /^post /i;
 
-/** One case-insensitive pattern from alternatives, one per line where a list is long. */
 const anyOf = (alternatives: ReadonlyArray<string>) => new RegExp(alternatives.join("|"), "i");
 
-// Commands that compile or run tests; which of the two follows from the words around them.
 const BUILD_TOOL =
   /\b(xcodebuild|swift (build|test)|fastlane|tuist (build|test)|xctool|bazel|gym|scan)\b/i;
-// `xcodebuild -resolvePackageDependencies` resolves packages; it compiles nothing.
 const RESOLVE_COMMAND = /resolvePackageDependencies|swift package resolve|tuist (install|fetch)/i;
-// Xcode itself: picking a version, first-launch setup, platform downloads, version checks.
 const XCODE_COMMAND = anyOf([
   "xcode-select",
   "setup-xcode",
@@ -63,7 +51,6 @@ const XCODE_COMMAND = anyOf([
   "downloadPlatform",
   "xcodebuild -(version|showsdks)\\s*$",
 ]);
-// "build-for-testing" only builds; "test-without-building" only tests.
 const BUILD_FOR_TESTING = /build[-_ ]for[-_ ]testing/gi;
 const TEST_WORD = /\btest|\bxctest|\bscan\b|\bspecs?\b|snapshot/i;
 
@@ -119,13 +106,11 @@ const DEPENDENCY_WORDS = [
 const DEPENDENCIES = anyOf([`\\b(${DEPENDENCY_WORDS.join("|")})\\b`]);
 const LATE_UPLOAD = /upload|testflight|notari[sz]|deploy|app store/i;
 
-/** A compile or test command: tests when it runs them, build otherwise. */
 const buildOrTest = (command: string): StepCategory => {
   const withoutBuildForTesting = command.replace(BUILD_FOR_TESTING, "");
   return TEST_WORD.test(withoutBuildForTesting) ? "test" : "build";
 };
 
-/** The category a step's text says, by the first rule that matches. */
 const byWords = (text: string): StepCategory => {
   if (UPLOAD_ACTION.test(text)) return "upload";
   if (BUILD_TOOL.test(text)) return buildOrTest(text);
@@ -140,10 +125,6 @@ const byWords = (text: string): StepCategory => {
   return "other";
 };
 
-/**
- * A `run:` script or a `uses:` reference, by the tools it calls only: a script's other words
- * (`hdiutil -format UDZO`, `echo "Uploading…"`) say little, so anything else falls to the name.
- */
 const byCommand = (command: string): StepCategory => {
   if (RESOLVE_COMMAND.test(command)) return "dependencies";
   if (BUILD_TOOL.test(command)) return buildOrTest(command);
@@ -155,14 +136,12 @@ const byCommand = (command: string): StepCategory => {
   return "other";
 };
 
-/** The step's category: its command when known and telling, else its name. */
 export const stepCategory = (name: string, command?: string): StepCategory => {
   const trimmed = name.trim();
   if (RUNNER_STEP.test(trimmed)) return "setup";
   if (POST_STEP.test(trimmed)) return stepCategory(trimmed.replace(POST_STEP, ""), command);
   const fromCommand = command === undefined ? "other" : byCommand(command);
   if (fromCommand !== "other") return fromCommand;
-  // An unnamed step's name is its command's first line; a named one may also start with "Run".
   const words = trimmed.replace(RUN_PREFIX, "");
   const fromName = byCommand(words);
   return fromName === "other" ? byWords(words) : fromName;
@@ -193,7 +172,6 @@ const jobSteps = (job: unknown): ReadonlyArray<WorkflowStep> => {
   return job["steps"].flatMap((raw) => toStep(raw) ?? []);
 };
 
-/** Every step of every job in a workflow file; nothing when the file does not parse. */
 export const workflowSteps = (text: string): ReadonlyArray<WorkflowStep> => {
   try {
     const document: unknown = parse(text);
@@ -207,7 +185,6 @@ export const workflowSteps = (text: string): ReadonlyArray<WorkflowStep> => {
 const EXPRESSION = /\$\{\{[^}]*\}\}/g;
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** A name with `${{ matrix.xcode }}` in it matches what GitHub shows after evaluating it. */
 const namePattern = (name: string) => {
   const parts = name.trim().split(EXPRESSION).map(escapeRegExp);
   return new RegExp(`^${parts.join(".*?")}$`, "i");
@@ -215,7 +192,6 @@ const namePattern = (name: string) => {
 
 const firstLine = (text: string) => text.trim().split("\n")[0]?.trim() ?? "";
 
-/** GitHub shows an unnamed step as "Run " and its command's first line (or the action). */
 const unnamedMatches = (step: WorkflowStep, shown: string) => {
   if (!RUN_PREFIX.test(shown)) return false;
   const rest = shown.replace(RUN_PREFIX, "").trim();
@@ -223,7 +199,6 @@ const unnamedMatches = (step: WorkflowStep, shown: string) => {
   return source !== "" && (source.startsWith(rest) || rest.startsWith(source));
 };
 
-/** A name that is only an expression (`${{ matrix.name }}`) matches anything: the last resort. */
 const onlyExpression = (name: string) => name.replace(EXPRESSION, "").trim() === "";
 
 const exactName = (step: WorkflowStep, shown: string) =>
@@ -237,7 +212,6 @@ const unnamed = (step: WorkflowStep, shown: string) =>
 
 const anyExpression = (step: WorkflowStep) => step.name !== undefined && onlyExpression(step.name);
 
-/** The command behind a step GitHub names `shown`, if the workflow has it: the closest match. */
 export const commandFor = (steps: ReadonlyArray<WorkflowStep>, shown: string) => {
   const bare = shown.trim().replace(POST_PREFIX, "");
   const step =

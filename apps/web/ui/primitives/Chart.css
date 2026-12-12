@@ -1,18 +1,94 @@
 /* Charts: thin bars on a hairline baseline, 2px surface gaps, recessive axis text. */
-.bars { display: flex; align-items: flex-end; gap: 2px; height: 140px; border-bottom: 1px solid var(--border-strong); }
-.bars > .tip-trigger, .bars > a { flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 0; text-decoration: none; }
-.bar { width: 100%; min-height: 2px; background: var(--k-compile); border-radius: 4px 4px 0 0; }
-.bars[data-tall] { height: 180px; }
-.bar-stack { width: 100%; display: flex; flex-direction: column-reverse; gap: 1px; min-height: 2px; border-radius: 4px 4px 0 0; overflow: hidden; }
-.bar-stack > span { width: 100%; min-height: 1px; }
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 140px;
+  border-bottom: 1px solid var(--border-strong);
+}
+.bars > .tip-trigger,
+.bars > a {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  text-decoration: none;
+}
+.bar {
+  width: 100%;
+  min-height: 2px;
+  background: var(--k-compile);
+  border-radius: 4px 4px 0 0;
+}
+.bars[data-tall] {
+  height: 180px;
+}
+.bar-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 1px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+}
+.bar-stack > span {
+  width: 100%;
+  min-height: 1px;
+}
 /* A marked column: a dashed line up to the top of the chart, above its stack. */
-.bars > .tip-trigger, .bars > a { position: relative; }
-.bar-stack[data-mark]::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 2px dashed var(--warning); transform: translateX(-1px); pointer-events: none; }
-.bars .tip-trigger:hover .bar, .bars .tip-trigger:hover .bar-stack, .bars a:focus-visible .bar-stack { opacity: 0.8; }
-.axis { display: flex; justify-content: space-between; margin-top: 6px; color: var(--text-3); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
-.split { display: flex; gap: 2px; height: 24px; }
-.split > span { min-width: 2px; }
-.split > span:first-child { border-radius: 4px 0 0 4px; }
-.split > span:last-child { border-radius: 0 4px 4px 0; }
-.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
-.legend-name { display: inline-flex; align-items: center; gap: var(--s-2); white-space: nowrap; }
+.bars > .tip-trigger,
+.bars > a {
+  position: relative;
+}
+.bar-stack[data-mark]::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  border-left: 2px dashed var(--warning);
+  transform: translateX(-1px);
+  pointer-events: none;
+}
+.bars .tip-trigger:hover .bar,
+.bars .tip-trigger:hover .bar-stack,
+.bars a:focus-visible .bar-stack {
+  opacity: 0.8;
+}
+.axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--text-3);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+.split {
+  display: flex;
+  gap: 2px;
+  height: 24px;
+}
+.split > span {
+  min-width: 2px;
+}
+.split > span:first-child {
+  border-radius: 4px 0 0 4px;
+}
+.split > span:last-child {
+  border-radius: 0 4px 4px 0;
+}
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.legend-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  white-space: nowrap;
+}

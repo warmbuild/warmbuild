@@ -46,7 +46,14 @@ export function Tooltip({ content, focusable, block, children }: TooltipProps) {
       onBlur={hide}
     >
       {children}
-      <span role="tooltip" id={id} className="tip" hidden={!pos} data-below={pos?.below ? "" : undefined} style={pos ? { left: pos.x, top: pos.y, maxWidth: pos.max } : undefined}>
+      <span
+        role="tooltip"
+        id={id}
+        className="tip"
+        hidden={!pos}
+        data-below={pos?.below ? "" : undefined}
+        style={pos ? { left: pos.x, top: pos.y, maxWidth: pos.max } : undefined}
+      >
         {content}
       </span>
     </span>

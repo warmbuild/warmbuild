@@ -4,6 +4,9 @@ import { defineConfig } from "vite-plus";
 // the task runner. Packages keep their own vite.config.ts or vitest.config.ts for build and test
 // settings; lint and format settings live here only.
 
+// A file a reviewer can hold in their head in one read.
+const MAX_FILE_LINES = 250;
+
 const ignored = [
   "**/dist/**",
   "action/client/**",
@@ -17,7 +20,8 @@ const ignored = [
 export default defineConfig({
   fmt: {
     printWidth: 100,
-    ignorePatterns: ignored,
+    // Tests read the text of these hand-written pages (the CLI reference, the agent prompt).
+    ignorePatterns: [...ignored, "apps/web/**/*.html"],
   },
 
   lint: {
@@ -43,6 +47,7 @@ export default defineConfig({
       complexity: ["warn", { max: 15 }],
       "sonarjs/cognitive-complexity": ["warn", 15],
       "max-lines-per-function": ["warn", { max: 80, skipBlankLines: true, skipComments: true }],
+      "max-lines": ["warn", { max: MAX_FILE_LINES, skipBlankLines: true }],
       // Warn while the files are renamed in a follow-up PR.
       "unicorn/filename-case": ["warn", { case: "kebabCase" }],
 
@@ -72,6 +77,12 @@ export default defineConfig({
     },
     overrides: [
       {
+        files: ["cli/**", "packages/api/**"],
+        rules: {
+          "max-lines": ["error", { max: MAX_FILE_LINES, skipBlankLines: true }],
+        },
+      },
+      {
         files: ["apps/web/ui/**/*.tsx", "apps/web/ui/**/*.ts"],
         plugins: ["react"],
         rules: {
@@ -87,6 +98,10 @@ export default defineConfig({
         rules: {
           // Test bodies are long scenario scripts by design.
           "max-lines-per-function": "off",
+          "vitest/no-standalone-expect": [
+            "error",
+            { additionalTestBlockFunctions: ["it.effect", "it.live", "it.effect.each"] },
+          ],
           // Vitest's expect takes an optional message.
           "vitest/valid-expect": ["error", { maxArgs: 2 }],
         },
@@ -95,6 +110,6 @@ export default defineConfig({
   },
 
   test: {
-    projects: ["apps/*", "packages/*"],
+    projects: ["apps/*", "packages/*", "cli/*"],
   },
 });

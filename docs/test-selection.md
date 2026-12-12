@@ -3,7 +3,7 @@
 Issue #16. A pull request, and a coding agent running tests on a Mac, runs only the tests its change
 can reach. The default branch keeps running everything and catches what selection skipped. Opt-in
 per repository. Version 1 is built (`warmbuild tests`, the Action's `select-tests` input, the
-dashboard's *Test selection* card); `scripts/selection-replay.mjs` measures it on a repository's
+dashboard's _Test selection_ card); `scripts/selection-replay.mjs` measures it on a repository's
 history. How it is built: [architecture.md](architecture.md#test-selection).
 
 ## What has to hold
@@ -116,11 +116,11 @@ node scripts/selection-replay.mjs --repo <checkout> --commits 100 \
   --ignore '/lint/,(^|/)scripts/' --failures failures.json
 ```
 
-| Reach | Unit tests per commit (median) | Package tests per commit (median) | Test time saved per commit (median / mean) | Misses |
-| --- | --- | --- | --- | --- |
-| unbounded | 444 of 545 | 1,116 of 1,291 | 1.6 / 2.5 min | 0 of 1 |
-| 2 edges | 57 | 93 | 9.1 / 6.7 min | 0 of 1 |
-| 1 edge | 12 | 19 | 9.7 / 7.1 min | 0 of 1 |
+| Reach     | Unit tests per commit (median) | Package tests per commit (median) | Test time saved per commit (median / mean) | Misses |
+| --------- | ------------------------------ | --------------------------------- | ------------------------------------------ | ------ |
+| unbounded | 444 of 545                     | 1,116 of 1,291                    | 1.6 / 2.5 min                              | 0 of 1 |
+| 2 edges   | 57                             | 93                                | 9.1 / 6.7 min                              | 0 of 1 |
+| 1 edge    | 12                             | 19                                | 9.7 / 7.1 min                              | 0 of 1 |
 
 - 86 of the 100 commits touch the app, its packages or tests. 25 of those run everything: 7
   change the project spec, 5 change more than 40 files, 4 a pinned checksum file, 3 a package

@@ -1,0 +1,30 @@
+{
+  "name": "@warmbuild/report",
+  "private": true,
+  "description": "Build and test reports",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "test": "vp test"
+  },
+  "dependencies": {
+    "@warmbuild/api": "workspace:*",
+    "@warmbuild/cas": "workspace:*",
+    "@warmbuild/core": "workspace:*",
+    "@warmbuild/crash": "workspace:*",
+    "@warmbuild/testcache": "workspace:*",
+    "@warmbuild/typecheck": "workspace:*",
+    "@warmbuild/xcode": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@warmbuild/selection": "workspace:*",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  }
+}

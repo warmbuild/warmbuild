@@ -15,7 +15,8 @@ interface Common {
 }
 
 export type ButtonProps = Common & ButtonHTMLAttributes<HTMLButtonElement>;
-export type LinkButtonProps = Common & AnchorHTMLAttributes<HTMLAnchorElement> & { readonly href: string };
+export type LinkButtonProps = Common &
+  AnchorHTMLAttributes<HTMLAnchorElement> & { readonly href: string };
 
 const attrs = ({ variant = "secondary", size = "md", icon, wide }: Common) => ({
   className: "btn",

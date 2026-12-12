@@ -32,12 +32,20 @@ const highlight = (line: string) => {
 };
 
 /** The static twin of the React CodeBlock; `[data-copy]` buttons are wired by a few lines of script. */
-export const codeBlock = (code: string, name: string, added: ReadonlyArray<number> = [], label = "Copy code") =>
+export const codeBlock = (
+  code: string,
+  name: string,
+  added: ReadonlyArray<number> = [],
+  label = "Copy code",
+) =>
   `<figure class="code"><div class="code-bar"><span class="code-name">${esc(name)}</span>` +
   `<button type="button" class="btn" data-variant="ghost" data-size="sm" data-icon="" data-copy="${esc(code)}" aria-label="${esc(label)}" title="${esc(label)}">${COPY_ICON}</button></div>` +
   `<pre tabindex="0" aria-label="${esc(name)}"><code>${code
     .split("\n")
-    .map((l, i) => `<span class="ln"${added.includes(i + 1) ? " data-add" : ""}>${highlight(l) || " "}</span>`)
+    .map(
+      (l, i) =>
+        `<span class="ln"${added.includes(i + 1) ? " data-add" : ""}>${highlight(l) || " "}</span>`,
+    )
     .join("")}</code></pre></figure>`;
 
 // "none" leaves the title out, on a docs page whose h1 already says it.

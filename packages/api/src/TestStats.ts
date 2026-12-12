@@ -1,25 +1,19 @@
 import { Schema } from "effect";
 import type { CiReport } from "./CiReport.ts";
-import { median } from "./Findings.ts";
+import { median } from "./report-figures.ts";
 
 export const TestKinds = ["slow", "flaky", "failing"] as const;
 export type TestKind = (typeof TestKinds)[number];
 
-// One test over a repository's recent jobs. Reports keep only each run's slowest, failed and flaky
-// tests, so `jobs` counts the jobs where it was one of those, not every job that ran it.
 export const TestStat = Schema.Struct({
   id: Schema.String,
   jobs: Schema.Number,
   runs: Schema.Number,
   failures: Schema.Number,
-  // Jobs where it failed and then passed on a retry. A test can also count as flaky without
-  // these: when it failed every run in some jobs and passed in others.
   flakyJobs: Schema.Number,
-  // Jobs where it failed every run.
   failedJobs: Schema.Number,
   medianMs: Schema.Number,
   maxMs: Schema.Number,
-  // The newest job it appeared in: when, its result, and the pull request if there was one.
   lastAt: Schema.Number,
   lastResult: Schema.String,
   lastPr: Schema.NullOr(Schema.Number),
@@ -32,8 +26,10 @@ export const testStats = (
   limit: number,
 ): Array<TestStat> => {
   // passedJobs stays out of TestStat, so CLIs that decode the API's answer keep working.
-  const byId = new Map<string, { durations: Array<number>; passedJobs: number; stat: Omit<TestStat, "medianMs" | "maxMs"> }>();
-  // Oldest first, so the last job seen is the newest.
+  const byId = new Map<
+    string,
+    { durations: Array<number>; passedJobs: number; stat: Omit<TestStat, "medianMs" | "maxMs"> }
+  >();
   for (const { createdAt, report } of [...rows].sort((a, b) => a.createdAt - b.createdAt)) {
     const seen = new Set<string>();
     for (const run of report.tests) {
@@ -41,7 +37,17 @@ export const testStats = (
         const e = byId.get(c.id) ?? {
           durations: [],
           passedJobs: 0,
-          stat: { id: c.id, jobs: 0, runs: 0, failures: 0, flakyJobs: 0, failedJobs: 0, lastAt: 0, lastResult: "", lastPr: null },
+          stat: {
+            id: c.id,
+            jobs: 0,
+            runs: 0,
+            failures: 0,
+            flakyJobs: 0,
+            failedJobs: 0,
+            lastAt: 0,
+            lastResult: "",
+            lastPr: null,
+          },
         };
         const flaky = c.failures > 0 && c.failures < c.runs;
         const failed = c.runs > 0 && c.failures >= c.runs;
@@ -64,18 +70,23 @@ export const testStats = (
     }
   }
   const all = [...byId.values()].map(({ durations, passedJobs, stat }) => ({
-    stat: { ...stat, medianMs: Math.round(median(durations)), maxMs: Math.round(Math.max(...durations)) },
+    stat: {
+      ...stat,
+      medianMs: Math.round(median(durations)),
+      maxMs: Math.round(Math.max(...durations)),
+    },
     passedJobs,
   }));
   return chooseTests(all, kind).slice(0, limit);
 };
 
-// Flaky as the dashboard's finding counts it: passed on a retry in a job, or failed in some jobs
-// and passed in others (where those other jobs recorded it).
 const isFlaky = ({ stat, passedJobs }: { readonly stat: TestStat; readonly passedJobs: number }) =>
   stat.flakyJobs > 0 || (stat.failedJobs > 0 && passedJobs > 0);
 
-const chooseTests = (all: ReadonlyArray<{ readonly stat: TestStat; readonly passedJobs: number }>, kind: TestKind) => {
+const chooseTests = (
+  all: ReadonlyArray<{ readonly stat: TestStat; readonly passedJobs: number }>,
+  kind: TestKind,
+) => {
   if (kind === "slow") return all.map((t) => t.stat).sort((a, b) => b.medianMs - a.medianMs);
   if (kind === "flaky") {
     const unstable = (t: TestStat) => t.flakyJobs + t.failedJobs;

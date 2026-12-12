@@ -25,7 +25,9 @@ beforeAll(async () => {
   await seedTenant("2002", "globex");
   await seedTenant("3003", "pending-co", { status: "pending" });
   await seedTenant("4004", "revoked-co", { status: "revoked" });
-  await seedTenant("5005", "custom", { rules: [{ repository: "custom/*", ref: "refs/heads/release/*" }] });
+  await seedTenant("5005", "custom", {
+    rules: [{ repository: "custom/*", ref: "refs/heads/release/*" }],
+  });
   await seedTenant("6006", "spender", { overQuota: "egress" });
   await seedTenant("7007", "hoarder", { overQuota: "storage" });
 });
@@ -43,7 +45,9 @@ describe("session exchange", () => {
   it("makes other branches and pull requests read-only", async () => {
     const { app } = makeTestApp();
     expect((await session(app, { ref: "refs/heads/feature" })).canWrite).toBe(false);
-    expect((await session(app, { ref: "refs/pull/1/merge", event_name: "pull_request" })).canWrite).toBe(false);
+    expect(
+      (await session(app, { ref: "refs/pull/1/merge", event_name: "pull_request" })).canWrite,
+    ).toBe(false);
     expect((await session(app, { event_name: "pull_request_target" })).canWrite).toBe(false);
   });
 
@@ -65,7 +69,11 @@ describe("session exchange", () => {
 
   it("applies a tenant's own write rules", async () => {
     const { app } = makeTestApp();
-    const owner = { repository_owner: "custom", repository_owner_id: "5005", repository: "custom/ios" };
+    const owner = {
+      repository_owner: "custom",
+      repository_owner_id: "5005",
+      repository: "custom/ios",
+    };
     expect((await session(app, { ...owner, ref: "refs/heads/release/1.2" })).canWrite).toBe(true);
     expect((await session(app, { ...owner, ref: "refs/heads/main" })).canWrite).toBe(false);
   });
@@ -73,7 +81,10 @@ describe("session exchange", () => {
   it("answers not approved for pending, revoked and unknown accounts", async () => {
     const { app } = makeTestApp();
     for (const id of ["3003", "4004", "9999"]) {
-      const r = await exchange(app, { kind: "oidc", token: await oidcToken({ repository_owner_id: id }) });
+      const r = await exchange(app, {
+        kind: "oidc",
+        token: await oidcToken({ repository_owner_id: id }),
+      });
       expect(r.status).toBe(403);
       expect(r.body._tag).toBe("NotApproved");
     }
@@ -89,7 +100,8 @@ describe("session exchange", () => {
       await oidcToken({}, otherKey),
       "not.a.token",
     ];
-    for (const token of bad) expect((await exchange(app, { kind: "oidc", token })).status).toBe(401);
+    for (const token of bad)
+      expect((await exchange(app, { kind: "oidc", token })).status).toBe(401);
   });
 
   it("exchanges API tokens, read-only unless made for writing, and refuses revoked or expired ones", async () => {
@@ -98,8 +110,12 @@ describe("session exchange", () => {
     await seedToken("1001", "wbt_writer", { canWrite: true });
     await seedToken("1001", "wbt_revoked", { revoked: true });
     await seedToken("1001", "wbt_expired", { expiresAt: Date.now() - 1000 });
-    expect((await exchange(app, { kind: "apiToken", token: "wbt_reader" })).body.canWrite).toBe(false);
-    expect((await exchange(app, { kind: "apiToken", token: "wbt_writer" })).body.canWrite).toBe(true);
+    expect((await exchange(app, { kind: "apiToken", token: "wbt_reader" })).body.canWrite).toBe(
+      false,
+    );
+    expect((await exchange(app, { kind: "apiToken", token: "wbt_writer" })).body.canWrite).toBe(
+      true,
+    );
     expect((await exchange(app, { kind: "apiToken", token: "wbt_revoked" })).status).toBe(401);
     expect((await exchange(app, { kind: "apiToken", token: "wbt_expired" })).status).toBe(401);
     expect((await exchange(app, { kind: "apiToken", token: "wbt_unknown" })).status).toBe(401);
@@ -142,7 +158,12 @@ describe("batch", () => {
       { op: Op.GetBundle, key, body: EMPTY },
       { op: Op.GetObject, key: new Uint8Array(32), body: EMPTY },
     ]);
-    expect(get.results.map((r) => r.status)).toEqual([Status.Ok, Status.Ok, Status.Ok, Status.NotFound]);
+    expect(get.results.map((r) => r.status)).toEqual([
+      Status.Ok,
+      Status.Ok,
+      Status.Ok,
+      Status.NotFound,
+    ]);
     expect(get.results[0]!.body).toEqual(root.bytes);
     expect(Protocol.decodeKv(get.results[1]!.body).get("value")).toEqual(root.id);
     expect(Protocol.decodeBundle(get.results[2]!.body).objects).toHaveLength(2);
@@ -172,7 +193,9 @@ describe("batch", () => {
     const { app } = makeTestApp();
     const { token } = await session(app);
     const a = await object("a");
-    const r = await batch(app, token, [{ op: Op.PutObject, key: new Uint8Array(32).fill(7), body: a.bytes }]);
+    const r = await batch(app, token, [
+      { op: Op.PutObject, key: new Uint8Array(32).fill(7), body: a.bytes },
+    ]);
     expect(r.results[0]!.status).toBe(Status.Invalid);
   });
 
@@ -220,7 +243,10 @@ describe("batch", () => {
     const put = await batch(app, writer.token, [{ op: Op.PutList, key, body: list }]);
     expect(put.results[0]!.status).toBe(Status.Ok);
 
-    const pullRequest = await session(app, { ref: "refs/pull/1/merge", event_name: "pull_request" });
+    const pullRequest = await session(app, {
+      ref: "refs/pull/1/merge",
+      event_name: "pull_request",
+    });
     const own = await batch(app, pullRequest.token, [
       { op: Op.GetList, key, body: EMPTY },
       { op: Op.PutList, key, body: list },
@@ -260,7 +286,11 @@ describe("batch", () => {
   it("keeps tenants apart", async () => {
     const { app } = makeTestApp();
     const a = await session(app);
-    const b = await session(app, { repository_owner: "globex", repository_owner_id: "2002", repository: "globex/app" });
+    const b = await session(app, {
+      repository_owner: "globex",
+      repository_owner_id: "2002",
+      repository: "globex/app",
+    });
     const o = await object("acme secret");
     const key = await kvKey("acme action");
     await batch(app, a.token, [
@@ -286,9 +316,16 @@ describe("batch", () => {
       build: "b",
       canWrite: true,
     };
-    const expired = "wbs1." + (await signJson(testEnv.SESSION_SECRET, { ...claims, expiresAt: Date.now() - 1 }));
-    const forged = "wbs1." + (await signJson("another-secret-another-secret-0000", { ...claims, expiresAt: Date.now() + 60_000 }));
-    for (const token of [expired, forged, "garbage"]) expect((await batch(app, token, [])).status).toBe(401);
+    const expired =
+      "wbs1." + (await signJson(testEnv.SESSION_SECRET, { ...claims, expiresAt: Date.now() - 1 }));
+    const forged =
+      "wbs1." +
+      (await signJson("another-secret-another-secret-0000", {
+        ...claims,
+        expiresAt: Date.now() + 60_000,
+      }));
+    for (const token of [expired, forged, "garbage"])
+      expect((await batch(app, token, [])).status).toBe(401);
   });
 
   it("stops serving a tenant once it is revoked", async () => {
@@ -306,10 +343,16 @@ describe("batch", () => {
     const o = await object("quota");
     await batch(app, writer.token, [{ op: Op.PutObject, key: o.id, body: o.bytes }]);
 
-    const spender = await session(app, { repository_owner: "spender", repository_owner_id: "6006" });
+    const spender = await session(app, {
+      repository_owner: "spender",
+      repository_owner_id: "6006",
+    });
     expect((await batch(app, spender.token, [])).status).toBe(429);
 
-    const hoarder = await session(app, { repository_owner: "hoarder", repository_owner_id: "7007" });
+    const hoarder = await session(app, {
+      repository_owner: "hoarder",
+      repository_owner_id: "7007",
+    });
     const r = await batch(app, hoarder.token, [
       { op: Op.PutObject, key: o.id, body: o.bytes },
       { op: Op.GetObject, key: o.id, body: EMPTY },

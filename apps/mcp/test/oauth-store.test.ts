@@ -19,11 +19,15 @@ describe("the OAuth provider's store in D1", () => {
   });
 
   it("lists by prefix in pages, with metadata", async () => {
-    for (const k of ["grant:1:a", "grant:1:b", "grant:1:c", "grant:2:a", "grantx"]) await kv.put(k, "{}", { metadata: { k } });
+    for (const k of ["grant:1:a", "grant:1:b", "grant:1:c", "grant:2:a", "grantx"])
+      await kv.put(k, "{}", { metadata: { k } });
     const first = await kv.list({ prefix: "grant:1:", limit: 2 });
     expect(first.keys.map((k) => k.name)).toEqual(["grant:1:a", "grant:1:b"]);
     expect(first.list_complete).toBe(false);
-    const rest = await kv.list({ prefix: "grant:1:", cursor: (first as { cursor: string }).cursor });
+    const rest = await kv.list({
+      prefix: "grant:1:",
+      cursor: (first as { cursor: string }).cursor,
+    });
     expect(rest.keys).toEqual([{ name: "grant:1:c", metadata: { k: "grant:1:c" } }]);
     expect(rest.list_complete).toBe(true);
     expect((await kv.list({ prefix: "grant:" })).keys).toHaveLength(4);

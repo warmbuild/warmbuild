@@ -37,7 +37,9 @@ const makeD1State = (databaseName: string) =>
             errors?: ReadonlyArray<{ message: string }>;
           };
           if (!json.success) {
-            throw new Error(json.errors?.map((e) => e.message).join("; ") ?? `HTTP ${response.status}`);
+            throw new Error(
+              json.errors?.map((e) => e.message).join("; ") ?? `HTTP ${response.status}`,
+            );
           }
           return json.result;
         },
@@ -55,35 +57,50 @@ const makeD1State = (databaseName: string) =>
     const existing = found.find((d) => d.name === databaseName);
     const databaseId = existing
       ? existing.uuid
-      : ((yield* call("", { method: "POST", body: { name: databaseName } })) as { uuid: string }).uuid;
+      : ((yield* call("", { method: "POST", body: { name: databaseName } })) as { uuid: string })
+          .uuid;
 
     const query = (sql: string, params: ReadonlyArray<string> = []) =>
       call(`/${databaseId}/query`, { method: "POST", body: { sql, params } }).pipe(
-        Effect.map((result) => ((result as ReadonlyArray<D1Result>)[0]?.results ?? []) as D1Result["results"]),
+        Effect.map(
+          (result) =>
+            ((result as ReadonlyArray<D1Result>)[0]?.results ?? []) as D1Result["results"],
+        ),
       );
 
     yield* query(
       "CREATE TABLE IF NOT EXISTS state (stack TEXT NOT NULL, stage TEXT NOT NULL, fqn TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (stack, stage, fqn))",
     );
 
-    const parse = (text: unknown) => (typeof text === "string" ? JSON.parse(text, reviveState) : undefined);
+    const parse = (text: unknown) =>
+      typeof text === "string" ? JSON.parse(text, reviveState) : undefined;
 
     const service: StateService = {
       id: `d1:${databaseName}`,
       getVersion: () => Effect.succeed(STATE_STORE_VERSION),
       listStacks: () =>
-        query("SELECT DISTINCT stack FROM state").pipe(Effect.map((rows) => rows.map((r) => String(r.stack)))),
+        query("SELECT DISTINCT stack FROM state").pipe(
+          Effect.map((rows) => rows.map((r) => String(r.stack))),
+        ),
       listStages: (stack) =>
         query("SELECT DISTINCT stage FROM state WHERE stack = ?", [stack]).pipe(
           Effect.map((rows) => rows.map((r) => String(r.stage))),
         ),
       get: ({ stack, stage, fqn }) =>
-        query("SELECT value FROM state WHERE stack = ? AND stage = ? AND fqn = ?", [stack, stage, fqn]).pipe(
-          Effect.map((rows) => parse(rows[0]?.value)),
-        ),
+        query("SELECT value FROM state WHERE stack = ? AND stage = ? AND fqn = ?", [
+          stack,
+          stage,
+          fqn,
+        ]).pipe(Effect.map((rows) => parse(rows[0]?.value))),
       getReplacedResources: ({ stack, stage }) =>
-        query("SELECT value FROM state WHERE stack = ? AND stage = ? AND fqn != ?", [stack, stage, OUTPUT]).pipe(
-          Effect.map((rows) => rows.map((r) => parse(r.value)).filter((v) => v?.status === "replaced")),
+        query("SELECT value FROM state WHERE stack = ? AND stage = ? AND fqn != ?", [
+          stack,
+          stage,
+          OUTPUT,
+        ]).pipe(
+          Effect.map((rows) =>
+            rows.map((r) => parse(r.value)).filter((v) => v?.status === "replaced"),
+          ),
         ),
       set: ({ stack, stage, fqn, value }) =>
         query("INSERT OR REPLACE INTO state (stack, stage, fqn, value) VALUES (?, ?, ?, ?)", [
@@ -93,20 +110,28 @@ const makeD1State = (databaseName: string) =>
           JSON.stringify(encodeState(value)),
         ]).pipe(Effect.as(value)),
       delete: ({ stack, stage, fqn }) =>
-        query("DELETE FROM state WHERE stack = ? AND stage = ? AND fqn = ?", [stack, stage, fqn]).pipe(Effect.asVoid),
+        query("DELETE FROM state WHERE stack = ? AND stage = ? AND fqn = ?", [
+          stack,
+          stage,
+          fqn,
+        ]).pipe(Effect.asVoid),
       deleteStack: ({ stack, stage }) =>
         (stage === undefined
           ? query("DELETE FROM state WHERE stack = ?", [stack])
           : query("DELETE FROM state WHERE stack = ? AND stage = ?", [stack, stage])
         ).pipe(Effect.asVoid),
       list: ({ stack, stage }) =>
-        query("SELECT fqn FROM state WHERE stack = ? AND stage = ? AND fqn != ?", [stack, stage, OUTPUT]).pipe(
-          Effect.map((rows) => rows.map((r) => String(r.fqn))),
-        ),
+        query("SELECT fqn FROM state WHERE stack = ? AND stage = ? AND fqn != ?", [
+          stack,
+          stage,
+          OUTPUT,
+        ]).pipe(Effect.map((rows) => rows.map((r) => String(r.fqn)))),
       getOutput: ({ stack, stage }) =>
-        query("SELECT value FROM state WHERE stack = ? AND stage = ? AND fqn = ?", [stack, stage, OUTPUT]).pipe(
-          Effect.map((rows) => parse(rows[0]?.value)),
-        ),
+        query("SELECT value FROM state WHERE stack = ? AND stage = ? AND fqn = ?", [
+          stack,
+          stage,
+          OUTPUT,
+        ]).pipe(Effect.map((rows) => parse(rows[0]?.value))),
       setOutput: ({ stack, stage, value }) =>
         query("INSERT OR REPLACE INTO state (stack, stage, fqn, value) VALUES (?, ?, ?, ?)", [
           stack,

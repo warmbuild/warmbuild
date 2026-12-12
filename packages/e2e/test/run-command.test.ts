@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
-const cli = join(root, "packages/client/dist/warmbuild.mjs");
+const cli = join(root, "cli/bin/dist/warmbuild.mjs");
 
 // Any exit code but 0 and 1, so passing it through is told apart from the CLI's own failures.
 const BUILD_EXIT_CODE = 3;

@@ -1,0 +1,60 @@
+import { Effect } from "effect";
+import { AGENT_LABEL, guiDomain, launchctl } from "./launch-agent.ts";
+import { type DevPaths } from "./dev.ts";
+import { runningPid } from "./daemon-state.ts";
+import { removeIfPresent } from "@warmbuild/core/files";
+import { isAlive, sendSignal } from "@warmbuild/core/process-signals";
+import { outputIfSucceeds } from "@warmbuild/core/run-command";
+import { pollUntil } from "./poll-until.ts";
+
+const isMac = process.platform === "darwin";
+const DAEMON_EXIT_MS = 150_000;
+const KILLED_EXIT_MS = 10_000;
+const STRAY_EXIT_MS = 15_000;
+const PGREP_TIMEOUT = "10 seconds";
+
+const gone = (pid: number) => Effect.map(isAlive(pid), (alive) => !alive);
+
+const allGone = (pids: ReadonlyArray<number>) =>
+  Effect.map(Effect.forEach(pids, isAlive), (alive) => !alive.includes(true));
+
+const signalAll = (pids: ReadonlyArray<number>, signal: "SIGTERM" | "SIGKILL") =>
+  Effect.forEach(pids, (pid) => sendSignal(pid, signal), { discard: true });
+
+const strayServers = (paths: DevPaths) =>
+  Effect.gen(function* () {
+    const output = yield* outputIfSucceeds("pgrep", ["-f", `serve --socket ${paths.socket}`], {
+      timeout: PGREP_TIMEOUT,
+    });
+    return (output ?? "")
+      .split("\n")
+      .map(Number)
+      .filter((pid) => Number.isInteger(pid) && pid > 0 && pid !== process.pid);
+  });
+
+const stopDaemon = (pid: number) =>
+  Effect.gen(function* () {
+    yield* sendSignal(pid, "SIGTERM");
+    if (yield* pollUntil(DAEMON_EXIT_MS, gone(pid))) return;
+    // Its process group holds its server too.
+    yield* sendSignal(-pid, "SIGKILL");
+    yield* sendSignal(pid, "SIGKILL");
+    yield* pollUntil(KILLED_EXIT_MS, gone(pid));
+  });
+
+const stopStrayServers = (paths: DevPaths) =>
+  Effect.gen(function* () {
+    const stray = yield* strayServers(paths);
+    yield* signalAll(stray, "SIGTERM");
+    if (!(yield* pollUntil(STRAY_EXIT_MS, allGone(stray)))) yield* signalAll(stray, "SIGKILL");
+  });
+
+export const stopRunningDaemon = (paths: DevPaths) =>
+  Effect.gen(function* () {
+    const pid = yield* runningPid(paths);
+    if (isMac) yield* launchctl(["bootout", `${guiDomain()}/${AGENT_LABEL}`]);
+    if (pid) yield* stopDaemon(pid);
+    yield* stopStrayServers(paths);
+    yield* removeIfPresent(paths.ready);
+    if ((yield* runningPid(paths)) === undefined) yield* removeIfPresent(paths.pid);
+  });

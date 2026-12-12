@@ -19,7 +19,6 @@ const testCase = (id: string, runs: number, failures: number): TestCase => ({
 });
 
 describe("branch failures", () => {
-  // Newest first, as the store returns them.
   const rows = [
     job(3, "30", [testCase("A/Cart/testAdd", 1, 1), testCase("A/Slow/testSlow", 1, 0)]),
     job(2, "20", [testCase("A/Cart/testAdd", 1, 1), testCase("A/Layout/testGrid", 2, 1)]),
@@ -27,8 +26,22 @@ describe("branch failures", () => {
 
   it("keeps each test's newest failure, and says when it passed on a retry", () => {
     expect(branchFailures(rows)).toEqual([
-      { id: "A/Cart/testAdd", runId: "30", runAttempt: 1, sha: "sha30", at: 3, passedOnRetry: false },
-      { id: "A/Layout/testGrid", runId: "20", runAttempt: 1, sha: "sha20", at: 2, passedOnRetry: true },
+      {
+        id: "A/Cart/testAdd",
+        runId: "30",
+        runAttempt: 1,
+        sha: "sha30",
+        at: 3,
+        passedOnRetry: false,
+      },
+      {
+        id: "A/Layout/testGrid",
+        runId: "20",
+        runAttempt: 1,
+        sha: "sha20",
+        at: 2,
+        passedOnRetry: true,
+      },
     ]);
   });
 

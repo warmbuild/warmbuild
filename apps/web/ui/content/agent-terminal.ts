@@ -1,7 +1,7 @@
 // The terminal in the agents section: `warmbuild status` on a repository where coding agents each
 // work in their own worktree, and every worktree's first build read the cache CI filled. The
 // figures are an illustration, not a measured run; the page's measured numbers live in the
-// benchmarks. The lines are the CLI's own layout (packages/client/test/landing-terminal.test.ts
+// benchmarks. The lines are the CLI's own layout (cli/dev/test/landing-terminal.test.ts
 // renders them with `formatStatus`), minus the fields an agent does not need here.
 // landing/agent-terminal.ts prints them line by line.
 

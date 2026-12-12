@@ -121,10 +121,18 @@
 }
 
 @keyframes firelight {
-  0% { opacity: 0.75; }
-  35% { opacity: 1; }
-  60% { opacity: 0.85; }
-  100% { opacity: 1; }
+  0% {
+    opacity: 0.75;
+  }
+  35% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 1;
+  }
 }
 
 .bar .logo {
@@ -676,7 +684,6 @@
   pointer-events: none;
 }
 
-
 .tw-body {
   padding: 18px 20px 20px;
   font: 12.5px / 1.8 var(--mono);
@@ -789,7 +796,6 @@
   color: #ffc38f;
 }
 
-
 .tw-result {
   grid-area: 2 / 1 !important;
   font-family: var(--sans);
@@ -844,7 +850,9 @@
 }
 
 @keyframes cursor-blink {
-  50% { opacity: 0; }
+  50% {
+    opacity: 0;
+  }
 }
 
 .tw-tasks i {
@@ -873,14 +881,30 @@
 }
 
 @keyframes spinner {
-  0% { content: "⠋"; }
-  12% { content: "⠙"; }
-  25% { content: "⠹"; }
-  37% { content: "⠸"; }
-  50% { content: "⠼"; }
-  62% { content: "⠴"; }
-  75% { content: "⠦"; }
-  87% { content: "⠧"; }
+  0% {
+    content: "⠋";
+  }
+  12% {
+    content: "⠙";
+  }
+  25% {
+    content: "⠹";
+  }
+  37% {
+    content: "⠸";
+  }
+  50% {
+    content: "⠼";
+  }
+  62% {
+    content: "⠴";
+  }
+  75% {
+    content: "⠦";
+  }
+  87% {
+    content: "⠧";
+  }
 }
 
 .tw-building i::after {
@@ -888,21 +912,29 @@
 }
 
 @keyframes dots {
-  0% { content: ""; }
-  25% { content: "."; }
-  50% { content: ".."; }
-  75% { content: "..."; }
+  0% {
+    content: "";
+  }
+  25% {
+    content: ".";
+  }
+  50% {
+    content: "..";
+  }
+  75% {
+    content: "...";
+  }
 }
-
-
-
 
 .tw[data-run="warm"][data-done] .tw-result b {
   animation: pop 0.5s var(--ease);
 }
 
 @keyframes pop {
-  0% { opacity: 0; transform: translateY(4px); }
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 
 .tw-result b {
@@ -1681,12 +1713,6 @@
   text-align: center;
 }
 
-
-
-
-
-
-
 .win-term {
   margin: 0;
   padding: 20px 22px 24px;
@@ -1729,8 +1755,6 @@
   line-height: 1.6;
   color: var(--text-2);
 }
-
-
 
 /* Close --------------------------------------------------------------------------------------- */
 
@@ -1812,13 +1836,19 @@
       transparent 70%
     ),
     linear-gradient(#171412, #110f0e);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.07), inset 0 1px 0 rgb(255 255 255 / 0.04);
-  transition: translate 0.3s var(--ease), box-shadow 0.3s;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.07),
+    inset 0 1px 0 rgb(255 255 255 / 0.04);
+  transition:
+    translate 0.3s var(--ease),
+    box-shadow 0.3s;
 }
 
 .plan:hover {
   translate: 0 -4px;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 24px 48px -24px rgb(0 0 0 / 0.8);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.12),
+    0 24px 48px -24px rgb(0 0 0 / 0.8);
 }
 
 /* The featured plan burns: an ember edge runs around it, over a glow from below. */
@@ -1871,7 +1901,9 @@
 }
 
 @keyframes edge-turn {
-  to { --edge-angle: 360deg; }
+  to {
+    --edge-angle: 360deg;
+  }
 }
 
 .plan-name {
@@ -2375,7 +2407,9 @@
   height: 22px;
   border-radius: 50%;
   background: #f5f1ec;
-  box-shadow: 0 0 0 4px rgb(255 106 31 / 0.25), 0 2px 8px rgb(0 0 0 / 0.5);
+  box-shadow:
+    0 0 0 4px rgb(255 106 31 / 0.25),
+    0 2px 8px rgb(0 0 0 / 0.5);
   appearance: none;
 }
 
@@ -2385,7 +2419,9 @@
   border: 0;
   border-radius: 50%;
   background: #f5f1ec;
-  box-shadow: 0 0 0 4px rgb(255 106 31 / 0.25), 0 2px 8px rgb(0 0 0 / 0.5);
+  box-shadow:
+    0 0 0 4px rgb(255 106 31 / 0.25),
+    0 2px 8px rgb(0 0 0 / 0.5);
 }
 
 .calc-out {
@@ -2531,7 +2567,6 @@
 }
 
 /* The one result: what a month saves, in the accent, as large as the plans' prices. */
-
 
 .calc-how summary {
   color: var(--text-2);

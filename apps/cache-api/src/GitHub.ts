@@ -8,7 +8,12 @@ const TTL = 10 * 60 * 1000;
 // Undefined when unknown (no app configured, or GitHub unreachable).
 export class DefaultBranch extends Context.Service<
   DefaultBranch,
-  { readonly get: (repository: string, installationId: string | null) => Effect.Effect<string | undefined> }
+  {
+    readonly get: (
+      repository: string,
+      installationId: string | null,
+    ) => Effect.Effect<string | undefined>;
+  }
 >()("warmbuild/DefaultBranch") {
   static readonly layer = Layer.effect(
     DefaultBranch,
@@ -27,7 +32,9 @@ export class DefaultBranch extends Context.Service<
             const branch = yield* Effect.tryPromise(async () => {
               key ??= importAppKey(pem);
               const token = await installationToken(appId, await key, installationId);
-              const response = await fetch(`https://api.github.com/repos/${repository}`, { headers: githubHeaders(token) });
+              const response = await fetch(`https://api.github.com/repos/${repository}`, {
+                headers: githubHeaders(token),
+              });
               if (!response.ok) return undefined;
               return ((await response.json()) as { default_branch?: string }).default_branch;
             }).pipe(Effect.orElseSucceed(() => undefined));
@@ -38,5 +45,6 @@ export class DefaultBranch extends Context.Service<
     }),
   );
 
-  static readonly fixed = (branch: string | undefined) => Layer.succeed(DefaultBranch, { get: () => Effect.succeed(branch) });
+  static readonly fixed = (branch: string | undefined) =>
+    Layer.succeed(DefaultBranch, { get: () => Effect.succeed(branch) });
 }

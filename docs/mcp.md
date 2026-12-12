@@ -11,15 +11,15 @@ All read; none writes. All but `ci_checkup` mirror the CLI's read routes (`/v1/r
 `/v1/ci-reports/:id`, `/v1/tests`) and read the same D1 rows, condensed for an agent's context
 (`src/Views.ts`: seconds, short capped lists, no logs).
 
-| Tool | Returns |
-| --- | --- |
-| `list_repositories` | repositories with reports in the user's accounts |
-| `latest_ci_report` | the newest job, or for a branch, PR or job id: time split, cache, targets, slow tasks, tests, top findings |
-| `why_cache_miss` | a target's hits and misses over recent jobs and what changed since the last job without misses (default: the newest job's worst target) |
-| `tests` | slow, flaky or failing tests |
-| `pr_test_selection` | what a PR's selection ran, why, and default-branch failures it skipped |
-| `build_insights` | median job, findings, test selection and test-cache savings |
-| `ci_checkup` | any public repository's macOS minutes on GitHub Actions, read from GitHub, and the patches that add Warmbuild |
+| Tool                | Returns                                                                                                                                 |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_repositories` | repositories with reports in the user's accounts                                                                                        |
+| `latest_ci_report`  | the newest job, or for a branch, PR or job id: time split, cache, targets, slow tasks, tests, top findings                              |
+| `why_cache_miss`    | a target's hits and misses over recent jobs and what changed since the last job without misses (default: the newest job's worst target) |
+| `tests`             | slow, flaky or failing tests                                                                                                            |
+| `pr_test_selection` | what a PR's selection ran, why, and default-branch failures it skipped                                                                  |
+| `build_insights`    | median job, findings, test selection and test-cache savings                                                                             |
+| `ci_checkup`        | any public repository's macOS minutes on GitHub Actions, read from GitHub, and the patches that add Warmbuild                           |
 
 ## Sign-in
 

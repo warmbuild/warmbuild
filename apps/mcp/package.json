@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p .",
     "test": "vp test"
   },
   "dependencies": {
@@ -11,7 +10,7 @@
     "@effect/sql-d1": "catalog:",
     "@warmbuild/api": "workspace:*",
     "@warmbuild/backend": "workspace:*",
-    "@warmbuild/client": "workspace:*",
+    "@warmbuild/dev": "workspace:*",
     "@warmbuild/web": "workspace:*",
     "effect": "catalog:"
   },
@@ -20,7 +19,7 @@
     "@cloudflare/workers-types": "catalog:",
     "@effect/vitest": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
   }
 }

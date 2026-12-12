@@ -64,7 +64,7 @@ export const FAQ: ReadonlyArray<Faq> = [
   {
     id: "faq-fork-pull-requests",
     q: "What happens on pull requests from forks?",
-    a: "GitHub gives a pull request from a fork no OIDC token and no secrets, so the Action cannot sign in. It prints one notice (\"fork pull request: GitHub gives it no OIDC token, so this build runs without the cache\"), says so in the job summary, and the build runs as it would without Warmbuild. The job does not fail. Pull requests from branches of the same repository read the cache as usual.",
+    a: 'GitHub gives a pull request from a fork no OIDC token and no secrets, so the Action cannot sign in. It prints one notice ("fork pull request: GitHub gives it no OIDC token, so this build runs without the cache"), says so in the job summary, and the build runs as it would without Warmbuild. The job does not fail. Pull requests from branches of the same repository read the cache as usual.',
   },
   {
     id: "faq-cocoapods",
@@ -91,9 +91,14 @@ export const FAQ: ReadonlyArray<Faq> = [
     q: "How do I remove it?",
     a: "Delete the `warmbuild/action` step from the workflow. On a Mac, `warmbuild stop` turns it off and builds run plain. To remove it, run `warmbuild stop`, then `rm -rf ~/.warmbuild ~/.local/bin/warmbuild`, and delete the `XCODE_XCCONFIG_FILE` line from `~/.zshrc` if `start` added it.",
   },
-  { id: "faq-beta", q: "What does it cost during the beta?", a: `${PRICING.beta} [Pricing](${SITE}/#pricing).` },
+  {
+    id: "faq-beta",
+    q: "What does it cost during the beta?",
+    a: `${PRICING.beta} [Pricing](${SITE}/#pricing).`,
+  },
   { id: "faq-tuist", q: COMPARISON.question, a: COMPARISON.answer },
 ];
 
 /** Inline markdown to plain text, for JSON-LD and llms.txt. */
-export const plain = (s: string) => s.replace(/`([^`]+)`/g, "$1").replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "$1");
+export const plain = (s: string) =>
+  s.replace(/`([^`]+)`/g, "$1").replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "$1");

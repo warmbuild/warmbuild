@@ -28,9 +28,9 @@ if [ "$pinned" != "$version" ]; then
 fi
 
 # The bundle knows its own version (self-update and `warmbuild doctor` compare it with the latest).
-bundled="$(sed -n 's/^export const VERSION = "\(.*\)";$/\1/p' "$root/packages/client/src/Version.ts")"
+bundled="$(sed -n 's/^export const VERSION = "\(.*\)";$/\1/p' "$root/cli/core/src/version.ts")"
 if [ "$bundled" != "$version" ]; then
-  echo "packages/client/src/Version.ts says $bundled; set it to $version, merge, then publish" >&2
+  echo "cli/core/src/version.ts says $bundled; set it to $version, merge, then publish" >&2
   exit 1
 fi
 
@@ -48,7 +48,7 @@ if [ "$(uname -s)" != "Darwin" ]; then
   exit 1
 fi
 
-pnpm --dir "$root" --filter @warmbuild/client build:action
+pnpm --dir "$root" --filter @warmbuild/cli build:action
 # The bundle that ships is the one CI checked: a rebuild that differs from the committed
 # action/client (other dependencies on this machine, a local change) stops here.
 if [ -n "$(git -C "$root" status --porcelain -- action/client)" ]; then

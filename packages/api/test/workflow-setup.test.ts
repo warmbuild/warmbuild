@@ -1,42 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import { parse } from "yaml";
-import { addedLines, unifiedDiff } from "../src/unified-diff.ts";
-import {
-  changes,
-  NEW_WORKFLOW_PATH,
-  newWorkflow,
-  planWorkflow,
-  planWorkflows,
-  type WorkflowFile,
-} from "../src/workflow-setup.ts";
+import { changes, planWorkflow, planWorkflows } from "../src/workflow-setup.ts";
+import { expected, fixture, options, statuses } from "./workflow-fixtures.ts";
 
-const options = { actionRef: "warmbuild/action@v1" };
-const fixtures = import.meta.glob<string>("./fixtures/workflows/*.yml", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
-const read = (file: string) => {
-  const text = fixtures[`./fixtures/workflows/${file}`];
-  if (text === undefined) throw new Error(`no fixture ${file}`);
-  return text;
-};
-const fixture = (name: string): WorkflowFile => ({
-  path: `.github/workflows/${name}.yml`,
-  text: read(`${name}.yml`),
-});
-const expected = (name: string) => read(`${name}.expected.yml`);
 type Permissions = Record<string, string>;
 interface ParsedWorkflow {
   readonly permissions?: Permissions;
   readonly jobs: Record<string, { steps: Array<{ uses?: string }>; permissions?: Permissions }>;
 }
 
-const statuses = (name: string) =>
-  planWorkflow(fixture(name), options).jobs.map((job) => [job.job, job.status]);
-
 describe("planning the Warmbuild step", () => {
-  // Each fixture's expected file was checked by hand, and its patch with `git apply`.
   it.each([
     "basic",
     "fastlane",
@@ -190,89 +163,5 @@ describe("planning the Warmbuild step", () => {
       "on: [push, workflow_dispatch]\njobs:\n    b:\n        runs-on: macos-15\n        permissions:\n            contents: read\n" +
         "            id-token: write\n        steps:\n            - uses: warmbuild/action@v1\n            - run: xcodebuild\n",
     );
-  });
-});
-
-describe("the trigger for Fill the cache now", () => {
-  const workflow = (on: string) => ({
-    path: ".github/workflows/ci.yml",
-    text: `${on}\njobs:\n  b:\n    runs-on: macos-15\n    steps:\n      - run: xcodebuild\n`,
-  });
-  const firstLines = (on: string, count: number) =>
-    planWorkflow(workflow(on), options).text.split("\n").slice(0, count).join("\n");
-
-  it("is added to `on:` in the form the file writes it", () => {
-    expect(firstLines("on: pull_request", 1)).toBe("on: [pull_request, workflow_dispatch]");
-    expect(firstLines("on: [push, pull_request]", 1)).toBe(
-      "on: [push, pull_request, workflow_dispatch]",
-    );
-    expect(firstLines("on:\n  - push", 3)).toBe("on:\n  - push\n  - workflow_dispatch");
-    expect(firstLines("on:\n  push:\n    branches: [main]", 4)).toBe(
-      "on:\n  push:\n    branches: [main]\n  workflow_dispatch:",
-    );
-  });
-
-  it("goes into a workflow that is set up already, and only there", () => {
-    const plan = planWorkflow(fixture("set-up"), options);
-    expect(plan.notes).toEqual([]);
-    const without = {
-      ...fixture("set-up"),
-      text: read("set-up.yml").replace(/^on: .*$/m, "on: push"),
-    };
-    expect(planWorkflow(without, options).patch).toContain("+on: [push, workflow_dispatch]");
-  });
-
-  it("is never added to a reusable workflow or one without an Xcode job", () => {
-    expect(planWorkflow(fixture("reusable-build"), options).text).toBe(expected("reusable-build"));
-    expect(changes(planWorkflow(fixture("no-xcode"), options))).toBe(false);
-  });
-
-  it("says when no run of the workflow writes the cache by itself", () => {
-    const plan = planWorkflow(workflow("on: pull_request"), options);
-    expect(plan.notes).toEqual([
-      expect.stringContaining("`workflow_dispatch` goes into `on:`"),
-      expect.stringContaining("does not run on pushes"),
-    ]);
-  });
-
-  it("asks for it by hand in a flow map", () => {
-    const plan = planWorkflow(workflow("on: { push: { branches: [main] } }"), options);
-    expect(plan.notes).toEqual([expect.stringContaining("by hand")]);
-  });
-});
-
-describe("a new workflow", () => {
-  it("is one the planner sees as set up", () => {
-    const text = newWorkflow({ ...options, defaultBranch: "develop" });
-    expect(text).toContain("branches: [develop]");
-    const plan = planWorkflow({ path: NEW_WORKFLOW_PATH, text }, options);
-    expect(plan.jobs).toEqual([{ job: "build", status: "set-up", notes: [] }]);
-  });
-});
-
-describe("unified diff", () => {
-  it("is empty for equal texts", () => {
-    expect(unifiedDiff("a", "x\n", "x\n")).toBe("");
-  });
-
-  it("prints a hunk with three lines of context", () => {
-    const before = "1\n2\n3\n4\n5\n6\n7\n8\n";
-    const after = "1\n2\n3\n4\nnew\n5\n6\n7\n8\n";
-    expect(unifiedDiff("f", before, after)).toBe(
-      "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -2,6 +2,7 @@\n 2\n 3\n 4\n+new\n 5\n 6\n 7\n",
-    );
-    expect(addedLines(before, after)).toEqual([5]);
-  });
-
-  it("merges changes whose context overlaps and splits those far apart", () => {
-    const lines = Array.from({ length: 20 }, (_, index) => String(index));
-    const near = [...lines.slice(0, 5), "a", ...lines.slice(5, 8), "b", ...lines.slice(8)];
-    expect(
-      unifiedDiff("f", lines.join("\n") + "\n", near.join("\n") + "\n").match(/@@ /g),
-    ).toHaveLength(1);
-    const far = [...lines.slice(0, 2), "a", ...lines.slice(2, 17), "b", ...lines.slice(17)];
-    expect(
-      unifiedDiff("f", lines.join("\n") + "\n", far.join("\n") + "\n").match(/@@ -/g),
-    ).toHaveLength(2);
   });
 });

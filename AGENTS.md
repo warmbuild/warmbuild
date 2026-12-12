@@ -12,18 +12,18 @@
   to a short reason.
 - Never print, log or commit a secret value. To check one, print only its length or format.
 
-| Item | Fields | Used by |
-| --- | --- | --- |
-| `Cloudflare` | `ACCOUNT_ID`, `API_TOKEN` | Alchemy deploys (Warmbuild-only token), Analytics reads for quotas and stats |
-| `Session` | `SECRET` | cache and dashboard session signing |
-| `GitHub App` | `APP_ID`, `APP_SLUG`, `CLIENT_ID`, `CLIENT_SECRET`, `PRIVATE_KEY`, `WEBHOOK_SECRET` | the dev GitHub App: login, installations, default branches |
+| Item         | Fields                                                                              | Used by                                                                      |
+| ------------ | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `Cloudflare` | `ACCOUNT_ID`, `API_TOKEN`                                                           | Alchemy deploys (Warmbuild-only token), Analytics reads for quotas and stats |
+| `Session`    | `SECRET`                                                                            | cache and dashboard session signing                                          |
+| `GitHub App` | `APP_ID`, `APP_SLUG`, `CLIENT_ID`, `CLIENT_SECRET`, `PRIVATE_KEY`, `WEBHOOK_SECRET` | the dev GitHub App: login, installations, default branches                   |
 
 ## Cloudflare
 
 - Every resource is named `warmbuild-…`. Never touch a resource without that prefix, and never
   change a DNS record outside the `warmbuild.dev` zone.
 - Prod secrets live in the owner's vault **Warmbuild Release** and in the GitHub environment `prod`;
-  agents read neither. Prod deploys run in the *Deploy prod* workflow, or on the owner's Mac with
+  agents read neither. Prod deploys run in the _Deploy prod_ workflow, or on the owner's Mac with
   `pp run --env-file .env.release.pass -- pnpm exec alchemy deploy --stage prod --no-input --yes`
   (`.env.release.pass` holds only references to that vault). Agents deploy the `dev` stage only. Run `alchemy plan` first, then
   `alchemy deploy --stage dev --no-input --yes`. `prod` is deployed by the owner.
@@ -35,10 +35,11 @@
 - One branch and PR per change, Conventional Commits, squash-merge once CI is green. Never
   force-push `main`.
 - CI runs on ubuntu. The macOS e2e runs nightly and on manual dispatch only.
-- The toolchain is Vite+ (`vp`), configured in the root `vite.config.ts` (format, lint, test
-  projects); pnpm stays the package manager. Before a PR: `vp check`, `vp run typecheck`,
-  `vp run build`, `vp test`. Without a global `vp`, prefix with `pnpm exec`.
-- After changing `packages/client`, run `vp run --filter @warmbuild/client build:action` and commit
+- The toolchain is Vite+ (`vp`), configured in the root `vite.config.ts` (format, lint with type
+  checking, test projects); pnpm stays the package manager. There is no separate `tsc` step:
+  `vp check` type-checks every file. Before a PR: `vp check`, `vp run build`, `vp test`. Without a
+  global `vp`, prefix with `pnpm exec`.
+- After changing `cli/`, run `vp run --filter @warmbuild/cli build:action` and commit
   `action/client` (CI checks it).
 
 ## Code style
@@ -50,17 +51,20 @@ Readability comes first: a module reads top to bottom as a list of small, named 
 2. One statement per line. No comma operator, no side effects inside conditions or expressions, no
    `while (…) for (…) if (…)` one-liners, no `continue` behind a ternary. Prefer early returns and
    small, named guard functions.
-3. Thresholds and limits are named constants, each with a one-line comment saying why that value.
-4. Comments say why, and match the code. A comment that claims behaviour the code does not have is
-   a bug: implement it (with a test) or delete the claim.
+3. Thresholds and limits are named constants whose names say what they limit.
+4. Code explains itself through names and small functions; comments are rare. Write one only
+   for what the code cannot say: a workaround and its cause, a hidden invariant, or code that
+   looks wrong on purpose. No doc comments that restate a name, no section banners, no history.
 5. Lines are at most 100 characters. Prefer data pipelines (effect's `Array`, `Record`, `Order`,
    `Array.groupBy`, …) over hand-rolled `Map` spreading such as `[...(m.get(k) ?? []), x]`.
 6. Names say what things are: no `o`, `t`, `p`, or `fs` for something that is not a file system.
    Options objects get descriptive field names.
-7. New files are kebab-case (`grpc-server.ts`). Existing PascalCase files keep their names until
-   the repository-wide rename.
+7. Files are kebab-case (`grpc-server.ts`). New files in `apps/` and `packages/` are too; their
+   existing PascalCase files keep their names until the repository-wide rename.
+8. A file has at most 250 non-blank lines (`max-lines`, an error in `cli/` and `packages/api`).
+   Split by job into sibling modules, not into a `utils` file.
 
-### Effect in `packages/client`
+### Effect in `cli/`
 
 - Side effects go through Effect services: `FileSystem` and `Path` for files, `ChildProcess` (via
   `src/run-command.ts`) for processes, `HttpClient` for the network, `Config` for environment

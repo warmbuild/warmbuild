@@ -32,12 +32,21 @@ const Auth = McpServer.middleware<{ provides: CurrentUser }>()((effect, { header
 
 // 2026-07-28 is sessionless. The 2025 revisions keep a session, which lives in one server's memory;
 // see `handle` for how it survives Workers' many isolates.
-const protocols = [McpProtocol.v2026_07_28, McpProtocol.v2025_11_25, McpProtocol.v2025_06_18, McpProtocol.v2025_03_26] as const;
+const protocols = [
+  McpProtocol.v2026_07_28,
+  McpProtocol.v2025_11_25,
+  McpProtocol.v2025_06_18,
+  McpProtocol.v2025_03_26,
+] as const;
 
 const appLayer = (env: Env) => {
   const sql = D1Client.layer({ db: env.DB }).pipe(Layer.orDie);
   const services = Layer.mergeAll(Access.layer, CiReports.layer).pipe(Layer.provide(sql));
-  const registrations = McpServer.toolkit(WarmbuildTools).pipe(Layer.provide(Auth.layer), Layer.provide(ToolsLive), Layer.provide(services));
+  const registrations = McpServer.toolkit(WarmbuildTools).pipe(
+    Layer.provide(Auth.layer),
+    Layer.provide(ToolsLive),
+    Layer.provide(services),
+  );
   return McpServer.layerHttp({
     name: "warmbuild",
     version: VERSION,
@@ -60,7 +69,13 @@ interface SessionToken {
 }
 const sessionKey = (secret: string) => `mcp-session:${secret}`;
 
-const jsonRpc = (method: string, params?: unknown, id?: number | string) => JSON.stringify({ jsonrpc: "2.0", ...(id === undefined ? {} : { id }), method, ...(params === undefined ? {} : { params }) });
+const jsonRpc = (method: string, params?: unknown, id?: number | string) =>
+  JSON.stringify({
+    jsonrpc: "2.0",
+    ...(id === undefined ? {} : { id }),
+    method,
+    ...(params === undefined ? {} : { params }),
+  });
 
 export const makeMcp = (env: Env) => {
   const layer = appLayer(env);
@@ -72,13 +87,20 @@ export const makeMcp = (env: Env) => {
     const app = HttpRouter.toWebHandler(layer, { disableLogger: true });
     try {
       const headers = new Headers(request.headers);
-      headers.set(USER_HEADER, JSON.stringify({ userId: user.userId, login: user.login, isAdmin: user.isAdmin }));
+      headers.set(
+        USER_HEADER,
+        JSON.stringify({ userId: user.userId, login: user.login, isAdmin: user.isAdmin }),
+      );
       const outer = headers.get(SESSION_HEADER);
       headers.delete(SESSION_HEADER);
       const body = request.method === "POST" ? await request.text() : undefined;
       const send = async (h: Headers, text: string | undefined) => {
         const response = await app.handler(
-          new Request(request.url, { method: request.method === "POST" || text !== undefined ? "POST" : request.method, headers: h, ...(text === undefined ? {} : { body: text }) }),
+          new Request(request.url, {
+            method: request.method === "POST" || text !== undefined ? "POST" : request.method,
+            headers: h,
+            ...(text === undefined ? {} : { body: text }),
+          }),
           Context.empty(),
         );
         // Read the whole body before the server goes away.
@@ -86,12 +108,25 @@ export const makeMcp = (env: Env) => {
       };
 
       if (outer !== null) {
-        const token = (await verifyJson(sessionKey(env.SESSION_SECRET), outer)) as SessionToken | undefined;
+        const token = (await verifyJson(sessionKey(env.SESSION_SECRET), outer)) as
+          | SessionToken
+          | undefined;
         // Unknown or someone else's: 404 tells the client to start a new session.
         if (!token || token.u !== user.userId) return new Response(null, { status: 404 });
         if (request.method === "DELETE") return new Response(null, { status: 204 });
-        const init = new Headers({ "content-type": "application/json", accept: "application/json, text/event-stream", [USER_HEADER]: headers.get(USER_HEADER)! });
-        const initialized = await send(init, jsonRpc("initialize", { protocolVersion: token.v, capabilities: token.c, clientInfo: token.i }, "warmbuild-replay"));
+        const init = new Headers({
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          [USER_HEADER]: headers.get(USER_HEADER)!,
+        });
+        const initialized = await send(
+          init,
+          jsonRpc(
+            "initialize",
+            { protocolVersion: token.v, capabilities: token.c, clientInfo: token.i },
+            "warmbuild-replay",
+          ),
+        );
         const inner = initialized.headers.get(SESSION_HEADER);
         if (!inner) return new Response(null, { status: 404 });
         init.set(SESSION_HEADER, inner);
@@ -108,7 +143,9 @@ export const makeMcp = (env: Env) => {
       const inner = response.headers.get(SESSION_HEADER);
       if (!inner || body === undefined) return response;
       // A 2025 initialize: hand out the signed session instead of this server's id.
-      const params = (JSON.parse(body) as { params?: { capabilities?: unknown; clientInfo?: unknown } }).params ?? {};
+      const params =
+        (JSON.parse(body) as { params?: { capabilities?: unknown; clientInfo?: unknown } })
+          .params ?? {};
       const token: SessionToken = {
         u: user.userId,
         v: response.headers.get("mcp-protocol-version") ?? "2025-11-25",

@@ -14,15 +14,15 @@ dashboard / admin ──▶ web Worker ──▶ D1 (tenants, tokens, rules, aud
 
 ## Packages
 
-| Path | What |
-| --- | --- |
-| `packages/api` | The contract: `CacheApi` (Effect `HttpApi` + `Schema`) and the binary batch format (`protocol.ts`). Server, client and tests share it. |
-| `packages/backend` | Worker-side shared code: D1 tenant directory, crypto helpers, GitHub App tokens. |
-| `apps/cache-api` | The hot-path Worker: session exchange, batch get/put, usage. |
-| `apps/web` | Landing page, GitHub login, dashboard, admin panel. |
-| `packages/client` | The Node client: gRPC server, two tiers, batching, CLI (`warmbuild`). Bundled into `dist/warmbuild.mjs`. |
-| `packages/e2e` | The built client against the cache-api Worker in Miniflare. |
-| `alchemy.run.ts` | All infrastructure (Alchemy v2). |
+| Path               | What                                                                                                                                                                                                  |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/api`     | The contract: `CacheApi` (Effect `HttpApi` + `Schema`) and the binary batch format (`protocol.ts`). Server, client and tests share it.                                                                |
+| `packages/backend` | Worker-side shared code: D1 tenant directory, crypto helpers, GitHub App tokens.                                                                                                                      |
+| `apps/cache-api`   | The hot-path Worker: session exchange, batch get/put, usage.                                                                                                                                          |
+| `apps/web`         | Landing page, GitHub login, dashboard, admin panel.                                                                                                                                                   |
+| `cli/*`            | The Node client, split into packages (core, auth, xcode, cas, crash, selection, typecheck, testcache, report, dev) and `cli/bin`, the `warmbuild` command, bundled into `cli/bin/dist/warmbuild.mjs`. |
+| `packages/e2e`     | The built client against the cache-api Worker in Miniflare.                                                                                                                                           |
+| `alchemy.run.ts`   | All infrastructure (Alchemy v2).                                                                                                                                                                      |
 
 ## Store layout
 
@@ -85,10 +85,10 @@ Set per stage in `alchemy.run.ts` (overridable with `DOMAIN_ZONE`, `CACHE_API_HO
 `WEB_HOSTNAME`). Prod is on the apex, dev on one-level subdomains (the free Universal SSL
 certificate covers `warmbuild.dev` and `*.warmbuild.dev` only):
 
-| Stage | Cache API | Web | MCP |
-| --- | --- | --- | --- |
-| dev | `cache-dev.warmbuild.dev` | `dev.warmbuild.dev` | `mcp-dev.warmbuild.dev` |
-| prod | `cache.warmbuild.dev` | `warmbuild.dev` | `mcp.warmbuild.dev` |
+| Stage | Cache API                 | Web                 | MCP                     |
+| ----- | ------------------------- | ------------------- | ----------------------- |
+| dev   | `cache-dev.warmbuild.dev` | `dev.warmbuild.dev` | `mcp-dev.warmbuild.dev` |
+| prod  | `cache.warmbuild.dev`     | `warmbuild.dev`     | `mcp.warmbuild.dev`     |
 
 Other stages have only their `*.workers.dev` URLs.
 
@@ -222,14 +222,14 @@ Where a CI job's minutes go, from files Xcode writes anyway. The Action's post s
   the diagnostics cache (`CachingDiagnosticsProcessor`) was on the stack. In that case the compiler
   found an ordinary error or warning and crashed while recording it, so the build failed without
   the message; the finding names the place and how to read it (run that `xcodebuild` once with
-  `XCODE_XCCONFIG_FILE` unset). The cause is the one under *Xcode 26 and Swift* above; the
+  `XCODE_XCCONFIG_FILE` unset). The cause is the one under _Xcode 26 and Swift_ above; the
   finding stays for projects that set such maps themselves.
 - **Result bundles.** `xcresulttool get test-results summary|tests` and `get log --type
   action|build` per `.xcresult`: tests with their repetitions (failed then passed is flaky), the wait
   from the end of the build to the first test (Simulator boot, install, launch) and the time after
   the last test. The report must not lengthen the job: all `xcrun` calls share a budget
   (`report-budget`, 90 s), bundles are read newest first, and those that do not fit are skipped and
-  named under *Not read* ("test results skipped: xcresulttool slow"). A Simulator still booting or
+  named under _Not read_ ("test results skipped: xcresulttool slow"). A Simulator still booting or
   running keeps a small runner's CPUs busy, and the first `xcrun` tool then waits minutes to start;
   `xcrun simctl shutdown all` after the tests avoids that. The Xcode version comes from the selected
   Xcode's `version.plist`, without starting `xcodebuild`.
@@ -237,8 +237,8 @@ Where a CI job's minutes go, from files Xcode writes anyway. The Action's post s
   the `.ips` files from the result bundle and `~/Library/Logs/DiagnosticReports`, symbolicated on
   the runner with `atos` against DerivedData (`dsymutil` only when a Debug binary's debug map gives
   no lines), tied to the test, with the full text. See [crashes.md](crashes.md).
-- **Asset catalogs** in the checkout: image sets, SVG/PDF files and how many have *Preserve Vector
-  Data*; and `Assets.car` sizes in the build products.
+- **Asset catalogs** in the checkout: image sets, SVG/PDF files and how many have _Preserve Vector
+  Data_; and `Assets.car` sizes in the build products.
 - **Privacy.** Only rule, target, test and file names (directories cut, long opaque tokens such as
   cache keys replaced by `…`), durations, counts and sizes; for type-checking, a source path within
   the checkout, a line and the declaration name the compiler printed. Never source, command lines, log text or
@@ -250,16 +250,16 @@ days (the web Worker's cron prunes). `packages/api/src/Findings.ts` turns a repo
 reports into the time split and findings; the job summary uses the same code on the one job. Each
 finding states its estimate's assumption:
 
-| Finding | Estimated saving per build |
-| --- | --- |
-| Vector images with Preserve Vector Data | asset sole time × share of vector-preserved images |
-| Targets that miss in otherwise warm builds | their compile task time × miss rate × compile parallelism |
-| Slowest module (≥ 60 s) | half its compile time (split in two) |
-| Slowest tests (≥ 5 s) | half their time |
-| Flaky tests | the failed attempts' time (retries only, not reruns) |
-| Waiting for the Simulator (≥ 20 s) | the wait minus 10 s for install and launch |
-| Time after the last test (≥ 30 s) | that time minus 10 s |
-| SDK stat cache built on a fresh runner (≥ 10 s) | its task time |
+| Finding                                         | Estimated saving per build                                |
+| ----------------------------------------------- | --------------------------------------------------------- |
+| Vector images with Preserve Vector Data         | asset sole time × share of vector-preserved images        |
+| Targets that miss in otherwise warm builds      | their compile task time × miss rate × compile parallelism |
+| Slowest module (≥ 60 s)                         | half its compile time (split in two)                      |
+| Slowest tests (≥ 5 s)                           | half their time                                           |
+| Flaky tests                                     | the failed attempts' time (retries only, not reruns)      |
+| Waiting for the Simulator (≥ 20 s)              | the wait minus 10 s for install and launch                |
+| Time after the last test (≥ 30 s)               | that time minus 10 s                                      |
+| SDK stat cache built on a fresh runner (≥ 10 s) | its task time                                             |
 
 | Slow type-checking (functions ≥ 500 ms) | each down to 100 ms, times compile parallelism, for builds that recompile them |
 | Type-check failures | none (they fail the build) |
@@ -268,7 +268,7 @@ finding states its estimate's assumption:
 
 ### Type-checking
 
-`packages/client/src/typecheck`, `packages/api/src/Typecheck.ts`.
+`cli/typecheck`, `packages/api/src/Typecheck.ts`.
 
 - **Failures** need nothing: every build log's compile output is scanned for "… in reasonable time"
   errors (`Notes.ts`), in `.xcactivitylog` section text and in a result bundle's `emittedOutput`.
@@ -296,6 +296,7 @@ finding states its estimate's assumption:
   `-debug-time-function-bodies` would print instead of warn, but to stderr, which Xcode 26+ does not
   keep for its in-process Swift compiles. Overhead at 100 ms: within run-to-run noise (60 files, 7,440
   lines, 5 runs each); `-debug-time-*` cost 3–8% and 2.3 MB of output.
+
 - **Report.** Each build's entries (`BuildLog.typecheck`, ≤ 100: errors, then slowest) carry the
   path relative to the checkout (a file outside it: its name), line, column, kind, the name the
   compiler printed, which declaration of that name in the file it is (`nth`), and in a pull request
@@ -309,7 +310,7 @@ finding states its estimate's assumption:
 
 ### Modules
 
-`packages/api/src/Modules.ts`, `packages/client/src/modules`. A change to any file of a Swift module
+`packages/api/src/Modules.ts`, `cli/typecheck (module-local, module-structure)`. A change to any file of a Swift module
 misses every compile job of it, and the targets that depend on it miss with it. Xcode compiles a module in batches of
 files in a clean build (billet's app target: 7 batches of about 25 files, plus emit-module) and per
 file in an incremental one, but each job's cache key covers every source file of the module, since
@@ -371,15 +372,15 @@ prints `Cache hit` or `Cache miss`. One that prints neither ran without the cach
 build once per target, with `(in target 'X' from project 'Y')` (checked on Xcode 27.2), and clang
 prints its own in the task:
 
-| Message | Reason | Fix |
-| --- | --- | --- |
-| `swift compiler caching requires explicit module build (SWIFT_ENABLE_EXPLICIT_MODULES=YES)` | `SWIFT_ENABLE_EXPLICIT_MODULES = NO` | YES; React Native below 0.87 sets NO on every pod target |
-| `swift compiler caching requires integrated driver` | `SWIFT_USE_INTEGRATED_DRIVER = NO` | YES |
-| `swift compiler caching is not supported by toolchain` | a custom toolchain | Xcode's |
-| `Compile caching is not supported with implicit modules; enable CLANG_ENABLE_EXPLICIT_MODULES` | `CLANG_ENABLE_EXPLICIT_MODULES = NO` | YES |
-| `passing incompatible option '<flag>' with '-fcas-include-tree'` | the flag | remove it from the target's C flags |
-| `caching disabled because …` (`-fmodules`, assembler, `AS_SECURE_LOG_FILE`, analyzer) | that | per case |
-| `Explicit modules is not supported with C_COMPILER_LAUNCHER` | a launcher (ccache) | remove it, or `CLANG_ENABLE_EXPLICIT_MODULES_WITH_COMPILER_LAUNCHER` |
+| Message                                                                                        | Reason                               | Fix                                                                  |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------- |
+| `swift compiler caching requires explicit module build (SWIFT_ENABLE_EXPLICIT_MODULES=YES)`    | `SWIFT_ENABLE_EXPLICIT_MODULES = NO` | YES; React Native below 0.87 sets NO on every pod target             |
+| `swift compiler caching requires integrated driver`                                            | `SWIFT_USE_INTEGRATED_DRIVER = NO`   | YES                                                                  |
+| `swift compiler caching is not supported by toolchain`                                         | a custom toolchain                   | Xcode's                                                              |
+| `Compile caching is not supported with implicit modules; enable CLANG_ENABLE_EXPLICIT_MODULES` | `CLANG_ENABLE_EXPLICIT_MODULES = NO` | YES                                                                  |
+| `passing incompatible option '<flag>' with '-fcas-include-tree'`                               | the flag                             | remove it from the target's C flags                                  |
+| `caching disabled because …` (`-fmodules`, assembler, `AS_SECURE_LOG_FILE`, analyzer)          | that                                 | per case                                                             |
+| `Explicit modules is not supported with C_COMPILER_LAUNCHER`                                   | a launcher (ccache)                  | remove it, or `CLANG_ENABLE_EXPLICIT_MODULES_WITH_COMPILER_LAUNCHER` |
 
 Other caching warnings are kept as they are. If no task printed a result and Xcode named no reason,
 the build ran without Warmbuild's settings. `scriptTargets` names a target whose compile tasks all
@@ -387,7 +388,7 @@ missed after a Run Script phase of its own while the rest of the build hit 80% o
 last 10 jobs (at least 3), the finding calls that a likely script-generated input. The finding
 `uncacheable` (2% of tasks and 10 or more) groups the newest job's reasons. Its saving is those
 targets' compile time × the uncached share × parallelism × the job's hit rate. Jobs carry
-`cacheable`/`uncacheable` for the dashboard's *Cacheability* trend.
+`cacheable`/`uncacheable` for the dashboard's _Cacheability_ trend.
 
 **Packages.** `packages` comes from `Logs/Package/*.xcactivitylog`: the resolve's wall time, and the
 time covered by its `Fetching from`, `Creating working copy` and `Checking out` sections. It also has
@@ -403,12 +404,12 @@ little.
 The cache API serves the same data to the CLI, with the cache's Bearer sessions: a CI session reads
 only its own repository, an API or CLI token names one of its tenant's with `?repository=`.
 
-| Route | |
-| --- | --- |
-| `GET /v1/repositories` | repositories with reports, newest first |
-| `GET /v1/insights?repository=&limit=` | the dashboard's view: jobs, median split, findings, the latest report, test selection (`limit` jobs, default 60, at most 200) |
-| `GET /v1/ci-reports/:id` | one job's report (a job's `id` comes from `insights`) |
-| `GET /v1/tests?repository=&kind=slow\|flaky\|failing&limit=` | tests over the last 60 jobs (`TestStats.ts`); reports keep each run's slowest, failed and flaky tests only |
+| Route                                                        |                                                                                                                               |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/repositories`                                       | repositories with reports, newest first                                                                                       |
+| `GET /v1/insights?repository=&limit=`                        | the dashboard's view: jobs, median split, findings, the latest report, test selection (`limit` jobs, default 60, at most 200) |
+| `GET /v1/ci-reports/:id`                                     | one job's report (a job's `id` comes from `insights`)                                                                         |
+| `GET /v1/tests?repository=&kind=slow\|flaky\|failing&limit=` | tests over the last 60 jobs (`TestStats.ts`); reports keep each run's slowest, failed and flaky tests only                    |
 
 Build logs are read in format 12 (Xcode 26) and 13 (Xcode 27, which follows every section with an
 integer). A log the parser stops reading before its end is reported as a problem, not summarised.
@@ -446,19 +447,19 @@ What follows from that:
 
 **Unknowns** (the experiment prints what is needed to settle them):
 
-| Question | Why it matters | How the experiment answers it |
-| --- | --- | --- |
-| Does a plain `xcodebuild build -configuration Release` give the same keys as `archive`? | Archive sets `ACTION=install` and `DEPLOYMENT_LOCATION=YES`; if any of it reaches a compile command line, a default-branch Release build does not fill archives | the archive after the Release build: its misses are what only archive compiles |
-| Do the prefix maps cover archive's paths? | Archive moves intermediates and products under `Intermediates.noindex/ArchiveIntermediates/<scheme>/`. The maps follow `PROJECT_TEMP_DIR`, `BUILT_PRODUCTS_DIR` and `MODULE_CACHE_DIR` by name, but `WARMBUILD_DERIVED_DATA` (`$(OBJROOT)/../..`) then likely names `ArchiveIntermediates`, not the DerivedData folder, so `SourcePackages` would keep its real path | `-showBuildSettings` of each archive, and a second archive with another DerivedData path and checkout path |
-| Is `-num-threads` part of a whole-module key? | Xcode passes it from the core count; machines of another size would not share entries | each log's `-num-threads` values; compare runner types |
-| How much of a real archive is compile? | bounds the saving | not the fixture: a customer's archive log, compile tasks against the rest |
+| Question                                                                                | Why it matters                                                                                                                                                                                                                                                                                                                                                       | How the experiment answers it                                                                              |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Does a plain `xcodebuild build -configuration Release` give the same keys as `archive`? | Archive sets `ACTION=install` and `DEPLOYMENT_LOCATION=YES`; if any of it reaches a compile command line, a default-branch Release build does not fill archives                                                                                                                                                                                                      | the archive after the Release build: its misses are what only archive compiles                             |
+| Do the prefix maps cover archive's paths?                                               | Archive moves intermediates and products under `Intermediates.noindex/ArchiveIntermediates/<scheme>/`. The maps follow `PROJECT_TEMP_DIR`, `BUILT_PRODUCTS_DIR` and `MODULE_CACHE_DIR` by name, but `WARMBUILD_DERIVED_DATA` (`$(OBJROOT)/../..`) then likely names `ArchiveIntermediates`, not the DerivedData folder, so `SourcePackages` would keep its real path | `-showBuildSettings` of each archive, and a second archive with another DerivedData path and checkout path |
+| Is `-num-threads` part of a whole-module key?                                           | Xcode passes it from the core count; machines of another size would not share entries                                                                                                                                                                                                                                                                                | each log's `-num-threads` values; compare runner types                                                     |
+| How much of a real archive is compile?                                                  | bounds the saving                                                                                                                                                                                                                                                                                                                                                    | not the fixture: a customer's archive log, compile tasks against the rest                                  |
 
 If the second row shows misses, the fix is a DerivedData root that does not depend on the action
 (for example a map for `SourcePackages` itself), with a test in `test/flags.test.ts`.
 
 ## Test selection
 
-`packages/client/src/selection` (design and measurements in [test-selection.md](test-selection.md)).
+`cli/selection` (design and measurements in [test-selection.md](test-selection.md)).
 `warmbuild tests` builds the reference map from the checkout on every run, so there is no map to
 store or keep fresh:
 
@@ -488,7 +489,7 @@ request merged in between (pushes with no test run pass their `merged` on) skipp
 
 ## Test-result cache
 
-[test-cache.md](test-cache.md) has the design and the measurements. `packages/client/src/testcache`:
+[test-cache.md](test-cache.md) has the design and the measurements. `cli/testcache`:
 `Products.ts` hashes product trees (Mach-O UUID, debug-map times and signature zeroed; App Intents
 metadata as canonical JSON; a Metal library with debug info by its strings and sources), `Plan.ts`
 reads the `.xctestrun`, keys each test target and decides what to skip, `command.ts` is
@@ -513,7 +514,7 @@ post step:
 - **post** stops the server (waits up to 120 s for uploads; the build report is sent then),
   writes hits, misses and bytes to the job summary, then runs the CI report (below).
 - The client runs from `action/client/warmbuild.mjs`, a committed copy of the bundle
-  (`vp run --filter @warmbuild/client build:action`; CI fails when it is stale).
+  (`vp run --filter @warmbuild/cli build:action`; CI fails when it is stale).
 
 The nightly `E2E (macOS)` workflow builds `fixtures/ios` (an app and a local Swift package with a
 C target, generated with XcodeGen) on two fresh runners against the dev stage: the first fills the
@@ -525,16 +526,16 @@ id so the first job writes new entries every night.
 `apps/web`: the landing page (`/`), the docs (`/docs/`) and the dashboard (`/app/`, React + Vite,
 built into `apps/web/dist` and served as static assets), plus the Worker routes, which run first:
 
-| Route | What |
-| --- | --- |
-| `GET /auth/github/login` | GitHub App user authorisation; the state is signed and tied to a cookie |
-| `GET /auth/github/callback` | Exchanges the code, reads `/user` and `/user/installations`, stores the user, tenants (new ones `approved` or `pending`, per the *auto-approve* setting) and memberships (an organisation's members with their org role; a user account's owner as its admin; nobody else, see *Team access*), sets a 7-day session cookie |
-| `GET /setup` | GitHub's post-install redirect: back through sign-in, so a new installation is linked only when it appears in the user's `/user/installations` |
-| `POST /github/webhook` | HMAC-verified. `installation` created → new tenant (approved or pending, per the setting) and the installer's invite claim redeemed; deleted/suspended → installation dropped (status stays the admin's call) |
-| `GET /r/<code>` | An invite link (docs/runbook.md, *Invite links*): sets the signed `wb_invite` cookie and goes on to `/?invite=<code>` (or `/app/` when signed in); an unusable link gets a page that still offers sign-up |
-| `GET /`, `/docs…`, `/install.sh` | Counted (docs/analytics.md), then served from the assets |
-| `POST /api/e` | The pages' beacon: whitelisted event names only, no cookies (docs/analytics.md) |
-| `/api/*` | `WebApi` (`packages/api/src/WebApi.ts`): account, tokens, write rules, stats, CI reports (repositories, insights), team and invites, admin, CLI login |
+| Route                            | What                                                                                                                                                                                                                                                                                                                       |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /auth/github/login`         | GitHub App user authorisation; the state is signed and tied to a cookie                                                                                                                                                                                                                                                    |
+| `GET /auth/github/callback`      | Exchanges the code, reads `/user` and `/user/installations`, stores the user, tenants (new ones `approved` or `pending`, per the _auto-approve_ setting) and memberships (an organisation's members with their org role; a user account's owner as its admin; nobody else, see _Team access_), sets a 7-day session cookie |
+| `GET /setup`                     | GitHub's post-install redirect: back through sign-in, so a new installation is linked only when it appears in the user's `/user/installations`                                                                                                                                                                             |
+| `POST /github/webhook`           | HMAC-verified. `installation` created → new tenant (approved or pending, per the setting) and the installer's invite claim redeemed; deleted/suspended → installation dropped (status stays the admin's call)                                                                                                              |
+| `GET /r/<code>`                  | An invite link (docs/runbook.md, _Invite links_): sets the signed `wb_invite` cookie and goes on to `/?invite=<code>` (or `/app/` when signed in); an unusable link gets a page that still offers sign-up                                                                                                                  |
+| `GET /`, `/docs…`, `/install.sh` | Counted (docs/analytics.md), then served from the assets                                                                                                                                                                                                                                                                   |
+| `POST /api/e`                    | The pages' beacon: whitelisted event names only, no cookies (docs/analytics.md)                                                                                                                                                                                                                                            |
+| `/api/*`                         | `WebApi` (`packages/api/src/WebApi.ts`): account, tokens, write rules, stats, CI reports (repositories, insights), team and invites, admin, CLI login                                                                                                                                                                      |
 
 - **Sessions:** HMAC-signed cookie (`HttpOnly`, `SameSite=Lax`, `Secure`), key derived from
   `SESSION_SECRET` with a purpose prefix, so cache and dashboard tokens never verify as each other.
@@ -551,7 +552,7 @@ built into `apps/web/dist` and served as static assets), plus the Worker routes,
   `tenants.invite_code` and writes an `invite-link:redeem` audit entry.
 - **Signed-in hint:** next to the session, the callback sets `wb_signed_in=1` (not `HttpOnly`, no
   credential in it; cleared on logout). The static pages render the signed-out header and only when
-  the hint is present ask `/api/me` and swap in *Dashboard* and the account menu, so most visitors
+  the hint is present ask `/api/me` and swap in _Dashboard_ and the account menu, so most visitors
   make no API request.
 - **UI:** `apps/web/ui/primitives/` holds the design tokens (`tokens.css`: gray scale, one accent,
   semantic colours, 4px spacing, light and dark) and one file per primitive (Button, Input, Select,
@@ -586,8 +587,8 @@ built into `apps/web/dist` and served as static assets), plus the Worker routes,
   `repo_access` row (`source = invite`, a repository or `*`) until the link expires; revoking the
   link revokes the rows and idle tokens. **Team tab:** members, `repo_access` and tokens per
   user, with builds, hits, misses and the last build per token from Analytics Engine
-  (`blob6 = token:<id>`, 30 days). *Revoke* writes `access_blocks` and revokes the user's tokens
-  on the tenant; login and the exchange honour it until *Restore*. Account admins cannot be
+  (`blob6 = token:<id>`, 30 days). _Revoke_ writes `access_blocks` and revokes the user's tokens
+  on the tenant; login and the exchange honour it until _Restore_. Account admins cannot be
   revoked there.
 - **Cron (every 15 min):** the quota sweep and the team access re-check. **Stats:** build reports from Analytics Engine per day;
   time saved = hits × the tenant's average cost of a miss, measured on builds that were mostly

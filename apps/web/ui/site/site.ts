@@ -4,14 +4,17 @@
 import { openSearch, preloadSearch } from "./search.ts";
 import { track } from "./track.ts";
 
-const $$ = <T extends Element>(sel: string, root: ParentNode = document) => [...root.querySelectorAll<T>(sel)];
+const $$ = <T extends Element>(sel: string, root: ParentNode = document) => [
+  ...root.querySelectorAll<T>(sel),
+];
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // Theme: follow the system until the visitor picks one.
 {
   const KEY = "warmbuild-theme";
   const root = document.documentElement;
-  const current = () => (root.dataset.theme ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+  const current = () =>
+    root.dataset.theme ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   const sync = () => {
     for (const b of $$<HTMLButtonElement>("[data-theme-toggle]")) {
       const label = current() === "dark" ? "Switch to light theme" : "Switch to dark theme";
@@ -145,7 +148,8 @@ const wireMenus = () => {
 };
 
 // Search shortcut label: ⌘K on Apple platforms, Ctrl K elsewhere (same width, see site.css).
-if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) for (const k of $$("[data-search] kbd")) k.textContent = "Ctrl K";
+if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent))
+  for (const k of $$("[data-search] kbd")) k.textContent = "Ctrl K";
 
 // Search: the button, ⌘K / Ctrl+K and "/" open a dialog over the docs' sections. The script is
 // part of this bundle (a few kB), so the dialog opens complete on the first click; only the
@@ -164,8 +168,13 @@ if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) for (con
     idle(preloadSearch);
   }
   addEventListener("keydown", (e) => {
-    const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
-    if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey)) {
+    const typing =
+      e.target instanceof HTMLElement &&
+      (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
+    if (
+      (e.key === "k" && (e.metaKey || e.ctrlKey)) ||
+      (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey)
+    ) {
       if (document.querySelector("dialog.search[open]")) return;
       e.preventDefault();
       open();
@@ -190,7 +199,9 @@ if (/(?:^|;\s*)wb_signed_in=1/.test(document.cookie)) {
         : `<span class="avatar" aria-hidden="true">${login.slice(0, 1).toUpperCase()}</span>`;
       for (const slot of $$<HTMLElement>("[data-session]")) {
         slot.innerHTML =
-          (pending ? `<span class="badge" data-tone="warning"><span class="dot" aria-hidden="true"></span>Pending approval</span>` : "") +
+          (pending
+            ? `<span class="badge" data-tone="warning"><span class="dot" aria-hidden="true"></span>Pending approval</span>`
+            : "") +
           `<a class="btn" data-variant="primary" data-size="sm" href="/app/">Dashboard</a>` +
           `<details class="menu"><summary aria-label="Account menu for ${login}">${avatar}</summary><div class="menu-pop">` +
           `<div class="menu-head">Signed in as ${login}</div><a href="/app/">Dashboard</a><a href="/docs/">Docs</a><a href="/auth/logout">Sign out</a></div></details>`;

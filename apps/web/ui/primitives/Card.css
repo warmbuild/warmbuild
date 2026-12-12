@@ -1,22 +1,86 @@
 /* Card: a surface with a 1px border. Header (title, description, actions), body, optional footer. */
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); min-width: 0; }
-.card-head { display: flex; align-items: flex-start; gap: var(--s-4); padding: var(--s-4) var(--s-5) 0; }
-.card-head > div:first-child { flex: 1; min-width: 0; }
-.card-title { font-size: var(--t-lg); font-weight: 600; letter-spacing: -0.015em; }
-.card-desc { margin-top: var(--s-1); color: var(--text-2); font-size: var(--t-md); max-width: 72ch; }
-.card-actions { display: flex; gap: var(--s-2); align-items: center; flex-shrink: 0; }
-.card-body { padding: var(--s-4) var(--s-5) var(--s-5); }
-.card[data-flush] > .card-body { padding: var(--s-3) 0 0; }
-.card[data-flush] > .card-body:first-child { padding: 0; }
-.card[data-flush] .empty { padding: var(--s-6) var(--s-5); }
-.card-table { border-top: 1px solid var(--border); }
-.card-head + .card-table { margin-top: var(--s-4); }
-.card-table > .tabs { border-bottom: 1px solid var(--border); }
-.card-foot { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-5); border-top: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font-size: var(--t-sm); border-radius: 0 0 var(--r) var(--r); }
-@media (max-width: 640px) {
-  .card-head { padding: var(--s-4) var(--s-4) 0; flex-wrap: wrap; }
-  .card-body { padding: var(--s-3) var(--s-4) var(--s-4); }
-  .card-foot { padding: var(--s-3) var(--s-4); }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  min-width: 0;
 }
-.card-pad { padding: var(--s-4) var(--s-5) var(--s-5); }
-@media (max-width: 640px) { .card-pad { padding: var(--s-3) var(--s-4) var(--s-4); } }
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-4);
+  padding: var(--s-4) var(--s-5) 0;
+}
+.card-head > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.card-title {
+  font-size: var(--t-lg);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.card-desc {
+  margin-top: var(--s-1);
+  color: var(--text-2);
+  font-size: var(--t-md);
+  max-width: 72ch;
+}
+.card-actions {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+  flex-shrink: 0;
+}
+.card-body {
+  padding: var(--s-4) var(--s-5) var(--s-5);
+}
+.card[data-flush] > .card-body {
+  padding: var(--s-3) 0 0;
+}
+.card[data-flush] > .card-body:first-child {
+  padding: 0;
+}
+.card[data-flush] .empty {
+  padding: var(--s-6) var(--s-5);
+}
+.card-table {
+  border-top: 1px solid var(--border);
+}
+.card-head + .card-table {
+  margin-top: var(--s-4);
+}
+.card-table > .tabs {
+  border-bottom: 1px solid var(--border);
+}
+.card-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-5);
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--t-sm);
+  border-radius: 0 0 var(--r) var(--r);
+}
+@media (max-width: 640px) {
+  .card-head {
+    padding: var(--s-4) var(--s-4) 0;
+    flex-wrap: wrap;
+  }
+  .card-body {
+    padding: var(--s-3) var(--s-4) var(--s-4);
+  }
+  .card-foot {
+    padding: var(--s-3) var(--s-4);
+  }
+}
+.card-pad {
+  padding: var(--s-4) var(--s-5) var(--s-5);
+}
+@media (max-width: 640px) {
+  .card-pad {
+    padding: var(--s-3) var(--s-4) var(--s-4);
+  }
+}

@@ -4,17 +4,17 @@ Cloudflare list prices checked in November 2026 ([R2](https://developers.cloudfl
 [Workers](https://developers.cloudflare.com/workers/platform/pricing/)). Check them again before
 quoting a price to anyone.
 
-| Item | Price | Included per month (Workers Paid, $5) |
-| --- | --- | --- |
-| R2 storage (Standard) | $0.015 / GB-month | 10 GB |
-| R2 Class A (put, list) | $4.50 / million | 1 M |
-| R2 Class B (get, head) | $0.36 / million | 10 M |
-| R2 egress | free | |
-| Workers requests | $0.30 / million | 10 M |
-| Workers CPU | $0.02 / million ms | 30 M ms |
-| Workers Cache API (edge hits) | free (a hit is still a Worker request, with little CPU) | |
-| Analytics Engine | $0.25 / million points written, $1.00 / million read queries | 10 M points, 1 M queries |
-| D1 | off the hot path; negligible at this scale | |
+| Item                          | Price                                                        | Included per month (Workers Paid, $5) |
+| ----------------------------- | ------------------------------------------------------------ | ------------------------------------- |
+| R2 storage (Standard)         | $0.015 / GB-month                                            | 10 GB                                 |
+| R2 Class A (put, list)        | $4.50 / million                                              | 1 M                                   |
+| R2 Class B (get, head)        | $0.36 / million                                              | 10 M                                  |
+| R2 egress                     | free                                                         |                                       |
+| Workers requests              | $0.30 / million                                              | 10 M                                  |
+| Workers CPU                   | $0.02 / million ms                                           | 30 M ms                               |
+| Workers Cache API (edge hits) | free (a hit is still a Worker request, with little CPU)      |                                       |
+| Analytics Engine              | $0.25 / million points written, $1.00 / million read queries | 10 M points, 1 M queries              |
+| D1                            | off the hot path; negligible at this scale                   |                                       |
 
 ## Per build
 
@@ -42,11 +42,11 @@ tenant.
 
 ## What drives cost, and the quota that bounds it
 
-| Driver | Quota (defaults in `migrations/0002_tenants.sql`) |
-| --- | --- |
-| Storage written in 14 days | `quota_storage_bytes`, 50 GB: past it, writes stop and reads continue |
-| Bytes read per month (Worker CPU, not egress fees) | `quota_egress_bytes`, 500 GB: past it, the cache pauses |
-| Operations per month (R2 ops, Worker requests) | `quota_ops`, 20 M: past it, the cache pauses |
+| Driver                                             | Quota (defaults in `migrations/0002_tenants.sql`)                     |
+| -------------------------------------------------- | --------------------------------------------------------------------- |
+| Storage written in 14 days                         | `quota_storage_bytes`, 50 GB: past it, writes stop and reads continue |
+| Bytes read per month (Worker CPU, not egress fees) | `quota_egress_bytes`, 500 GB: past it, the cache pauses               |
+| Operations per month (R2 ops, Worker requests)     | `quota_ops`, 20 M: past it, the cache pauses                          |
 
 A tenant at every default limit costs roughly 50 GB × $0.015 ≈ $0.75 of storage, plus 20 M ops
 (mostly Class B) ≈ $7, plus the CPU to serve 500 GB (~$1–3): under $15 a month at worst.

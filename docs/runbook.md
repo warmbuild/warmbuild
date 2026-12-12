@@ -17,8 +17,8 @@ pp run --env-file .env.pass -- vp exec alchemy deploy --stage dev --no-input --y
 ```
 
 `prod` is deployed by the owner only, the same way with `--stage prod`, from `main`. It needs its
-own GitHub App and secrets (see *Prod* below), and runs in GitHub Actions: Actions → *Deploy prod* →
-Run workflow on `main` (first with *Only print the plan*, then without). The environment admits only `main`.
+own GitHub App and secrets (see _Prod_ below), and runs in GitHub Actions: Actions → _Deploy prod_ →
+Run workflow on `main` (first with _Only print the plan_, then without). The environment admits only `main`.
 
 Smoke test after a deploy:
 
@@ -66,11 +66,11 @@ To turn it back on, deploy again without `CACHE_DISABLED`. For a single tenant, 
 ## Approve, revoke, quotas
 
 - In the dashboard as the admin (GitHub id `ADMIN_GITHUB_ID`, default 35845120): **Admin → Accounts**.
-  *Approve* or *Revoke*, *Quotas* per tenant. Every action lands in **Admin → Audit log**.
-- **Admin → Accounts → New accounts**: *Approve new accounts automatically* (D1 `settings`,
+  _Approve_ or _Revoke_, _Quotas_ per tenant. Every action lands in **Admin → Audit log**.
+- **Admin → Accounts → New accounts**: _Approve new accounts automatically_ (D1 `settings`,
   `auto_approve`, on by default). On, a new install starts `approved` at the default quotas (audit
   entry `status:approved` by `auto`). Off, it shows up as `pending`, from the installation webhook
-  or the user's first sign-in, and waits for *Approve*; invite links still approve. Pending and
+  or the user's first sign-in, and waits for _Approve_; invite links still approve. Pending and
   revoked tenants can sign in and set up; the cache answers "not approved" and their builds run
   without it. The setting applies to new tenants only; an existing one keeps its status on a
   re-install.
@@ -91,13 +91,13 @@ come from and, optionally, to give them credit.
   3–40 of `a-z 0-9 -`; case does not matter), label (where it went out: `twitter`, `jane`; only the
   admin sees it), credit in USD (default 0: attribution only), max accounts (default 30), expiry in
   days (default none). The table shows each link's redemptions against its cap; click the count for
-  the accounts. *Disable* stops new redemptions at once; *Enable* undoes it.
+  the accounts. _Disable_ stops new redemptions at once; _Enable_ undoes it.
 - What a visitor gets: `/r/<code>` sets a 7-day cookie and goes on to the landing page. Whoever then
   signs in with GitHub and installs the App gets the account approved (if pending) and credited, once.
   An account redeems one link ever, whatever the link. A disabled, expired or used-up link shows a
   page that says so and still offers sign-up; that account follows the normal flow.
 - If the automatic redemption did not happen (the user already had accounts, or installed on an
-  older account), the dashboard offers *Redeem for <account>* to the account's admin while the
+  older account), the dashboard offers _Redeem for <account>_ to the account's admin while the
   cookie lasts.
 - Each redemption writes an `invite-link:redeem` audit entry and keeps the code on the account
   (`tenants.invite_code`, shown as "via /r/<code>" in Admin → Accounts).
@@ -140,13 +140,13 @@ FROM team_requests ORDER BY created_at DESC LIMIT 50;
 The owner changes the value in the vault **Warmbuild**; agents only read it. Then deploy each
 affected stage.
 
-| Item / field | Where to make a new one | Effect of rotating |
-| --- | --- | --- |
-| `Session/SECRET` | `openssl rand -hex 32` | Every cache session (≤ 2 h, clients re-exchange by themselves) and every dashboard session (users sign in again) becomes invalid. API tokens are unaffected. |
-| `GitHub App/CLIENT_SECRET` | GitHub → App settings → Client secrets: generate, deploy, then delete the old one | None if done in that order |
-| `GitHub App/PRIVATE_KEY` | App settings → Private keys: generate, deploy, then delete the old one | Default-branch lookups fall back to main/master meanwhile; the team access re-check and logins by GitHub access wait (recorded access stays) |
-| `GitHub App/WEBHOOK_SECRET` | App settings → Webhook secret (set the same value in the vault) | Deliveries between the two steps fail; redeliver them from the App's Advanced tab |
-| `Cloudflare/API_TOKEN` | Cloudflare → API tokens: roll, update the vault | Deploys and the quota sweep / dashboard stats (Analytics reads) |
+| Item / field                | Where to make a new one                                                           | Effect of rotating                                                                                                                                           |
+| --------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Session/SECRET`            | `openssl rand -hex 32`                                                            | Every cache session (≤ 2 h, clients re-exchange by themselves) and every dashboard session (users sign in again) becomes invalid. API tokens are unaffected. |
+| `GitHub App/CLIENT_SECRET`  | GitHub → App settings → Client secrets: generate, deploy, then delete the old one | None if done in that order                                                                                                                                   |
+| `GitHub App/PRIVATE_KEY`    | App settings → Private keys: generate, deploy, then delete the old one            | Default-branch lookups fall back to main/master meanwhile; the team access re-check and logins by GitHub access wait (recorded access stays)                 |
+| `GitHub App/WEBHOOK_SECRET` | App settings → Webhook secret (set the same value in the vault)                   | Deliveries between the two steps fail; redeliver them from the App's Advanced tab                                                                            |
+| `Cloudflare/API_TOKEN`      | Cloudflare → API tokens: roll, update the vault                                   | Deploys and the quota sweep / dashboard stats (Analytics reads)                                                                                              |
 
 A leaked customer API token: the tenant's admin revokes it in the dashboard (**API tokens →
 Revoke**). The site admin can do the same on any tenant.
@@ -168,7 +168,7 @@ The sweep runs every 15 minutes on the web Worker (cron) and needs the Analytics
 Before the owner's first prod deploy:
 
 1. A prod GitHub App (callback `https://<web host>/auth/github/callback`, Setup URL `/setup` with
-   *Redirect on update*, webhook `/github/webhook`, Device Flow on, permissions Metadata R,
+   _Redirect on update_, webhook `/github/webhook`, Device Flow on, permissions Metadata R,
    Organization members R, Email R, "Request user authorization during installation" off).
 2. The vault **Warmbuild Release** (no agent access), copied by the owner into the repository's
    environment `prod` (Settings → Environments; deployments from `main` only): `CLOUDFLARE_ACCOUNT_ID`,
