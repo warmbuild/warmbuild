@@ -26,7 +26,6 @@ const write = (root: string, file: string, text: string) => {
   writeFileSync(join(root, file), text);
 };
 
-// A checkout with an app package that depends on a local Core package and nothing remote.
 const checkout = () => {
   const root = mkdtempSync(join(tmpdir(), "wb-step-"));
   execFileSync("git", ["init", "-q", root]);
@@ -42,7 +41,6 @@ const checkout = () => {
 
 const dumpOf = (dependencies: unknown): string => JSON.stringify({ name: "x", dependencies });
 
-// swift package dump-package, answered from a table: the app depends on ../Core.
 const fakeDump =
   (root: string, overrides: Record<string, string | undefined> = {}): DumpPackage =>
   (directory) => {
