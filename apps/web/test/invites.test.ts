@@ -2,8 +2,8 @@ import { D1Client } from "@effect/sql-d1";
 import { SESSION_COOKIE } from "@warmbuild/api";
 import { Effect, Layer } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
-import { makeApp } from "../src/App.ts";
-import { InviteLinks } from "../src/InviteLinks.ts";
+import { makeApp } from "../src/app.ts";
+import { InviteLinks } from "../src/invite-links.ts";
 import {
   accounts,
   api,

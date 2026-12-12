@@ -103,7 +103,7 @@ Pick a namespace:
 }
 ```
 
-`version` is `VERSION` in `apps/mcp/src/Server.ts` (1.0.0 today); bump both together on later
+`version` is `VERSION` in `apps/mcp/src/server.ts` (1.0.0 today); bump both together on later
 publishes. `repository` is left out because the server's source is private.
 
 Commands:

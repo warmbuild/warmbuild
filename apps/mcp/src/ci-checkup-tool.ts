@@ -21,7 +21,7 @@ import {
 } from "@warmbuild/web/benchmarks";
 import { Effect, Schema } from "effect";
 import { Tool } from "effect/ai";
-import { ToolError } from "./Access.ts";
+import { ToolError } from "./access.ts";
 
 // Unauthenticated, from the Worker's shared address: fewer runs than the page's 30, so one call
 // costs at most 1 + 1 + 6 + 15 = 23 of the 60 requests an hour GitHub allows per address.

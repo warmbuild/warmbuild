@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
-import type { SplitCandidate } from "@warmbuild/api/Modules";
+import type { SplitCandidate } from "@warmbuild/api/modules";
 import { Effect } from "effect";
 import {
   moduleStructure,

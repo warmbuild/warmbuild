@@ -4,7 +4,7 @@
 // reads exactly like an unknown one's.
 import { Context, Effect, Layer } from "effect";
 import { type Badge, badgeSvg } from "./badge-svg.ts";
-import { type AnalyticsOptions, analyticsQuery } from "./UsageStats.ts";
+import { type AnalyticsOptions, analyticsQuery } from "./usage-stats.ts";
 
 // Two weeks: a quiet project still has a few builds in it, and a change in its hit rate still
 // shows within days.

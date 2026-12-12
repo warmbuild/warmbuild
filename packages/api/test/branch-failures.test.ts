@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { branchFailures } from "../src/branch-failures.ts";
-import type { CiReport, TestCase } from "../src/CiReport.ts";
+import type { CiReport, TestCase } from "../src/ci-report.ts";
 
 const job = (createdAt: number, runId: string, cases: Array<TestCase>) => ({
   createdAt,

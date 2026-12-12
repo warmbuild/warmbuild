@@ -1,4 +1,4 @@
-import type { TestKind } from "@warmbuild/api/TestStats";
+import type { TestKind } from "@warmbuild/api/test-stats";
 import { Console, Effect, FileSystem, Layer } from "effect";
 import { readCredentials } from "@warmbuild/auth/credentials";
 import { CredentialSource } from "@warmbuild/cas/credential-source";

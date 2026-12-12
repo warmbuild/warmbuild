@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { makeApp } from "./App.ts";
+import { makeApp } from "./app.ts";
 import type { Env } from "./env.ts";
 
 const app = makeApp(env as unknown as Env);

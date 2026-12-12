@@ -1,5 +1,5 @@
-import { MAX_COMPILER_CRASHES, type CompilerCrash } from "@warmbuild/api/CiReport";
-import { MAX_TYPECHECK_ENTRIES, type TypecheckEntry } from "@warmbuild/api/Typecheck";
+import { MAX_COMPILER_CRASHES, type CompilerCrash } from "@warmbuild/api/ci-report";
+import { MAX_TYPECHECK_ENTRIES, type TypecheckEntry } from "@warmbuild/api/typecheck";
 import type { ActivityLog } from "@warmbuild/xcode/activity-log";
 import { REPORT_FIELD_CHARS, TARGET } from "./build-tasks.ts";
 

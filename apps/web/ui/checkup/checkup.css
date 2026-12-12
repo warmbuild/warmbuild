@@ -1,6 +1,6 @@
 /* /checkup/: one column of prose (site.css, guides.css) plus the form, the four headline figures,
    the category bars and the tables. Tokens only; light and dark come from them. */
-@import "../primitives/Field.css";
+@import "../primitives/field.css";
 
 .checkup-page {
   padding-top: var(--s-12);

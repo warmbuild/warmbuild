@@ -1,4 +1,4 @@
-import { CACHING_NOTE, TARGET_IN } from "@warmbuild/api/Cacheability";
+import { CACHING_NOTE, TARGET_IN } from "@warmbuild/api/cacheability";
 import {
   attachmentsOf,
   cachingLines,

@@ -3,8 +3,8 @@ import {
   type CrashGroup,
   crashSignature,
   earlierOccurrence,
-} from "@warmbuild/api/Crashes";
-import type { CiReport } from "@warmbuild/api/CiReport";
+} from "@warmbuild/api/crashes";
+import type { CiReport } from "@warmbuild/api/ci-report";
 import type { Insights } from "@warmbuild/api/web-api-insights";
 import { crashMarkdown } from "./markdown.ts";
 

@@ -1,5 +1,5 @@
 import type { StoredCiReport } from "@warmbuild/api";
-import type { CiReport } from "@warmbuild/api/CiReport";
+import type { CiReport } from "@warmbuild/api/ci-report";
 
 // CI job reports as the Action uploads them, small enough to read in a test.
 

@@ -1,4 +1,4 @@
-import type { CiReport } from "@warmbuild/api/CiReport";
+import type { CiReport } from "@warmbuild/api/ci-report";
 import { Console, Effect } from "effect";
 import { githubRepository, githubServerUrl } from "@warmbuild/core/environment-variables";
 import { listedTests } from "./failed-tests-summary.ts";

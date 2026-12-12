@@ -1,5 +1,5 @@
 import { basename, join } from "node:path";
-import type { CiReport } from "@warmbuild/api/CiReport";
+import type { CiReport } from "@warmbuild/api/ci-report";
 import { Effect, Result, Schema } from "effect";
 import { parseActivityLog } from "./activity-log.ts";
 import { activityLogs } from "./derived-data.ts";

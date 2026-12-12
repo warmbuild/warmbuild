@@ -1,4 +1,4 @@
-import type { Category } from "@warmbuild/api/CiReport";
+import type { Category } from "@warmbuild/api/ci-report";
 import type { Task } from "./build-tasks.ts";
 
 interface TimelineEvent {

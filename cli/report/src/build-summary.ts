@@ -4,7 +4,7 @@ import {
   type CategoryTime,
   type SlowTask,
   type TargetTime,
-} from "@warmbuild/api/CiReport";
+} from "@warmbuild/api/ci-report";
 import { Array as Arr } from "effect";
 import type { ActivityLog } from "@warmbuild/xcode/activity-log";
 import { appleToUnixMs } from "./apple-epoch.ts";

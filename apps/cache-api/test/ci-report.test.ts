@@ -1,6 +1,6 @@
-import type { CiReport } from "@warmbuild/api/CiReport";
+import type { CiReport } from "@warmbuild/api/ci-report";
 import { beforeAll, describe, expect, it } from "@effect/vitest";
-import { DefaultBranch } from "../src/GitHub.ts";
+import { DefaultBranch } from "../src/github.ts";
 import {
   makeTestApp,
   seedTenant,

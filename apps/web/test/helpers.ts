@@ -1,10 +1,10 @@
 import { CSRF_HEADER, SESSION_COOKIE } from "@warmbuild/api";
 import { env } from "cloudflare:workers";
 import { Effect, Layer } from "effect";
-import { makeApp } from "../src/App.ts";
+import { makeApp } from "../src/app.ts";
 import type { Env } from "../src/env.ts";
-import { GitHub, GitHubError, type GitHubInstallation, type GitHubUser } from "../src/GitHub.ts";
-import { UsageStats } from "../src/UsageStats.ts";
+import { GitHub, GitHubError, type GitHubInstallation, type GitHubUser } from "../src/github.ts";
+import { UsageStats } from "../src/usage-stats.ts";
 
 export const testEnv = env as unknown as Env;
 export const BASE = "https://web.test";

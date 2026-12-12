@@ -1,4 +1,4 @@
-import { crashGroups, crashSignature, earlierOccurrence } from "@warmbuild/api/Crashes";
+import { crashGroups, crashSignature, earlierOccurrence } from "@warmbuild/api/crashes";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { join } from "node:path";

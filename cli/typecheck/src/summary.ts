@@ -1,11 +1,11 @@
-import type { CiReport } from "@warmbuild/api/CiReport";
+import type { CiReport } from "@warmbuild/api/ci-report";
 import { seconds } from "@warmbuild/api/report-figures";
 import {
   entriesOf,
   type TypecheckBaseline,
   typecheckDiff,
   type TypecheckEntry,
-} from "@warmbuild/api/Typecheck";
+} from "@warmbuild/api/typecheck";
 
 const SHOWN_ERRORS = 10;
 const SHOWN_ROWS = 10;

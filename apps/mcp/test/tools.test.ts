@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { McpUser } from "../src/env.ts";
-import { makeMcp, MCP_PATH } from "../src/Server.ts";
+import { makeMcp, MCP_PATH } from "../src/server.ts";
 import { history, stored } from "./fixtures.ts";
 import { admin, bob, eve, MCP_URL, readRpc, rpcHeaders, seed, testEnv } from "./helpers.ts";
 

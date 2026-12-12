@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { d1OAuthStore } from "../src/OAuthStore.ts";
+import { d1OAuthStore } from "../src/oauth-store.ts";
 import { testEnv } from "./helpers.ts";
 
 describe("the OAuth provider's store in D1", () => {

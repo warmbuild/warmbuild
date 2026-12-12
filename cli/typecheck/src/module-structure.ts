@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { ModuleStructure, SplitCandidate } from "@warmbuild/api/Modules";
+import type { ModuleStructure, SplitCandidate } from "@warmbuild/api/modules";
 import { Array as Arr, Effect } from "effect";
 import { readTextIfPresent } from "@warmbuild/core/files";
 import { candidatesOf, factsOf, type Module } from "./split-candidates.ts";

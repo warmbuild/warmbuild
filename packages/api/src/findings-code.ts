@@ -1,7 +1,7 @@
-import type { CiReport, CompilerCrash } from "./CiReport.ts";
-import type { Finding } from "./Findings.ts";
-import { modulesView, partFolders } from "./Modules.ts";
-import { entriesOf, typecheckView } from "./Typecheck.ts";
+import type { CiReport, CompilerCrash } from "./ci-report.ts";
+import type { Finding } from "./findings.ts";
+import { modulesView, partFolders } from "./modules.ts";
+import { entriesOf, typecheckView } from "./typecheck.ts";
 import { compileParallelism, median, plural, seconds } from "./report-figures.ts";
 
 export const typecheck = (reports: ReadonlyArray<CiReport>): Array<Finding> => {

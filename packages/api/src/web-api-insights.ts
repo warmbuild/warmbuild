@@ -1,9 +1,9 @@
 import { Schema } from "effect";
-import { CiReport } from "./CiReport.ts";
-import { Crash, CrashGroup } from "./Crashes.ts";
-import { ModulesView } from "./Modules.ts";
-import { EnvironmentView } from "./Environment.ts";
-import { TypecheckView } from "./Typecheck.ts";
+import { CiReport } from "./ci-report.ts";
+import { Crash, CrashGroup } from "./crashes.ts";
+import { ModulesView } from "./modules.ts";
+import { EnvironmentView } from "./environment.ts";
+import { TypecheckView } from "./typecheck.ts";
 
 export const DayStats = Schema.Struct({
   day: Schema.String,

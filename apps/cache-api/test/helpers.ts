@@ -2,11 +2,11 @@ import { CacheApi, Protocol, type Session } from "@warmbuild/api";
 import { base64url, sha256, sha256Hex } from "@warmbuild/backend/crypto";
 import { env } from "cloudflare:workers";
 import { Effect, Layer } from "effect";
-import { makeApp, type AppOverrides } from "../src/App.ts";
+import { makeApp, type AppOverrides } from "../src/app.ts";
 import type { Env } from "../src/env.ts";
-import { DefaultBranch } from "../src/GitHub.ts";
-import { JwksSource, type Jwk } from "../src/Oidc.ts";
-import { Usage, type UsageEvent } from "../src/Usage.ts";
+import { DefaultBranch } from "../src/github.ts";
+import { JwksSource, type Jwk } from "../src/oidc.ts";
+import { Usage, type UsageEvent } from "../src/usage.ts";
 
 export const testEnv = env as unknown as Env;
 export const ISSUER = "https://oidc.test";

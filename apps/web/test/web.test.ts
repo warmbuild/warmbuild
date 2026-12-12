@@ -2,7 +2,7 @@ import { sha256Hex } from "@warmbuild/backend/crypto";
 import { exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { api, BASE, makeTestApp, signIn, signWebhook, testEnv, type App } from "./helpers.ts";
-import { safeNext } from "../src/Routes.ts";
+import { safeNext } from "../src/routes.ts";
 
 let app: App;
 let as: Record<"admin" | "alice" | "bob" | "eve", ReturnType<typeof api>>;

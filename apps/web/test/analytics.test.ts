@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { makeApp } from "../src/App.ts";
-import { GrowthSource } from "../src/Growth.ts";
+import { makeApp } from "../src/app.ts";
+import { GrowthSource } from "../src/growth.ts";
 import { accounts, api, BASE, codes, fakeGitHub, signIn, signWebhook, testEnv } from "./helpers.ts";
 
 const DAY = 86_400_000;

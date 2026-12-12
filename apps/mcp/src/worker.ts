@@ -1,9 +1,9 @@
 import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
 import { env as bindings } from "cloudflare:workers";
-import { authorize } from "./Authorize.ts";
+import { authorize } from "./authorize.ts";
 import type { Env, McpUser } from "./env.ts";
-import { d1OAuthStore } from "./OAuthStore.ts";
-import { makeMcp, MCP_PATH } from "./Server.ts";
+import { d1OAuthStore } from "./oauth-store.ts";
+import { makeMcp, MCP_PATH } from "./server.ts";
 
 const env = bindings as unknown as Env;
 const mcp = makeMcp(env);

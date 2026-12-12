@@ -1,9 +1,9 @@
 import { sha256Hex } from "@warmbuild/backend/crypto";
 import { Effect, Layer } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
-import { makeApp } from "../src/App.ts";
-import { GitHubApp, GitHubError, type GitHubInstallation } from "../src/GitHub.ts";
-import { type SubjectStats, UsageStats } from "../src/UsageStats.ts";
+import { makeApp } from "../src/app.ts";
+import { GitHubApp, GitHubError, type GitHubInstallation } from "../src/github.ts";
+import { type SubjectStats, UsageStats } from "../src/usage-stats.ts";
 import { api, fakeGitHub, signIn, testEnv, type FakeAccount } from "./helpers.ts";
 
 // A personal account (mona) with one private and one public repository. GitHub lists mona's

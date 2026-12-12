@@ -5,14 +5,14 @@
    Type: Instrument Sans for text, Geist Mono for labels and artifacts. Scale 12/13/14/16/18/24/32/56.
    Spacing on an 8px grid (4px only inside small controls). */
 @import "../primitives/tokens.css";
-@import "../primitives/Button.css";
-@import "../primitives/Badge.css";
-@import "../primitives/Card.css";
-@import "../primitives/CodeBlock.css";
-@import "../primitives/Menu.css";
-@import "../primitives/Table.css";
-@import "../primitives/Text.css";
-@import "../primitives/Shell.css";
+@import "../primitives/button.css";
+@import "../primitives/badge.css";
+@import "../primitives/card.css";
+@import "../primitives/code-block.css";
+@import "../primitives/menu.css";
+@import "../primitives/table.css";
+@import "../primitives/text.css";
+@import "../primitives/shell.css";
 
 :root {
   --frame: 1200px;

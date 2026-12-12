@@ -1,5 +1,5 @@
-import type { CiReport } from "./CiReport.ts";
-import type { Finding } from "./Findings.ts";
+import type { CiReport } from "./ci-report.ts";
+import type { Finding } from "./findings.ts";
 import { median, plural, seconds, sum } from "./report-figures.ts";
 
 const casesOf = (r: CiReport) => r.tests.flatMap((t) => t.cases);

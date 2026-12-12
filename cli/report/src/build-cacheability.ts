@@ -3,7 +3,7 @@ import {
   classifyNote,
   type BuildCacheability,
   type CacheabilityReason,
-} from "@warmbuild/api/Cacheability";
+} from "@warmbuild/api/cacheability";
 import type { ActivityLog } from "@warmbuild/xcode/activity-log";
 import type { CachingNote } from "@warmbuild/xcode/activity-log-section";
 import { countCache, REPORT_FIELD_CHARS, type Task } from "./build-tasks.ts";

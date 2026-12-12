@@ -1,5 +1,5 @@
-import { type CiReport, MAX_REPORT_BYTES } from "@warmbuild/api/CiReport";
-import type { Crash } from "@warmbuild/api/Crashes";
+import { type CiReport, MAX_REPORT_BYTES } from "@warmbuild/api/ci-report";
+import type { Crash } from "@warmbuild/api/crashes";
 
 const CRASH_TEXTS_KEPT = 2;
 const SLOW_TASKS_KEPT = 10;

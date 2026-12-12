@@ -1,6 +1,6 @@
-export * from "./CacheApi.ts";
+export * from "./cache-api.ts";
 export * as Protocol from "./protocol.ts";
-export * from "./WebApi.ts";
+export * from "./web-api.ts";
 export * from "./web-api-account.ts";
 export * from "./web-api-admin.ts";
 export * from "./web-api-admin-group.ts";
@@ -11,5 +11,5 @@ export * from "./web-api-github.ts";
 export * from "./web-api-growth.ts";
 export * from "./web-api-insights.ts";
 export * from "./web-api-team.ts";
-export * from "./CiReport.ts";
-export * as Findings from "./Findings.ts";
+export * from "./ci-report.ts";
+export * as Findings from "./findings.ts";

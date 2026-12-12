@@ -1,7 +1,7 @@
 import type { BuildReport, Protocol, StoredCiReport, TestHints, TestResult } from "@warmbuild/api";
 import type { BranchFailures } from "@warmbuild/api/branch-failures";
-import type { CiReport } from "@warmbuild/api/CiReport";
-import type { TestKind, TestStat } from "@warmbuild/api/TestStats";
+import type { CiReport } from "@warmbuild/api/ci-report";
+import type { TestKind, TestStat } from "@warmbuild/api/test-stats";
 import type { Insights } from "@warmbuild/api/web-api-insights";
 import { Context, type Effect, Schema } from "effect";
 import { FailureReason } from "./stats.ts";

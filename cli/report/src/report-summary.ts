@@ -1,14 +1,14 @@
-import { jobCacheability } from "@warmbuild/api/Cacheability";
+import { jobCacheability } from "@warmbuild/api/cacheability";
 import type { BranchFailures } from "@warmbuild/api/branch-failures";
-import type { CiReport } from "@warmbuild/api/CiReport";
+import type { CiReport } from "@warmbuild/api/ci-report";
 import {
   changeText,
   environmentChanges,
   environmentOf,
   hitRateOf,
   type EnvironmentView,
-} from "@warmbuild/api/Environment";
-import { findings, timeSplit, type Finding } from "@warmbuild/api/Findings";
+} from "@warmbuild/api/environment";
+import { findings, timeSplit, type Finding } from "@warmbuild/api/findings";
 import { seconds } from "@warmbuild/api/report-figures";
 import {
   clock,
@@ -17,7 +17,7 @@ import {
   type Speedup,
   type TimedJob,
 } from "@warmbuild/api/speedup";
-import type { TypecheckBaseline } from "@warmbuild/api/Typecheck";
+import type { TypecheckBaseline } from "@warmbuild/api/typecheck";
 import { failedTestsMarkdown } from "./failed-tests-summary.ts";
 import { typecheckMarkdown } from "@warmbuild/typecheck/summary";
 

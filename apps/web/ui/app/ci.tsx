@@ -6,10 +6,10 @@ import type {
   SelectionView,
   TestCacheView,
 } from "@warmbuild/api";
-import { entriesOf } from "@warmbuild/api/Typecheck";
-import { partFolders, type ModulesView } from "@warmbuild/api/Modules";
-import { changeText, type EnvironmentShift } from "@warmbuild/api/Environment";
-import { groupReasons, jobCacheability } from "@warmbuild/api/Cacheability";
+import { entriesOf } from "@warmbuild/api/typecheck";
+import { partFolders, type ModulesView } from "@warmbuild/api/modules";
+import { changeText, type EnvironmentShift } from "@warmbuild/api/environment";
+import { groupReasons, jobCacheability } from "@warmbuild/api/cacheability";
 import { useMemo, useState } from "react";
 import {
   BarChart,

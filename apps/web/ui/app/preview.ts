@@ -24,7 +24,7 @@ import type {
   Tenant,
   WriteRule,
 } from "@warmbuild/api";
-import { type Crash, crashGroups, crashSignature } from "@warmbuild/api/Crashes";
+import { type Crash, crashGroups, crashSignature } from "@warmbuild/api/crashes";
 import { Effect } from "effect";
 import type { Client } from "./api.ts";
 

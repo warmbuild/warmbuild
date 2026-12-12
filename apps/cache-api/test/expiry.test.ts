@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
 import { WorkerEnv, type Env } from "../src/env.ts";
-import { ObjectStore, orderRegions, type Scope } from "../src/ObjectStore.ts";
+import { ObjectStore, orderRegions, type Scope } from "../src/object-store.ts";
 import { testEnv } from "./helpers.ts";
 
 const DAY = 24 * 60 * 60 * 1000;

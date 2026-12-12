@@ -1,4 +1,4 @@
-import { signMcpGrant } from "@warmbuild/backend/McpGrant";
+import { signMcpGrant } from "@warmbuild/backend/mcp-grant";
 import { SELF } from "cloudflare:test";
 import { Effect, Layer, Schema } from "effect";
 import { McpClient, McpProtocol } from "effect/ai";

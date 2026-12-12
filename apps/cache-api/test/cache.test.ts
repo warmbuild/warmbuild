@@ -1,8 +1,8 @@
 import { Protocol } from "@warmbuild/api";
 import { signJson } from "@warmbuild/backend/crypto";
 import { beforeAll, describe, expect, it } from "@effect/vitest";
-import { DefaultBranch } from "../src/GitHub.ts";
-import { Counters } from "../src/Usage.ts";
+import { DefaultBranch } from "../src/github.ts";
+import { Counters } from "../src/usage.ts";
 import {
   batch,
   exchange,

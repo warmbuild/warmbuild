@@ -1,6 +1,6 @@
 import { CacheApi, type BuildReport, Protocol, SessionAuth, type Session } from "@warmbuild/api";
-import type { CiReport } from "@warmbuild/api/CiReport";
-import type { TestKind } from "@warmbuild/api/TestStats";
+import type { CiReport } from "@warmbuild/api/ci-report";
+import type { TestKind } from "@warmbuild/api/test-stats";
 import { Effect, Layer, Redacted, Semaphore } from "effect";
 import { NodeHttpClient } from "@effect/platform-node";
 import { HttpClient, HttpClientRequest } from "effect/http";

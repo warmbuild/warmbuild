@@ -1,4 +1,4 @@
-import { MAX_CRASH_FRAMES, type CrashFrame } from "@warmbuild/api/Crashes";
+import { MAX_CRASH_FRAMES, type CrashFrame } from "@warmbuild/api/crashes";
 import { Option, Schema } from "effect";
 import { IpsBody, type IpsFrame, IpsHeader, type IpsImage, type IpsThread } from "./ips-schema.ts";
 

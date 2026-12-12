@@ -186,7 +186,7 @@ hits plus misses for the last 14 days, and keeps each badge in the Workers cache
 
 ## Quotas
 
-`sweepQuotas` (`packages/backend/src/QuotaSweep.ts`) reads the usage dataset through Analytics
+`sweepQuotas` (`packages/backend/src/quota-sweep.ts`) reads the usage dataset through Analytics
 Engine's SQL API: bytes stored in the last 14 days (storage, batch rows' `bytesIn`: a write of an
 object the store has already costs nothing), bytes read and operations since the
 start of the month (egress, ops). It writes them to `tenants.usage_*` and sets `over_quota`.
@@ -246,7 +246,7 @@ Where a CI job's minutes go, from files Xcode writes anyway. The Action's post s
 
 The report goes to `POST /v1/ci-report` with the job's session (CI sessions only: the repository
 comes from the OIDC token, not the report) and lands in D1 `ci_reports`, one row per job, kept 90
-days (the web Worker's cron prunes). `packages/api/src/Findings.ts` turns a repository's recent
+days (the web Worker's cron prunes). `packages/api/src/findings.ts` turns a repository's recent
 reports into the time split and findings; the job summary uses the same code on the one job. Each
 finding states its estimate's assumption:
 
@@ -268,7 +268,7 @@ finding states its estimate's assumption:
 
 ### Type-checking
 
-`cli/typecheck`, `packages/api/src/Typecheck.ts`.
+`cli/typecheck`, `packages/api/src/typecheck.ts`.
 
 - **Failures** need nothing: every build log's compile output is scanned for "… in reasonable time"
   errors (`Notes.ts`), in `.xcactivitylog` section text and in a result bundle's `emittedOutput`.
@@ -310,7 +310,7 @@ finding states its estimate's assumption:
 
 ### Modules
 
-`packages/api/src/Modules.ts`, `cli/typecheck (module-local, module-structure)`. A change to any file of a Swift module
+`packages/api/src/modules.ts`, `cli/typecheck (module-local, module-structure)`. A change to any file of a Swift module
 misses every compile job of it, and the targets that depend on it miss with it. Xcode compiles a module in batches of
 files in a clean build (billet's app target: 7 batches of about 25 files, plus emit-module) and per
 file in an incremental one, but each job's cache key covers every source file of the module, since
@@ -345,7 +345,7 @@ would pay is a module that most changes leave alone.
 
 ### Environment
 
-`packages/api/src/Environment.ts`. Reports carry `environment`: the runner image (`ImageVersion`,
+`packages/api/src/environment.ts`. Reports carry `environment`: the runner image (`ImageVersion`,
 `ImageOS`; null on self-hosted runners) and the runtimes the tests ran on with their builds (from the
 result bundles' `osBuildNumber`). Xcode is `job.xcode`. Older reports give the image version at the
 end of `job.runner` and no runtimes.
@@ -365,7 +365,7 @@ end of `job.runner` and no runtimes.
 
 ### Cacheability
 
-`packages/api/src/Cacheability.ts`. With caching on, every cacheable compile task (`SwiftCompile`,
+`packages/api/src/cacheability.ts`. With caching on, every cacheable compile task (`SwiftCompile`,
 `SwiftEmitModule`, `CompileC`, `PrecompileModule`, the explicit-module PCM and interface builds)
 prints `Cache hit` or `Cache miss`. One that prints neither ran without the cache. Per build,
 `cacheability` counts both per target and keeps the reasons Xcode gave. Planning puts them on the
@@ -535,7 +535,7 @@ built into `apps/web/dist` and served as static assets), plus the Worker routes,
 | `GET /r/<code>`                  | An invite link (docs/runbook.md, _Invite links_): sets the signed `wb_invite` cookie and goes on to `/?invite=<code>` (or `/app/` when signed in); an unusable link gets a page that still offers sign-up                                                                                                                  |
 | `GET /`, `/docs…`, `/install.sh` | Counted (docs/analytics.md), then served from the assets                                                                                                                                                                                                                                                                   |
 | `POST /api/e`                    | The pages' beacon: whitelisted event names only, no cookies (docs/analytics.md)                                                                                                                                                                                                                                            |
-| `/api/*`                         | `WebApi` (`packages/api/src/WebApi.ts`): account, tokens, write rules, stats, CI reports (repositories, insights), team and invites, admin, CLI login                                                                                                                                                                      |
+| `/api/*`                         | `WebApi` (`packages/api/src/web-api.ts`): account, tokens, write rules, stats, CI reports (repositories, insights), team and invites, admin, CLI login                                                                                                                                                                     |
 
 - **Sessions:** HMAC-signed cookie (`HttpOnly`, `SameSite=Lax`, `Secure`), key derived from
   `SESSION_SECRET` with a purpose prefix, so cache and dashboard tokens never verify as each other.
@@ -572,7 +572,7 @@ built into `apps/web/dist` and served as static assets), plus the Worker routes,
   Keychain (generic password, service `warmbuild`, written through `security -i` on stdin), and
   `~/.config/warmbuild/credentials.json` keeps only the account, expiry and cache URL; elsewhere
   that file (mode 600) holds the token too. The client reads it when `WARMBUILD_TOKEN` is unset.
-- **Team access** (`migrations/0005_team_access.sql`, `apps/web/src/TeamAccess.ts`): GitHub
+- **Team access** (`migrations/0005_team_access.sql`, `apps/web/src/team-access.ts`): GitHub
   lists an installation in `/user/installations` also to collaborators on one of its repositories,
   so that list makes nobody a member beyond the above. Instead `POST /api/cli/login` takes the
   repositories the Mac builds (`repositories`), and for each, through the owning tenant's

@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { TestRun } from "@warmbuild/api/CiReport";
+import type { TestRun } from "@warmbuild/api/ci-report";
 import { plan } from "@warmbuild/testcache/plan";
 import { testCacheOf } from "../src/report-inputs.ts";
 import { summarizeTests } from "../src/test-summary.ts";

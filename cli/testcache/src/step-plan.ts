@@ -1,4 +1,4 @@
-import { TestResult } from "@warmbuild/api/CacheApi";
+import { TestResult } from "@warmbuild/api/cache-api";
 import { Schema } from "effect";
 
 export const STEP_PLAN_VERSION = 1;

@@ -1,6 +1,6 @@
-import type { CiReport } from "./CiReport.ts";
-import type { Finding } from "./Findings.ts";
-import { groupReasons, jobCacheability } from "./Cacheability.ts";
+import type { CiReport } from "./ci-report.ts";
+import type { Finding } from "./findings.ts";
+import { groupReasons, jobCacheability } from "./cacheability.ts";
 import { compileParallelism, median, plural, seconds, sum } from "./report-figures.ts";
 
 export const uncacheable = (reports: ReadonlyArray<CiReport>): Array<Finding> => {

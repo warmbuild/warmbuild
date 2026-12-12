@@ -7,7 +7,7 @@ import {
   type UserClaims,
 } from "@warmbuild/api";
 import { changes, planWorkflows, type WorkflowPlan } from "@warmbuild/api/workflow-setup";
-import type { TenantRow } from "@warmbuild/backend/Tenants";
+import type { TenantRow } from "@warmbuild/backend/tenants";
 import { Effect } from "effect";
 import {
   GitHubApp,
@@ -15,8 +15,8 @@ import {
   type GitHubError,
   type PullRequestDraft,
   type WorkflowFile,
-} from "./GitHub.ts";
-import type { Role } from "./Store.ts";
+} from "./github.ts";
+import type { Role } from "./store.ts";
 
 // What the dashboard's "Set up CI" view reads from GitHub, as the account's App installation:
 // the account's repositories, and one repository's workflow files on its default branch. The plan

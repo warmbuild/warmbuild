@@ -1,7 +1,7 @@
 // POST /api/team-requests: the Team plan request form. The page's script sends JSON and reads a
 // JSON answer; a plain form post (no script) gets a 303 back to the pricing section, where the
 // page shows a notice for ?team-request=sent or =error.
-import { recordEvent, visitOf } from "@warmbuild/backend/Events";
+import { recordEvent, visitOf } from "@warmbuild/backend/events";
 import { Effect, Option, Schema } from "effect";
 import {
   TEAM_REQUEST_ACTION,

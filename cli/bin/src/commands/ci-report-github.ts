@@ -1,4 +1,4 @@
-import type { CiReport } from "@warmbuild/api/CiReport";
+import type { CiReport } from "@warmbuild/api/ci-report";
 import { Console, Effect } from "effect";
 import type { Uploaded } from "@warmbuild/crash/summary";
 import { inGitHubActions } from "@warmbuild/core/environment-variables";

@@ -6,7 +6,7 @@ import {
   pickReport,
   selectionView,
   testsView,
-} from "../src/Views.ts";
+} from "../src/views.ts";
 import { history, selection, stored, target } from "./fixtures.ts";
 
 const rows = history();

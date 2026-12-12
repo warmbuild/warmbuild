@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { CiReport } from "@warmbuild/api/CiReport";
-import { findings } from "@warmbuild/api/Findings";
-import { adviseSplits, modulesView, partFolders } from "@warmbuild/api/Modules";
+import type { CiReport } from "@warmbuild/api/ci-report";
+import { findings } from "@warmbuild/api/findings";
+import { adviseSplits, modulesView, partFolders } from "@warmbuild/api/modules";
 import { formatModules, swiftFilesPerCommit } from "../src/module-local.ts";
 import { moduleStructure } from "../src/module-structure.ts";
 

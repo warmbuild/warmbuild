@@ -1,4 +1,4 @@
-import { headlineFrame } from "@warmbuild/api/Crashes";
+import { headlineFrame } from "@warmbuild/api/crashes";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import {

@@ -1,7 +1,7 @@
 // POST /api/team-requests: the Team plan request form, as JSON from the page's script and as a
 // plain form post without it.
 import { beforeEach, describe, expect, it } from "vitest";
-import { makeApp } from "../src/App.ts";
+import { makeApp } from "../src/app.ts";
 import { TEAM_REQUEST_RECIPIENT, type TeamRequestMailer } from "../src/team-request-email.ts";
 import { withTeamRequestNotice } from "../src/team-request-route.ts";
 import { accounts, api, BASE, codes, fakeGitHub, signIn, testEnv } from "./helpers.ts";

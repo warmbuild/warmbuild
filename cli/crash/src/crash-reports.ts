@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Crash, MAX_CRASHES } from "@warmbuild/api/Crashes";
+import { type Crash, MAX_CRASHES } from "@warmbuild/api/crashes";
 import { Effect, FileSystem, Schema } from "effect";
 import { home } from "@warmbuild/core/environment-variables";
 import { modifiedAt, namesIn, readJsonIfPresent, readTextIfPresent } from "@warmbuild/core/files";

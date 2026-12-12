@@ -4,7 +4,7 @@ import {
   headlineFrame,
   meaningfulFrames,
   refLabel,
-} from "@warmbuild/api/Crashes";
+} from "@warmbuild/api/crashes";
 import {
   Badge,
   Callout,

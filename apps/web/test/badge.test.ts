@@ -2,7 +2,7 @@
 // repositories.
 import { Effect, Layer } from "effect";
 import { describe, expect, it } from "vitest";
-import { makeApp } from "../src/App.ts";
+import { makeApp } from "../src/app.ts";
 import { badgeSvg, escapeXml, textWidth } from "../src/badge-svg.ts";
 import {
   badgeFor,

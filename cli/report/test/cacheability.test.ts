@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { classifyNote } from "@warmbuild/api/Cacheability";
-import type { CiReport } from "@warmbuild/api/CiReport";
-import { findings } from "@warmbuild/api/Findings";
+import { classifyNote } from "@warmbuild/api/cacheability";
+import type { CiReport } from "@warmbuild/api/ci-report";
+import { findings } from "@warmbuild/api/findings";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

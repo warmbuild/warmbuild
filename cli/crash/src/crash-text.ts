@@ -1,4 +1,4 @@
-import { MAX_CRASH_TEXT } from "@warmbuild/api/Crashes";
+import { MAX_CRASH_TEXT } from "@warmbuild/api/crashes";
 import {
   crashingThread,
   exceptionOf,

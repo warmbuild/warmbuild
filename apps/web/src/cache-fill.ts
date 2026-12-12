@@ -1,7 +1,7 @@
 import { type CacheFill, Forbidden, type FillWorkflow, GitHubUnavailable } from "@warmbuild/api";
 import { runsWarmbuild } from "@warmbuild/api/workflow-setup";
-import { CiReports } from "@warmbuild/backend/CiReports";
-import type { TenantRow } from "@warmbuild/backend/Tenants";
+import { CiReports } from "@warmbuild/backend/ci-reports";
+import type { TenantRow } from "@warmbuild/backend/tenants";
 import { Effect } from "effect";
 import { type Access, readableRepository, unavailable } from "./ci-setup.ts";
 import {
@@ -9,7 +9,7 @@ import {
   type AppRepository,
   type DispatchOutcome,
   GitHubApp,
-} from "./GitHub.ts";
+} from "./github.ts";
 
 // "Fill the cache now": the dashboard starts a repository's Warmbuild workflows on its default
 // branch through GitHub's workflow dispatch, so a run that may write (the cache API lets

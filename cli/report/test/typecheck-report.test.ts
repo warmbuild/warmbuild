@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { CiReport } from "@warmbuild/api/CiReport";
-import { findings } from "@warmbuild/api/Findings";
-import { typecheckDiff, typecheckView } from "@warmbuild/api/Typecheck";
+import type { CiReport } from "@warmbuild/api/ci-report";
+import { findings } from "@warmbuild/api/findings";
+import { typecheckDiff, typecheckView } from "@warmbuild/api/typecheck";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

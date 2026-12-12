@@ -4,7 +4,7 @@ import {
   type ModuleStat,
   type ModulesView,
   partFolders,
-} from "@warmbuild/api/Modules";
+} from "@warmbuild/api/modules";
 import { seconds } from "@warmbuild/api/report-figures";
 import { Effect } from "effect";
 import { withCheckoutFiles } from "@warmbuild/core/checkout-files";

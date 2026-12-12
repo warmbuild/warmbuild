@@ -3,7 +3,7 @@ import {
   MAX_SELECTION_IDS,
   type TestCacheTarget,
   type TestRun,
-} from "@warmbuild/api/CiReport";
+} from "@warmbuild/api/ci-report";
 import { Array as Arr, Effect, FileSystem, Order, Path, Schema } from "effect";
 import {
   githubEventName,
