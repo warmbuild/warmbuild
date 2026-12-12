@@ -7,14 +7,8 @@ import {
 import { Array, Effect, Path, Schema } from "effect";
 import { readJsonIfPresent, writeAtomic } from "@warmbuild/core/files";
 
-// The last cold builds on this machine, next to the local tier they filled: the price of a miss
-// that the build's last line estimates with, measured the way the dashboard measures it for the
-// whole account (time-saved.ts). The local tier's sweep only looks into its subdirectories.
-
 export const COLD_BUILDS_FILE = "cold-builds.json";
 
-// Enough builds to even out one odd build; few enough that a new Xcode or a grown project shows
-// within a few cold builds.
 export const COLD_BUILDS_KEPT = 20;
 
 const ColdBuild = Schema.Struct({ durationMs: Schema.Number, misses: Schema.Number });
@@ -25,7 +19,6 @@ export interface FinishedBuild extends BuildLookups {
   readonly durationMs: number;
 }
 
-// The kept builds with this one added when it was cold, the oldest dropped past the limit.
 export const keepColdBuild = (
   kept: ReadonlyArray<ColdBuild>,
   build: FinishedBuild,
@@ -52,13 +45,10 @@ const readColdBuilds = (storeDir: string) =>
     return file?.builds ?? [];
   });
 
-// The price of one miss on this machine: the dashboard's default before its first cold build.
 export const localMissCostMs = Effect.fn("localMissCostMs")(function* (storeDir: string) {
   return msPerMiss(coldTotals(yield* readColdBuilds(storeDir)));
 });
 
-// Keeps a finished build when it was cold. A write that fails only leaves the estimate on the
-// builds kept before, so it is logged and the build goes on.
 export const rememberColdBuild = Effect.fn("rememberColdBuild")(function* (
   storeDir: string,
   build: FinishedBuild,

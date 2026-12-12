@@ -1,18 +1,12 @@
 import { type CiReport, MAX_REPORT_BYTES } from "@warmbuild/api/CiReport";
 import type { Crash } from "@warmbuild/api/Crashes";
 
-// Drops detail from a CI report until it fits the upload limit, the least useful detail first.
-
-// Crash texts are the largest part of a report; the first crashes keep theirs longest.
 const CRASH_TEXTS_KEPT = 2;
-// What a build keeps when it has to shrink: its slowest tasks, rules, targets and type-check
-// entries.
 const SLOW_TASKS_KEPT = 10;
 const RULES_KEPT = 20;
 const TARGETS_KEPT = 30;
 const TYPECHECK_KEPT = 30;
 const TEST_CASES_KEPT = 20;
-// The last builds and test runs of the job, and the first catalogs.
 const RUNS_KEPT = 5;
 const CATALOGS_KEPT = 10;
 const MODULES_KEPT = 3;

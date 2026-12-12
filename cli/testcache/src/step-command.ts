@@ -3,15 +3,9 @@ import { Command, Flag } from "effect/cli";
 import { reportFailure } from "@warmbuild/core/command-failure";
 import { githubRepository, warmbuildUrl } from "@warmbuild/core/environment-variables";
 import { readJsonIfPresent } from "@warmbuild/core/files";
-import { outputIfSucceeds } from "@warmbuild/core/run-command";
-import {
-  DEFAULT_URL,
-  earlierPasses,
-  resolveDestination,
-  workflowEvent,
-  workspaceOf,
-  xcodeVersion,
-} from "./command.ts";
+import { resolveDestination } from "./destination.ts";
+import { DEFAULT_URL, earlierPasses } from "./earlier-passes.ts";
+import { workspaceOf, xcodeVersion } from "./keyed-targets.ts";
 import { forcedOff } from "./plan.ts";
 import { type StepKeyRequest, stepKeyOf, swiftDumpPackage } from "./step-key.ts";
 import {
@@ -23,31 +17,22 @@ import {
   stepNote,
   stepPlan,
 } from "./step-plan.ts";
+import { toolOutput } from "./tool-output.ts";
+import { workflowEvent } from "./workflow-event.ts";
 
-// `warmbuild test-cache step plan` and `step record`: a CI step keyed by what it reads (a Swift
-// package's `swift test`, a package's `xcodebuild build` or build-for-testing), left out when the
-// same inputs passed before. The Action's step-cache step runs both around the workflow's command.
+const trimmedToolOutput = (command: string, args: ReadonlyArray<string>) =>
+  toolOutput(command, args).pipe(Effect.map((output) => output?.trim() ?? ""));
 
-// swift, sw_vers and uname answer at once; a minute means they hang.
-const TOOL_TIMEOUT = "60 seconds";
-
-const toolOutput = (command: string, args: ReadonlyArray<string>) =>
-  outputIfSucceeds(command, args, { timeout: TOOL_TIMEOUT }).pipe(
-    Effect.map((output) => output?.trim() ?? ""),
-  );
-
-// The Xcode and the Swift toolchain the step builds with; empty when neither answers.
 const toolchainOf = Effect.gen(function* () {
   const xcode = yield* xcodeVersion;
-  const swift = yield* toolOutput("swift", ["--version"]);
+  const swift = yield* trimmedToolOutput("swift", ["--version"]);
   return [xcode, swift.split("\n").join(" ")].filter(Boolean).join(" | ");
 });
 
-// The machine `swift test` runs on: its OS build (macOS) or kernel (Linux), and architecture.
 const hostDestination = Effect.gen(function* () {
-  const macBuild = yield* toolOutput("sw_vers", ["-buildVersion"]);
-  const system = macBuild ? `macos:${macBuild}` : yield* toolOutput("uname", ["-sr"]);
-  const arch = yield* toolOutput("uname", ["-m"]);
+  const macBuild = yield* trimmedToolOutput("sw_vers", ["-buildVersion"]);
+  const system = macBuild ? `macos:${macBuild}` : yield* trimmedToolOutput("uname", ["-sr"]);
+  const arch = yield* trimmedToolOutput("uname", ["-m"]);
   return `host:${system}:${arch}`;
 });
 
@@ -57,12 +42,10 @@ const destinationKey = (destination: string) =>
     return (yield* resolveDestination(destination)).key;
   });
 
-// Writing a plan or a summary failed: the Action then runs the step anyway.
-const stepFailures = {
+const writeFailuresLetTheStepRun = {
   PlatformError: (error: { readonly message: string }) => reportFailure(error.message),
 };
 
-// One path per line or separated by spaces, as an Action input or a shell variable gives them.
 export const splitPaths = (text: string): Array<string> => text.split(/\s+/).filter(Boolean);
 
 interface StepFlags {
@@ -101,7 +84,6 @@ const appendSummary = (options: StepFlags, text: string) =>
     yield* fileSystem.writeFileString(options.summary.value, text, { flag: "a" });
   });
 
-// No key: the step runs, and the log and the summary say why.
 const runWithoutKey = (options: StepFlags, why: string) =>
   Effect.gen(function* () {
     yield* Console.error(`warmbuild: ${options.name}: runs: no key (${why})`);
@@ -136,7 +118,7 @@ const runStepPlan = (options: StepFlags) =>
     const key = yield* Effect.result(stepKeyOf(request, swiftDumpPackage));
     if (Result.isFailure(key)) return yield* runWithoutKey(options, key.failure.message);
     yield* planWithKey(options, key.success.key);
-  }).pipe(Effect.catchTags(stepFailures));
+  }).pipe(Effect.catchTags(writeFailuresLetTheStepRun));
 
 const stepPlanCommand = Command.make(
   "plan",
@@ -203,7 +185,7 @@ const runStepRecord = (options: RecordFlags) =>
     const fileSystem = yield* FileSystem.FileSystem;
     yield* fileSystem.writeFileString(options.plan, JSON.stringify(done));
     yield* Console.error(`warmbuild: ${done.name}: ${done.status}`);
-  }).pipe(Effect.catchTags(stepFailures));
+  }).pipe(Effect.catchTags(writeFailuresLetTheStepRun));
 
 const stepRecordCommand = Command.make(
   "record",
