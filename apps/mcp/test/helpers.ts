@@ -9,7 +9,6 @@ export const bob: McpUser = { userId: "11", login: "bob", isAdmin: false };
 export const eve: McpUser = { userId: "12", login: "eve", isAdmin: false };
 export const admin: McpUser = { userId: "1", login: "boss", isAdmin: true };
 
-// acme (tenant 500) with bob as a member; eve belongs to another account.
 export const seed = async (rows: ReadonlyArray<StoredCiReport>) => {
   const db = testEnv.DB;
   const now = Date.now();
@@ -78,7 +77,6 @@ export const rpcHeaders = (extra: Record<string, string> = {}) => ({
   ...extra,
 });
 
-// A JSON-RPC response, plain or as one SSE event.
 export const readRpc = async (response: Response) => {
   const text = await response.text();
   const json = response.headers.get("content-type")?.includes("text/event-stream")

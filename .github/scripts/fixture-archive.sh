@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Archives the fixture app as a TestFlight job would (Release, generic iOS device, so whole-module
-# Swift at -O), unsigned, and writes Xcode's cache hits and misses to $GITHUB_STEP_SUMMARY and
-# $GITHUB_OUTPUT. Xcode picks the cache up from XCODE_XCCONFIG_FILE, set by the Warmbuild action.
-# With `build`, the same Release build without archiving: can a default-branch job fill archives?
 #   fixture-archive.sh <name> <checkout dir> <derived data dir> [archive|build]
 set -uo pipefail
 name="$1"
@@ -15,8 +11,6 @@ archive=(-project Fixture.xcodeproj -scheme Fixture -configuration Release
 common=(CODE_SIGNING_ALLOWED=NO)
 log="$RUNNER_TEMP/$name-archive.log"
 
-# What the archive builds with: whether Release compiles whole-module, and the paths the prefix
-# maps must cover (archive moves intermediates and products under ArchiveIntermediates/).
 shown='CONFIGURATION|SWIFT_COMPILATION_MODE|SWIFT_OPTIMIZATION_LEVEL|DEBUG_INFORMATION_FORMAT'
 shown="$shown|COMPILATION_CACHE_ENABLE_CACHING|OBJROOT|PROJECT_TEMP_DIR|BUILT_PRODUCTS_DIR"
 shown="$shown|MODULE_CACHE_DIR|WARMBUILD_DERIVED_DATA|DSTROOT"

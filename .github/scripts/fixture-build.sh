@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Builds the fixture app, then runs its tests (which read and write files next to their sources),
-# and writes hits/misses to $GITHUB_STEP_SUMMARY and $GITHUB_OUTPUT.
-# Xcode picks the cache up from XCODE_XCCONFIG_FILE, set by the Warmbuild action.
 #   fixture-build.sh <name> <checkout dir>
 set -uo pipefail
 name="$1"
@@ -19,7 +16,6 @@ build_status=$?
 xcodebuild test -project Fixture.xcodeproj -scheme FixtureTests -destination 'platform=macOS' \
   -derivedDataPath "$dd" "${common[@]}" > "$RUNNER_TEMP/test.log" 2>&1
 test_status=$?
-# The newest iOS runtime's first iPhone; booting it is part of what the CI report measures.
 udid=$(xcrun simctl list -j devices available | python3 -c '
 import json, re, sys
 devices = json.load(sys.stdin)["devices"]

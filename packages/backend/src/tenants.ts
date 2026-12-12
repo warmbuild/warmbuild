@@ -26,7 +26,6 @@ export class TenantRow extends Schema.Class<TenantRow>("TenantRow")({
   usage_egress_bytes: Schema.Number,
   usage_ops: Schema.Number,
   usage_swept_at: Schema.NullOr(Schema.Number),
-  // The invite link the account came through (migrations/0007_invite_links.sql).
   invite_code: Schema.optional(Schema.NullOr(Schema.String)),
   created_at: Schema.Number,
   updated_at: Schema.Number,
@@ -51,7 +50,6 @@ export class ApiTokenRow extends Schema.Class<ApiTokenRow>("ApiTokenRow")({
   expires_at: Schema.NullOr(Schema.Number),
   last_used_at: Schema.NullOr(Schema.Number),
   revoked_at: Schema.NullOr(Schema.Number),
-  // `account` or `repositories` (migrations/0005_team_access.sql).
   scope: Schema.String,
 }) {}
 
@@ -60,7 +58,6 @@ export interface WriteRule {
   readonly ref: string;
 }
 
-// With no rules of its own a tenant writes from every repository's default branch only.
 export const defaultWriteRules: ReadonlyArray<WriteRule> = [{ repository: "*", ref: "@default" }];
 
 export interface TenantRecord {
@@ -102,7 +99,6 @@ export class TenantStoreError extends Schema.TaggedError<TenantStoreError>()("Te
   cause: Schema.Defect(),
 }) {}
 
-// Read side, used by the cache API: one D1 read per tenant per TTL per isolate.
 export class TenantDirectory extends Context.Service<
   TenantDirectory,
   {
@@ -113,9 +109,7 @@ export class TenantDirectory extends Context.Service<
       hash: string,
     ) => Effect.Effect<Option.Option<ApiTokenRow>, TenantStoreError>;
     readonly touchToken: (id: string) => Effect.Effect<void, TenantStoreError>;
-    // The repositories a developer without membership may read on the account right now: live
-    // repo_access rows, none when an admin revoked them. `*` is the whole account (an invite).
-    // An admin of the account revoked the user on the team page (and the user is not one of its admins).
+    // `*` is the whole account (an invite); none when an admin revoked the developer.
     readonly isBlocked: (
       tenantId: string,
       userId: string,

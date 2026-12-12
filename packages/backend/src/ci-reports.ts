@@ -34,7 +34,6 @@ const RepoRow = Schema.Struct({
 
 export const RETENTION_DAYS = 90;
 
-// CI reports per tenant and repository in D1: written by the cache API, read by the dashboard.
 export class CiReports extends Context.Service<
   CiReports,
   {

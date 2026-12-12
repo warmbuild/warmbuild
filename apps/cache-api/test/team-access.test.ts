@@ -2,8 +2,6 @@ import { sha256Hex } from "@warmbuild/backend/crypto";
 import { beforeAll, describe, expect, it } from "@effect/vitest";
 import { exchange, makeTestApp, seedTenant, session, testEnv } from "./helpers.ts";
 
-// A developer's token limited to some repositories (migrations/0005_team_access.sql): it reads the
-// cache while GitHub or an invite still grants one of them, never writes, and sees only their reports.
 const now = () => Date.now();
 const report = {
   version: 1,

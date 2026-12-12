@@ -1,6 +1,3 @@
-// `warmbuild run` around a build: its own short-lived server, the build's exit code, and one
-// cache line on stderr. The server's routine log lines (which its logger writes to stdout) stay
-// out of the build's output, so `warmbuild run -- xcodebuild … | xcbeautify` reads only the build.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -2,14 +2,13 @@ import type { StoredCiReport } from "@warmbuild/api";
 import { insightsOf, timeSplit } from "@warmbuild/api/findings";
 import { selectionSummary } from "@warmbuild/api/selection-insights";
 import { testStats, type TestKind } from "@warmbuild/api/test-stats";
-import { missingTargets, refMatches, reportView, targetHistory } from "@warmbuild/dev/analytics";
+import { refMatches, reportView } from "@warmbuild/dev/analytics";
 
-// What the tools return. Tool results land in an agent's context, so each view keeps the numbers an
-// agent acts on and drops the rest: seconds with one decimal, short lists, no logs. The data is the
-// same the CLI's `--json` and the dashboard read (Analytics.ts, Findings.ts).
+// Tool results land in an agent's context, so each view keeps the numbers an agent acts on and
+// drops the rest: seconds with one decimal, short lists, no logs.
 
 export const sec = (ms: number) => Math.round(ms / 100) / 10;
-const iso = (ms: number) => new Date(ms).toISOString().slice(0, 16) + "Z";
+export const iso = (ms: number) => new Date(ms).toISOString().slice(0, 16) + "Z";
 const rate = (hits: number, misses: number) =>
   hits + misses === 0 ? null : Math.round((100 * hits) / (hits + misses)) / 100;
 const capped = <A>(xs: ReadonlyArray<A>, n: number) => ({
@@ -17,7 +16,6 @@ const capped = <A>(xs: ReadonlyArray<A>, n: number) => ({
   more: Math.max(0, xs.length - n),
 });
 
-// Nonzero parts, largest first, in seconds.
 const splitSec = (split: Readonly<Record<string, number>>) =>
   Object.fromEntries(
     Object.entries(split)
@@ -49,7 +47,6 @@ export const pickReport = (rows: ReadonlyArray<StoredCiReport>, filter: ReportFi
       (filter.pr === undefined || r.report.job.pr === filter.pr),
   );
 
-// One CI job: where its minutes went, how the cache did, tests, and the repository's findings.
 export const ciReportView = (stored: StoredCiReport, rows: ReadonlyArray<StoredCiReport>) => {
   const r = stored.report;
   const v = reportView(stored, 8);
@@ -73,7 +70,6 @@ export const ciReportView = (stored: StoredCiReport, rows: ReadonlyArray<StoredC
     xcode: r.job.xcode,
     runner: r.job.runner,
     wallSec: sec(r.finishedAt - r.startedAt),
-    // The job's wall time split by kind of work; "outside" is checkout, dependencies and other steps.
     timeSec: splitSec(timeSplit(r)),
     cache:
       xcodeHits + xcodeMisses > 0
@@ -122,75 +118,6 @@ export const ciReportView = (stored: StoredCiReport, rows: ReadonlyArray<StoredC
   };
 };
 
-// Why a target missed the cache: its hits and misses over recent jobs, and which recorded
-// circumstances changed since the last job without misses. Without a target: the newest job's
-// targets with the most misses, and the history of the first.
-export const cacheMissView = (
-  rows: ReadonlyArray<StoredCiReport>,
-  target: string | undefined,
-  jobs: number,
-) => {
-  const recent = rows.slice(0, jobs);
-  const newest = recent[0];
-  let candidates: Array<{ name: string; hits: number; misses: number; compileSec: number }> = [];
-  if (target === undefined && newest) {
-    candidates = missingTargets(newest, 5).map((t) => ({
-      name: t.name,
-      hits: t.cacheHits,
-      misses: t.cacheMisses,
-      compileSec: sec(t.compileMs),
-    }));
-  }
-  const name = target ?? candidates[0]?.name;
-  if (name === undefined) {
-    return {
-      target: null,
-      candidates,
-      jobs: [],
-      lastJobWithoutMisses: null,
-      changed: [],
-      verdict: newest ? "The newest job had no cache misses." : "No CI reports yet.",
-    };
-  }
-  const h = targetHistory(name, recent);
-  const latest = h.jobs[0];
-  const changed = h.changed.map((c) => ({
-    field: c.field,
-    from: c.field === "sha" ? c.from.slice(0, 12) : c.from,
-    to: c.field === "sha" ? c.to.slice(0, 12) : c.to,
-  }));
-  const fields = new Set(changed.map((c) => c.field));
-  const verdict = !latest
-    ? `No recent job reports the target ${name}; target names are as in latest_ci_report.`
-    : latest.misses === 0
-      ? `The newest job had no misses in ${name}.`
-      : h.lastFullHit === null
-        ? `No recent job built ${name} without misses: CI may not fill the cache for it (only pushes to the default branch write), or one of its inputs changes on every build (a generated file, a build number, a timestamp).`
-        : fields.has("xcode")
-          ? "Xcode changed since the last job without misses; keys differ between Xcode versions, so the cache refills on the next default-branch build."
-          : fields.has("runner")
-            ? "The runner image changed since the last job without misses; a different SDK or toolchain gives different keys."
-            : changed.length === 0
-              ? `Job ${h.lastFullHit} had the same Xcode, runner, ref, event and commit without misses: the cache entries were likely gone (expired after 14 days) or the build ran different settings.`
-              : `Since job ${h.lastFullHit} (no misses) the ${[...fields].join(", ")} changed: sources or settings that differ from what CI built miss until the default branch builds them.`;
-  return {
-    target: name,
-    candidates,
-    jobs: h.jobs.slice(0, 10).map((j) => ({
-      jobId: j.id,
-      at: iso(j.createdAt),
-      ref: j.ref,
-      sha: j.sha.slice(0, 12),
-      xcode: j.xcode,
-      hits: j.hits,
-      misses: j.misses,
-    })),
-    lastJobWithoutMisses: h.lastFullHit,
-    changed,
-    verdict: `${verdict} Cache keys are hashes, so this compares each job's recorded Xcode, runner, ref, event and commit, not the keys' inputs.`,
-  };
-};
-
 export const testsView = (rows: ReadonlyArray<StoredCiReport>, kind: TestKind, limit: number) =>
   testStats(rows, kind, limit).map((t) => ({
     id: t.id,
@@ -202,7 +129,6 @@ export const testsView = (rows: ReadonlyArray<StoredCiReport>, kind: TestKind, l
     last: { at: iso(t.lastAt), result: t.lastResult, pr: t.lastPr },
   }));
 
-// The tests a pull request's newest selecting job ran, why, and default-branch failures it skipped.
 export const selectionView = (rows: ReadonlyArray<StoredCiReport>, pr: number) => {
   const stored = rows.find((r) => r.report.job.pr === pr && r.report.selection);
   if (!stored) return null;
@@ -214,7 +140,6 @@ export const selectionView = (rows: ReadonlyArray<StoredCiReport>, pr: number) =
     at: iso(stored.createdAt),
     sha: stored.report.job.sha.slice(0, 12),
     ranAll: s.all,
-    // Why: the change that made everything run, or how the diff was read.
     reason: s.reason,
     base: s.base,
     changedFiles: s.changed,
@@ -222,14 +147,12 @@ export const selectionView = (rows: ReadonlyArray<StoredCiReport>, pr: number) =
     totalTests: s.totalTests,
     targets: capped(s.targets, 20),
     selected: capped(s.ids, 40),
-    // Tests that failed on the default branch after this pull request merged, which its selection skipped.
     missedFailures: misses
       .slice(0, 10)
       .map((m) => ({ test: m.test, sha: m.sha.slice(0, 12), runId: m.runId })),
   };
 };
 
-// The repository over its recent jobs: the median job, findings, test selection and test cache.
 export const insightsView = (repository: string, rows: ReadonlyArray<StoredCiReport>) => {
   const i = insightsOf(repository, rows);
   return {

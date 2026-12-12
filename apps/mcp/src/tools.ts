@@ -4,20 +4,9 @@ import { Effect, Schema } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 import { Access, CurrentUser, ToolError } from "./access.ts";
 import { CiCheckup, runCiCheckup } from "./ci-checkup-tool.ts";
-import {
-  cacheMissView,
-  ciReportView,
-  insightsView,
-  pickReport,
-  selectionView,
-  testsView,
-} from "./views.ts";
+import { cacheMissView } from "./cache-miss-view.ts";
+import { ciReportView, insightsView, pickReport, selectionView, testsView } from "./views.ts";
 
-// The read routes the CLI uses (/v1/repositories, /v1/insights, /v1/ci-reports/:id, /v1/tests), as
-// MCP tools for agents without a shell, plus ci_checkup, which reads a public repository's runs
-// from GitHub. Every tool reads; none writes.
-
-// Jobs the dashboard and the CLI look back over; filters by branch or PR look further.
 const INSIGHT_JOBS = 60;
 const SEARCH_JOBS = 200;
 

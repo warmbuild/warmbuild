@@ -4,8 +4,6 @@ import { WorkerEnv } from "./env.ts";
 
 const TTL = 10 * 60 * 1000;
 
-// The default branch of a repository, through the tenant's installation of the GitHub App.
-// Undefined when unknown (no app configured, or GitHub unreachable).
 export class DefaultBranch extends Context.Service<
   DefaultBranch,
   {

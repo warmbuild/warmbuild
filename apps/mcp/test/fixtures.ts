@@ -1,8 +1,6 @@
 import type { StoredCiReport } from "@warmbuild/api";
 import type { CiReport } from "@warmbuild/api/ci-report";
 
-// CI job reports as the Action uploads them, small enough to read in a test.
-
 export const T0 = 1_800_000_000_000;
 const category = (ms: number) => ({ tasks: 1, taskMs: ms, wallMs: ms, soleMs: 0, shareMs: ms });
 export const target = (
@@ -103,7 +101,6 @@ export const stored = (n: number, o: JobOptions = {}, repository = "acme/app"): 
   report: report(n, o),
 });
 
-// Newest first, as the store returns them.
 export const newestFirst = (rows: ReadonlyArray<StoredCiReport>) =>
   [...rows].sort((a, b) => b.createdAt - a.createdAt);
 
@@ -121,8 +118,6 @@ export const selection = (
   ...o,
 });
 
-// The repository's history: main builds, a PR with test selection, a flaky and a failing test, and
-// a target that starts missing after an Xcode update.
 export const history = (): Array<StoredCiReport> =>
   newestFirst([
     stored(1),

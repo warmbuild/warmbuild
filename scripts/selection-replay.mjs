@@ -1,12 +1,7 @@
 #!/usr/bin/env node
-// Replays test selection over a repository's history with a static map (which test files can reach
-// which source files through the types they name), to estimate how many tests pull requests would
-// run and how often the default branch would catch what they skipped. See docs/test-selection.md.
-//
 //   node scripts/selection-replay.mjs --repo <checkout> --tests <dir>[,<dir>] --sources <dir>[,<dir>]
 //     [--commits 50] [--branch origin/main] [--max-files 40] [--depth N] [--ignore <regex>[,<regex>]]
 //     [--failures failures.json] [--out rows.json]
-//
 // failures.json: [{ "since": "<last commit the test passed at>", "sha": "<first commit it failed at>",
 //                   "test": "<function name>" }]
 // A failure counts as caught when any commit after `since` up to `sha` selected the test's file.
@@ -40,7 +35,6 @@ if (!repo || testDirs.length === 0 || sourceDirs.length === 0) {
 const git = (...a) =>
   execFileSync("git", ["-C", repo, ...a], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 
-// Changes that can alter any test: project and package manifests, build settings, CI, toolchain.
 const RUN_ALL = [
   /(^|\/)project\.yml$/,
   /(^|\/)Package\.(swift|resolved)$/,
@@ -71,14 +65,11 @@ const EXT = new RegExp(MODIFIERS + String.raw`extension\s+([A-Z]\w*)`, "gm");
 const REF = /\b[A-Z]\w+\b/g;
 const TESTS = /@Test\b|\bfunc\s+test\w*\s*\(/g;
 
-// The map at one commit: every Swift file below the source and test directories, what it declares
-// or extends, and which files it names.
 const mapAt = (sha) => {
   const files = git("ls-tree", "-r", "--name-only", sha, "--", ...sourceDirs, ...testDirs)
     .split("\n")
     .filter((f) => f.endsWith(".swift"));
   const text = new Map();
-  // One `git cat-file --batch` for all files.
   const batch = execFileSync("git", ["-C", repo, "cat-file", "--batch"], {
     input: files.map((f) => `${sha}:${f}`).join("\n") + "\n",
     maxBuffer: 512 * 1024 * 1024,

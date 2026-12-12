@@ -1,9 +1,5 @@
 import { signJson, verifyJson } from "./crypto.ts";
 
-// The sign-in the dashboard hands back to the MCP Worker after GitHub: who signed in, for which
-// pending authorization (`state`, bound to the browser by the MCP Worker), for two minutes. Signed
-// with the shared session secret under its own purpose, so no other token is ever a grant.
-
 export const MCP_GRANT_SECONDS = 120;
 
 export interface McpGrant {
@@ -13,6 +9,7 @@ export interface McpGrant {
   readonly isAdmin: boolean;
 }
 
+// Its own purpose, so no other token signed with the session secret is ever a grant.
 const key = (secret: string) => `mcp-grant:${secret}`;
 
 export const signMcpGrant = (secret: string, grant: McpGrant, now = Date.now()) =>
