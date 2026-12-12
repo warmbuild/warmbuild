@@ -13,7 +13,6 @@ interface Item {
 
 const Ctx = createContext<(message: ReactNode, tone?: Tone) => void>(() => {});
 
-/** `const toast = useToast(); toast("Saved", "success")`. */
 export const useToast = () => useContext(Ctx);
 
 let next = 0;

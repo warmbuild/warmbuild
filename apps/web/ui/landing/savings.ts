@@ -1,5 +1,3 @@
-// The savings calculator in the Pricing section: the markup arrives with the defaults computed
-// (content/savings.ts), and this only recomputes the same estimate as the inputs change.
 import { estimateSavings, savingsFigures, type SavingsInput } from "../content/savings.ts";
 
 const numberIn = (form: HTMLFormElement, name: keyof SavingsInput) => {
@@ -20,7 +18,6 @@ const showFigures = (form: HTMLFormElement) => {
   }
 };
 
-/** Each slider's value, printed large beside its label. */
 const echoSliders = (form: HTMLFormElement) => {
   for (const output of form.querySelectorAll<HTMLOutputElement>("[data-echo]")) {
     const name = output.dataset.echo ?? "";
@@ -29,7 +26,6 @@ const echoSliders = (form: HTMLFormElement) => {
   }
 };
 
-/** Each slider's track fills up to its thumb (landing.css reads --fill). */
 const fillTracks = (form: HTMLFormElement) => {
   for (const input of form.querySelectorAll<HTMLInputElement>('input[type="range"]')) {
     const min = Number(input.min);
@@ -47,6 +43,5 @@ const render = (form: HTMLFormElement) => {
 export const bindSavings = (form: HTMLFormElement) => {
   fillTracks(form);
   form.addEventListener("input", () => render(form));
-  // Enter in a field must not reload the page.
   form.addEventListener("submit", (event) => event.preventDefault());
 };

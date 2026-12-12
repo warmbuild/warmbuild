@@ -3,9 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 export interface TooltipProps {
   readonly content: ReactNode;
-  /** Make the trigger itself focusable, for text that has no focusable element inside. */
   readonly focusable?: boolean | undefined;
-  /** The trigger fills its container's width (for truncated cells). */
   readonly block?: boolean | undefined;
   readonly children: ReactNode;
 }

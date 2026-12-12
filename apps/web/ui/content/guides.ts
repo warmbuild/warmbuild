@@ -1,10 +1,6 @@
-// The /guides/ pages: one list that the build inputs, llms.txt, llms-full.txt and the sitemap are
-// built from. Each guide is its own folder under ui/guides/ with an index.html.
-
 export interface GuidePage {
   readonly slug: string;
   readonly title: string;
-  /** One line for llms.txt: what a reader learns. */
   readonly description: string;
 }
 
@@ -45,7 +41,6 @@ export const GUIDE_PAGES: ReadonlyArray<GuidePage> = [
 
 export const guidePath = (guide: GuidePage) => `/guides/${guide.slug}/`;
 
-/** The free CI checkup (ui/checkup/): its address and its line for llms.txt. */
 export const CHECKUP_PATH = "/checkup/";
 export const CHECKUP_DESCRIPTION =
   "Type owner/repo and see, from the last ~30 runs of the workflows that run on macOS, the " +

@@ -1,7 +1,6 @@
 import "./menu.css";
 import { useEffect, useRef, type ReactNode } from "react";
 
-/** The account avatar: the GitHub picture, or the login's first letter. */
 export function Avatar({ src, login }: { readonly src: string | null; readonly login: string }) {
   return src ? (
     <img className="avatar" src={src} alt="" width={24} height={24} />
@@ -12,7 +11,6 @@ export function Avatar({ src, login }: { readonly src: string | null; readonly l
   );
 }
 
-/** A disclosure menu; closes on Escape and on a click outside. */
 export function Menu({
   label,
   trigger,

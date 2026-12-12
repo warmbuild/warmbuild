@@ -1,4 +1,3 @@
-// The Team plan request form under the plans, rendered into the landing page at build time.
 import { esc } from "./render.ts";
 import { SUPPORT_EMAIL } from "./setup.ts";
 import {
@@ -59,10 +58,6 @@ const doneHtml = () =>
   `<a class="btn" data-variant="secondary" href="#pricing" data-team-close>Close</a>` +
   `</div>`;
 
-/**
- * The request form in a dialog. With script the Team button opens it as a modal; without, the
- * button's link targets it and the CSS shows it in place under the plans, as a plain form.
- */
 export const teamRequestHtml = () =>
   `<dialog class="team-request" id="${TEAM_REQUEST_ID}" ` +
   `aria-labelledby="${TEAM_REQUEST_ID}-title">` +
@@ -74,7 +69,6 @@ export const teamRequestHtml = () =>
   doneHtml() +
   `</div></dialog>`;
 
-/** The notices a form post without script comes back to; the Worker or the script unhides one. */
 export const teamRequestNoticesHtml = () =>
   `<p class="tr-notice" data-team-notice="sent" role="status" hidden>` +
   `${esc(TEAM_REQUEST_COPY.sentNotice)}</p>` +

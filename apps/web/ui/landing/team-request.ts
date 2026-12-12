@@ -1,6 +1,3 @@
-// The Team plan request with script: the Team button opens the form as a modal, the form posts
-// JSON and shows its outcome in place. Without script the same form posts and the Worker
-// redirects back with ?team-request=sent or =error (content/team-request-form.ts).
 import {
   TEAM_REQUEST_ACTION,
   TEAM_REQUEST_COPY,
@@ -36,7 +33,6 @@ const viewOf = (dialog: HTMLDialogElement): TeamRequestView | undefined => {
   return { dialog, form, submit, error, done, doneText };
 };
 
-/** Back to an empty form, so a second request starts fresh after a sent one. */
 const resetView = (view: TeamRequestView) => {
   if (view.done.hidden) return;
   view.form.reset();
@@ -73,7 +69,6 @@ const showDone = (view: TeamRequestView, email: string) => {
   view.done.querySelector<HTMLElement>("[data-team-close]")?.focus();
 };
 
-/** A text field's value; a file input would give a File, and the form has none. */
 const textOf = (data: FormData, name: Field) => {
   const value = data.get(name);
   return typeof value === "string" ? value : "";
@@ -125,7 +120,6 @@ const submitRequest = async (view: TeamRequestView) => {
   showError(view, outcome.message ?? TEAM_REQUEST_COPY.error);
 };
 
-/** A click on the dialog itself, not its content, is a click on the backdrop. */
 const closeOnBackdrop = (view: TeamRequestView) => {
   view.dialog.addEventListener("click", (event) => {
     if (event.target === view.dialog) closeDialog(view);
@@ -157,15 +151,10 @@ const bindSubmit = (view: TeamRequestView) => {
   });
 };
 
-/** A shared link to /#team-request opens the form as the button does. */
 const openFromHash = (view: TeamRequestView) => {
   if (location.hash === `#${TEAM_REQUEST_ID}`) openDialog(view);
 };
 
-/**
- * Back from a form post without script (or a Worker that already unhid it): show the matching
- * notice and drop the parameter, so a reload doesn't repeat it.
- */
 export const showTeamRequestNotice = () => {
   const params = new URLSearchParams(location.search);
   const outcome = params.get(TEAM_REQUEST_PARAM);
@@ -181,7 +170,6 @@ export const showTeamRequestNotice = () => {
 export const bindTeamRequest = (dialog: HTMLDialogElement) => {
   const view = viewOf(dialog);
   if (!view) return;
-  // Marks the dialog as script-driven, so the no-script :target fallback stays out of the way.
   dialog.dataset.js = "";
   bindOpeners(view);
   bindClosers(view);

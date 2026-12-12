@@ -35,7 +35,6 @@ export function Meter({
   );
 }
 
-/** Usage against a limit in one table cell: "62 GB / 100 GB" over a thin bar. */
 export function MiniMeter({
   label,
   value,

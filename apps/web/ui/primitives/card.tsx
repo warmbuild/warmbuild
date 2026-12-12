@@ -6,9 +6,7 @@ export interface CardProps {
   readonly description?: ReactNode | undefined;
   readonly actions?: ReactNode | undefined;
   readonly footer?: ReactNode | undefined;
-  /** Body without side padding, for a full-width table. */
   readonly flush?: boolean | undefined;
-  /** A full-width table (or tabs and a table) under the padded body. */
   readonly table?: ReactNode | undefined;
   readonly id?: string | undefined;
   readonly children?: ReactNode | undefined;

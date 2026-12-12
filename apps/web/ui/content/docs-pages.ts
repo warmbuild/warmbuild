@@ -1,16 +1,10 @@
-// The /docs/ pages: one list that the sidebar, the previous/next links, search, the sitemap,
-// llms.txt and every link into the docs are built from. A section keeps its id on its page, so
-// `/docs/<page>/#<section>` always works, and `docsUrl` turns a section id into its address.
-
 export type DocsGroup = "Get started" | "Features" | "Reference";
 
 export interface DocsPage {
-  /** The folder under /docs/; empty for the overview at /docs/ itself. */
   readonly slug: string;
   readonly title: string;
   readonly description: string;
   readonly group: DocsGroup;
-  /** Section ids on the page, in order. The first is what the page is about. */
   readonly sections: ReadonlyArray<string>;
 }
 
@@ -116,13 +110,8 @@ export const DOCS_PAGES: ReadonlyArray<DocsPage> = [
   },
 ];
 
-/**
- * Pages kept out of /llms.txt and /llms-full.txt while their figures are being checked against a
- * run; they stay on the site, and come back to the agent files once a run backs them.
- */
 export const UNCONFIRMED_PAGES: ReadonlySet<string> = new Set(["case-billet"]);
 
-/** The docs pages agents are pointed at. */
 export const AGENT_DOCS_PAGES = DOCS_PAGES.filter((page) => !UNCONFIRMED_PAGES.has(page.slug));
 
 const GROUPS: ReadonlyArray<DocsGroup> = ["Get started", "Features", "Reference"];
@@ -131,7 +120,6 @@ export const docsPath = (page: DocsPage) => (page.slug ? `/docs/${page.slug}/` :
 
 export const pageOfSection = (id: string) => DOCS_PAGES.find((page) => page.sections.includes(id));
 
-/** A section's address: the page itself for its main section, the page plus the anchor otherwise. */
 export const docsUrl = (id: string) => {
   const page = pageOfSection(id);
   if (!page) throw new Error(`no docs page has the section "${id}"`);
@@ -160,10 +148,6 @@ const tocGroups = (current: DocsPage) =>
     return `<div class="toc-group"><p class="label">${group}</p>${links}</div>`;
   }).join("");
 
-/**
- * The sidebar: every page by group, the current one marked. Narrow screens have no room for it,
- * so they get the same links folded under the current page's title instead.
- */
 export const docsToc = (slug: string) => {
   const current = pageBySlug(slug);
   const groups = tocGroups(current);
@@ -184,7 +168,6 @@ const pagerLink = (page: DocsPage | undefined, rel: "prev" | "next") => {
   );
 };
 
-/** Previous and next page, in sidebar order. */
 export const docsPager = (slug: string) => {
   const index = DOCS_PAGES.indexOf(pageBySlug(slug));
   const previous = pagerLink(DOCS_PAGES[index - 1], "prev");
@@ -192,7 +175,6 @@ export const docsPager = (slug: string) => {
   return `<nav class="pager" aria-label="Previous and next page">${previous}${next}</nav>`;
 };
 
-/** Rollup inputs: one HTML file per page; `ui` resolves a path below ui/. */
 export const docsInputs = (ui: (path: string) => string): Record<string, string> =>
   Object.fromEntries(
     DOCS_PAGES.map((page) => {

@@ -1,6 +1,5 @@
 import type { SVGProps } from "react";
 
-// A small set of 16px line icons. Decorative by default; pass `label` when the icon carries meaning.
 const PATHS = {
   copy: "M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z",
   check: "m3 8.5 3.25 3.25L13 5",

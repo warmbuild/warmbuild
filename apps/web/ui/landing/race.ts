@@ -1,16 +1,9 @@
-// The race on the Mac's screen (content/race.ts): both builds start together when the screen comes
-// into view and run on one clock, so the build with Warmbuild finishes first. The markup is the
-// finished race; this only rewinds it and plays it forward.
 import { clockText, RACE_TASKS_END, type RaceRun } from "../content/race.ts";
 
-/** A minute of build time plays in a second: the slower build still ends within ten seconds. */
 const MS_PER_BUILD_SECOND = 1000 / 60;
-/** How much of the screen shows before the race starts, so it is watched from the beginning. */
 const START_VISIBLE = 0.45;
-/** The desktop is drawn at this width; above PHONE_MAX it is scaled as one picture. */
 const DESK_WIDTH = 1200;
 const PHONE_MAX = 760;
-/** The newest squares glow white-hot for a moment: about one frame's worth of compile tasks. */
 const FRESH_SQUARES = 4;
 
 interface RacePane {
@@ -24,7 +17,6 @@ interface RacePane {
   readonly result: HTMLElement;
 }
 
-/** A repeatable shuffle, so squares fill scattered, like tasks on many cores, the same each time. */
 const scattered = <T>(items: ReadonlyArray<T>) =>
   items
     .map((item, index) => ({ item, key: Math.sin(index * 78.233) * 43758.5453 }))
@@ -54,7 +46,6 @@ const setOff = (element: HTMLElement, off: boolean) => {
   element.toggleAttribute("data-off", off);
 };
 
-/** Lit squares, with the last few just finished (white-hot) while the build runs. */
 const drawSquares = (pane: RacePane, progress: number, running: boolean) => {
   const tasksDone = Math.min(1, progress / RACE_TASKS_END[pane.run]);
   const lit = Math.floor(tasksDone * pane.squares.length);
@@ -64,7 +55,6 @@ const drawSquares = (pane: RacePane, progress: number, running: boolean) => {
   });
 };
 
-/** Printed lines; the newest one carries a spinner while the build runs. */
 const drawLog = (pane: RacePane, progress: number, running: boolean) => {
   const printed = pane.lines.filter((line) => Number(line.dataset["at"]) <= progress);
   const newest = printed.at(-1);
@@ -74,7 +64,6 @@ const drawLog = (pane: RacePane, progress: number, running: boolean) => {
   }
 };
 
-/** Draws one window at a point of its build, `progress` from 0 to 1. */
 const drawPane = (pane: RacePane, progress: number) => {
   const running = progress < 1;
   drawSquares(pane, progress, running);
@@ -114,7 +103,6 @@ const playWhenSeen = (root: HTMLElement, start: () => void) => {
   observer.observe(root);
 };
 
-/** Scales the desktop like a screenshot; on a phone the panes stack at full size instead. */
 export const fitDesk = (root: HTMLElement) => {
   const fit = root.querySelector<HTMLElement>("[data-screen-fit]");
   const desk = root.querySelector<HTMLElement>("[data-desk]");

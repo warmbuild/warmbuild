@@ -1,25 +1,14 @@
-// The story under the hero: one commit built on two fresh runners at once, without and with
-// Warmbuild, as two Terminal windows on a Mac's screen. The clocks are IceCubes' medians from
-// BENCHMARKS; the log lines illustrate the same build. The markup is the finished race, which is
-// what shows without script or motion; landing/race.ts plays it from zero.
 import { BENCH_METHODS, BENCHMARKS, type Benchmark } from "./benchmarks.ts";
 
 const RACE_PROJECT = "IceCubes";
 
-/** Squares in each window's task grid: enough to read as "many files", few enough to see each. */
 export const RACE_SQUARES = 96;
 
-/**
- * Where the compile tasks end in each build, as a share of its time. Without Warmbuild compiling
- * is most of the build; with it the tasks are downloads, and the rest is the work the compilation
- * cache does not serve (packages, asset catalogs, linking).
- */
 export const RACE_TASKS_END = { cold: 0.86, warm: 0.3 } as const;
 
 export type RaceRun = keyof typeof RACE_TASKS_END;
 
 interface LogLine {
-  /** When the line prints, as a share of its build's time. */
   readonly at: number;
   readonly step: string;
   readonly target: string;
@@ -114,7 +103,6 @@ export const raceHtml = () => {
   );
 };
 
-/** The note under the screen: which build the clocks are from. */
 export const raceNote = () => {
   const bench = raceBench();
   const method = BENCH_METHODS[bench.method];

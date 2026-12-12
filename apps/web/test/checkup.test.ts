@@ -4,7 +4,8 @@ import { ciCheckup, type GitHubJob, type GitHubRun } from "@warmbuild/api/ci-che
 import { describe, expect, it } from "vitest";
 import page from "../ui/checkup/index.html?raw";
 import { changeHtml } from "../ui/checkup/change-render.ts";
-import { duration, failureHtml, reportHtml } from "../ui/checkup/render.ts";
+import { duration } from "../ui/checkup/figures.ts";
+import { failureHtml, reportHtml } from "../ui/checkup/render.ts";
 import { BENCHMARKS, CHECKUP_BENCHMARKS } from "../ui/content/benchmarks.ts";
 import { llmsTxt, sitemapXml } from "../ui/content/landing.ts";
 import { hasMarkdownTwin } from "../ui/content/seo.ts";

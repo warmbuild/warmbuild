@@ -1,13 +1,8 @@
-// Makes every flame mark on the page burn: it steps through the frames in content/flame-mark.ts at
-// an uneven pace, the way a real flame never flickers on a beat.
-
-/** A frame lasts between these, in ms: fast enough to read as flicker, slow enough to see shapes. */
 const FRAME_MIN_MS = 110;
 const FRAME_MAX_MS = 210;
 
 const frameLength = () => FRAME_MIN_MS + Math.random() * (FRAME_MAX_MS - FRAME_MIN_MS);
 
-/** Any frame but the current one, so every step changes the shape. */
 const nextFrame = (current: number, count: number) => {
   const step = 1 + Math.floor(Math.random() * (count - 1));
   return (current + step) % count;

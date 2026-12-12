@@ -11,7 +11,6 @@ export function Skeleton({
   return <span className="skel" style={{ width, height }} aria-hidden="true" />;
 }
 
-/** A loading placeholder shaped like a card with a title and some rows. */
 export function SkeletonCard({
   rows = 3,
   label = "Loading",
@@ -33,7 +32,6 @@ export function SkeletonCard({
   );
 }
 
-/** A loading placeholder shaped like a card holding a table: a header row and `rows` lines. */
 export function SkeletonTable({
   rows = 6,
   label = "Loading",

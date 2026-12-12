@@ -4,12 +4,10 @@ import type { CSSProperties, ElementType, ReactNode } from "react";
 export interface StackProps {
   readonly as?: ElementType | undefined;
   readonly direction?: "column" | "row" | undefined;
-  /** Steps of 4px. */
   readonly gap?: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 | undefined;
   readonly align?: "start" | "center" | "end" | "baseline" | "stretch" | undefined;
   readonly justify?: "start" | "between" | "end" | undefined;
   readonly wrap?: boolean | undefined;
-  /** A hairline between children (a column of findings, say). */
   readonly divided?: boolean | undefined;
   readonly className?: string | undefined;
   readonly children?: ReactNode | undefined;
@@ -44,10 +42,8 @@ export function Stack({
   );
 }
 
-/** Fills the free space in a row stack. */
 export const Spacer = () => <span className="spacer" />;
 
-/** Equal columns that wrap below `min` pixels wide. */
 export function Grid({
   min = 240,
   gap = 4,

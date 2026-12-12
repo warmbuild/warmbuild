@@ -1,5 +1,3 @@
-// The benchmarks as one scoreboard: a row per app, its two builds as bars on one time axis and
-// the speedup large. The figures come from BENCHMARKS, the same data as the guides and llms.txt.
 import { BENCH_METHODS, BENCH_REPO, BENCHMARKS, type Benchmark } from "./benchmarks.ts";
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
@@ -9,7 +7,6 @@ const clock = (seconds: number) => {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 };
 
-/** "iOS · median of 9 rounds" or "macOS · average of 2 rounds". */
 const methodLine = (bench: Benchmark) => {
   const method = BENCH_METHODS[bench.method];
   const platform = method.platform.split(" ")[0] ?? method.platform;

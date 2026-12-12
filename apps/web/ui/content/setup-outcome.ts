@@ -1,6 +1,3 @@
-// "What you get" under the landing page's setup steps: what happens on the first push after
-// setup, and on every build after it. The times are the race's (IceCubes medians), so the page
-// shows one pair of numbers throughout.
 import { clockText, raceBench } from "./race.ts";
 
 const outcomeCard = (when: string, title: string, body: string, warm: boolean) =>

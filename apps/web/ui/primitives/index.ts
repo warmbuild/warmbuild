@@ -1,4 +1,3 @@
-// The dashboard's UI primitives. Pages compose these and add no styling of their own.
 import "./tokens.css";
 
 export { Badge, StatusDot, TenantStatus, type Tone } from "./badge.tsx";

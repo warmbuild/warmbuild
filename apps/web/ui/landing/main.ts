@@ -18,10 +18,6 @@ const trackSignUps = () => {
   }
 };
 
-/**
- * Arrived through an invite link (/r/<code> redirects here with ?invite=). A toast, not a banner,
- * so the first screen doesn't move.
- */
 const showInviteToast = () => {
   const code = new URLSearchParams(location.search).get("invite");
   if (!code) return;

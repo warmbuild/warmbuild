@@ -1,21 +1,17 @@
-// The Mac measurement (MAC_BUILD in benchmarks.ts) as the landing page's card and as the table on
-// /docs/mac/. Both quote the same constants, so the page and the docs cannot drift apart.
 import {
   MAC_BUILD,
   MAC_SWIFT_COMPILE,
   type MacTaskWork,
   macTasksText,
   macWorkRatio,
-} from "./benchmarks.ts";
+} from "./mac-benchmark.ts";
 import { docsUrl } from "./docs-pages.ts";
 
 // render.ts renders this file's docs section, so this file cannot import its helpers back.
 const esc = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
-/** Text with `code` spans, the only markup the measurement's strings use. */
 const inline = (text: string) => esc(text).replace(/`([^`]+)`/g, "<code>$1</code>");
 
-/** The docs section that holds the method; the landing card links to it. */
 export const MAC_MEASURED_SECTION = "mac-measured";
 
 const START_COMMAND = "warmbuild start";
@@ -31,7 +27,6 @@ const barRow = (run: "cold" | "warm", label: string, seconds: number) =>
   `<div class="mac-row"><span class="mac-label">${label}</span>` +
   `<div class="sb-bar" data-run="${run}"><i></i><span>${seconds} s</span></div></div>`;
 
-/** The two CPU-work bars, scaled to the larger one, as the scoreboard scales its rows. */
 const workBars = () => {
   const share = MAC_BUILD.cachedWorkS / MAC_BUILD.withoutWorkS;
   return (
@@ -70,7 +65,6 @@ const methodNote = () =>
   `${inline(MAC_BUILD.build)}. CPU work is every task of the build, summed across cores. ` +
   `<a href="${docsUrl(MAC_MEASURED_SECTION)}">How it was measured →</a></p>`;
 
-/** The landing page's Mac card: the CPU work as bars, the proof, and the command. */
 export const macBuildHtml = () =>
   `<div class="card mac" data-reveal>` +
   `<div class="mac-chart"><p class="mac-title">CPU work for one build, summed across cores ` +
@@ -87,7 +81,6 @@ const row = (label: string, without: string, cached: string) =>
 const taskRow = (task: MacTaskWork) =>
   row(esc(task.kind), seconds(task, task.withoutS), seconds(task, task.cachedS));
 
-/** The measurement as a table with its method, for the section on /docs/mac/. */
 export const macMeasuredHtml = () =>
   `<p>Measured on ${esc(MAC_BUILD.app)}, ${MAC_BUILD.date}: ${MAC_BUILD.xcode}, Warmbuild ` +
   `client ${MAC_BUILD.client}, ${inline(MAC_BUILD.build)}. With Warmbuild, the build read the ` +

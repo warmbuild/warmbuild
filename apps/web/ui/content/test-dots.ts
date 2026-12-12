@@ -1,7 +1,3 @@
-// The test-selection drawing: one dot per unit test, with the ones a typical commit runs lit. The
-// pick is fixed here, so the page renders the same finished drawing on every build.
-
-/** A repeatable spread in [0, 1), so the lit dots look scattered yet never move between builds. */
 const spread = (index: number) => {
   const value = Math.sin(index * 12.9898) * 43758.5453;
   return value - Math.floor(value);
