@@ -2,6 +2,7 @@
   "name": "@warmbuild/testcache",
   "private": true,
   "description": "Test and step result caching",
+  "license": "MIT",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

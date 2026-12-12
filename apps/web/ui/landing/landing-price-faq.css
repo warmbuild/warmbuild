@@ -102,26 +102,3 @@
   color: var(--accent-text);
   text-underline-offset: 3px;
 }
-
-.invite-toast {
-  position: fixed;
-  left: 50%;
-  bottom: var(--s-6);
-  z-index: 40;
-  max-width: min(520px, calc(100vw - 32px));
-  padding: var(--s-3) var(--s-4);
-  border: 1px solid color-mix(in srgb, var(--ember) 50%, var(--border));
-  border-radius: 10px;
-  background: var(--surface);
-  box-shadow: var(--shadow-pop);
-  font-size: 14px;
-  transform: translateX(-50%);
-  animation: toast-in 400ms var(--ease);
-}
-
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 12px);
-  }
-}

@@ -2,6 +2,7 @@
   "name": "@warmbuild/cli",
   "private": true,
   "description": "The warmbuild command",
+  "license": "MIT",
   "bin": {
     "warmbuild": "./dist/warmbuild.mjs"
   },

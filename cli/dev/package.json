@@ -2,6 +2,7 @@
   "name": "@warmbuild/dev",
   "private": true,
   "description": "Local developer mode: start, stop, doctor, status",
+  "license": "MIT",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

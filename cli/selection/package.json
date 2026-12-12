@@ -2,6 +2,7 @@
   "name": "@warmbuild/selection",
   "private": true,
   "description": "Test selection from changed files",
+  "license": "MIT",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

@@ -1,6 +1,7 @@
 {
   "name": "@warmbuild/web",
   "private": true,
+  "license": "FSL-1.1-ALv2",
   "type": "module",
   "exports": {
     "./benchmarks": "./ui/content/benchmarks.ts"

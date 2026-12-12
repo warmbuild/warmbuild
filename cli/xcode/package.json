@@ -2,6 +2,7 @@
   "name": "@warmbuild/xcode",
   "private": true,
   "description": "Xcode tools: xcrun, xcresult, build logs, DerivedData, build settings",
+  "license": "MIT",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

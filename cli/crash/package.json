@@ -2,6 +2,7 @@
   "name": "@warmbuild/crash",
   "private": true,
   "description": "Crash collection and symbolication",
+  "license": "MIT",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

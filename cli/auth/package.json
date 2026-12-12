@@ -2,6 +2,7 @@
   "name": "@warmbuild/auth",
   "private": true,
   "description": "Account credentials and login",
+  "license": "MIT",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"
