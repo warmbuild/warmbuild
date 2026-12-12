@@ -10,11 +10,6 @@ import { Routes } from "./routes.ts";
 import { MCP_PATH } from "./server.ts";
 import { AppServices } from "./services.ts";
 
-// Must match the bindings `alchemy.run.ts` gives the Mcp Worker; its strings are read as Config.
-interface Bindings {
-  readonly DB: D1Database;
-}
-
 // The OAuth provider reads its storage from env.OAUTH_KV and leaves its helpers on
 // env.OAUTH_PROVIDER.
 interface ProviderEnv {
@@ -25,11 +20,8 @@ interface ProviderEnv {
 const ACCESS_TOKEN_SECONDS = 60 * 60;
 const REFRESH_TOKEN_SECONDS = 30 * 24 * 60 * 60;
 
-// `cloudflare:workers` types env as Cloudflare.Env, which this repo does not generate.
-const bindings = env as unknown as Bindings;
-
 const AppLive = AppServices.pipe(
-  Layer.provideMerge(D1Client.layer({ db: bindings.DB }).pipe(Layer.orDie)),
+  Layer.provideMerge(D1Client.layer({ db: env.DB }).pipe(Layer.orDie)),
   Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))),
 );
 const runtime = ManagedRuntime.make(AppLive);
