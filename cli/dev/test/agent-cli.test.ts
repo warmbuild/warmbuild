@@ -4,9 +4,9 @@ import { describe, expect, it } from "@effect/vitest";
 import { Console, Effect } from "effect";
 import { Command, Flag } from "effect/cli";
 import { programHash } from "../src/program-install.ts";
-import { writeReady } from "../src/daemon-state.ts";
+import { writeReady } from "../src/daemon/state.ts";
 import { writeXcconfig } from "../src/dev-xcconfig.ts";
-import { devWait } from "../src/dev-commands.ts";
+import { devWait } from "../src/daemon/wait.ts";
 import { devStop } from "../src/dev-stop.ts";
 import {
   EXIT_ERROR,
@@ -15,8 +15,8 @@ import {
   EXIT_USAGE,
   helpExitCode,
   isShowHelp,
-} from "@warmbuild/core/exit-codes";
-import { quietly } from "@warmbuild/core/quiet";
+} from "@warmbuild/core/process/exit-codes";
+import { quietly } from "@warmbuild/core/terminal/quiet";
 import { capture, devHome } from "./dev-home.ts";
 
 describe("wait", () => {

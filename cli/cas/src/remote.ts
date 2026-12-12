@@ -19,7 +19,7 @@ import {
   timeoutFor,
 } from "./remote-batches.ts";
 import { failureStat, Stats } from "./stats.ts";
-import { Transport, TransportError } from "./transport.ts";
+import { Transport, TransportError } from "./transport/transport.ts";
 
 const { Status } = Protocol;
 

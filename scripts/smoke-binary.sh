@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Checks a binary from scripts/build-binary.sh the way the Mac uses it: it reports its version, and
-# `supervise` starts the cache server by running the binary itself again, whose gRPC socket then
-# answers a CAS lookup. Needs no network: the server only listens.
-#   scripts/smoke-binary.sh dist/binaries/warmbuild-darwin-arm64
 set -euo pipefail
 
 binary="${1:?usage: scripts/smoke-binary.sh <binary>}"
@@ -11,7 +7,6 @@ start_timeout_seconds=30
 
 work="$(mktemp -d)"
 supervisor=""
-# Stops the supervisor (it stops its server) and waits for it before its folder goes.
 stop_supervisor() {
   if [ -n "$supervisor" ]; then
     kill "$supervisor" 2> /dev/null || true

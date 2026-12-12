@@ -1,9 +1,3 @@
-// ⌘K search over the docs. The index is the docs pages themselves: every section with an id, its
-// heading (or the page's title when the section has none) and its text. The pages are fetched once,
-// in parallel, and parsed. No server and no prebuilt index. The dialog opens complete at once: until
-// the sections arrive it searches the pages' titles and descriptions, which ship with this script,
-// and says it is still loading. site.ts starts the fetch ahead (on idle on docs pages, and when a
-// pointer or focus reaches the search button anywhere).
 import { DOCS_PAGES, docsPath, type DocsPage } from "../content/docs-pages.ts";
 
 interface Entry {
@@ -13,7 +7,6 @@ interface Entry {
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-// A page's main section links to the page itself; the others to their anchor on it.
 const urlOf = (page: DocsPage, id: string) =>
   page.sections[0] === id ? docsPath(page) : `${docsPath(page)}#${id}`;
 
@@ -30,7 +23,6 @@ const fetchPage = (page: DocsPage) =>
     .then((r) => r.text())
     .then((html) => indexOf(page, new DOMParser().parseFromString(html, "text/html")));
 
-/** Every docs page as one entry, from the list this script already has: no fetch needed. */
 const PAGE_ENTRIES: ReadonlyArray<Entry> = DOCS_PAGES.map((page) => ({
   url: docsPath(page),
   title: page.title,
@@ -39,9 +31,7 @@ const PAGE_ENTRIES: ReadonlyArray<Entry> = DOCS_PAGES.map((page) => ({
 
 let index: Promise<Array<Entry>> | undefined;
 let loaded: Array<Entry> | undefined;
-// The last fetch failed: the dialog says so instead of "loading", and the next open tries again.
 let failed = false;
-/** Start fetching the sections; safe to call any number of times. */
 export const preloadSearch = () => void load();
 const load = () =>
   (index ??= Promise.all(DOCS_PAGES.map(fetchPage))
@@ -55,7 +45,6 @@ const load = () =>
       return [];
     }));
 
-// Every word must appear; the title counts more than the text, and earlier matches more than later.
 const search = (entries: ReadonlyArray<Entry>, query: string) => {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return entries.slice(0, 8).map((e) => ({ e, at: -1 }));
@@ -81,7 +70,6 @@ const search = (entries: ReadonlyArray<Entry>, query: string) => {
   return hits.sort((a, b) => b.score - a.score).slice(0, 8);
 };
 
-// A snippet's length; text that fits is shown whole, from its start.
 const SNIPPET = 140;
 const snippet = (text: string, at: number) => {
   if (at < 0 || text.length <= SNIPPET) return text.slice(0, SNIPPET);
@@ -115,7 +103,6 @@ const build = () => {
     input.setAttribute("aria-activedescendant", all[selected]!.id);
     all[selected]!.scrollIntoView({ block: "nearest" });
   };
-  // Renders at once from what is there: the sections when they have arrived, else the pages.
   const show = () => {
     const q = input.value;
     const entries = loaded ?? PAGE_ENTRIES;
@@ -153,7 +140,6 @@ const build = () => {
       }
     }
   });
-  // A result on the page being read only moves it, so close the dialog too.
   list.addEventListener("click", (e) => {
     if ((e.target as Element).closest("a")) d.close();
   });

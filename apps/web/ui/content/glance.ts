@@ -1,40 +1,29 @@
-// The block under each docs page's title: what the reader does (one to three steps) and what they
-// get. The build renders it at `<!--glance:SLUG-->` (render.ts). Wording rules: a step is one short
-// line with at most one command; a figure comes from the measured list (benchmarks.ts), never from
-// anywhere else, and a page without a measured figure says its outcome in words only.
 import { BENCHMARKS, speedupRange } from "./benchmarks.ts";
 import { ACTION_VERSION, MCP_URL, SITE } from "./setup.ts";
 
 export interface GlanceCode {
-  /** Shown in the code block's bar and in the Markdown twin's fence. */
   readonly name: string;
   readonly code: string;
 }
 
 export interface GlanceStep {
-  /** One short line. Inline `code` and [links](url). */
   readonly text: string;
   readonly code?: GlanceCode;
 }
 
 export interface GlanceFigure {
-  /** The number itself, such as "1.9–3.5×". */
   readonly value: string;
-  /** What the number measured. Inline `code` and [links](url). */
   readonly text: string;
 }
 
 export interface Glance {
   readonly steps: ReadonlyArray<GlanceStep>;
-  /** One or two sentences: what the reader has once the steps are done. */
   readonly outcome: string;
   readonly figure?: GlanceFigure;
 }
 
-/** More steps no longer fit in one look; the page's own sections carry the rest. */
 export const MAX_GLANCE_STEPS = 3;
 
-/** The fresh-runner range the landing page also shows, with where it was measured. */
 const FRESH_RUNNER_FIGURE: GlanceFigure = {
   value: speedupRange(),
   text:
@@ -229,7 +218,6 @@ const TROUBLESHOOTING_GLANCE: Glance = {
     "before. Nothing fails.",
 };
 
-/** By docs page slug (docs-pages.ts); the overview at /docs/ is "". */
 export const GLANCES: Readonly<Record<string, Glance>> = {
   "": SETUP_GLANCE,
   ci: CI_GLANCE,

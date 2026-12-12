@@ -1,4 +1,4 @@
-import { outputIfSucceeds } from "@warmbuild/core/run-command";
+import { outputIfSucceeds } from "@warmbuild/core/process/run-command";
 
 const HUNG_TOOL_TIMEOUT = "60 seconds";
 

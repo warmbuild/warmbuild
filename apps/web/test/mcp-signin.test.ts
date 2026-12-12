@@ -1,4 +1,4 @@
-import { verifyMcpGrant } from "@warmbuild/backend/McpGrant";
+import { verifyMcpGrant } from "@warmbuild/backend/mcp-grant";
 import { describe, expect, it } from "vitest";
 import { BASE, makeTestApp, signIn, testEnv } from "./helpers.ts";
 

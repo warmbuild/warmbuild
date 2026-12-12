@@ -1,8 +1,3 @@
-// The top bar, footer and icon sprite shared by the static pages (landing and /docs/). Rendered at
-// build time from `<!--topbar:PATH-->`, `<!--footer-->` and `<!--icons-->` (see render.ts), so both
-// pages carry the same markup and need no script for it. site/site.ts swaps the session slot when a
-// visitor is signed in, and wires the search button and the theme toggle.
-
 import { flameMarkSvg } from "./flame-mark.ts";
 import { SUPPORT_EMAIL } from "./setup.ts";
 
@@ -47,10 +42,6 @@ const BAR_LINKS: ReadonlyArray<readonly [string, string]> = [
 const barLinksHtml = () =>
   BAR_LINKS.map(([text, href]) => `<a href="${href}">${text}</a>`).join("");
 
-/**
- * The landing page's own header: a floating glass bar over the dark page, with the links in the
- * middle. On a phone the links fold into a menu that opens without script (a details element).
- */
 export const landingBar = () =>
   `<header class="bar"><div class="bar-in">${LOGO}` +
   `<nav class="bar-links" aria-label="Site">${barLinksHtml()}</nav>` +
@@ -104,7 +95,6 @@ export const footer = () =>
   `<div class="foot-base"><span>Warmbuild · Beta</span><span>Xcode 26 and later</span></div>` +
   `</div></footer>`;
 
-// 16px stroked icons, one style: 1.5 stroke, round joins.
 const stroke = (id: string, d: string) =>
   `<symbol id="${id}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="${d}" /></symbol>`;
 

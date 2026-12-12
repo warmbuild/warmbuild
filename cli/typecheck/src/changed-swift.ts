@@ -1,7 +1,7 @@
 import { Effect, Path } from "effect";
 import { exists } from "@warmbuild/core/files";
-import { gitIfSucceeds } from "@warmbuild/selection/git-command";
-import { changedPaths } from "@warmbuild/selection/git";
+import { gitIfSucceeds } from "@warmbuild/selection/git/git-command";
+import { changedPaths } from "@warmbuild/selection/git/git";
 
 export interface ChangedFile {
   ranges: Array<[number, number]>;

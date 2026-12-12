@@ -1,8 +1,8 @@
 import { Effect, Option, Terminal } from "effect";
 import { Command, Flag } from "effect/cli";
-import { devStart } from "@warmbuild/dev/dev-start";
-import type { ProfileChoice } from "@warmbuild/dev/shell-profile";
-import { startCiServer } from "./ci-server.ts";
+import { devStart } from "@warmbuild/dev/start/start";
+import type { ProfileChoice } from "@warmbuild/dev/start/shell-profile";
+import { startCiServer } from "./server/ci-server.ts";
 import { exitWith } from "./exit-with.ts";
 import { dir, log, pidFile, quiet, stats, url, write } from "./shared-flags.ts";
 import { askYesNo } from "./terminal-questions.ts";

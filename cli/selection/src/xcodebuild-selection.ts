@@ -1,5 +1,5 @@
 import { Array as Arr } from "effect";
-import { directoryOf, isUnder, projectRoots } from "./project-roots.ts";
+import { directoryOf, isUnder, projectRoots } from "./project/roots.ts";
 import type { Selection, TestFile } from "./select.ts";
 
 export interface XcodeScope {

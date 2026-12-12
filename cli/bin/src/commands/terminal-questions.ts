@@ -1,6 +1,6 @@
 import { Effect, Terminal } from "effect";
 import { tenantQuestion } from "@warmbuild/auth/login";
-import { Output } from "@warmbuild/core/terminal-output";
+import { Output } from "@warmbuild/core/terminal/output";
 
 export const askYesNo = (question: string) =>
   Effect.gen(function* () {

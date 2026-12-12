@@ -2,7 +2,7 @@ import { Protocol } from "@warmbuild/api";
 import { Deferred, Effect } from "effect";
 import { unpack } from "@warmbuild/core/packing";
 import { decodeObject, idsNamedBy, isObjectId, sha256 } from "./cas-keys.ts";
-import type { LocalStore } from "./local-store.ts";
+import type { LocalStore } from "./local-tier/local-store.ts";
 import type { Remote } from "./remote.ts";
 import type { Stats } from "./stats.ts";
 

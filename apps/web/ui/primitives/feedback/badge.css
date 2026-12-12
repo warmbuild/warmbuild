@@ -1,0 +1,67 @@
+.badge {
+  --c: var(--text-2);
+  --b: var(--surface-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 var(--s-2);
+  border: 1px solid color-mix(in srgb, var(--c) 22%, var(--border));
+  border-radius: var(--r-sm);
+  background: var(--b);
+  color: var(--c);
+  font: 500 var(--t-xs) / 1 var(--sans);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.badge[data-tone="success"] {
+  --c: var(--success);
+  --b: var(--success-soft);
+}
+.badge[data-tone="warning"] {
+  --c: var(--warning);
+  --b: var(--warning-soft);
+}
+.badge[data-tone="error"] {
+  --c: var(--error-text);
+  --b: var(--error-soft);
+}
+.badge[data-tone="accent"] {
+  --c: var(--accent-text);
+  --b: var(--accent-soft);
+}
+.badge[data-mono] {
+  font-family: var(--mono);
+  font-weight: 400;
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--t-sm);
+  color: var(--text);
+  white-space: nowrap;
+}
+.status .dot {
+  width: 8px;
+  height: 8px;
+}
+.status[data-tone="success"] .dot {
+  color: var(--success);
+}
+.status[data-tone="warning"] .dot {
+  color: var(--warning);
+}
+.status[data-tone="error"] .dot {
+  color: var(--error);
+}
+.status[data-tone="neutral"] .dot {
+  color: var(--gray-7);
+}

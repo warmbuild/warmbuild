@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { ConfigProvider, Effect, Layer } from "effect";
-import { FakeStore } from "../src/fake-transport.ts";
+import { FakeStore } from "../src/transport/fake-transport.ts";
 import { restoreArchive, saveArchive } from "../src/package-cache.ts";
 import { defaultRemoteOptions, Remote } from "../src/remote.ts";
 import { Stats } from "../src/stats.ts";

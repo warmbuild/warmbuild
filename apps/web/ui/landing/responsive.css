@@ -1,0 +1,179 @@
+@media (max-width: 960px) {
+  .agents {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bento {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .bento-wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+  }
+
+  #faq .head {
+    position: static;
+  }
+
+  .sb-row {
+    grid-template-columns: 150px minmax(0, 1fr) 80px;
+    gap: 16px;
+  }
+}
+
+@media (max-width: 860px) {
+  .bar-in {
+    grid-template-columns: 1fr auto;
+    height: 54px;
+    padding: 0 7px 0 14px;
+  }
+
+  .bar-links,
+  .bar-signin {
+    display: none;
+  }
+
+  .bar-more {
+    display: block;
+  }
+
+  .bar-side {
+    gap: 8px;
+  }
+
+  .plans,
+  .price-foot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .outcome {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sec {
+    padding-top: 100px;
+  }
+
+  .tongues i {
+    width: 16vw;
+  }
+
+  .screen {
+    padding: 6px;
+    border-radius: 18px;
+  }
+
+  .screen-fit {
+    aspect-ratio: auto;
+    border-radius: 12px;
+  }
+
+  .desk {
+    position: relative;
+    width: auto;
+    height: auto;
+    padding-bottom: 20px;
+    transform: none !important;
+  }
+
+  .menubar span {
+    display: none;
+  }
+
+  .menubar .menubar-end {
+    display: inline;
+  }
+
+  .race {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 16px 10px 0;
+  }
+
+  .tw-body {
+    padding: 14px 14px 16px;
+    font-size: 10.5px;
+  }
+
+  .tw-top span {
+    font-size: 11px;
+  }
+
+  .tw-log {
+    height: calc(4 * 1.8em);
+  }
+
+  .tw-log li {
+    grid-template-columns: 12.5em minmax(0, 1fr) auto;
+  }
+
+  .tw-clock {
+    font-size: 24px;
+  }
+
+  .screen-cap {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .steps,
+  .setup,
+  .facts,
+  .bento {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .steps {
+    gap: 28px;
+    margin-top: 40px;
+  }
+
+  .keys {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .key {
+    min-height: 150px;
+    padding: 16px;
+  }
+
+  .key-fig {
+    font-size: 26px;
+  }
+
+  .sb {
+    padding: 4px 18px 8px;
+  }
+
+  .sb-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+
+  .sb-bars {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .sb-x {
+    font-size: 26px;
+  }
+
+  .calc-rate .calc-field {
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-light,
+  .btn-glass {
+    transition: none;
+  }
+}

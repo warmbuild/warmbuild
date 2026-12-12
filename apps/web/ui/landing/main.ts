@@ -5,12 +5,12 @@ import { track } from "../site/track.ts";
 import { playAgentTerminal } from "./agent-terminal.ts";
 import { burnFlames } from "./flame-burn.ts";
 import { prefersReducedMotion } from "./motion.ts";
-import { fitDesk, playRace } from "./race.ts";
+import { fitDesk, playRace } from "./race/race.ts";
 import { playReveals } from "./reveal.ts";
-import { bindSavings } from "./savings.ts";
+import { bindSavings } from "./pricing/savings.ts";
 import { bindSpotlights } from "./spotlight.ts";
 import { bindAllTabs } from "./tabs.ts";
-import { bindTeamRequest, showTeamRequestNotice } from "./team-request.ts";
+import { bindTeamRequest, showTeamRequestNotice } from "./pricing/team-request.ts";
 
 const trackSignUps = () => {
   for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href="/app/"]')) {
@@ -18,10 +18,6 @@ const trackSignUps = () => {
   }
 };
 
-/**
- * Arrived through an invite link (/r/<code> redirects here with ?invite=). A toast, not a banner,
- * so the first screen doesn't move.
- */
 const showInviteToast = () => {
   const code = new URLSearchParams(location.search).get("invite");
   if (!code) return;

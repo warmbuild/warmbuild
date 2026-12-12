@@ -4,9 +4,9 @@ import { Console, Effect, FileSystem, Layer } from "effect";
 import { defaultRoots, findDerivedData } from "@warmbuild/xcode/derived-data";
 import { exists, modifiedAt, namesIn } from "@warmbuild/core/files";
 import { pack, unpack } from "@warmbuild/core/packing";
-import { commandOutput } from "@warmbuild/core/run-command";
+import { commandOutput } from "@warmbuild/core/process/run-command";
 import { sha256 } from "./cas-keys.ts";
-import { environmentTransport } from "./http-transport.ts";
+import { environmentTransport } from "./transport/http-transport.ts";
 import {
   allowedPath,
   archiveKey,
@@ -21,7 +21,7 @@ import {
 } from "./package-archive.ts";
 import { defaultRemoteOptions, Remote } from "./remote.ts";
 import { Stats } from "./stats.ts";
-import { Transport } from "./transport.ts";
+import { Transport } from "./transport/transport.ts";
 
 const { Op, Status } = Protocol;
 

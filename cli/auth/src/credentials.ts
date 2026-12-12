@@ -10,7 +10,7 @@ import {
   xdgConfigHome,
 } from "@warmbuild/core/environment-variables";
 import { readJsonIfPresent, removeIfPresent, writeAtomic } from "@warmbuild/core/files";
-import { runCommand } from "@warmbuild/core/run-command";
+import { runCommand } from "@warmbuild/core/process/run-command";
 
 export const KEYCHAIN_SERVICE = "warmbuild";
 const KEYCHAIN_ACCOUNT = "api-token";

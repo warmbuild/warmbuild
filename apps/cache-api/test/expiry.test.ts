@@ -1,12 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
 import { WorkerEnv, type Env } from "../src/env.ts";
-import { ObjectStore, orderRegions, type Scope } from "../src/ObjectStore.ts";
+import { ObjectStore, orderRegions, type Scope } from "../src/object-store.ts";
 import { testEnv } from "./helpers.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
-// An R2 stand-in whose objects carry a chosen upload time.
 const fakeBucket = () => {
   const objects = new Map<string, { bytes: Uint8Array; uploaded: Date }>();
   let puts = 0;
@@ -98,7 +97,6 @@ describe("regions", () => {
     expect(object.reads).toBe(2);
     expect(eu.objects.has("t/t2/o/ff")).toBe(true);
 
-    // A KV entry is served from afar but not copied: its objects might not be there.
     expect(Option.isSome((await run(env, (s) => s.get(fromEu, "k", "dd"))).found)).toBe(true);
     expect(eu.objects.has("t/t2/k/dd")).toBe(false);
   });

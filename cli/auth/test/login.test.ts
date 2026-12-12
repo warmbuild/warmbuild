@@ -10,7 +10,7 @@ import { FetchHttpClient } from "effect/http";
 import { afterAll, beforeAll } from "vitest";
 import { readCredentials, SecretStore } from "../src/credentials.ts";
 import { login, tenantQuestion } from "../src/login.ts";
-import { plainStyle, richStyle } from "@warmbuild/core/terminal-output";
+import { plainStyle, richStyle } from "@warmbuild/core/terminal/output";
 
 const body = (req: IncomingMessage) =>
   new Promise<string>((r) => {

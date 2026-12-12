@@ -2,6 +2,7 @@
   "name": "@warmbuild/report",
   "private": true,
   "description": "Build and test reports",
+  "license": "MIT",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

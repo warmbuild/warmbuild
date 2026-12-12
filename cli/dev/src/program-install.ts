@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { Effect, FileSystem } from "effect";
 import { readBytesIfPresent, realPathIfPresent, writeAtomic } from "@warmbuild/core/files";
 import type { DevPaths } from "./dev.ts";
-import { nixStoreProgram, runningProgram } from "./nix-store.ts";
+import { nixStoreProgram, runningProgram } from "./update/nix-store.ts";
 
 const CELLAR_NODE = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/;
 

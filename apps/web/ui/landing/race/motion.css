@@ -1,0 +1,172 @@
+/* The race's motion. Without script none of these attributes are set, so the windows show the
+   finished builds. */
+.tw {
+  position: relative;
+  transition: box-shadow 0.6s var(--ease);
+}
+
+.tw-top {
+  position: relative;
+}
+
+.tw-progress {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2px;
+  width: calc(var(--progress, 1) * 100%);
+  background: #6b625b;
+}
+
+.tw[data-run="warm"] .tw-progress {
+  background: #ff6a1f;
+}
+
+.tw-cursor {
+  display: none;
+  width: 0.6em;
+  height: 1.1em;
+  margin-left: 6px;
+  vertical-align: -0.2em;
+  background: #ece5de;
+}
+
+.tw[data-running] .tw-cursor {
+  display: inline-block;
+  animation: cursor-blink 1s steps(1) infinite;
+}
+
+@keyframes cursor-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.tw-tasks i {
+  transition: background-color 0.5s;
+}
+
+.tw-tasks i[data-fresh] {
+  background: #f5f1ec;
+  transition: none;
+}
+
+.tw-log li[data-current] em {
+  visibility: hidden;
+  position: relative;
+}
+
+.tw-log li[data-current] em::after {
+  content: "⠋";
+  visibility: visible;
+  position: absolute;
+  right: 0;
+  color: var(--text-2);
+  animation: spinner 0.8s steps(8) infinite;
+}
+
+@keyframes spinner {
+  0% {
+    content: "⠋";
+  }
+  12% {
+    content: "⠙";
+  }
+  25% {
+    content: "⠹";
+  }
+  37% {
+    content: "⠸";
+  }
+  50% {
+    content: "⠼";
+  }
+  62% {
+    content: "⠴";
+  }
+  75% {
+    content: "⠦";
+  }
+  87% {
+    content: "⠧";
+  }
+}
+
+.tw-building i::after {
+  animation: dots 1.2s steps(4) infinite;
+}
+
+@keyframes dots {
+  0% {
+    content: "";
+  }
+  25% {
+    content: ".";
+  }
+  50% {
+    content: "..";
+  }
+  75% {
+    content: "...";
+  }
+}
+
+.tw[data-run="warm"][data-done] .tw-result b {
+  animation: pop 0.5s var(--ease);
+}
+
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.tw-result b {
+  display: inline-block;
+}
+
+.screen-cap {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 10px 4px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.replay {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.07);
+  color: var(--text);
+  font: 500 13px var(--sans);
+  cursor: pointer;
+}
+
+.replay:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px;
+  margin-top: 56px;
+  padding: 0 12px;
+  list-style: none;
+}
+
+.steps h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.steps p {
+  margin-top: 6px;
+  line-height: 1.55;
+  color: var(--text-2);
+}

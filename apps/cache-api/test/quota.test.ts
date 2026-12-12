@@ -1,5 +1,5 @@
 import { D1Client } from "@effect/sql-d1";
-import { overQuota, sweepQuotas, UsageSource } from "@warmbuild/backend/QuotaSweep";
+import { overQuota, sweepQuotas, UsageSource } from "@warmbuild/backend/quota-sweep";
 import { Effect, Layer } from "effect";
 import { describe, expect, it } from "vitest";
 import { seedTenant, testEnv } from "./helpers.ts";

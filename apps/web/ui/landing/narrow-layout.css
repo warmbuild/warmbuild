@@ -1,0 +1,57 @@
+@media (max-width: 760px) {
+  .agents .win-term {
+    padding: 14px;
+    font-size: 10.5px;
+    white-space: pre-wrap;
+  }
+
+  .agents .wt-line {
+    padding-left: 15ch;
+    text-indent: -15ch;
+  }
+
+  .ways {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 860px) {
+  .calc {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .calc-in,
+  .calc-out {
+    padding: var(--s-5);
+  }
+
+  .calc-out {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+
+  .calc-build {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .calc-squares {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .calc-how dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .calc-rate .calc-field {
+    max-width: none;
+  }
+}
+
+#faq .split {
+  align-items: start;
+}
+
+#faq .head {
+  position: sticky;
+  top: 100px;
+}

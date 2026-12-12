@@ -1,4 +1,4 @@
-import type { TestKind, TestStat } from "@warmbuild/api/TestStats";
+import type { TestKind, TestStat } from "@warmbuild/api/test-stats";
 
 const seconds = (ms: number) => {
   if (ms < 1000) return `${Math.round(ms)} ms`;

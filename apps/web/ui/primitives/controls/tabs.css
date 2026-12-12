@@ -1,0 +1,80 @@
+.tabs {
+  display: flex;
+  gap: var(--s-2);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+.tab {
+  --px: var(--s-2);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 var(--px);
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: 500 var(--t-md) / 1 var(--sans);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+}
+.tab:hover {
+  color: var(--text);
+}
+.tab[aria-selected="true"],
+.tab[aria-current="page"] {
+  color: var(--text);
+}
+.tab[aria-selected="true"]::after,
+.tab[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: var(--px-l, var(--px));
+  right: var(--px);
+  bottom: -1px;
+  height: 2px;
+  background: var(--text);
+  border-radius: 2px;
+}
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+.tabs:not([data-inset]) > .tab:first-child {
+  --px-l: 0px;
+  padding-left: 0;
+}
+.tab-count {
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--hover);
+  color: var(--text-2);
+  font: 500 11px / 16px var(--sans);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.tabs[data-size="sm"] .tab {
+  height: 34px;
+  font-size: var(--t-sm);
+}
+.tabs[data-inset] {
+  padding: 0 calc(var(--s-5) - var(--s-2));
+}
+@media (max-width: 640px) {
+  .tabs[data-inset] {
+    padding: 0 calc(var(--s-4) - var(--s-2));
+  }
+}
+.tab[aria-selected="true"] .tab-count,
+.tab[aria-current="page"] .tab-count {
+  background: var(--text);
+  color: var(--inverse);
+}

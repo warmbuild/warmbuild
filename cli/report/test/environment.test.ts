@@ -1,11 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { CiReport } from "@warmbuild/api/CiReport";
+import type { CiReport } from "@warmbuild/api/ci-report/ci-report";
 import {
   environmentChanges,
   environmentOf,
   environmentView,
   seenOf,
-} from "@warmbuild/api/Environment";
+} from "@warmbuild/api/ci-report/environment";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { environmentNotice, markdown } from "../src/report-summary.ts";

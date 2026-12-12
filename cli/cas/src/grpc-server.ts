@@ -2,7 +2,7 @@ import * as grpc from "@grpc/grpc-js";
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
 import { Cas } from "./cas.ts";
 import { loadServices } from "./grpc-protos.ts";
-import { LocalStore } from "./local-store.ts";
+import { LocalStore } from "./local-tier/local-store.ts";
 import { Stats } from "./stats.ts";
 
 const FILE_THRESHOLD = 1 << 20;

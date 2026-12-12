@@ -1,17 +1,11 @@
-// `ci_checkup`: the free CI checkup of warmbuild.dev/checkup/ for agents. It reads a public
-// repository's GitHub Actions runs from GitHub (no token, no Warmbuild install) and returns the
-// same numbers as the page: macOS minutes a week and their cost, time by kind of step, slowest
-// steps, time to feedback on pull requests, re-runs, failures, and what the measured benchmarks
-// say about build steps. It ends with the change to make: the step and `id-token: write` in the
-// workflows that ran on macOS, as patches of their files on the default branch.
-import { checkupChange } from "@warmbuild/api/checkup-change";
-import { ciCheckup, PRICE_SOURCE, type Checkup } from "@warmbuild/api/ci-checkup";
+import { checkupChange } from "@warmbuild/api/checkup/change";
+import { ciCheckup, PRICE_SOURCE, type Checkup } from "@warmbuild/api/checkup/checkup";
 import {
   type CheckupData,
   type CheckupFailure,
   CheckupError,
   fetchCheckupData,
-} from "@warmbuild/api/ci-checkup-fetch";
+} from "@warmbuild/api/checkup/fetch";
 import {
   BENCH_REPO,
   CHECKUP_BENCHMARKS,
@@ -21,7 +15,7 @@ import {
 } from "@warmbuild/web/benchmarks";
 import { Effect, Schema } from "effect";
 import { Tool } from "effect/ai";
-import { ToolError } from "./Access.ts";
+import { ToolError } from "./access.ts";
 
 // Unauthenticated, from the Worker's shared address: fewer runs than the page's 30, so one call
 // costs at most 1 + 1 + 6 + 15 = 23 of the 60 requests an hour GitHub allows per address.
@@ -34,7 +28,6 @@ const SPEEDUPS = CHECKUP_BENCHMARKS.map((bench) => ({
   ...bench.speedup,
 }));
 
-/** The change as patches: an agent applies them with `git apply`; the full files stay out. */
 const changeFor = (data: CheckupData, report: NonNullable<Checkup>) => {
   const change = checkupChange({
     repository: data.repository,
@@ -75,7 +68,6 @@ export const CiCheckup = Tool.make("ci_checkup", {
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
-  // It reads GitHub, outside Warmbuild.
   .annotate(Tool.OpenWorld, true);
 
 const failureMessage = (failure: CheckupFailure, repository: string) => {
@@ -107,7 +99,6 @@ const withUserAgent: typeof fetch = (input, init) => {
   return fetch(input, { ...init, headers });
 };
 
-/** The checkup of a public repository, with where its prices and speedups come from. */
 export const runCiCheckup = ({ repository }: { readonly repository: string }) =>
   Effect.gen(function* () {
     const data = yield* Effect.tryPromise({

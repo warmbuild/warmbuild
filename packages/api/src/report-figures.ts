@@ -1,4 +1,4 @@
-import type { CiReport } from "./CiReport.ts";
+import type { CiReport } from "./ci-report/ci-report.ts";
 
 export const sum = (xs: ReadonlyArray<number>) => xs.reduce((a, b) => a + b, 0);
 export const median = (xs: ReadonlyArray<number>) => {

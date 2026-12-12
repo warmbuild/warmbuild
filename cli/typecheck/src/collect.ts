@@ -1,6 +1,6 @@
 import { basename, join } from "node:path";
-import type { BuildLog } from "@warmbuild/api/CiReport";
-import type { TypecheckEntry, TypecheckRun } from "@warmbuild/api/Typecheck";
+import type { BuildLog } from "@warmbuild/api/ci-report/ci-report";
+import type { TypecheckEntry, TypecheckRun } from "@warmbuild/api/ci-report/typecheck";
 import { Array as Arr, Effect } from "effect";
 import { readJsonIfPresent, readTextIfPresent, realPathIfPresent } from "@warmbuild/core/files";
 import { SOURCE_ROOT } from "@warmbuild/xcode/flags";

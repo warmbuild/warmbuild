@@ -1,6 +1,6 @@
 import { Effect, Path } from "effect";
 import { developerDir } from "@warmbuild/core/environment-variables";
-import { outputIfSucceeds } from "@warmbuild/core/run-command";
+import { outputIfSucceeds } from "@warmbuild/core/process/run-command";
 
 // Read from version.plist: starting xcodebuild for `-version` can take seconds on a busy runner.
 

@@ -1,5 +1,5 @@
 import { Array as Arr } from "effect";
-import { matchesAny, projectInput, projectRoots, underRoot } from "./project-roots.ts";
+import { matchesAny, projectInput, projectRoots, underRoot } from "./project/roots.ts";
 import { manifestChanges, reasonsWhy, runAllReason } from "./selection-reasons.ts";
 import type { SwiftFacts } from "./swift-source.ts";
 import { targetOf } from "./test-targets.ts";

@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { outputIfSucceeds, runCommand } from "@warmbuild/core/run-command";
+import { outputIfSucceeds, runCommand } from "@warmbuild/core/process/run-command";
 import type { DevPaths } from "./dev.ts";
 
 export const AGENT_LABEL = "com.warmbuild.cache";

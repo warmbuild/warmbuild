@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Publishes the GitHub Action (and the developer CLI and agent skill it carries) to its public
-# repository: builds the client bundle, copies only those files, checks them, commits, tags vX.Y.Z and moves the major tag vX.
-#   scripts/publish-action.sh 1.0.0
-# Uses the gh CLI's own login; needs push access to the target repository.
 set -euo pipefail
 
 version="${1:?usage: scripts/publish-action.sh X.Y.Z}"
@@ -12,14 +8,11 @@ repo="${ACTION_REPO:-warmbuild/action}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 source_sha="$(git -C "$root" rev-parse --short HEAD)"
 
-# Everything published comes from a commit: the installer, the skills and the Action repository's
-# own files are copied from the tree too, not only the Action and the client.
 if [ -n "$(git -C "$root" status --porcelain)" ]; then
   echo "commit or stash your changes first: the release is made from a clean tree" >&2
   exit 1
 fi
 
-# install.sh downloads exactly this release, so it must name it before the release is made.
 installer="$root/apps/web/ui/public/install.sh"
 pinned="$(sed -n 's/^version="\(.*\)"$/\1/p' "$installer")"
 if [ "$pinned" != "$version" ]; then
@@ -27,30 +20,24 @@ if [ "$pinned" != "$version" ]; then
   exit 1
 fi
 
-# The bundle knows its own version (self-update and `warmbuild doctor` compare it with the latest).
 bundled="$(sed -n 's/^export const VERSION = "\(.*\)";$/\1/p' "$root/cli/core/src/version.ts")"
 if [ "$bundled" != "$version" ]; then
   echo "cli/core/src/version.ts says $bundled; set it to $version, merge, then publish" >&2
   exit 1
 fi
 
-# The release's notes link its changelog entry, so the entry has to exist first.
 changelog="$root/apps/web/ui/docs/changelog/index.html"
 if ! grep -q "id=\"v${version//./-}\"" "$changelog"; then
   echo "apps/web/ui/docs/changelog/index.html has no entry id=\"v${version//./-}\"; add it, merge, then publish" >&2
   exit 1
 fi
 
-# install.sh downloads a binary per Mac architecture, signed ad hoc after the injection, which
-# needs macOS's codesign: so the release is made on a Mac.
 if [ "$(uname -s)" != "Darwin" ]; then
   echo "publish from a Mac: the warmbuild binaries are signed with codesign" >&2
   exit 1
 fi
 
 pnpm --dir "$root" --filter @warmbuild/cli build:action
-# The bundle that ships is the one CI checked: a rebuild that differs from the committed
-# action/client (other dependencies on this machine, a local change) stops here.
 if [ -n "$(git -C "$root" status --porcelain -- action/client)" ]; then
   echo "the rebuilt action/client differs from the committed one; commit it through a pull request first" >&2
   exit 1
@@ -73,14 +60,12 @@ cd "$work/repo"
 git config user.name "$(git -C "$root" config user.name)"
 git config user.email "$(git -C "$root" config user.email)"
 
-# Only the Action (the manifests, the entry scripts and the bundled client), a package.json so
-# `npx github:<repo>#vX <command>` runs the same bundle as the developer CLI, and the agent skill.
 find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 mkdir -p action skills test-cache step-cache
 cp "$root/action.yml" .
 cp "$root/test-cache/action.yml" test-cache/
 cp "$root/step-cache/action.yml" step-cache/
-cp "$root/action/main.mjs" "$root/action/post.mjs" "$root/action/test-cache.mjs" "$root/action/step-cache.mjs" action/
+cp "$root"/action/*.mjs action/
 cp -R "$root/action/client" action/client
 cp -R "$root/skills/warmbuild" skills/warmbuild
 cp "$root/scripts/action-repo/README.md" "$root/scripts/action-repo/LICENSE" .
@@ -133,9 +118,6 @@ git tag -f -a "$major" -m "$major → v$version"
 git push --quiet origin HEAD:main "v$version"
 git push --quiet --force origin "refs/tags/$major"
 
-# The installer's download: a self-contained binary per Mac architecture, and for Node.js (Homebrew,
-# npx, the self-update of installs from before the binaries) the single-file bundle, each with its
-# SHA-256, as release assets.
 assets="$work/assets"
 mkdir -p "$assets"
 for arch in arm64 x64; do
@@ -158,8 +140,6 @@ fi
 sha256="$(awk '{print $1}' "$assets/warmbuild.mjs.sha256")"
 echo "published $repo v$version ($major) at $(git rev-parse HEAD), warmbuild.mjs sha256 $sha256"
 
-# The Homebrew tap (brew install warmbuild/tap/warmbuild, or a Brewfile): the formula points at
-# the release asset just uploaded, by version and SHA-256.
 tap="${TAP_REPO:-warmbuild/homebrew-tap}"
 if ! gh repo view "$tap" > /dev/null 2>&1; then
   gh repo create "$tap" --public --description "Homebrew formulae: warmbuild (Xcode compilation cache)"

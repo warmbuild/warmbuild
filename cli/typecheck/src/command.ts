@@ -1,7 +1,7 @@
 import { Console, Effect, FileSystem, Option } from "effect";
 import { Command, Flag } from "effect/cli";
-import { reportFailure } from "@warmbuild/core/command-failure";
-import { repoRoot } from "@warmbuild/selection/git";
+import { reportFailure } from "@warmbuild/core/process/command-failure";
+import { repoRoot } from "@warmbuild/selection/git/git";
 import {
   DEFAULT_MAX_FILES,
   DEFAULT_THRESHOLD_MS,

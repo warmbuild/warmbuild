@@ -4,11 +4,11 @@ import {
   type ModuleStat,
   type ModulesView,
   partFolders,
-} from "@warmbuild/api/Modules";
+} from "@warmbuild/api/ci-report/modules";
 import { seconds } from "@warmbuild/api/report-figures";
 import { Effect } from "effect";
 import { withCheckoutFiles } from "@warmbuild/core/checkout-files";
-import { gitIfSucceeds } from "@warmbuild/selection/git-command";
+import { gitIfSucceeds } from "@warmbuild/selection/git/git-command";
 import { moduleStructure } from "./module-structure.ts";
 
 // Separates the commits in `git log` output: no file name holds it.

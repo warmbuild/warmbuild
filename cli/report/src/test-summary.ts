@@ -1,4 +1,4 @@
-import type { TestBundle, TestCase, TestRun } from "@warmbuild/api/CiReport";
+import type { TestBundle, TestCase, TestRun } from "@warmbuild/api/ci-report/ci-report";
 import type { LogNode, TestNode, TestSummary, XcresultTests } from "@warmbuild/xcode/xcresult";
 
 // Times in xcresulttool's output are Unix seconds, not Apple's epoch.

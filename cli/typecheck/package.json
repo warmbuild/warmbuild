@@ -2,6 +2,7 @@
   "name": "@warmbuild/typecheck",
   "private": true,
   "description": "Type-checking time and Swift module structure",
+  "license": "MIT",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

@@ -11,7 +11,8 @@ const ignored = [
   "**/dist/**",
   "action/client/**",
   "fixtures/**",
-  "**/test/fixtures/**",
+  "**/test/**/fixtures/**",
+  "packages/api/test/workflow/expected/**",
   "**/.alchemy/**",
   "**/.wrangler/**",
   "pnpm-lock.yaml",
@@ -47,9 +48,8 @@ export default defineConfig({
       complexity: ["warn", { max: 15 }],
       "sonarjs/cognitive-complexity": ["warn", 15],
       "max-lines-per-function": ["warn", { max: 80, skipBlankLines: true, skipComments: true }],
-      "max-lines": ["warn", { max: MAX_FILE_LINES, skipBlankLines: true }],
-      // Warn while the files are renamed in a follow-up PR.
-      "unicorn/filename-case": ["warn", { case: "kebabCase" }],
+      "max-lines": ["error", { max: MAX_FILE_LINES, skipBlankLines: true }],
+      "unicorn/filename-case": ["error", { case: "kebabCase" }],
 
       // A pedantic subset that catches bugs rather than enforcing taste.
       "array-callback-return": "error",
@@ -76,12 +76,6 @@ export default defineConfig({
       "unicorn/no-unnecessary-slice-end": "warn",
     },
     overrides: [
-      {
-        files: ["cli/**", "packages/api/**"],
-        rules: {
-          "max-lines": ["error", { max: MAX_FILE_LINES, skipBlankLines: true }],
-        },
-      },
       {
         files: ["apps/web/ui/**/*.tsx", "apps/web/ui/**/*.ts"],
         plugins: ["react"],
@@ -110,6 +104,6 @@ export default defineConfig({
   },
 
   test: {
-    projects: ["apps/*", "packages/*", "cli/*"],
+    projects: ["apps/*", "packages/*", "cli/*/vite.config.ts"],
   },
 });

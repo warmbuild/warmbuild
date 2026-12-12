@@ -1,5 +1,5 @@
 import { Console, Effect, FileSystem, Option } from "effect";
-import type { Base } from "./base-commit.ts";
+import type { Base } from "./git/base-commit.ts";
 import type { Selection } from "./select.ts";
 import { swiftFilter } from "./swift-filter.ts";
 import type { Format, Outputs } from "./tests-flags.ts";

@@ -1,43 +1,24 @@
-// Measured builds of public apps, from the public repository github.com/warmbuild/bench. A fresh
-// runner builds each commit from the remote cache that another runner filled, and is compared
-// with the same build without Warmbuild, measured one of two ways (`BenchMethod`). The landing
-// page's scoreboard and race, the guides, the FAQ and the agent files are rendered from this
-// list: add a project only with its runs.
+import { macBuildText } from "./mac-benchmark.ts";
 
-/** A median over the rounds (for two rounds, their average), with the lowest and highest. */
 export interface Spread {
   readonly median: number;
   readonly min: number;
   readonly max: number;
 }
 
-/**
- * How the build without Warmbuild was measured. `two-runners`: on another fresh runner of the
- * same type, nine rounds, iOS apps. `same-runner`: on the fresh runner itself, after its build
- * from the cache and with DerivedData and every cache wiped, two rounds, macOS apps.
- */
 export type BenchMethod = "two-runners" | "same-runner";
 
 export interface Benchmark {
-  /** The app, as its own repository names it. */
   readonly project: string;
   readonly method: BenchMethod;
   readonly repo: string;
-  /** The commit that was built, so anyone can build the same thing. */
   readonly commit: string;
-  /** `xcodebuild build` without Warmbuild, in seconds: what it has today. */
   readonly withoutS: Spread;
-  /** The same build on another fresh runner, at another checkout path, from the remote cache. */
   readonly cachedS: Spread;
-  /** Each round's without ÷ cached: its median and range. */
   readonly speedup: Spread;
-  /** With two rounds, each round's speedup as measured, for the card to name both. */
   readonly roundSpeedups?: ReadonlyArray<number>;
-  /** Hits among xcodebuild's "Cache hit" / "Cache miss" lines in the cached build, in percent. */
   readonly hitRate: number;
-  /** The counts behind the hit rate, as the bench reports them. */
   readonly hits: string;
-  /** Why this project gains less than the others, when it does. */
   readonly note?: string;
 }
 
@@ -45,7 +26,6 @@ export const BENCH_REPO = "https://github.com/warmbuild/bench";
 
 interface MethodFacts {
   readonly rounds: number;
-  /** What the figures are over the rounds. */
   readonly statistic: "median" | "average";
   readonly dates: string;
   readonly xcode: string;
@@ -54,7 +34,6 @@ interface MethodFacts {
   readonly build: string;
 }
 
-/** Each method's facts (the bench repository's bench.yml and repos.json). */
 export const BENCH_METHODS: Readonly<Record<BenchMethod, MethodFacts>> = {
   "two-runners": {
     rounds: 9,
@@ -76,83 +55,13 @@ export const BENCH_METHODS: Readonly<Record<BenchMethod, MethodFacts>> = {
   },
 };
 
-/**
- * How much of an `xcodebuild test` step is compiling, seen on two projects: build-for-testing,
- * then test-without-building, on one GitHub runner without Warmbuild. What we have seen, not a
- * figure for any other repository.
- */
 export const TEST_COMPILE_RUN = "https://github.com/warmbuild/bench/actions/runs/45091480878";
 export const TEST_COMPILE_SHARES = [
   { project: "Orchard", compileSec: 405, testStepSec: 431 },
-  // Some of Snapzy's tests failed on the runner, so its test time is approximate.
   { project: "Snapzy", compileSec: 362, testStepSec: 569, approximate: true },
 ] as const;
-/** Orchard's whole test step with Warmbuild warm on the same runner, against 431 s cold. */
 export const TEST_STEP_WARM = { project: "Orchard", coldSec: 431, warmSec: 153 } as const;
 
-/** One kind of task in `-showBuildTimingSummary`, its seconds summed across cores. */
-export interface MacTaskWork {
-  readonly kind: string;
-  readonly withoutS: number;
-  readonly cachedS: number;
-  /** Rounded in the summary we read, so shown with "about". */
-  readonly approximate?: boolean;
-}
-
-/**
- * One build on a developer's Mac, with and without Warmbuild, measured by the owner on their own
- * app (private, so it is described, not named). Unlike the fresh-runner figures above, this one is
- * about the Mac's CPU: a single build is barely faster in wall time, but it does far less work,
- * which is what several agents or worktrees building at once compete for.
- */
-/** Swift compiling, the work the cache serves; shown on its own as a detail. */
-export const MAC_SWIFT_COMPILE: MacTaskWork = { kind: "SwiftCompile", withoutS: 251, cachedS: 16 };
-
-export const MAC_BUILD = {
-  app: "a 58-module iOS app",
-  date: "30 November 2026",
-  client: "1.14.2",
-  xcode: "Xcode 27.2",
-  build: "`xcodebuild build-for-testing`, clean DerivedData each time",
-  /** Where the CPU work comes from. */
-  workSource: "every task in `-showBuildTimingSummary`, summed across cores",
-  withoutWallS: 79,
-  cachedWallS: 73,
-  /** Every task of the build: the sum of `tasks` below. */
-  withoutWorkS: 401,
-  cachedWorkS: 164,
-  tasksFromCache: 1393,
-  tasksTotal: 1394,
-  tasks: [
-    MAC_SWIFT_COMPILE,
-    { kind: "SwiftDriver", withoutS: 65, cachedS: 93 },
-    { kind: "SwiftEmitModule", withoutS: 31, cachedS: 1 },
-    { kind: "ExtractAppIntentsMetadata", withoutS: 15, cachedS: 17 },
-    { kind: "Ld (linking)", withoutS: 11, cachedS: 14 },
-    { kind: "Resources", withoutS: 28, cachedS: 23, approximate: true },
-  ] satisfies ReadonlyArray<MacTaskWork>,
-};
-
-/** The Mac's CPU work without Warmbuild over with it, one decimal: "2.4×". */
-export const macWorkRatio = () => `${(MAC_BUILD.withoutWorkS / MAC_BUILD.cachedWorkS).toFixed(1)}×`;
-
-/** "1,393 of 1,394" */
-export const macTasksText = () =>
-  `${MAC_BUILD.tasksFromCache.toLocaleString("en-US")} of ` +
-  `${MAC_BUILD.tasksTotal.toLocaleString("en-US")}`;
-
-/** The Mac measurement in one paragraph, for llms.txt and llms-full.txt. */
-export const macBuildText = () =>
-  `On a Mac (${MAC_BUILD.app}, ${MAC_BUILD.xcode}, client ${MAC_BUILD.client}, ` +
-  `${MAC_BUILD.date}; ${MAC_BUILD.build}): about half the CPU work per build, ` +
-  `${macWorkRatio()} less (${MAC_BUILD.withoutWorkS} s without Warmbuild, ` +
-  `${MAC_BUILD.cachedWorkS} s reading the cache CI filled; ${MAC_BUILD.workSource}); ` +
-  `${macTasksText()} compile tasks came from the cache, and Swift compiling fell from ` +
-  `${MAC_SWIFT_COMPILE.withoutS} s to ${MAC_SWIFT_COMPILE.cachedS} s. Wall time was ` +
-  `${MAC_BUILD.withoutWallS} s and ${MAC_BUILD.cachedWallS} s: one build on a fast Mac is not ` +
-  `much faster; the gain shows when several agents, worktrees or builds run at once.`;
-
-/** Build work the compilation cache does not serve: why every hit is not a tenfold build. */
 const NOT_CACHED =
   "package resolution, asset catalogs, storyboards, script phases, dependency scanning and linking";
 
@@ -207,13 +116,8 @@ export const BENCHMARKS: ReadonlyArray<Benchmark> = [
   },
 ];
 
-/**
- * The figures the checkup's estimate for someone's repository rests on: the nine-round medians
- * only. A two-round figure is shown on its card, but does not drive a promise about another repo.
- */
 export const CHECKUP_BENCHMARKS = BENCHMARKS.filter((bench) => bench.method === "two-runners");
 
-/** The two runs behind the same-runner figures. */
 export const SAME_RUNNER_RUNS = [
   "https://github.com/warmbuild/bench/actions/runs/45512825302",
   "https://github.com/warmbuild/bench/actions/runs/45512855861",
@@ -221,7 +125,6 @@ export const SAME_RUNNER_RUNS = [
 
 const methodOf = (bench: Benchmark) => BENCH_METHODS[bench.method];
 
-/** "median of 9 rounds", "average of 2 rounds". */
 export const roundsText = (bench: Benchmark) =>
   `${methodOf(bench).statistic} of ${methodOf(bench).rounds} rounds`;
 
@@ -229,7 +132,6 @@ const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${cha
 
 const times = (speedup: number) => `${speedup.toFixed(1)}×`;
 
-/** Whole seconds: a two-round average can end in a half. */
 const secondsText = (value: number) => `${Math.round(value)} s`;
 
 const spreadText = (spread: Spread) =>
@@ -242,7 +144,6 @@ const shortCommit = (commit: string) => commit.slice(0, 7);
 
 const commitUrl = (bench: Benchmark) => `${bench.repo}/commit/${bench.commit}`;
 
-/** "9, median" or "2: 3.7× and 3.4×": with two rounds, both are named. */
 const roundsCell = (bench: Benchmark) =>
   bench.roundSpeedups
     ? `${methodOf(bench).rounds}: ${bench.roundSpeedups.map(times).join(" and ")}`
@@ -255,7 +156,6 @@ const tableRow = (bench: Benchmark) =>
   `<td>${spreadText(bench.withoutS)}</td><td>${spreadText(bench.cachedS)}</td>` +
   `<td>${speedupText(bench.speedup)}</td><td>${bench.hitRate}%</td></tr>`;
 
-/** The figures as one table, for the guides that tell how they were measured. */
 export const benchmarksTableHtml = () =>
   `<div class="card"><div class="tbl-wrap"><table class="tbl">` +
   `<caption class="sr-only">Fresh-runner builds with and without Warmbuild</caption>` +
@@ -268,13 +168,11 @@ export const benchmarksTableHtml = () =>
 const IOS = BENCH_METHODS["two-runners"];
 const MACOS = BENCH_METHODS["same-runner"];
 
-/** Rounds, dates and Xcode, for the sentences that quote the figures. */
 export const benchmarksScope = () =>
   `iOS apps: medians of ${IOS.rounds} rounds, ${IOS.dates}; macOS apps: averages of ` +
   `${MACOS.rounds} rounds, ${MACOS.dates}, against the build without Warmbuild on the same ` +
   `runner; GitHub-hosted runners with ${IOS.xcode}`;
 
-/** What each round's three runners do. */
 const METHOD_RUNNERS =
   "Each round, one fresh runner builds the commit without Warmbuild; another fills the cache; " +
   "a third, at another checkout path, builds the commit from the remote cache alone, with its " +
@@ -283,7 +181,6 @@ const METHOD_RUNNERS =
 
 const METHOD_SPEEDUP = "The speedup is the median of the rounds’ ratios.";
 
-/** The macOS apps' comparison, and why its ratio can only understate the gain. */
 const METHOD_SAME_RUNNER =
   "For the macOS apps, the fresh runner then builds the commit again without Warmbuild, last, " +
   "with DerivedData, Xcode’s cache and SwiftPM’s caches wiped. It still finds the SDK and the " +
@@ -311,7 +208,6 @@ const methodText = () =>
   `builds where nothing changed, the best case for a cache. The cache does not serve ` +
   `${NOT_CACHED}, so 100% hits is not a tenfold build. Workflow and runs: ${BENCH_REPO}`;
 
-/** The same figures for llms-full.txt; empty while there are none. */
 export const benchmarksText = () => {
   if (BENCHMARKS.length === 0) return "";
   const lines = BENCHMARKS.map(benchLine).join("\n");
@@ -321,7 +217,6 @@ export const benchmarksText = () => {
   );
 };
 
-/** One sentence for the FAQ and llms.txt. */
 export const benchmarksSummary = () =>
   BENCHMARKS.map(
     (bench) =>
@@ -330,7 +225,6 @@ export const benchmarksSummary = () =>
       `(${times(bench.speedup.median)}, ${roundsText(bench)})`,
   ).join("; ");
 
-/** The lowest and highest card figures, "1.9–3.5×": a range, never "up to". */
 export const speedupRange = () => {
   const medians = BENCHMARKS.map((bench) => Number(bench.speedup.median.toFixed(1)));
   return `${Math.min(...medians).toFixed(1)}–${Math.max(...medians).toFixed(1)}×`;

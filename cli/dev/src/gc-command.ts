@@ -1,6 +1,6 @@
 import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
-import { reportFailure } from "@warmbuild/core/command-failure";
+import { reportFailure } from "@warmbuild/core/process/command-failure";
 import { currentDevPaths } from "./dev.ts";
 import { readConfig } from "./dev-config.ts";
 import { localTierMaxSize } from "@warmbuild/core/environment-variables";
@@ -13,7 +13,7 @@ import {
   maxBytesFrom,
   type SweepSummary,
   sweepLine,
-} from "@warmbuild/cas/local-tier-gc";
+} from "@warmbuild/cas/local-tier/gc";
 
 const printSummary = (summary: SweepSummary, json: boolean) =>
   Effect.gen(function* () {

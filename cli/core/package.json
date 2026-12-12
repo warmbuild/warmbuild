@@ -2,6 +2,7 @@
   "name": "@warmbuild/core",
   "private": true,
   "description": "Shared building blocks: files, processes, environment, terminal output",
+  "license": "MIT",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

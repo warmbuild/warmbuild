@@ -7,7 +7,7 @@ export interface BuildLookups {
   readonly misses: number;
 }
 
-// The dashboard asks the same in SQL (UsageStats.ts): `misses > 0 AND misses > 4 * hits`.
+// apps/web/src/usage-stats.ts asks the same in SQL: `misses > 0 AND misses > 4 * hits`.
 export const isColdBuild = (build: BuildLookups) =>
   build.misses > 0 && build.misses > COLD_MISSES_PER_HIT * build.hits;
 

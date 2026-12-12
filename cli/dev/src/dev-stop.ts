@@ -3,8 +3,8 @@ import { agentPlistPath, currentDevPaths, type DevPaths } from "./dev.ts";
 import { launchctl } from "./launch-agent.ts";
 import { writeXcconfig } from "./dev-xcconfig.ts";
 import { removeIfPresent } from "@warmbuild/core/files";
-import { headerLine, Output, waiting } from "@warmbuild/core/terminal-output";
-import { stopRunningDaemon } from "./daemon-stop.ts";
+import { headerLine, Output, waiting } from "@warmbuild/core/terminal/output";
+import { stopRunningDaemon } from "./daemon/stop.ts";
 
 const isMac = process.platform === "darwin";
 

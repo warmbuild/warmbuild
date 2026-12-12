@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import type { BranchFailures } from "@warmbuild/api/branch-failures";
-import type { CiReport, TestCase } from "@warmbuild/api/CiReport";
+import type { CiReport, TestCase } from "@warmbuild/api/ci-report/ci-report";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { failedTestsMarkdown, onlyTestingArguments } from "../src/failed-tests-summary.ts";
 import { readHistory } from "../src/report-history.ts";
 import { markdown } from "../src/report-summary.ts";
-import { Transport, TransportError } from "@warmbuild/cas/transport";
+import { Transport, TransportError } from "@warmbuild/cas/transport/transport";
 
 const testCase = (id: string, runs: number, failures: number): TestCase => ({
   id,

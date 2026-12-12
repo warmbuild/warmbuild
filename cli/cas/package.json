@@ -2,6 +2,7 @@
   "name": "@warmbuild/cas",
   "private": true,
   "description": "The compilation cache: gRPC server, local and remote tiers",
+  "license": "MIT",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

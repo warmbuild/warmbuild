@@ -9,7 +9,7 @@ Streamable HTTP.
 
 All read; none writes. All but `ci_checkup` mirror the CLI's read routes (`/v1/repositories`, `/v1/insights`,
 `/v1/ci-reports/:id`, `/v1/tests`) and read the same D1 rows, condensed for an agent's context
-(`src/Views.ts`: seconds, short capped lists, no logs).
+(`src/views.ts`: seconds, short capped lists, no logs).
 
 | Tool                | Returns                                                                                                                                 |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -25,7 +25,7 @@ All read; none writes. All but `ci_checkup` mirror the CLI's read routes (`/v1/r
 
 OAuth 2.1 by `@cloudflare/workers-oauth-provider`: discovery, dynamic client registration, Client ID
 Metadata Documents, PKCE (access tokens 1 h, refresh 30 days). The provider expects a KV namespace;
-it gets the `mcp_oauth` table in D1 behind the same interface (`src/OAuthStore.ts`), so the stack
+it gets the `mcp_oauth` table in D1 behind the same interface (`src/oauth-store.ts`), so the stack
 needs no KV and the deploy token no KV permission. Users are the dashboard's, signed in with GitHub there, so the GitHub App needs
 no extra callback URL:
 
@@ -33,21 +33,21 @@ no extra callback URL:
    browser with a `__Host-` cookie.
 2. `POST /authorize` (Allow): the provider stores the approved request and gives a `state`, bound to
    the browser; the browser goes to the dashboard's `/auth/mcp?state=…`.
-3. The dashboard (`apps/web/src/McpSignIn.ts`) signs the user in with GitHub if needed and sends
+3. The dashboard (`apps/web/src/mcp-sign-in.ts`) signs the user in with GitHub if needed and sends
    them to `MCP_URL/callback` with a two-minute grant for that state, signed with the shared
-   `SESSION_SECRET` under the purpose `mcp-grant:` (`packages/backend/src/McpGrant.ts`).
+   `SESSION_SECRET` under the purpose `mcp-grant:` (`packages/backend/src/mcp-grant.ts`).
 4. `GET /callback`: the provider checks the state's cookie; the Worker checks the grant and issues the
    code. A leaked grant is useless in another browser.
 
 A token carries the user (id, login, site admin); access is read from D1 on every call, as the
 CLI's read routes decide it: members read their accounts (members and admins alike), the site admin
 every account, and a developer with team access (a GitHub collaborator or an invite, live and not
-revoked, on an approved account) only those repositories (`src/Access.ts`).
+revoked, on an approved account) only those repositories (`src/access.ts`).
 
 ## Transport
 
 Effect's `McpServer.layerHttp` speaks 2026-07-28 (sessionless) and 2025-11-25, 2025-06-18 and
-2025-03-26 (sessions). Each request builds its own server (`src/Server.ts`), so no fiber or I/O
+2025-03-26 (sessions). Each request builds its own server (`src/server.ts`), so no fiber or I/O
 crosses requests, which Workers forbid. A 2025 session lives in one server's memory, so the session
 id handed to the client is a signed copy of its `initialize` parameters, bound to the user; a
 request carrying it replays `initialize` on its own server first. GET (no server-sent stream) and

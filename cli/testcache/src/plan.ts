@@ -1,4 +1,4 @@
-import { TestResult } from "@warmbuild/api/CacheApi";
+import { TestResult } from "@warmbuild/api/cache-api";
 import { Option, Schema } from "effect";
 import { merged, type Narrowing, parseArgs, scopeOf } from "./narrowing.ts";
 import type { KeyedTarget } from "./test-key.ts";

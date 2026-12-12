@@ -2,13 +2,13 @@ import { Array as Arr, Clock, Config, Console, Effect, Option, Terminal } from "
 import { Command, Flag } from "effect/cli";
 import { readAccount } from "@warmbuild/auth/credentials";
 import { login } from "@warmbuild/auth/login";
-import { reportFailure } from "@warmbuild/core/command-failure";
-import { EXIT_ERROR } from "@warmbuild/core/exit-codes";
-import { setExitCode } from "@warmbuild/core/process-signals";
+import { reportFailure } from "@warmbuild/core/process/command-failure";
+import { EXIT_ERROR } from "@warmbuild/core/process/exit-codes";
+import { setExitCode } from "@warmbuild/core/process/signals";
 import { DEFAULT_WEB } from "@warmbuild/core/service-urls";
 import { currentDevPaths } from "@warmbuild/dev/dev";
-import { gitCheckout, readRepos } from "@warmbuild/dev/linked-repos";
-import { githubRepository } from "@warmbuild/selection/git";
+import { gitCheckout, readRepos } from "@warmbuild/dev/linked/repos";
+import { githubRepository } from "@warmbuild/selection/git/git";
 import { askTenant } from "./terminal-questions.ts";
 
 const TOKEN_RENEWAL_MARGIN_MS = 7 * 86_400_000;

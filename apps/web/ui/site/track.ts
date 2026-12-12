@@ -1,5 +1,4 @@
-// First-party events for the Growth page (docs/analytics.md). No cookies, no ids: the worker
-// accepts only the names it whitelists.
+// The worker accepts only the event names it whitelists.
 type EventName = "install_copy" | "cta_click";
 
 export const track = (name: EventName) => {

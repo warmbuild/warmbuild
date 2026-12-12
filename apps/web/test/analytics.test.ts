@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { makeApp } from "../src/App.ts";
-import { GrowthSource } from "../src/Growth.ts";
+import { makeApp } from "../src/app.ts";
+import { GrowthSource } from "../src/growth.ts";
 import { accounts, api, BASE, codes, fakeGitHub, signIn, signWebhook, testEnv } from "./helpers.ts";
 
 const DAY = 86_400_000;
@@ -26,7 +26,6 @@ const app = makeApp(
       referrers: [{ host: "news.ycombinator.com", n: 50 }],
       campaigns: [{ source: "newsletter", medium: "email", campaign: "launch", n: 10 }],
       inviteVisits: [{ code: "growth-test", n: 7 }],
-      // Tenant g1: first hit 30 days ago, active in its second and fourth week. g2: never again.
       activity: [
         { tenant: "g1", day: day(now - 20 * DAY), n: 3 },
         { tenant: "g1", day: day(now - 5 * DAY), n: 3 },
@@ -75,11 +74,9 @@ describe("events", () => {
       "",
       "mobile",
     ]);
-    // A link from our own pages is no referrer.
     expect(views[1]!.blobs.slice(1, 3)).toEqual(["/docs/", ""]);
     expect(views[1]!.blobs[7]).toBe("desktop");
     expect(named("install_script")[0]!.blobs[7]).toBe("cli");
-    // Nothing that identifies a visitor.
     expect(JSON.stringify(views)).not.toMatch(/\d+\.\d+\.\d+\.\d+|cookie/);
   });
 
@@ -123,7 +120,6 @@ describe("events", () => {
     await admin("POST", "/api/admin/tenants/950/status", { status: "approved" });
     await admin("POST", "/api/admin/tenants/950/status", { status: "revoked" });
     await admin("POST", "/api/admin/tenants/950/status", { status: "approved" });
-    // The milestone and its event happen once.
     expect(named("tenant_approved").map((p) => [p.blobs[9], p.blobs[10]])).toEqual([
       ["950", "admin"],
     ]);
@@ -155,7 +151,6 @@ describe("growth page", () => {
     const g = r.body;
     expect(g.eventsAvailable).toBe(true);
     expect(g.funnel).toMatchObject({ visits: 120, installScripts: 30, approved: 1, activated: 1 });
-    // D1: users and tenants created in the period (this file's sign-ins and installs).
     expect(g.funnel.signIns).toBeGreaterThanOrEqual(2);
     expect(g.funnel.installs).toBeGreaterThanOrEqual(1);
     expect(g.events["sign_in:returning"]).toBe(4);

@@ -1,4 +1,4 @@
-import { signMcpGrant } from "@warmbuild/backend/McpGrant";
+import { signMcpGrant } from "@warmbuild/backend/mcp-grant";
 import { SELF } from "cloudflare:test";
 import { Effect, Layer, Schema } from "effect";
 import { McpClient, McpProtocol } from "effect/ai";
@@ -22,8 +22,6 @@ const cookiesOf = (response: Response) =>
     .map((c) => c.split(";")[0]!)
     .filter((c) => !c.endsWith("="));
 
-// What an MCP client and its user do: discover, register, consent, sign in on the dashboard (here:
-// the grant the dashboard signs), and trade the code for a token with PKCE.
 const signInAsBob = async () => {
   const challenge = await SELF.fetch(MCP_URL, {
     method: "POST",
@@ -80,7 +78,6 @@ const signInAsBob = async () => {
   const handle = /name="handle" value="([^"]+)"/.exec(html)![1]!;
   const jar = cookiesOf(consent);
 
-  // A forged form without the browser's binding cookie does nothing.
   const forged = await SELF.fetch(as.authorization_endpoint!, {
     method: "POST",
     redirect: "manual",
@@ -107,7 +104,6 @@ const signInAsBob = async () => {
     isAdmin: false,
   });
   const callbackUrl = `https://mcp.test/callback?state=${encodeURIComponent(state)}&grant=${encodeURIComponent(grant)}`;
-  // Another browser (no binding cookie) cannot use a leaked grant.
   expect((await SELF.fetch(callbackUrl, { redirect: "manual" })).status).toBe(400);
   const back = await SELF.fetch(callbackUrl, {
     redirect: "manual",

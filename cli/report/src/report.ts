@@ -1,10 +1,10 @@
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import type { BuildLog, CiReport, TestRun } from "@warmbuild/api/CiReport";
+import type { BuildLog, CiReport, TestRun } from "@warmbuild/api/ci-report/ci-report";
 import { Clock, Duration, Effect, Result } from "effect";
 import { parseActivityLog } from "@warmbuild/xcode/activity-log";
-import { summarizeBuild } from "./build-summary.ts";
-import { activityLogFromXcresult } from "./xcresult-activity-log.ts";
+import { summarizeBuild } from "./build/summary.ts";
+import { activityLogFromXcresult } from "./build/xcresult-activity-log.ts";
 import { findCars, scanCatalogs } from "@warmbuild/xcode/catalogs";
 import { type BundleTests, collectCrashes } from "@warmbuild/crash/collect";
 import {
@@ -35,7 +35,7 @@ import {
   testCacheOf,
   withSteps,
 } from "./report-inputs.ts";
-import { commandOutput } from "@warmbuild/core/run-command";
+import { commandOutput } from "@warmbuild/core/process/run-command";
 import { packagesOf } from "@warmbuild/xcode/swift-packages";
 import { summarizeTests } from "./test-summary.ts";
 import { finishTypecheck } from "@warmbuild/typecheck/collect";

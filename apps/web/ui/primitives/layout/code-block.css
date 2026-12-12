@@ -1,0 +1,61 @@
+.code {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  overflow: hidden;
+  min-width: 0;
+}
+.code-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 40px;
+  padding: 0 var(--s-1) 0 var(--s-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.code-name {
+  flex: 1;
+  min-width: 0;
+  font: 400 var(--t-xs) / 1 var(--mono);
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code pre {
+  margin: 0;
+  padding: var(--s-3) 0;
+  overflow-x: auto;
+  font: 400 var(--t-sm) / 1.7 var(--mono);
+}
+.code pre code {
+  font-size: inherit;
+  display: block;
+  min-width: max-content;
+}
+.code .ln {
+  display: block;
+  padding: 0 var(--s-4);
+}
+.code .ln[data-add] {
+  background: color-mix(in srgb, var(--success) 9%, transparent);
+  box-shadow: inset 2px 0 0 var(--success);
+}
+.code .k {
+  color: var(--text-2);
+}
+.code .s {
+  color: var(--accent-text);
+}
+.code .c {
+  color: var(--text-3);
+}
+.code[data-secret] pre {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.code[data-secret] pre code {
+  min-width: 0;
+}

@@ -4,7 +4,6 @@ declare module "*.html?raw" {
   export default source;
 }
 
-// The Action's inputs and the installer, which the agent prompt must match.
 declare module "*.yml?raw" {
   const source: string;
   export default source;

@@ -1,11 +1,6 @@
-// The built CLI and the MCP server against the deployed dev stage. Off by default: CI must not
-// depend on a stage that may be mid-deploy. Run it after a dev deploy:
-//
+// Off by default, since CI must not depend on a stage that may be mid-deploy. After a dev deploy:
 //   vp run --filter @warmbuild/cli build && pnpm --filter @warmbuild/e2e test:dev
-//
-// With WARMBUILD_DEV_TOKEN (a token from `warmbuild login` against https://dev.warmbuild.dev) and
-// WARMBUILD_DEV_REPO (owner/name with CI reports in that account), it also runs every read
-// command of the CLI on the stage's real reports.
+// WARMBUILD_DEV_TOKEN and WARMBUILD_DEV_REPO (owner/name) add the CLI's read commands.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

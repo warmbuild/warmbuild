@@ -1,9 +1,5 @@
-// The prompt a visitor pastes into a coding agent to set Warmbuild up. One text, three places: the
-// hero's Prompt tab (preview and copy), /prompt.txt, and llms.txt's link to it. Every command and
-// input in it is the one the docs and action.yml name.
 import { SITE } from "./setup.ts";
 
-/** The first line, which the Prompt tab shows in bold. */
 export const PROMPT_TITLE = "Set up Warmbuild in this repository.";
 
 export const PROMPT_PATH = "/prompt.txt";
@@ -22,5 +18,4 @@ const PROMPT_BODY = `Warmbuild is a shared compilation cache for Xcode 26 and ne
 
 If a warmbuild command fails, \`warmbuild stop\` turns it off and builds run as before. Details: ${SITE}/docs/agents/index.md`;
 
-/** The whole prompt, as copied and as served at /prompt.txt. */
 export const agentPrompt = () => `${PROMPT_TITLE}\n\n${PROMPT_BODY}\n`;

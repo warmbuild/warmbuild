@@ -1,23 +1,16 @@
-// What search engines, link previews and AI crawlers read from a page's <head>. Every public page
-// writes its own <title>, description and canonical URL; this fills in what follows from them, so
-// no page can forget it: Open Graph and Twitter cards, the link to the page's Markdown twin, and on
-// /docs/ the TechArticle and BreadcrumbList JSON-LD. The dashboard is kept out of the index.
 import { DOCS_PAGES, docsPath } from "./docs-pages.ts";
 import { esc } from "./render.ts";
 import { SITE } from "./setup.ts";
 
-/** The shared preview image (public/og.png), at the size Open Graph recommends. */
 const OG_IMAGE = { path: "/og.png", width: 1200, height: 630 } as const;
 const OG_IMAGE_ALT =
   "Warmbuild: every Xcode build starts warm. A shared compilation cache for GitHub Actions and every Mac on your team.";
 
-/** The page's address below the site, from its file below ui/: "/docs/ci/" for docs/ci/index.html. */
 export const pagePath = (file: string) => {
   const below = file.split("/ui/").at(-1) ?? "";
   return `/${below.replace(/index\.html$/, "")}`;
 };
 
-/** Pages with a Markdown twin at `<path>index.md` (written by vite.config.ts). */
 export const hasMarkdownTwin = (path: string) =>
   path.startsWith("/docs/") || path.startsWith("/guides/") || path === "/checkup/";
 
@@ -29,11 +22,9 @@ const metaName = (html: string, name: string) =>
 const has = (html: string, attr: "name" | "property", key: string) =>
   html.includes(`<meta ${attr}="${key}"`);
 
-/** A meta tag, unless the page already sets that one itself. */
 const metaTag = (html: string, attr: "name" | "property", key: string, value: string | number) =>
   has(html, attr, key) ? "" : `<meta ${attr}="${key}" content="${value}" />`;
 
-/** The title as a preview shows it: without the " · Warmbuild" suffix the tab needs. */
 const shortTitle = (title: string) => title.replace(/ · Warmbuild( docs)?$/, "");
 
 const socialTags = (html: string, path: string) => {
@@ -74,7 +65,6 @@ const crumb = (position: number, name: string, path: string) => ({
   item: `${SITE}${path}`,
 });
 
-/** Home › Docs › the page, and a TechArticle for the page itself. */
 const docsLd = (path: string) => {
   const page = DOCS_PAGES.find((candidate) => docsPath(candidate) === path);
   if (!page) return "";
@@ -95,7 +85,6 @@ const docsLd = (path: string) => {
 
 const NOINDEX = '<meta name="robots" content="noindex, nofollow" />';
 
-/** The head tags a page is missing; the dashboard only gets noindex. */
 export const seoHead = (html: string, file: string) => {
   const path = pagePath(file);
   if (path.startsWith("/app/")) return NOINDEX;

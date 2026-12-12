@@ -3,16 +3,16 @@ import { Effect } from "effect";
 import { Command } from "effect/cli";
 import { FetchHttpClient } from "effect/http";
 import { SecretStore } from "@warmbuild/auth/credentials";
-import { helpExitCode, isShowHelp } from "@warmbuild/core/exit-codes";
+import { helpExitCode, isShowHelp } from "@warmbuild/core/process/exit-codes";
 import { DEFAULT_URL, DEFAULT_WEB } from "@warmbuild/core/service-urls";
-import { layer as terminalOutput } from "@warmbuild/core/terminal-output";
+import { layer as terminalOutput } from "@warmbuild/core/terminal/output";
 import { VERSION } from "@warmbuild/core/version";
-import { analyticsCommands } from "@warmbuild/dev/analytics-commands";
+import { analyticsCommands } from "@warmbuild/dev/analytics/commands";
 import { gcCommand } from "@warmbuild/dev/gc-command";
 import { testsCommand } from "@warmbuild/selection/command";
 import { testCacheCommand } from "@warmbuild/testcache/test-cache-command";
 import { typecheckCommand } from "@warmbuild/typecheck/command";
-import { ciReportCommand } from "./commands/ci-report-command.ts";
+import { ciReportCommand } from "./commands/ci-report/command.ts";
 import { exitWith } from "./commands/exit-with.ts";
 import { flagsCommand } from "./commands/flags-command.ts";
 import { loginCommand } from "./commands/login-command.ts";
@@ -30,7 +30,7 @@ import {
   selftestCommand,
   serveCommand,
   superviseCommand,
-} from "./commands/server-commands.ts";
+} from "./commands/server/commands.ts";
 import { startCommand } from "./commands/start-command.ts";
 import { stopCommand } from "./commands/stop-command.ts";
 

@@ -1,5 +1,5 @@
 import type { BranchFailure, BranchFailures } from "@warmbuild/api/branch-failures";
-import type { CiReport, TestCase } from "@warmbuild/api/CiReport";
+import type { CiReport, TestCase } from "@warmbuild/api/ci-report/ci-report";
 import { Array as Arr, pipe } from "effect";
 
 export interface Attribution {

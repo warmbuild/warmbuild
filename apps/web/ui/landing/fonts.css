@@ -1,7 +1,5 @@
-/* The landing page's three faces, cut to the axes and characters the page uses by
-   scripts/landing-fonts.py, and preloaded (vite.config.ts). Each has a local fallback scaled to its
-   metrics (the script prints the numbers), so the swap to the real face does not move the layout.
-   All three are under the SIL Open Font License 1.1; the license texts are in ./fonts. */
+/* Subset by scripts/landing-fonts.py, which also prints the fallbacks' metric overrides below.
+   The faces are under the SIL Open Font License 1.1; the license texts are in ./fonts. */
 
 @font-face {
   font-family: "Bricolage Display";

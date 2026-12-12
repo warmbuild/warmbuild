@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  cacheMissView,
-  ciReportView,
-  insightsView,
-  pickReport,
-  selectionView,
-  testsView,
-} from "../src/Views.ts";
+import { cacheMissView } from "../src/cache-miss-view.ts";
+import { ciReportView, insightsView, pickReport, selectionView, testsView } from "../src/views.ts";
 import { history, selection, stored, target } from "./fixtures.ts";
 
 const rows = history();
@@ -41,7 +35,6 @@ describe("latest_ci_report", () => {
       flakyTests: { items: ["AppTests/Net/testRetry()"] },
     });
     expect(v.findings.length).toBeLessThanOrEqual(3);
-    // Tool results are agent context: no logs, and small.
     expect(JSON.stringify(v).length).toBeLessThan(3000);
   });
 });

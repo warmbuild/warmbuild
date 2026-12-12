@@ -1,0 +1,45 @@
+.skel {
+  display: block;
+  border-radius: var(--r-sm);
+  background: linear-gradient(90deg, var(--gray-3) 0%, var(--gray-4) 50%, var(--gray-3) 100%);
+  background-size: 200% 100%;
+  animation: skel 1.4s linear infinite;
+}
+@keyframes skel {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+.skel-table {
+  overflow: hidden;
+}
+.skel-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-6);
+  min-height: 56px;
+  padding: 0 var(--s-5);
+  border-top: 1px solid var(--border);
+}
+.skel-row:first-child {
+  border-top: 0;
+}
+.skel-head {
+  min-height: 36px;
+  justify-content: space-between;
+  background: var(--surface-2);
+}
+.skel-two {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+}
+@media (max-width: 640px) {
+  .skel-row {
+    padding: 0 var(--s-4);
+    gap: var(--s-4);
+  }
+}

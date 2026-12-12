@@ -14,8 +14,9 @@ concurrency:
 
 jobs:
   check:
-    # Blacksmith: the org's GitHub-hosted minutes are blocked by billing; its free tier covers CI.
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    # Blacksmith: the org's GitHub-hosted minutes are blocked by billing. Fork PRs run on
+    # GitHub's runners, free on a public repo, so outside code never spends Blacksmith minutes.
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-24.04' || 'blacksmith-2vcpu-ubuntu-2404' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
@@ -28,6 +29,8 @@ jobs:
       - run: vp install --frozen-lockfile
       - name: Format, lint and type-check
         run: vp check
+      - name: No folder holds more than 15 files
+        run: scripts/check-folder-size.sh
       - name: Workflow and action files parse
         run: ruby -ryaml -e 'ARGV.each { |f| YAML.safe_load_file(f) }' action.yml .github/workflows/*.yml
       - run: vp run build

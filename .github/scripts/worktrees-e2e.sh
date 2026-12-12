@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Developer-Mac mode with many worktrees, on one runner. A CI-style build (the Action's settings, the
-# checkout mapped by its path, DerivedData under RUNNER_TEMP) fills the local Warmbuild server; then
-# worktrees at other paths, with other DerivedData folders, build through `warmbuild start`'s
-# xcconfig. Each is measured on its own against what the CI build stored, then two build at once and
-# `warmbuild status` must count each.
 #   worktrees-e2e.sh <checkout> <out dir> <old client bundle>
 set -uo pipefail
 repo="$1"
@@ -36,7 +31,6 @@ build() { # name checkout xcconfig derived-data("" = Xcode's default)
 start() { (cd "$repo" && "${wb[@]}" start --no-agent) > "$out/start-$1.txt" 2>&1; cat "$out/start-$1.txt"; }
 stop() { "${wb[@]}" stop > /dev/null 2>&1; }
 wipe_derived() { rm -rf "$HOME/Library/Developer/Xcode/DerivedData" /tmp/dd-* "$HOME"/dd-* /private/tmp/dd-*; }
-# The server's store as the CI build left it, before each measured build.
 snapshot() { stop; rm -rf "$RUNNER_TEMP/store-$1"; cp -R "$WARMBUILD_HOME/store" "$RUNNER_TEMP/store-$1"; }
 restore() { stop; rm -rf "$WARMBUILD_HOME/store" "$WARMBUILD_HOME/cas"; cp -R "$RUNNER_TEMP/store-$1" "$WARMBUILD_HOME/store"; wipe_derived; start "$1" > /dev/null; }
 
@@ -74,7 +68,6 @@ wait
 sleep 6
 "${wb[@]}" status | tee -a "$out/summary.txt"
 "${wb[@]}" status --json > "$out/status.json"
-# Each worktree's count in `status` must be what its xcodebuild reported.
 check=0
 for w in b d; do
   expect=$(grep -c '^Cache hit' "$out/both-$w.log")

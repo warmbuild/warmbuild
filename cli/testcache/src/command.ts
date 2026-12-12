@@ -1,6 +1,6 @@
 import { Clock, Console, Effect, FileSystem, Option } from "effect";
 import { Command, Flag } from "effect/cli";
-import { reportFailure } from "@warmbuild/core/command-failure";
+import { reportFailure } from "@warmbuild/core/process/command-failure";
 import { githubRepository, warmbuildUrl } from "@warmbuild/core/environment-variables";
 import { DEFAULT_URL, earlierPasses } from "./earlier-passes.ts";
 import { keyedTargets, type TargetFlags, type TestCacheError } from "./keyed-targets.ts";

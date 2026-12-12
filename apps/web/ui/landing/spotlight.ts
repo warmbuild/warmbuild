@@ -1,5 +1,3 @@
-// A warm spot follows the pointer across the pricing cards (landing.css reads --spot-x/-y).
-
 const followPointer = (card: HTMLElement) => {
   card.addEventListener("pointermove", (event) => {
     const box = card.getBoundingClientRect();

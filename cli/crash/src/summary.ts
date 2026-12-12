@@ -3,9 +3,9 @@ import {
   type CrashGroup,
   crashSignature,
   earlierOccurrence,
-} from "@warmbuild/api/Crashes";
-import type { CiReport } from "@warmbuild/api/CiReport";
-import type { Insights } from "@warmbuild/api/web-api-insights";
+} from "@warmbuild/api/ci-report/crashes";
+import type { CiReport } from "@warmbuild/api/ci-report/ci-report";
+import type { Insights } from "@warmbuild/api/web-api/insights";
 import { crashMarkdown } from "./markdown.ts";
 
 const CACHE_HOST = /^cache[.-]/;

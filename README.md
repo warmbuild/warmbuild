@@ -87,3 +87,10 @@ on Blacksmith macOS runners, nightly when main changed and on manual dispatch.
 | [docs/crashes.md](docs/crashes.md)           | crashes during CI tests: collected, symbolicated on the runner, grouped on the dashboard |
 | [docs/dev-cache.md](docs/dev-cache.md)       | the cache on developers' Macs: setup, worktrees, status, agents                          |
 | [AGENTS.md](AGENTS.md)                       | rules for agents: secrets, Cloudflare, repository                                        |
+
+## License
+
+The CLI (`cli/`), its API contract (`packages/api`) and the GitHub Action (`action/`) are
+[MIT](cli/LICENSE). Everything else, including the hosted service, is under the
+[Functional Source License](LICENSE.md) (FSL-1.1-ALv2): use, modify and self-host it freely,
+except to offer a competing service; each version becomes Apache-2.0 two years after release.

@@ -67,7 +67,6 @@ describe("activation milestones", () => {
     await batch(app, main.token, [{ op: Op.GetKv, key, body: EMPTY }]);
     expect(await milestones(3)).toEqual(["first_ci_session", "first_hit", "first_write"]);
 
-    // A cold pull-request build is not warm; the main branch never counts.
     const pr = await session(app, {
       ...claims,
       ref: "refs/pull/7/merge",
@@ -85,7 +84,6 @@ describe("activation milestones", () => {
     )
       .bind(TENANT)
       .first<{ at: number }>();
-    // A new isolate tries again; D1 keeps the first time.
     const again = makeTestApp().app;
     const s = await session(again, claims);
     await batch(again, s.token, [{ op: Op.GetKv, key, body: EMPTY }]);

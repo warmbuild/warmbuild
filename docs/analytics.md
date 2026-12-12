@@ -24,7 +24,7 @@ milestone after the response (`waitUntil`), at most once per isolate, tenant and
 
 ## Events dataset
 
-`index1` is the event name. Blobs (`packages/backend/src/Events.ts`, `EventColumns`):
+`index1` is the event name. Blobs (`packages/backend/src/events.ts`, `EventColumns`):
 
 | Column          | Field                                                             |
 | --------------- | ----------------------------------------------------------------- |

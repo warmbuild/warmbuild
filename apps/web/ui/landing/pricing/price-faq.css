@@ -1,0 +1,104 @@
+.price-foot {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-8);
+  margin-top: var(--s-8);
+}
+
+.price-incl {
+  display: grid;
+  align-content: start;
+  gap: var(--s-3);
+}
+
+.price-incl ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.price-incl li {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+.price-notes {
+  display: grid;
+  gap: var(--s-2);
+  font-size: var(--t-small);
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.price-notes b {
+  color: var(--text);
+}
+
+.price-notes a {
+  color: var(--accent-text);
+  text-underline-offset: 3px;
+}
+
+.faq {
+  border-top: 1px solid var(--border);
+}
+
+.faq-item {
+  border-bottom: 1px solid var(--border);
+  scroll-margin-top: 72px;
+}
+
+.faq-item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: 64px;
+  padding: var(--s-4) 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-item summary::after {
+  content: "+";
+  flex-shrink: 0;
+  font: 400 18px / 1 var(--mono);
+  color: var(--text-3);
+}
+
+.faq-item[open] summary::after {
+  content: "−";
+  color: var(--ember);
+}
+
+.faq-item h3 {
+  font: 500 17px / 1.4 var(--sans);
+  letter-spacing: -0.01em;
+}
+
+.faq-item summary:hover h3 {
+  color: var(--accent-text);
+}
+
+.faq-item p {
+  max-width: 68ch;
+  padding: 0 var(--s-8) var(--s-5) 0;
+  color: var(--text-2);
+  line-height: 1.65;
+}
+
+.faq-item p a {
+  color: var(--accent-text);
+  text-underline-offset: 3px;
+}

@@ -2,8 +2,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Config } from "effect";
 import { Flag } from "effect/cli";
-import { SLOTS } from "@warmbuild/dev/worktree-slots";
-import { DEFAULT_MAX_BYTES, formatBytes } from "@warmbuild/cas/local-tier-gc";
+import { SLOTS } from "@warmbuild/dev/linked/worktree-slots";
+import { DEFAULT_MAX_BYTES, formatBytes } from "@warmbuild/cas/local-tier/gc";
 import { DEFAULT_URL } from "@warmbuild/core/service-urls";
 
 const ciHome = join(tmpdir(), "warmbuild");

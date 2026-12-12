@@ -1,10 +1,7 @@
-// The checkup's last section: the exact change to the repository's workflows, as a diff of their
-// real files, with copy buttons and a link to GitHub's editor. The plan is @warmbuild/api's
-// checkup-change.ts; this only turns it into markup.
-import type { CheckupChange, FileChange } from "@warmbuild/api/checkup-change";
-import type { JobPlan } from "@warmbuild/api/workflow-setup";
+import type { CheckupChange, FileChange } from "@warmbuild/api/checkup/change";
+import type { JobPlan } from "@warmbuild/api/workflow/setup";
 import { Array, Record } from "effect";
-import { escapeHtml } from "./render.ts";
+import { escapeHtml } from "./figures.ts";
 
 const COPY_ICON =
   '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" ' +
@@ -13,7 +10,6 @@ const COPY_ICON =
   ".97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97" +
   '.78-1.75 1.75-1.75Z"/></svg>';
 
-/** Planner notes carry inline code in backticks. */
 const withCode = (text: string) =>
   escapeHtml(text).replace(/`([^`]+)`/g, (_, code: string) => `<code>${code}</code>`);
 
@@ -29,7 +25,6 @@ const diffClass = (line: string) => {
   return "ctx";
 };
 
-/** The patch as lines, the added ones marked; the file headers stay out of the way. */
 const diffHtml = (patch: string) =>
   `<pre class="checkup-diff" tabindex="0" aria-label="The change as a diff"><code>` +
   patch
@@ -44,7 +39,6 @@ const diffHtml = (patch: string) =>
 const jobList = (jobs: ReadonlyArray<string>) =>
   jobs.map((job) => `<code>${escapeHtml(job)}</code>`).join(", ");
 
-/** Each note once, with the jobs it applies to: a matrix of six jobs shares the same two notes. */
 const notesHtml = (jobs: ReadonlyArray<JobPlan>) => {
   const pairs = jobs.flatMap((job) => job.notes.map((note) => ({ job: job.job, note })));
   const byNote = Array.groupBy(pairs, (pair) => pair.note);
@@ -109,7 +103,6 @@ const intro = (change: CheckupChange) => {
   );
 };
 
-/** The section, or nothing when no workflow file could be read. */
 export const changeHtml = (change: CheckupChange | undefined) =>
   change === undefined || (change.files.length === 0 && change.unknowns.length === 0)
     ? ""

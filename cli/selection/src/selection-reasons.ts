@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { matchesAny } from "./project-roots.ts";
+import { matchesAny } from "./project/roots.ts";
 import { reachWithin, referenceGraph } from "./reference-graph.ts";
 import type { Options, SelectionContext, TestFile, Tree } from "./select.ts";
 import { testDirOf } from "./test-targets.ts";
-import { projectChange } from "./xcode-gen.ts";
+import { projectChange } from "./project/xcode-gen.ts";
 
 const RUN_ALL: ReadonlyArray<RegExp> = [
   /(^|\/)project\.yml$/,

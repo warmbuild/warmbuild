@@ -1,17 +1,17 @@
 import { Clock, Console, Deferred, Duration, Effect, Ref, References } from "effect";
 import { Argument, Command } from "effect/cli";
 import { xcodeXcconfigFile } from "@warmbuild/core/environment-variables";
-import { EXIT_USAGE } from "@warmbuild/core/exit-codes";
-import { exitProcess, setExitCode } from "@warmbuild/core/process-signals";
-import { runInTerminal } from "@warmbuild/core/run-command";
-import { runEnvironment } from "@warmbuild/core/run-environment";
-import { Output } from "@warmbuild/core/terminal-output";
-import { gitCheckout } from "@warmbuild/dev/linked-repos";
+import { EXIT_USAGE } from "@warmbuild/core/process/exit-codes";
+import { exitProcess, setExitCode } from "@warmbuild/core/process/signals";
+import { runInTerminal } from "@warmbuild/core/process/run-command";
+import { runEnvironment } from "@warmbuild/core/process/run-environment";
+import { Output } from "@warmbuild/core/terminal/output";
+import { gitCheckout } from "@warmbuild/dev/linked/repos";
 import { linkedSettings } from "./linked-settings.ts";
 import { endRunBuild, type RunBuild } from "./run-build-savings.ts";
-import { serve } from "./server-on-demand.ts";
+import { serve } from "./server/on-demand.ts";
 import { casPath, dir, socket, url, write } from "./shared-flags.ts";
-import { waitForServer } from "./wait-for-server.ts";
+import { waitForServer } from "./server/wait-for-server.ts";
 
 const NOT_STARTED_EXIT_CODE = 127;
 const SIGNALLED_EXIT_CODE = 1;

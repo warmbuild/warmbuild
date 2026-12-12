@@ -2,7 +2,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { Array as Arr, Effect, FileSystem, Order } from "effect";
 import { parse as parseYaml } from "yaml";
 import { exists, readTextIfPresent, realPathIfPresent } from "@warmbuild/core/files";
-import { outputIfSucceeds } from "@warmbuild/core/run-command";
+import { outputIfSucceeds } from "@warmbuild/core/process/run-command";
 
 // git answers these from local files; one stuck on a stale lock must not stall the daemon.
 const GIT_TIMEOUT = "10 seconds";

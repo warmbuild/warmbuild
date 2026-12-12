@@ -1,6 +1,6 @@
 import { createPublicKey, generateKeyPairSync, verify } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { appJwt, importAppKey } from "../src/GitHubApp.ts";
+import { appJwt, importAppKey } from "../src/github-app.ts";
 import { fromBase64url } from "../src/crypto.ts";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
