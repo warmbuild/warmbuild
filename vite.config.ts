@@ -4,6 +4,9 @@ import { defineConfig } from "vite-plus";
 // the task runner. Packages keep their own vite.config.ts or vitest.config.ts for build and test
 // settings; lint and format settings live here only.
 
+// A file a reviewer can hold in their head in one read.
+const MAX_FILE_LINES = 250;
+
 const ignored = [
   "**/dist/**",
   "action/client/**",
@@ -43,6 +46,7 @@ export default defineConfig({
       complexity: ["warn", { max: 15 }],
       "sonarjs/cognitive-complexity": ["warn", 15],
       "max-lines-per-function": ["warn", { max: 80, skipBlankLines: true, skipComments: true }],
+      "max-lines": ["warn", { max: MAX_FILE_LINES, skipBlankLines: true }],
       // Warn while the files are renamed in a follow-up PR.
       "unicorn/filename-case": ["warn", { case: "kebabCase" }],
 
@@ -71,6 +75,12 @@ export default defineConfig({
       "unicorn/no-unnecessary-slice-end": "warn",
     },
     overrides: [
+      {
+        files: ["cli/**", "packages/api/**"],
+        rules: {
+          "max-lines": ["error", { max: MAX_FILE_LINES, skipBlankLines: true }],
+        },
+      },
       {
         files: ["apps/web/ui/**/*.tsx", "apps/web/ui/**/*.ts"],
         plugins: ["react"],

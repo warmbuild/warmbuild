@@ -50,15 +50,18 @@ Readability comes first: a module reads top to bottom as a list of small, named 
 2. One statement per line. No comma operator, no side effects inside conditions or expressions, no
    `while (…) for (…) if (…)` one-liners, no `continue` behind a ternary. Prefer early returns and
    small, named guard functions.
-3. Thresholds and limits are named constants, each with a one-line comment saying why that value.
-4. Comments say why, and match the code. A comment that claims behaviour the code does not have is
-   a bug: implement it (with a test) or delete the claim.
+3. Thresholds and limits are named constants whose names say what they limit.
+4. Code explains itself through names and small functions; comments are rare. Write one only
+   for what the code cannot say: a workaround and its cause, a hidden invariant, or code that
+   looks wrong on purpose. No doc comments that restate a name, no section banners, no history.
 5. Lines are at most 100 characters. Prefer data pipelines (effect's `Array`, `Record`, `Order`,
    `Array.groupBy`, …) over hand-rolled `Map` spreading such as `[...(m.get(k) ?? []), x]`.
 6. Names say what things are: no `o`, `t`, `p`, or `fs` for something that is not a file system.
    Options objects get descriptive field names.
-7. New files are kebab-case (`grpc-server.ts`). Existing PascalCase files keep their names until
-   the repository-wide rename.
+7. Files are kebab-case (`grpc-server.ts`). New files in `apps/` and `packages/` are too; their
+   existing PascalCase files keep their names until the repository-wide rename.
+8. A file has at most 250 non-blank lines (`max-lines`, an error in `cli/` and `packages/api`).
+   Split by job into sibling modules, not into a `utils` file.
 
 ### Effect in `cli/`
 
