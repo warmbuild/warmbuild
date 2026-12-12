@@ -11,6 +11,7 @@ import { programHash } from "../program-install.ts";
 import { type ServerState, serverState } from "../daemon/server-state.ts";
 import { compareVersions, latestVersion, releases } from "../update/update.ts";
 import { type XcodeApp, xcodeApp } from "../xcode-restart.ts";
+import { NIX_UPDATE_ADVICE, nixStoreProgram } from "../update/nix-store.ts";
 
 const SELFTEST_TIMEOUT_MS = 5000;
 
@@ -107,7 +108,9 @@ export const versionCheck = (input: DoctorInput) =>
     const latest = yield* input.latest ?? latestRelease;
     if (compareVersions(latest, VERSION) > 0) {
       const detail = `Warmbuild ${VERSION} is installed; ${latest} is out.`;
-      return { id: "version", ok: false, detail, fix: "warmbuild update" } satisfies Check;
+      const storeProgram = yield* nixStoreProgram();
+      const fix = storeProgram ? `From Nix: ${NIX_UPDATE_ADVICE}` : "warmbuild update";
+      return { id: "version", ok: false, detail, fix } satisfies Check;
     }
     const detail = `Warmbuild ${VERSION} is the latest release.`;
     return { id: "version", ok: true, detail } satisfies Check;

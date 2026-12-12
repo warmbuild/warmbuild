@@ -12,3 +12,6 @@ coverage/
 .turbo/
 fixtures/ios/Fixture.xcodeproj/
 fixtures/ios/Tests/FixtureTests/Recorded/
+# nix build
+result
+result-*

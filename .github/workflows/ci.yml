@@ -45,3 +45,18 @@ jobs:
         run: |
           scripts/build-binary.sh linux x64 "$RUNNER_TEMP/binaries"
           scripts/smoke-binary.sh "$RUNNER_TEMP/binaries/warmbuild-linux-x64"
+
+  # The package is the Mac binary, so ubuntu cannot build it (the macOS e2e is nightly only).
+  # It evaluates it and checks the pinned checksum against the release's.
+  nix:
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: cachix/install-nix-action@v31
+      - name: The flake evaluates
+        run: nix flake show --all-systems
+      - name: nix/release.json matches the published release
+        run: |
+          scripts/pin-nix-release.sh "$(jq -r .version nix/release.json)"
+          git diff --exit-code -- nix/release.json || { echo "::error::run scripts/pin-nix-release.sh <version>"; exit 1; }

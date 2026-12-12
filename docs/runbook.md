@@ -46,6 +46,10 @@ Bump the patch for fixes, the minor for new inputs, the major (and the snippets'
 files contain credentials, vault references or hosts other than the dev cache and dashboard.
 Users on `@v1` get the new release at their next run; pin `@v1.0.0` to hold a version.
 
+The release also carries the flake (`flake.nix`, `nix/`) pinned to the binaries it uploads, so a
+repository can pin `github:warmbuild/action/vX.Y.Z`. This repository's own `nix/release.json`
+follows after the publish: `scripts/pin-nix-release.sh X.Y.Z`, then merge that PR.
+
 Order: merge the release PR (it pins `install.sh` and the setup page; the script refuses otherwise),
 run the macOS e2e on `main`, publish, and only then deploy the dashboard. A dev deploy between the
 merge and the publish serves an `install.sh` naming a release that does not exist yet; it then

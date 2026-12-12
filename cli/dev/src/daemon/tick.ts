@@ -20,6 +20,7 @@ import { update, updateDue } from "../update/update.ts";
 import { modeName } from "../cache-mode.ts";
 import { watchBuilds } from "./builds.ts";
 import type { DaemonState } from "./loop-state.ts";
+import { nixStoreProgram } from "../update/nix-store.ts";
 import { SELFTEST_MS, selftestFor } from "./server-selftest.ts";
 
 const isMac = process.platform === "darwin";
@@ -77,7 +78,10 @@ const checkForUpdate = (state: DaemonState, now: number) =>
     if (state.updating || now - state.updateCheckedAt <= UPDATE_CHECK_MS) return;
     state.updateCheckedAt = now;
     const config = yield* readConfig(state.paths);
-    if (config.autoUpdate === false || !(yield* updateDue(state.paths))) return;
+    if (config.autoUpdate === false) return;
+    const storeProgram = yield* nixStoreProgram();
+    if (storeProgram) return;
+    if (!(yield* updateDue(state.paths))) return;
     state.updating = true;
     yield* Effect.forkDetach(updateOutcome(state));
   });

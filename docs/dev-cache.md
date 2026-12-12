@@ -159,6 +159,35 @@ The formula runs the bundle `warmbuild.mjs` on Homebrew's `node`, not the binary
 its own copy in `~/.warmbuild` and updates it daily; `brew upgrade` updates Homebrew's. The
 `warmbuild` command runs whichever was installed last, so neither downgrades the other.
 
+### In a Nix flake
+
+A repository that pins its tools in a `flake.nix` pins Warmbuild there too, so every Mac runs the
+same version (Apple silicon; Nixpkgs no longer supports Intel Macs, which keep the install line).
+Each release of `warmbuild/action` after 1.14.2 carries a flake whose package is that release's
+binary:
+
+```nix
+{
+  inputs.warmbuild.url = "github:warmbuild/action/v1";
+  inputs.warmbuild.inputs.nixpkgs.follows = "nixpkgs";
+
+  outputs = { nixpkgs, warmbuild, ... }: {
+    devShells.aarch64-darwin.default = nixpkgs.legacyPackages.aarch64-darwin.mkShell {
+      packages = [ warmbuild.packages.aarch64-darwin.warmbuild ];
+    };
+  };
+}
+```
+
+`flake.lock` holds the exact release; `github:warmbuild/action/v1.15.0` names one outright. Then,
+once per Mac, in the dev shell in the repository: `warmbuild login && warmbuild start`.
+
+- `start` points `~/.warmbuild/bin/warmbuild`, which the LaunchAgent runs, at the store path it ran
+  from. Nothing updates it but the flake: after `nix flake update warmbuild`, run `warmbuild start`
+  again in the dev shell, and the cache restarts on the new version.
+- The cache runs from that store path, so keep it from garbage collection (nix-direnv keeps the dev
+  shell's). If it was collected, `warmbuild start` in the dev shell sets it up again.
+
 **Coding agents** set it up from the repository's `AGENTS.md` or `CLAUDE.md`: paste
 [`skills/warmbuild/AGENTS-snippet.md`](https://github.com/warmbuild/action/blob/v1/skills/warmbuild/AGENTS-snippet.md).
 It tells them to install when `warmbuild` is missing, hand the GitHub sign-in code to you, build
@@ -168,7 +197,8 @@ with the cache and fall back to a plain build.
 
 - `~/.warmbuild/bin/warmbuild`: the binary (written by the installer, refreshed by `start` and
   self-update). Started from npm, npx or Homebrew instead, `start` writes there a wrapper that runs
-  `~/.warmbuild/bin/warmbuild.mjs` with an absolute node path.
+  `~/.warmbuild/bin/warmbuild.mjs` with an absolute node path. Started from the Nix store, it
+  writes a wrapper that runs the store path `start` ran from, and copies nothing.
 - A LaunchAgent (`~/Library/LaunchAgents/com.warmbuild.cache.plist`) runs the cache server on
   `~/.warmbuild/warmbuild.sock`, restarts it when it crashes and starts it at login. It also runs
   `launchctl setenv XCODE_XCCONFIG_FILE ~/.warmbuild/warmbuild.xcconfig` at every login, which is
@@ -465,6 +495,8 @@ cache traffic for 20 s. A build is never cut off; the restart takes a few second
 starting build runs without the cache. It never installs an older version.
 
 - `warmbuild update`: the same, now; it waits for the restart.
+- Installed from Nix, the version is the flake's: no daily check, and `warmbuild update` only says
+  so ([In a Nix flake](#in-a-nix-flake)).
 - Turn the daily check off: `{ "autoUpdate": false }` in `~/.warmbuild/config.json`.
 - The install line still works as an update too.
 

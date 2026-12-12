@@ -8,6 +8,7 @@ import { releasesUrl } from "@warmbuild/core/environment-variables";
 import { readJsonIfPresent, writeAtomic } from "@warmbuild/core/files";
 import { binaryAsset } from "@warmbuild/core/process/program";
 import { VERSION } from "@warmbuild/core/version";
+import { nixStoreProgram } from "./nix-store.ts";
 
 export const DEFAULT_RELEASES = "https://github.com/warmbuild/action/releases";
 export const CHECK_EVERY_MS = 24 * 3600_000;
@@ -108,6 +109,7 @@ const writeState = (paths: DevPaths, state: UpdateState) =>
 
 export type UpdateResult =
   | { readonly kind: "current"; readonly version: string; readonly latest: string }
+  | { readonly kind: "nix"; readonly version: string; readonly program: string }
   | {
       readonly kind: "installed";
       readonly from: string;
@@ -162,11 +164,16 @@ const install = (paths: DevPaths, releasesBase: string, version: string) =>
 export interface UpdateOptions {
   readonly current?: string;
   readonly releases?: string;
+  readonly program?: string | undefined;
 }
 
 export const update = Effect.fn("update")(function* (paths: DevPaths, options: UpdateOptions = {}) {
-  const releasesBase = options.releases ?? (yield* releases);
   const current = options.current ?? VERSION;
+  const storeProgram = yield* nixStoreProgram(options.program);
+  if (storeProgram) {
+    return { kind: "nix", version: current, program: storeProgram } satisfies UpdateResult;
+  }
+  const releasesBase = options.releases ?? (yield* releases);
   const now = yield* Clock.currentTimeMillis;
   const attempt = Effect.gen(function* () {
     const latest = yield* latestVersion(releasesBase);
