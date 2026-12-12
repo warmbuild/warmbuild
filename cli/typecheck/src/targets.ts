@@ -2,19 +2,9 @@ import { dirname, posix } from "node:path";
 import { parse } from "yaml";
 import type { ReadFile } from "@warmbuild/core/checkout-files";
 
-// Which build targets compile a Swift file, by the names Xcode gives them (TARGET_NAME), read from
-// the checkout without Xcode:
-// - Swift packages: `Sources/<Target>/` and `Tests/<Target>/` below a Package.swift, or a target's
-//   literal `path:`.
-// - XcodeGen: each target's `sources:` in project.yml.
-// - .xcodeproj: folders synchronized with a target (Xcode 16+), and the files a target's Sources
-//   phase lists, matched by file name.
-// A file found nowhere has no target: it is not timed.
-
 export type { ReadFile } from "@warmbuild/core/checkout-files";
 
 interface Rule {
-  // A directory (ending in /) or a file, relative to the repository.
   readonly prefix: string;
   readonly target: string;
 }
@@ -29,8 +19,6 @@ const asDir = (path: string) => {
 
 const directoryOf = (path: string) => (dirname(path) === "." ? "" : dirname(path));
 
-// The index of the bracket that closes the one at `open` (`(`/`)` or `{`/`}`), or the text's
-// length when it does not close.
 const closingIndex = (text: string, open: number, opening: string, closing: string) => {
   let depth = 0;
   for (let at = open; at < text.length; at++) {
@@ -42,7 +30,6 @@ const closingIndex = (text: string, open: number, opening: string, closing: stri
   return text.length;
 };
 
-// The text from an opening parenthesis to its partner.
 const balanced = (text: string, open: number): string =>
   text.slice(open, closingIndex(text, open, "(", ")") + 1);
 
@@ -62,7 +49,6 @@ export const packageRules = (manifest: string, text: string): Array<Rule> => {
 
 const isUnder = (dir: string, file: string) => dir === "" || file.startsWith(`${dir}/`);
 
-// A package's conventional target directories: Sources/<Target>/ and Tests/<Target>/.
 const packageDefault = (packageDirs: ReadonlyArray<string>, file: string): string | null => {
   const containing = packageDirs.filter((candidate) => isUnder(candidate, file));
   const dir = containing.sort((a, b) => b.length - a.length)[0];
@@ -79,7 +65,6 @@ const parseYaml = (text: string): unknown => {
   }
 };
 
-// `sources:` is one entry or a list; an entry is a path or `{ path: … }`.
 const sourceEntries = (sources: unknown): Array<unknown> => {
   if (Array.isArray(sources)) return sources;
   return sources === undefined ? [] : [sources];
@@ -108,7 +93,6 @@ export const xcodegenRules = (manifest: string, text: string): Array<Rule> => {
   return rules;
 };
 
-// Objects of a project.pbxproj (old-style plist): id → its fields as raw text.
 const PBX_OBJECT = /^\s*([0-9A-Fa-f]{24})(?: \/\*[^*]*\*\/)? = \{/gm;
 
 const pbxObjects = (text: string): Map<string, string> => {
@@ -121,13 +105,11 @@ const pbxObjects = (text: string): Map<string, string> => {
   return objects;
 };
 
-// A field's value, unquoted: `name = "My App";` or `name = App;`.
 const field = (object: string, name: string) => {
   const value = new RegExp(String.raw`\b${name} = ("(?:[^"\\]|\\.)*"|[^;]+);`).exec(object)?.[1];
   return value?.replace(/^"|"$/g, "");
 };
 
-// The object ids a list field holds: `files = ( ID /* … */, ID, );`.
 const ids = (object: string, name: string) => {
   const list = new RegExp(String.raw`\b${name} = \(([^)]*)\)`).exec(object)?.[1] ?? "";
   return [...list.matchAll(/([0-9A-Fa-f]{24})/g)].map((match) => match[1]!);
@@ -145,7 +127,6 @@ const NATIVE_TARGET = /\bisa = PBXNativeTarget;/;
 const SOURCES_PHASE = /\bisa = PBXSourcesBuildPhase;/;
 const PBX_ID_LENGTH = 24;
 
-// The Swift file names a target's Sources phases list.
 const sourcesPhaseFiles = (objects: ReadonlyMap<string, string>, target: string) =>
   ids(target, "buildPhases")
     .map((phase) => objects.get(phase) ?? "")
@@ -162,7 +143,6 @@ export const pbxprojRules = (
   manifest: string,
   text: string,
 ): { readonly rules: Array<Rule>; readonly byName: TargetsByFileName } => {
-  // The project's directory: the one holding the .xcodeproj.
   const projectDir = directoryOf(dirname(manifest));
   const objects = pbxObjects(text);
   const rules: Array<Rule> = [];
@@ -200,7 +180,6 @@ interface Index {
   readonly packageDirs: Array<string>;
 }
 
-// Adds what one manifest says to the index.
 const addManifest = (index: Index, path: string, read: ReadFile) => {
   if (PACKAGE_MANIFEST.test(path)) {
     index.packageDirs.push(directoryOf(path));
@@ -223,7 +202,6 @@ const addManifest = (index: Index, path: string, read: ReadFile) => {
   }
 };
 
-// `paths`: the repository's files, relative to its root.
 export const targetIndex = (paths: ReadonlyArray<string>, read: ReadFile): TargetIndex => {
   const index: Index = { rules: [], byName: new Map(), packageDirs: [] };
   for (const path of paths.filter((candidate) => !NOT_OWN_SOURCES.test(candidate))) {

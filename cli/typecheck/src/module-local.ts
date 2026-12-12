@@ -8,11 +8,8 @@ import {
 import { seconds } from "@warmbuild/api/Findings";
 import { Effect } from "effect";
 import { withCheckoutFiles } from "@warmbuild/core/checkout-files";
-import { gitIfSucceeds } from "@warmbuild/selection/git";
+import { gitIfSucceeds } from "@warmbuild/selection/git-command";
 import { moduleStructure } from "./module-structure.ts";
-
-// Module advice from a checkout: its structure now, and the Swift files each of the last commits on
-// the current branch's first-parent line changed (a squash-merged pull request is one commit).
 
 // Separates the commits in `git log` output: no file name holds it.
 const COMMIT_SEPARATOR = "\x01";
@@ -20,7 +17,6 @@ const COMMIT_SEPARATOR = "\x01";
 const git = (repo: string, args: ReadonlyArray<string>) =>
   gitIfSucceeds(repo, args).pipe(Effect.map((output) => output ?? ""));
 
-// The Swift files of each commit in `git log --name-only --format=%x01` output.
 export const swiftFilesPerCommit = (log: string): Array<Array<string>> =>
   log
     .split(COMMIT_SEPARATOR)
@@ -45,7 +41,6 @@ export const commitChanges = Effect.fn("commitChanges")(function* (repo: string,
   return swiftFilesPerCommit(log);
 });
 
-// Files moduleStructure reads: manifests to find the targets, and the Swift files in them.
 const STRUCTURE_FILE = /\.swift$|(^|\/)project\.yml$|\.pbxproj$/;
 
 export const localAdvice = Effect.fn("localAdvice")(function* (
@@ -70,12 +65,9 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const minutes = (ms: number) => (ms >= 60_000 ? `${(ms / 60_000).toFixed(1)} min` : seconds(ms));
 const count = (n: number) => n.toLocaleString("en");
 
-// Modules shown from CI; the rest are smaller.
 const SHOWN_MODULES = 8;
-// Folders and users named per split; more would not fit on the line.
 const SHOWN_FOLDERS = 5;
 const SHOWN_USERS = 5;
-// Modules a module pulls in, named per line.
 const SHOWN_PULLS = 4;
 
 const ciModuleLines = (repository: string, view: ModulesView) => [

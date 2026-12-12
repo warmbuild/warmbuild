@@ -1,12 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "yaml";
 
-// Which test targets an XcodeGen project.yml change can affect. Only a change confined to target
-// blocks is narrowed: the test targets among the changed targets and every target that depends on
-// them, directly or not. Anything else (settings, settingGroups, schemes, packages, options,
-// includes, templates, a target's own scheme) can change every target, so it runs everything, and
-// so does a file that does not parse.
-
 export type ProjectChange =
   | { readonly all: true; readonly reason: string }
   | {
@@ -23,7 +17,6 @@ interface Target {
 }
 
 interface Spec {
-  // Everything but `targets:`.
   readonly rest: Record<string, unknown>;
   readonly targets: Record<string, Target>;
 }
@@ -79,7 +72,6 @@ const dependentsOf = (specs: ReadonlyArray<Spec>) => {
   return dependents;
 };
 
-// The changed targets and every target that depends on one, directly or not.
 const withDependents = (changed: ReadonlyArray<string>, dependents: Map<string, Set<string>>) => {
   const reached = new Set(changed);
   const queue = [...changed];

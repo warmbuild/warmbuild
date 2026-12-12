@@ -13,7 +13,10 @@ import {
   testWorkflows,
   worktree,
 } from "@warmbuild/selection/git";
-import { defaultOptions, packageTargets, select, swiftFilter, targetOf, xcodebuildArgs, xcodebuildSelection } from "@warmbuild/selection/select";
+import { defaultOptions, select } from "@warmbuild/selection/select";
+import { swiftFilter } from "@warmbuild/selection/swift-filter";
+import { targetOf } from "@warmbuild/selection/test-targets";
+import { packageTargets, xcodebuildArgs, xcodebuildSelection } from "@warmbuild/selection/xcodebuild-selection";
 import { namedByProjects } from "@warmbuild/selection/project-files";
 import { schemeTargets } from "@warmbuild/selection/schemes";
 import { scanSwift, stripSwift } from "@warmbuild/selection/swift-source";

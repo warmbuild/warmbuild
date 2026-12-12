@@ -11,9 +11,6 @@ import {
   xcconfigLines,
 } from "./plan.ts";
 
-// `warmbuild typecheck plan`: the Action's main step asks which targets of a pull request to time.
-// Prints the xcconfig lines (none when nothing is timed) and writes the plan for the CI report.
-
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 const planNote = (plan: TypecheckPlan) => {

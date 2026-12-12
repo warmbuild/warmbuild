@@ -4,26 +4,14 @@ import type { TypecheckEntry, TypecheckRun } from "@warmbuild/api/Typecheck";
 import { Array as Arr, Effect } from "effect";
 import { readJsonIfPresent, readTextIfPresent, realPathIfPresent } from "@warmbuild/core/files";
 import { SOURCE_ROOT } from "@warmbuild/xcode/flags";
-import {
-  PLAN_VERSION,
-  bodyRange,
-  covered,
-  nthDeclaration,
-  overlaps,
-  TypecheckPlan,
-} from "./plan.ts";
+import { bodyRange, covered, nthDeclaration, overlaps } from "./declaration-lines.ts";
+import { PLAN_VERSION, TypecheckPlan } from "./plan.ts";
 
-// Makes the builds' type-check entries and compiler crashes fit to leave the machine (paths
-// relative to the checkout, or the bare file name), and marks the entries in code the pull request
-// changed.
-
-// Report fields hold 300 characters.
 const FIELD_CHARS = 300;
 const MAX_CHANGED_FILES = 500;
 const MAX_PLAN_TARGETS = 200;
 const MAX_SKIPPED = 50;
 
-// The plan the main step wrote (`warmbuild typecheck plan`), when it wrote one of this version.
 const readPlan = (file: string | undefined) =>
   Effect.gen(function* () {
     if (!file) return null;
@@ -49,7 +37,6 @@ const finishEntry = (
   text: string | null,
   plan: TypecheckPlan | null,
 ): TypecheckEntry => {
-  // A function's body and its rank among declarations of the same name need its source.
   const source = entry.kind === "function" && text ? text : undefined;
   const nth = source === undefined ? undefined : nthDeclaration(source, entry.name, entry.line);
   const changes = plan?.files[file];
@@ -79,7 +66,6 @@ const runOf = (plan: TypecheckPlan): TypecheckRun => ({
     : {}),
 });
 
-// The pull request's changed Swift files, for module advice.
 const changedFiles = (plan: TypecheckPlan | null) => {
   if (!plan || !plan.base) return null;
   return Object.keys(plan.files)

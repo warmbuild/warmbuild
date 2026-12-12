@@ -7,9 +7,6 @@ import {
   type TypecheckEntry,
 } from "@warmbuild/api/Typecheck";
 
-// The job summary's type-check section and the warnings GitHub shows on the pull request's diff.
-
-// Places the summary and the annotations name at most; more would bury the first ones.
 const SHOWN_ERRORS = 10;
 const SHOWN_ROWS = 10;
 const SHOWN_ANNOTATIONS = 10;
@@ -32,7 +29,6 @@ const errorLine = (entry: TypecheckEntry) => {
   );
 };
 
-// How a changed function's time compares with the base branch.
 const againstBase = (row: Row) => {
   if (row.addedMs !== null && !row.entry.added) {
     const sign = row.addedMs >= 0 ? "+" : "";
@@ -102,7 +98,6 @@ const footnote = (run: Run) => {
   );
 };
 
-// What the timed targets showed: the changed code's cost, the table and how it was timed.
 const timedLines = (diff: Diff, run: Run) => {
   const noSlowCode = [
     `No function in the code this pull request changed takes ${run.thresholdMs} ms or more to ` +
@@ -153,11 +148,8 @@ const slowAnnotation = (entry: TypecheckEntry) => {
   );
 };
 
-// Bare file names are outside the checkout: GitHub cannot place them.
 const inCheckout = (entry: TypecheckEntry) => entry.file.includes("/");
 
-// GitHub workflow commands: an error on each place the compiler gave up, a warning on slow changed
-// code. Paths must be relative to the checkout; bare file names (outside it) get none.
 export const typecheckAnnotations = (report: CiReport): Array<string> => {
   const run = report.typecheck ?? null;
   const entries = entriesOf(report).filter(inCheckout);

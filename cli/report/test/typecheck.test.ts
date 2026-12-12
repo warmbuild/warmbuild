@@ -15,11 +15,10 @@ import { finishTypecheck } from "@warmbuild/typecheck/collect";
 import { typecheckNotes } from "@warmbuild/xcode/typecheck-notes";
 import { NodeServices } from "@effect/platform-node";
 import { ConfigProvider, Effect, Layer, Schema } from "effect";
+import { changedRanges } from "@warmbuild/typecheck/changed-swift";
+import { bodyRange, nthDeclaration } from "@warmbuild/typecheck/declaration-lines";
 import {
-  bodyRange,
   c99,
-  changedRanges,
-  nthDeclaration,
   type PlanOptions,
   TypecheckPlan,
   planTypecheck,
