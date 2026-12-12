@@ -12,19 +12,13 @@ import {
 import { call } from "./api.ts";
 import { Problem, useLoad } from "./hooks.tsx";
 
-// "Fill the cache now": starts the repository's Warmbuild workflows on its default branch, so a
-// run that may write fills the cache before the next pull request. The GitHub App needs the
-// Actions permission (read and write) for it; without it, or for a member, this says how to
-// start the workflow on GitHub instead.
-
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
 
 const fileNameOf = (path: string) => path.split("/").at(-1) ?? path;
 
-// GitHub's page of one workflow, with its "Run workflow" button.
-const workflowUrl = (repository: string, workflow: FillWorkflow) =>
+const runWorkflowPageUrl = (repository: string, workflow: FillWorkflow) =>
   `https://github.com/${encodePath(repository)}/actions/workflows/${encodeURIComponent(fileNameOf(workflow.path))}`;
 
 const actionsUrl = (repository: string) => `https://github.com/${encodePath(repository)}/actions`;
@@ -63,7 +57,7 @@ function WorkflowLinks({ fill }: { readonly fill: CacheFill }) {
         <LinkButton
           key={workflow.path}
           size="sm"
-          href={workflowUrl(fill.repository, workflow)}
+          href={runWorkflowPageUrl(fill.repository, workflow)}
           target="_blank"
           rel="noreferrer"
         >

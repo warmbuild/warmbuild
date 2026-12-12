@@ -1,28 +1,23 @@
 import type { ApiToken, WriteRule } from "@warmbuild/api";
 import { useState } from "react";
 import {
-  Badge,
   Button,
   Callout,
   Card,
-  Checkbox,
-  CodeBlock,
   EmptyState,
   Icon,
   Input,
-  Select,
   Skeleton,
   SkeletonCard,
   Stack,
-  Table,
   Text,
-  Truncate,
   useConfirm,
   useToast,
 } from "../primitives/index.ts";
+import { ApiTokenTable } from "./api-token-table.tsx";
 import { call } from "./api.ts";
-import { date } from "./format.ts";
 import { Problem, useLoad } from "./hooks.tsx";
+import { NewTokenCard } from "./new-token-card.tsx";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -34,38 +29,8 @@ export function Tokens({
   readonly role: "admin" | "member";
 }) {
   const tokens = useLoad(() => call((c) => c.account.tokens({ params: { tenantId } })), [tenantId]);
-  const [name, setName] = useState("");
-  const [canWrite, setCanWrite] = useState(false);
-  const [days, setDays] = useState("90");
-  const [created, setCreated] = useState<string>();
-  const [error, setError] = useState<unknown>();
-  const [busy, setBusy] = useState(false);
   const { dialog, confirm } = useConfirm();
   const toast = useToast();
-  const create = async () => {
-    if (!name.trim()) return;
-    setError(undefined);
-    setBusy(true);
-    try {
-      const r = await call((c) =>
-        c.account.createToken({
-          params: { tenantId },
-          payload: {
-            name: name.trim(),
-            canWrite,
-            expiresInDays: days === "never" ? null : Number(days),
-          },
-        }),
-      );
-      setCreated(r.token);
-      setName("");
-      tokens.reload();
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  };
   const revoke = async (t: ApiToken) => {
     const ok = await confirm({
       title: `Revoke “${t.name}”?`,
@@ -85,67 +50,7 @@ export function Tokens({
   return (
     <Stack gap={6}>
       {dialog}
-      <Card
-        title="New API token"
-        description={
-          <>
-            For Macs and runners without GitHub OIDC: set <code>WARMBUILD_TOKEN</code>, or run{" "}
-            <code>warmbuild login</code>. Tokens read only unless an account admin creates them with
-            write access.
-          </>
-        }
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void create();
-          }}
-        >
-          <Stack gap={4}>
-            <Stack direction="row" gap={3} align="end" wrap>
-              <Input
-                width="grow"
-                label="Name"
-                placeholder="e.g. my laptop"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={80}
-              />
-              <Select
-                width={140}
-                label="Expires"
-                value={days}
-                onChange={(e) => setDays(e.target.value)}
-                options={[
-                  { value: "30", label: "30 days" },
-                  { value: "90", label: "90 days" },
-                  { value: "365", label: "1 year" },
-                  { value: "never", label: "No expiry" },
-                ]}
-              />
-              {role === "admin" && (
-                <Checkbox
-                  label="Can write"
-                  checked={canWrite}
-                  onChange={(e) => setCanWrite(e.target.checked)}
-                />
-              )}
-              <Button type="submit" variant="primary" disabled={!name.trim() || busy}>
-                {busy ? "Creating…" : "Create token"}
-              </Button>
-            </Stack>
-            {created && (
-              <Stack gap={2}>
-                <Callout tone="success">
-                  Copy it now. Warmbuild keeps only its hash and can’t show it again.
-                </Callout>
-                <CodeBlock name="WARMBUILD_TOKEN" code={created} secret copyLabel="Copy token" />
-              </Stack>
-            )}
-            {error !== undefined && <Problem error={error} />}
-          </Stack>
-        </form>
-      </Card>
+      <NewTokenCard tenantId={tenantId} role={role} onCreated={tokens.reload} />
       <Card flush title="Active tokens">
         {tokens.error ? (
           <div className="card-pad">
@@ -165,81 +70,7 @@ export function Tokens({
             description="Create one above for a Mac or a self-hosted runner."
           />
         ) : (
-          <Table
-            caption="Active tokens"
-            stackOnMobile
-            rows={tokens.data}
-            rowKey={(t) => t.id}
-            columns={[
-              {
-                key: "name",
-                header: "Name",
-                truncate: true,
-                cell: (t) => <Truncate text={t.name} />,
-              },
-              {
-                key: "access",
-                header: "Access",
-                shrink: true,
-                cell: (t) =>
-                  t.canWrite ? <Badge tone="accent">Read + write</Badge> : <Badge>Read</Badge>,
-              },
-              {
-                key: "by",
-                header: "Created by",
-                hideOnMobile: true,
-                cell: (t) => (
-                  <span className="tbl-trunc" style={{ maxWidth: 180 }} title={t.createdBy}>
-                    {t.createdBy}
-                  </span>
-                ),
-              },
-              {
-                key: "used",
-                header: "Last used",
-                numeric: true,
-                hideOnMobile: true,
-                cell: (t) =>
-                  t.lastUsedAt === null ? (
-                    <Text as="span" tone="subtle">
-                      Never
-                    </Text>
-                  ) : (
-                    date(t.lastUsedAt)
-                  ),
-              },
-              {
-                key: "expires",
-                header: "Expires",
-                numeric: true,
-                cell: (t) =>
-                  t.expiresAt ? (
-                    date(t.expiresAt)
-                  ) : (
-                    <Text as="span" tone="subtle">
-                      Never
-                    </Text>
-                  ),
-              },
-              {
-                key: "actions",
-                header: <span className="sr-only">Actions</span>,
-                shrink: true,
-                align: "right",
-                hidden: role !== "admin",
-                cell: (t) => (
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    onClick={() => void revoke(t)}
-                    aria-label={`Revoke ${t.name}`}
-                  >
-                    Revoke
-                  </Button>
-                ),
-              },
-            ]}
-          />
+          <ApiTokenTable tokens={tokens.data} role={role} onRevoke={(t) => void revoke(t)} />
         )}
       </Card>
     </Stack>

@@ -1,66 +1,21 @@
-import type { RepositoryWorkflows, SetupPullRequest } from "@warmbuild/api";
+import type { RepositoryWorkflows } from "@warmbuild/api";
+import { NEW_WORKFLOW_PATH } from "@warmbuild/api/workflow-setup";
+import { useMemo, useState } from "react";
 import {
-  changes,
-  type JobStatus,
-  NEW_WORKFLOW_PATH,
-  newWorkflow,
-  planWorkflows,
-  type WorkflowFile,
-  type WorkflowPlan,
-} from "@warmbuild/api/workflow-setup";
-import { Fragment, type ReactNode, useMemo, useState } from "react";
-import {
-  Badge,
   Button,
-  Callout,
   Card,
-  CodeBlock,
-  CopyButton,
-  EmptyState,
-  GitHubIcon,
   Input,
-  LinkButton,
   Select,
   SkeletonCard,
   Stack,
   Text,
   Textarea,
-  type Tone,
-  useToast,
 } from "../primitives/index.ts";
 import { call } from "./api.ts";
+import { repositoryHash } from "./ci-setup-links.ts";
+import { Plans } from "./ci-setup-plans.tsx";
 import { FillCache } from "./fill-cache.tsx";
 import { Problem, useLoad } from "./hooks.tsx";
-
-// The "Set up CI" tab: Warmbuild reads a repository's workflows (as the GitHub App) and shows the
-// exact change that adds the Action to each job that builds with Xcode on macOS. With the App's
-// Contents, Workflows and Pull requests permissions, an admin has Warmbuild open the pull request;
-// otherwise the user copies the change into GitHub's editor and opens it. Where the App may not
-// read the files, a pasted workflow gets the same plan, made in this browser.
-
-const STATUS: Record<JobStatus, { readonly label: string; readonly tone: Tone }> = {
-  add: { label: "Step added", tone: "accent" },
-  "set-up": { label: "Already set up", tone: "success" },
-  calls: { label: "Permission for a called workflow", tone: "accent" },
-  "remote-call": { label: "Calls another repository", tone: "neutral" },
-  manual: { label: "Change by hand", tone: "warning" },
-};
-
-const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
-
-const githubUrl = (repository: string, action: "edit" | "new", branch: string, path = "") =>
-  `https://github.com/${encodePath(repository)}/${action}/${encodePath(branch)}/${encodePath(path)}`;
-
-const repositoryHash = (tenantId: string, repository: string) =>
-  `#/t/${tenantId}/setup/${encodePath(repository)}`;
-
-// Notes mark code with backticks, as the docs do.
-const withCode = (text: string): ReactNode =>
-  text
-    .split("`")
-    .map((part, index) =>
-      index % 2 === 1 ? <code key={index}>{part}</code> : <Fragment key={index}>{part}</Fragment>,
-    );
 
 export function CiSetup({
   tenantId,
@@ -80,9 +35,9 @@ export function CiSetup({
         description="Choose a repository. Warmbuild reads its workflows on the default branch and shows the change that adds the Action to every job that builds with Xcode on macOS. You review it; Warmbuild opens the pull request, or you paste the change into GitHub's editor."
       >
         {role === "admin" ? (
-          <RepositorySelect tenantId={tenantId} value={repository} />
+          <AdminRepositorySelect tenantId={tenantId} value={repository} />
         ) : (
-          <RepositoryInput tenantId={tenantId} value={repository} />
+          <MemberRepositoryInput tenantId={tenantId} value={repository} />
         )}
       </Card>
       {repository && (
@@ -105,7 +60,7 @@ export function CiSetup({
   );
 }
 
-function RepositorySelect({
+function AdminRepositorySelect({
   tenantId,
   value,
 }: {
@@ -141,8 +96,7 @@ function RepositorySelect({
   );
 }
 
-// Members name the repository: listing all of the account's repositories is for its admins.
-function RepositoryInput({
+function MemberRepositoryInput({
   tenantId,
   value,
 }: {
@@ -238,238 +192,5 @@ function PastedPlan({
         <Plans tenantId={tenantId} workflows={workflows} files={files} actionRef={actionRef} />
       )}
     </Stack>
-  );
-}
-
-function Plans({
-  tenantId,
-  workflows,
-  files,
-  actionRef,
-}: {
-  readonly tenantId: string;
-  readonly workflows: RepositoryWorkflows;
-  readonly files: ReadonlyArray<WorkflowFile>;
-  readonly actionRef: string;
-}) {
-  const plans = useMemo(() => planWorkflows(files, { actionRef }), [files, actionRef]);
-  const broken = plans.filter((plan) => plan.error !== undefined);
-  const relevant = plans.filter((plan) => plan.jobs.length > 0);
-  return (
-    <Stack gap={6}>
-      {broken.map((plan) => (
-        <Callout key={plan.path} tone="warning">
-          <code>{plan.path}</code> is not valid YAML: {plan.error}
-        </Callout>
-      ))}
-      {workflows.readable && plans.some(changes) && (
-        <OpenPullRequest tenantId={tenantId} workflows={workflows} />
-      )}
-      {relevant.length === 0 ? (
-        <NoXcodeJob workflows={workflows} files={files} actionRef={actionRef} />
-      ) : (
-        relevant.map((plan) => <PlanCard key={plan.path} plan={plan} workflows={workflows} />)
-      )}
-    </Stack>
-  );
-}
-
-function NoXcodeJob({
-  workflows,
-  files,
-  actionRef,
-}: {
-  readonly workflows: RepositoryWorkflows;
-  readonly files: ReadonlyArray<WorkflowFile>;
-  readonly actionRef: string;
-}) {
-  const template = newWorkflow({ actionRef, defaultBranch: workflows.defaultBranch });
-  const createUrl = `${githubUrl(workflows.repository, "new", workflows.defaultBranch)}?filename=${encodeURIComponent(NEW_WORKFLOW_PATH)}&value=${encodeURIComponent(template)}`;
-  const checked =
-    files.length === 0
-      ? "The repository has no workflows yet."
-      : `None of its ${files.length} workflow files runs xcodebuild or fastlane on macOS.`;
-  return (
-    <EmptyState
-      icon="inbox"
-      level={2}
-      title="No job builds with Xcode"
-      description={`${checked} Create one from the template: GitHub's editor opens with it filled in, and you change the scheme before you commit.`}
-      action={
-        <Stack direction="row" gap={2} wrap>
-          <LinkButton variant="primary" href={createUrl} target="_blank" rel="noreferrer">
-            <GitHubIcon />
-            Create the workflow on GitHub
-          </LinkButton>
-          <CopyButton text={template} label="Copy the template" />
-        </Stack>
-      }
-    />
-  );
-}
-
-function PlanCard({
-  plan,
-  workflows,
-}: {
-  readonly plan: WorkflowPlan;
-  readonly workflows: RepositoryWorkflows;
-}) {
-  const changed = changes(plan);
-  return (
-    <Card
-      title={<code>{plan.path}</code>}
-      description={
-        changed
-          ? "The added lines are marked. Nothing else in the file changes."
-          : "Nothing to change in this file."
-      }
-      actions={changed && <CopyButton text={plan.patch} label="Copy as a patch (git apply)" />}
-    >
-      <Stack gap={4}>
-        <JobList plan={plan} />
-        {plan.notes.map((note) => (
-          <Text key={note} size="sm" tone="muted">
-            {withCode(note)}
-          </Text>
-        ))}
-        {changed && (
-          <>
-            <CodeBlock
-              name={plan.path}
-              code={plan.text}
-              added={plan.added}
-              copyLabel="Copy the changed file"
-            />
-            <Stack direction="row" gap={3} align="center" wrap>
-              <LinkButton
-                variant="primary"
-                href={githubUrl(workflows.repository, "edit", workflows.defaultBranch, plan.path)}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <GitHubIcon />
-                Open in GitHub's editor
-              </LinkButton>
-              <Text size="sm" tone="muted">
-                Copy the changed file, select everything in the editor and paste. Then{" "}
-                <b>Commit changes…</b> →{" "}
-                <b>Create a new branch for this commit and start a pull request</b>.
-              </Text>
-            </Stack>
-          </>
-        )}
-      </Stack>
-    </Card>
-  );
-}
-
-function JobList({ plan }: { readonly plan: WorkflowPlan }) {
-  return (
-    <Stack gap={3}>
-      {plan.jobs.map((job) => (
-        <Stack key={job.job} gap={1}>
-          <Stack direction="row" gap={2} align="center" wrap>
-            <code>{job.job}</code>
-            <Badge tone={STATUS[job.status].tone}>{STATUS[job.status].label}</Badge>
-          </Stack>
-          {job.notes.map((note) => (
-            <Text key={note} size="sm" tone="muted">
-              {withCode(note)}
-            </Text>
-          ))}
-        </Stack>
-      ))}
-    </Stack>
-  );
-}
-
-const PERMISSIONS_NEEDED = (
-  <>
-    the <b>Contents</b>, <b>Workflows</b> and <b>Pull requests</b> permissions (read and write)
-  </>
-);
-
-interface PullRequestProps {
-  readonly tenantId: string;
-  readonly workflows: RepositoryWorkflows;
-}
-
-function OpenPullRequest({ tenantId, workflows }: PullRequestProps) {
-  if (workflows.canOpenPullRequest) {
-    return <OpenPullRequestCard tenantId={tenantId} workflows={workflows} />;
-  }
-  const why =
-    workflows.pullRequestBlocked === "role" ? (
-      <>An admin of the account can have Warmbuild open this pull request.</>
-    ) : (
-      <>
-        Warmbuild can open this pull request for you once the GitHub App has {PERMISSIONS_NEEDED}.
-      </>
-    );
-  return (
-    <Text size="sm" tone="muted">
-      {why} Until then, commit the change below in GitHub's editor.
-    </Text>
-  );
-}
-
-function OpenPullRequestCard({ tenantId, workflows }: PullRequestProps) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const [opened, setOpened] = useState<SetupPullRequest>();
-  const open = async () => {
-    setBusy(true);
-    try {
-      const payload = { repository: workflows.repository };
-      setOpened(
-        await call((c) => c.account.openSetupPullRequest({ params: { tenantId }, payload })),
-      );
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), "error");
-    } finally {
-      setBusy(false);
-    }
-  };
-  if (opened) return <PullRequestOpened workflows={workflows} opened={opened} />;
-  return (
-    <Card
-      title="Open the pull request"
-      description={`Warmbuild commits the change below to a new branch and opens a pull request into ${workflows.defaultBranch}. You review and merge it.`}
-    >
-      <div>
-        <Button variant="primary" disabled={busy} onClick={() => void open()}>
-          <GitHubIcon />
-          Open the pull request
-        </Button>
-      </div>
-    </Card>
-  );
-}
-
-function PullRequestOpened({
-  workflows,
-  opened,
-}: {
-  readonly workflows: RepositoryWorkflows;
-  readonly opened: SetupPullRequest;
-}) {
-  return (
-    <Callout tone="success">
-      <Stack gap={2}>
-        <span>
-          Opened{" "}
-          <a href={opened.url} target="_blank" rel="noreferrer">
-            pull request #{opened.number}
-          </a>{" "}
-          from <code>{opened.branch}</code>.
-        </span>
-        <span>
-          Its own run only reads the cache, which is still empty, so its summary shows no hits.
-          After the merge, the push to <code>{workflows.defaultBranch}</code> fills the cache, and
-          the pull requests after it read what it compiled.
-        </span>
-      </Stack>
-    </Callout>
   );
 }
