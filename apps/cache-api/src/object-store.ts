@@ -1,6 +1,7 @@
 import type { Region } from "@warmbuild/backend/tenants";
 import { Context, Effect, Layer, Option, Schema } from "effect";
-import { type Env, ExecutionCtx, WorkerEnv } from "./env.ts";
+import { StoreBuckets } from "./bindings.ts";
+import { ExecutionCtx } from "./execution-context.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 // A KV entry (and its bundle) older than this is a miss: R2 deletes everything under `t/` after
@@ -49,9 +50,6 @@ export const orderRegions = (
   return [near, ...regions.filter((r) => r !== near)];
 };
 
-export const bucketFor = (env: Env, region: Region): R2Bucket | undefined =>
-  (env as unknown as Record<string, R2Bucket | undefined>)[`STORE_${region.toUpperCase()}`];
-
 export interface Scope {
   readonly tenantId: string;
   readonly regions: ReadonlyArray<Region>;
@@ -81,7 +79,7 @@ export class ObjectStore extends Context.Service<
   static readonly layer = Layer.effect(
     ObjectStore,
     Effect.gen(function* () {
-      const env = yield* WorkerEnv;
+      const stores = yield* StoreBuckets;
       const edge: Cache | undefined = typeof caches === "undefined" ? undefined : caches.default;
       const attempt = <A>(f: () => Promise<A>) =>
         Effect.tryPromise({ try: f, catch: (cause) => new StoreError({ cause }) });
@@ -110,6 +108,8 @@ export class ObjectStore extends Context.Service<
             )
           : Effect.void;
 
+      // Every object read starts here: the match and its body share one Promise boundary
+      // rather than resuming the fiber twice.
       const edgeGet = (key: string) =>
         edge
           ? attempt(async () => {
@@ -120,7 +120,7 @@ export class ObjectStore extends Context.Service<
 
       const buckets = (scope: Scope) =>
         scope.regions.flatMap((region) => {
-          const bucket = bucketFor(env, region);
+          const bucket = stores[region];
           return bucket ? [{ region, bucket }] : [];
         });
 

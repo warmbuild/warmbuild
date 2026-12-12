@@ -1,14 +1,14 @@
 import { CacheApi, Protocol, type Session } from "@warmbuild/api";
 import { base64url, sha256, sha256Hex } from "@warmbuild/backend/crypto";
 import { env } from "cloudflare:workers";
-import { Effect, Layer } from "effect";
-import { makeApp, type AppOverrides } from "../src/app.ts";
-import type { Env } from "../src/env.ts";
+import { ConfigProvider, Effect, Layer, ManagedRuntime } from "effect";
+import { appLayer, makeFetch, type AppOverrides } from "../src/app.ts";
+import { bindingsLayer } from "../src/bindings.ts";
 import { DefaultBranch } from "../src/github.ts";
-import { JwksSource, type Jwk } from "../src/oidc.ts";
+import { JwksSource, type Jwk } from "../src/session/oidc.ts";
 import { Usage, type UsageEvent } from "../src/usage.ts";
 
-export const testEnv = env as unknown as Env;
+export const testEnv = env;
 export const ISSUER = "https://oidc.test";
 
 const pair = (await crypto.subtle.generateKey(
@@ -71,19 +71,22 @@ export const otherKey = (
   )) as CryptoKeyPair
 ).privateKey;
 
-export const makeTestApp = (options: { env?: Partial<Env>; overrides?: AppOverrides } = {}) => {
+const testConfig = (values: Record<string, string>) =>
+  ConfigProvider.layer(ConfigProvider.fromUnknown({ ...testEnv, ...values }));
+
+export const makeTestApp = (
+  options: { config?: Record<string, string>; overrides?: AppOverrides } = {},
+) => {
   const events: Array<UsageEvent> = [];
-  const app = makeApp(
-    { ...testEnv, ...options.env },
-    {
-      jwks: fakeJwks,
-      issuer: ISSUER,
-      usage: Usage.memory(events),
-      defaultBranch: DefaultBranch.fixed(undefined),
-      tenantTtlMillis: 0,
-      ...options.overrides,
-    },
-  );
+  const layer = appLayer({
+    jwks: fakeJwks,
+    issuer: ISSUER,
+    usage: Usage.memory(events),
+    defaultBranch: DefaultBranch.fixed(undefined),
+    tenantTtlMillis: 0,
+    ...options.overrides,
+  }).pipe(Layer.provide(bindingsLayer(testEnv)), Layer.provide(testConfig(options.config ?? {})));
+  const app = { fetch: makeFetch(ManagedRuntime.make(layer)) };
   return { app, events };
 };
 

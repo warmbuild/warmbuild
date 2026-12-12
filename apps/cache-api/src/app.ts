@@ -1,57 +1,62 @@
-import { D1Client } from "@effect/sql-d1";
 import { CiReports } from "@warmbuild/backend/ci-reports";
 import { TenantDirectory } from "@warmbuild/backend/tenants";
 import { TestResults } from "@warmbuild/backend/test-results";
-import { Context, Layer } from "effect";
-import { HttpRouter, HttpServer } from "effect/http";
+import { Context, Layer, type ManagedRuntime } from "effect";
+import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http";
 import { Activation } from "./activation.ts";
-import { type Env, ExecutionCtx, WorkerEnv } from "./env.ts";
+import { CacheConfig } from "./config.ts";
+import { ExecutionCtx } from "./execution-context.ts";
 import { DefaultBranch } from "./github.ts";
 import { ApiLive } from "./http.ts";
 import { ObjectStore } from "./object-store.ts";
-import { GITHUB_ISSUER, JwksSource, Oidc } from "./oidc.ts";
-import { Sessions } from "./sessions.ts";
+import { GITHUB_ISSUER, JwksSource, Oidc } from "./session/oidc.ts";
+import { Sessions } from "./session/tokens.ts";
 import { Usage } from "./usage.ts";
+
+const TENANT_TTL_MILLIS = 60_000;
 
 export interface AppOverrides {
   readonly jwks?: Layer.Layer<JwksSource>;
-  readonly defaultBranch?: Layer.Layer<DefaultBranch, never, WorkerEnv>;
-  readonly usage?: Layer.Layer<Usage, never, WorkerEnv>;
+  readonly defaultBranch?: Layer.Layer<DefaultBranch>;
+  readonly usage?: Layer.Layer<Usage>;
   readonly issuer?: string;
   readonly tenantTtlMillis?: number;
 }
 
-export const makeApp = (env: Env, overrides: AppOverrides = {}) => {
-  const envLayer = Layer.succeed(WorkerEnv, env);
-  const d1 = D1Client.layer({ db: env.DB }).pipe(Layer.orDie);
-  const services = Layer.mergeAll(
+const oidcLayer = (overrides: AppOverrides) =>
+  Oidc.layer(overrides.issuer ?? GITHUB_ISSUER).pipe(
+    Layer.provide(overrides.jwks ?? JwksSource.github),
+  );
+
+const servicesLayer = (overrides: AppOverrides) =>
+  Layer.mergeAll(
     ObjectStore.layer,
     Activation.layer,
     Sessions.layer,
     overrides.usage ?? Usage.layer,
     overrides.defaultBranch ?? DefaultBranch.layer,
-    Oidc.layer({
-      issuer: overrides.issuer ?? GITHUB_ISSUER,
-      audience: env.OIDC_AUDIENCE ?? "warmbuild",
-    }).pipe(Layer.provide(overrides.jwks ?? JwksSource.github)),
-    TenantDirectory.layer({ ttlMillis: overrides.tenantTtlMillis ?? 60_000 }).pipe(
-      Layer.provide(d1),
-    ),
-    CiReports.layer.pipe(Layer.provide(d1)),
-    TestResults.layer.pipe(Layer.provide(d1)),
-  ).pipe(Layer.provideMerge(envLayer));
-
-  const app = HttpRouter.toWebHandler(
-    ApiLive.pipe(Layer.provide(services), Layer.provide(HttpServer.layerServices)),
-    { disableLogger: true },
+    oidcLayer(overrides),
+    TenantDirectory.layer({ ttlMillis: overrides.tenantTtlMillis ?? TENANT_TTL_MILLIS }),
+    CiReports.layer,
+    TestResults.layer,
   );
 
-  return {
-    fetch: (request: Request, ctx?: ExecutionContext) =>
-      app.handler(
-        request,
-        Context.make(ExecutionCtx, { waitUntil: (p) => ctx?.waitUntil(p) ?? void p }),
-      ),
-    dispose: app.dispose,
-  };
+// Needs the Worker's bindings (`bindingsLayer`) and a `ConfigProvider` over its plain values.
+export const appLayer = (overrides: AppOverrides = {}) =>
+  servicesLayer(overrides).pipe(
+    Layer.provideMerge(Layer.mergeAll(CacheConfig.layer, FetchHttpClient.layer)),
+  );
+
+export type AppServices = Layer.Success<ReturnType<typeof appLayer>>;
+
+export const makeFetch = <E>(runtime: ManagedRuntime.ManagedRuntime<AppServices, E>) => {
+  const web = HttpRouter.toWebHandler(
+    ApiLive.pipe(
+      Layer.provide(Layer.effectContext(runtime.contextEffect)),
+      Layer.provide(HttpServer.layerServices),
+    ),
+    { disableLogger: true },
+  );
+  return (request: Request, ctx?: ExecutionContext) =>
+    ctx ? web.handler(request, Context.make(ExecutionCtx, ctx)) : web.handler(request);
 };
