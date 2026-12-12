@@ -9,10 +9,10 @@ const MAX_FILE_LINES = 250;
 
 const ignored = [
   "**/dist/**",
-  "action/client/**",
+  "apps/action/client/**",
   "fixtures/**",
   "**/test/**/fixtures/**",
-  "cli/api/test/workflow/expected/**",
+  "packages/api/test/workflow/expected/**",
   "**/.alchemy/**",
   "**/.wrangler/**",
   "pnpm-lock.yaml",
@@ -109,6 +109,6 @@ export default defineConfig({
   },
 
   test: {
-    projects: ["apps/*", "packages/*", "cli/*/vite.config.ts", "cli/api", "e2e"],
+    projects: ["apps/!(action)", "packages/!(cli)", "packages/cli/*/vite.config.ts", "e2e"],
   },
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import actionYml from "../../../action.yml?raw";
+import actionYml from "../../action/action.yml?raw";
 import installSh from "../public/install.sh?raw";
 import { agentPrompt, PROMPT_PATH, PROMPT_TITLE } from "@warmbuild/content/agent-prompt";
 import { llmsTxt, renderLanding } from "@warmbuild/content/landing/landing";

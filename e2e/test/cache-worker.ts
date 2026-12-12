@@ -6,7 +6,7 @@ import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 
 export const root = fileURLToPath(new URL("../..", import.meta.url));
-export const cli = join(root, "cli/bin/dist/warmbuild.mjs");
+export const cli = join(root, "apps/cli/dist/warmbuild.mjs");
 export const writerToken = "wbt_e2e_writer";
 export const readerToken = "wbt_e2e_reader";
 

@@ -55,7 +55,7 @@ jobs:
         if: inputs.xcode != ''
         run: sudo xcode-select -s "/Applications/Xcode_${{ inputs.xcode }}.app"
       - run: xcodebuild -version
-      - uses: ./
+      - uses: ./apps/action
         id: warmbuild
       - name: Release build (writes)
         id: build
@@ -102,7 +102,7 @@ jobs:
         if: inputs.xcode != ''
         run: sudo xcode-select -s "/Applications/Xcode_${{ inputs.xcode }}.app"
       - run: xcodebuild -version
-      - uses: ./elsewhere/warmbuild
+      - uses: ./elsewhere/warmbuild/apps/action
         id: warmbuild
         with:
           workspace: ${{ github.workspace }}/elsewhere/warmbuild

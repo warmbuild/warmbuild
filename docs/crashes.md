@@ -3,7 +3,7 @@
 When an app, a test host or a UI test runner crashes during `xcodebuild test`, the Action's post step
 puts a readable crash in the job summary and the dashboard: the exception and signal, the crashing
 thread's top frames as ``Module`function`` with `File.swift:line`, the test that was running, and the
-full symbolicated report. Code: `cli/crash`, `cli/api/src/ci-report/crashes.ts`,
+full symbolicated report. Code: `packages/cli/crash`, `packages/api/src/ci-report/crashes.ts`,
 `apps/dashboard/app/crashes/crashes.tsx`.
 
 The case it was built for: billet's run 43266519149 on main. `OurioUITests/RearrangeRoomTests/
@@ -23,11 +23,11 @@ Same crash as run … on main. Full symbolicated report
 
 (The same run also has the UI test runner's own SIGTRAP in `XCTCrashLogTracker.waitForPendingCrashlogs()`,
 reported as a second crash under the same test.) Both reports are test fixtures:
-`cli/report/test/crash/fixtures/crash-*.ips`.
+`packages/cli/report/test/crash/fixtures/crash-*.ips`.
 
 ## Collect
 
-`collectCrashes` (`cli/crash/src/collect.ts`) runs inside `warmbuild ci-report`, after the result bundles:
+`collectCrashes` (`packages/cli/crash/src/collect.ts`) runs inside `warmbuild ci-report`, after the result bundles:
 
 - **Is there a crash?** A failed test whose failure message mentions a crash (`… crashed`, `Crash: …`,
   `unexpected exit`), from the `test-results tests` JSON the report reads anyway, or a `.ips` in
@@ -49,7 +49,7 @@ Crash reports already name most frames: macOS symbolicates the OS's images, and 
 its symbol table, so the app's frames have function names. File and line need the debug info:
 
 - The job's own images in the report (not the OS, the Simulator runtime or Xcode's test frameworks)
-  are matched by UUID (read from Mach-O load commands, `cli/crash/src/mach-o.ts`) with files of the same name
+  are matched by UUID (read from Mach-O load commands, `packages/cli/crash/src/mach-o.ts`) with files of the same name
   in DerivedData's `Build/Products` and with every dSYM there; the copy installed in the Simulator is
   a fallback.
 - `xcrun atos -o <dSYM or binary> -arch … -l <load address> <addresses…>`, one call per image.

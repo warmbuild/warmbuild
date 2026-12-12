@@ -3,7 +3,7 @@ import * as grpc from "@grpc/grpc-js";
 import * as loader from "@grpc/proto-loader";
 import { root } from "./cache-worker.ts";
 
-const protos = join(root, "cli/cas/src/protos");
+const protos = join(root, "packages/cli/cas/src/protos");
 
 const options = {
   keepCase: false,

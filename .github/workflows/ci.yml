@@ -44,12 +44,12 @@ jobs:
       - name: No folder holds more than 15 files
         run: scripts/check-folder-size.sh
       - name: Workflow and action files parse
-        run: ruby -ryaml -e 'ARGV.each { |f| YAML.safe_load_file(f) }' action.yml .github/workflows/*.yml
+        run: ruby -ryaml -e 'ARGV.each { |f| YAML.safe_load_file(f) }' apps/action/action.yml .github/workflows/*.yml
       - run: vp run build
       - name: The Action's bundled client is up to date
         run: |
           vp run --filter @warmbuild/cli build:action
-          git diff --exit-code -- action/client || { echo "::error::run vp run --filter @warmbuild/cli build:action and commit action/client"; exit 1; }
+          git diff --exit-code -- apps/action/client || { echo "::error::run vp run --filter @warmbuild/cli build:action and commit apps/action/client"; exit 1; }
       - name: Tests (packages whose inputs changed)
         if: github.event_name != 'schedule'
         run: vp run --filter '@warmbuild/*' --cache test

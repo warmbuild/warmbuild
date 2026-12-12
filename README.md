@@ -92,8 +92,8 @@ on Blacksmith macOS runners, nightly when main changed and on manual dispatch.
 
 ## License
 
-The CLI (`cli/`, including its API contract `cli/api`) and the GitHub Action (`action/`) are
-[MIT](cli/LICENSE). Everything else (`apps/`, `packages/`, `e2e/`), including the hosted service,
+The CLI (`apps/cli` and its libraries in `packages/cli`), its API contract (`packages/api`) and
+the GitHub Action (`apps/action`) are [MIT](apps/cli/LICENSE). Everything else, including the hosted service,
 is under the [Functional Source License](LICENSE.md) (FSL-1.1-ALv2): use, modify and self-host it
 freely, except to offer a competing service; each version becomes Apache-2.0 two years after
 release.

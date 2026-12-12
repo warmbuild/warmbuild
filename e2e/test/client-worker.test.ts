@@ -125,7 +125,7 @@ describe("client against the cache API Worker", () => {
       INPUT_TOKEN: writerToken,
       ...files,
     };
-    const main = spawnSync(process.execPath, [join(root, "action/main.mjs")], {
+    const main = spawnSync(process.execPath, [join(root, "apps/action/src/main.mjs")], {
       env,
       encoding: "utf8",
     });
@@ -164,7 +164,7 @@ describe("client against the cache API Worker", () => {
     const state = Object.fromEntries(
       Object.entries(lines("GITHUB_STATE")).map(([k, v]) => [`STATE_${k}`, v]),
     );
-    const post = spawnSync(process.execPath, [join(root, "action/post.mjs")], {
+    const post = spawnSync(process.execPath, [join(root, "apps/action/src/post.mjs")], {
       env: { ...env, ...state },
       encoding: "utf8",
     });
@@ -190,7 +190,7 @@ describe("client against the cache API Worker", () => {
       INPUT_URL: url,
       ...files,
     };
-    const main = spawnSync(process.execPath, [join(root, "action/main.mjs")], {
+    const main = spawnSync(process.execPath, [join(root, "apps/action/src/main.mjs")], {
       env,
       encoding: "utf8",
     });

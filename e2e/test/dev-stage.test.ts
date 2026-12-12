@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const cli = join(root, "cli/bin/dist/warmbuild.mjs");
+const cli = join(root, "apps/cli/dist/warmbuild.mjs");
 
 const CACHE_URL = process.env.WARMBUILD_DEV_CACHE_URL ?? "https://cache-dev.warmbuild.dev";
 const MCP_URL = process.env.WARMBUILD_DEV_MCP_URL ?? "https://mcp-dev.warmbuild.dev";

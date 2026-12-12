@@ -5,7 +5,7 @@ set -euo pipefail
 
 MAX_FOLDER_FILES=15
 
-crowded="$(git ls-files -- 'apps/*' 'cli/*' 'packages/*' 'e2e/*' ':!:**/fixtures/**' ':!:**/public/**' \
+crowded="$(git ls-files -- 'apps/*' 'packages/*' 'e2e/*' ':!:**/fixtures/**' ':!:**/public/**' \
   | xargs -n1 dirname | sort | uniq -c | awk -v max="$MAX_FOLDER_FILES" '$1 > max')"
 if [ -n "$crowded" ]; then
   echo "folders over $MAX_FOLDER_FILES files; group them into feature folders:" >&2
