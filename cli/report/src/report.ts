@@ -3,7 +3,8 @@ import { basename, join } from "node:path";
 import type { BuildLog, CiReport, TestRun } from "@warmbuild/api/CiReport";
 import { Clock, Duration, Effect, Result } from "effect";
 import { parseActivityLog } from "@warmbuild/xcode/activity-log";
-import { activityLogFromXcresult, summarizeBuild } from "./build-summary.ts";
+import { summarizeBuild } from "./build-summary.ts";
+import { activityLogFromXcresult } from "./xcresult-activity-log.ts";
 import { findCars, scanCatalogs } from "@warmbuild/xcode/catalogs";
 import { type BundleTests, collectCrashes } from "@warmbuild/crash/collect";
 import {
@@ -42,32 +43,20 @@ import { xcodeFromPlist } from "@warmbuild/xcode/xcode-version";
 import { readXcresult } from "@warmbuild/xcode/xcresult";
 import { Xcrun } from "@warmbuild/xcode/xcrun";
 
-// Collects the CI report for the builds and tests that ran since `since`, from the files Xcode
-// wrote: DerivedData logs and result bundles below `roots`, asset catalogs in `workspace`. Every
-// xcrun call goes through the `Xcrun` service and its shared budget; what does not fit is named
-// in `problems`.
-
 export interface CollectOptions {
   readonly since: number;
   readonly workspace: string;
   readonly roots: ReadonlyArray<string>;
   readonly statsFile?: string | undefined;
-  // Where macOS writes crash reports (default ~/Library/Logs/DiagnosticReports).
   readonly diagnosticReports?: ReadonlyArray<string>;
 }
 
-// A problem names the file and the start of what went wrong.
 const PROBLEM_CHARS = 200;
 const MAX_PROBLEMS = 20;
 const MAX_RUNTIMES = 10;
-// Report fields hold 300 characters.
 const FIELD_CHARS = 300;
-// A result bundle's build log within this of a build log with the same title is that build.
 const SAME_BUILD_MS = 5_000;
-// git lists the index; a huge monorepo still answers well within this.
 const LS_FILES_TIMEOUT = "30 seconds";
-
-// ---- Build logs
 
 const buildFromLog = (file: string, problems: Array<string>) =>
   Effect.gen(function* () {
@@ -83,8 +72,6 @@ const buildsFromLogs = (logs: ReadonlyArray<string>, problems: Array<string>) =>
     Effect.forEach(logs, (file) => buildFromLog(file, problems)),
     (builds) => builds.flat(),
   );
-
-// ---- Result bundles
 
 interface BundleReading {
   readonly builds: Array<BuildLog>;
@@ -109,8 +96,7 @@ const unreadable = (name: string) =>
     );
   });
 
-// One bundle's tests, and its build when it is not one of the build logs already: the build of a
-// test action is also in Logs/Build; a build-only bundle's is not.
+// A test action's build is also in Logs/Build; a build-only bundle's is not.
 const readBundle = (bundle: string, reading: BundleReading) =>
   Effect.gen(function* () {
     const name = basename(bundle);
@@ -134,9 +120,6 @@ const readBundles = (bundles: ReadonlyArray<string>, builds: Array<BuildLog>) =>
     return reading;
   });
 
-// ---- The rest of the job
-
-// The selected Xcode's version.plist, else `xcodebuild -version` on one line.
 const xcodeVersion = Effect.gen(function* () {
   const fromPlist = yield* xcodeFromPlist();
   if (fromPlist) return fromPlist;
@@ -145,8 +128,6 @@ const xcodeVersion = Effect.gen(function* () {
   return printed.trim().split("\n").join(" ");
 });
 
-// The biggest modules' structure, from the checkout as it is (no history needed), on pushes only:
-// module advice compares it with the pull requests merged before.
 const modulesOf = (workspace: string) =>
   Effect.gen(function* () {
     if ((yield* githubEventName) !== "push") return null;
@@ -174,7 +155,6 @@ const environmentOf = (tests: ReadonlyArray<TestRun>) =>
     return environment;
   });
 
-// Without a start time (outside the Action) the job starts with its first build or test.
 const startOf = (
   since: number,
   builds: ReadonlyArray<BuildLog>,
@@ -201,7 +181,6 @@ export const collect = Effect.fn("collect")(function* (options: CollectOptions) 
   const typecheck = yield* finishTypecheck(builds, options.workspace, yield* typecheckPlanFile);
   const tests = fromBundles.tests.sort(byStart);
 
-  // Crash reports, symbolicated here; nothing runs when no test crashed and macOS wrote no report.
   const crash = yield* collectCrashes({
     since: options.since,
     bundles: fromBundles.bundleTests,

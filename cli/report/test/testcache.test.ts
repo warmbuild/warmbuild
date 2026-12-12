@@ -8,9 +8,13 @@ import type { TestResult } from "@warmbuild/api";
 import type { TestRun } from "@warmbuild/api/CiReport";
 import { testCacheOf } from "../src/report-inputs.ts";
 import { inReport } from "./report-harness.ts";
-import { contentOf, normalized, treeHash } from "@warmbuild/testcache/products";
-import { forcedOff, keyOf, markdown, parseArgs, Plan, plan, scopeOf, testTargets, withFixedNarrowing, type KeyInputs } from "@warmbuild/testcache/plan";
-import { matchDevice, parseDestination } from "@warmbuild/testcache/command";
+import { contentOf, treeHash } from "@warmbuild/testcache/products";
+import { normalized } from "@warmbuild/testcache/mach-o-normalization";
+import { forcedOff, markdown, Plan, plan } from "@warmbuild/testcache/plan";
+import { parseArgs, scopeOf, withFixedNarrowing } from "@warmbuild/testcache/narrowing";
+import { keyOf, type KeyInputs } from "@warmbuild/testcache/test-key";
+import { testTargets } from "@warmbuild/testcache/xctestrun-targets";
+import { matchDevice, parseDestination } from "@warmbuild/testcache/destination";
 import { summarizeTests } from "../src/test-summary.ts";
 
 // A 64-bit Mach-O with a UUID, a symbol table holding one debug-map entry (N_OSO, whose value is

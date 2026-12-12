@@ -20,20 +20,11 @@ import type { TypecheckBaseline } from "@warmbuild/api/Typecheck";
 import { failedTestsMarkdown } from "./failed-tests-summary.ts";
 import { typecheckMarkdown } from "@warmbuild/typecheck/summary";
 
-// The job summary: where the time went and what to fix, from this job alone, and how it compares
-// with the repository's earlier jobs when the post step could ask.
-
-// What the repository's earlier jobs say, when the post step could ask.
 export interface History {
-  // Type-check times of the same functions, unchanged, to compare this job's with.
   readonly typecheckBaselines: ReadonlyArray<TypecheckBaseline> | null;
-  // What the jobs before this one ran on (Environment.ts).
   readonly environment?: EnvironmentView | null | undefined;
-  // Tests that failed on the default branch lately, for the failed tests' lines.
   readonly branchFailures?: BranchFailures | null | undefined;
-  // https://github.com/owner/repo, for links to those runs.
   readonly repositoryUrl?: string | null | undefined;
-  // The repository's earlier jobs, newest first, for this job's time before the cache.
   readonly earlierJobs?: ReadonlyArray<TimedJob> | null | undefined;
 }
 
@@ -48,9 +39,7 @@ const SPLIT_LABELS: Readonly<Record<string, string>> = {
   waiting: "Waiting (Simulator, teardown)",
   outside: "Outside Xcode",
 };
-// Rows under half a second would only list rounding.
 const MIN_ROW_MS = 500;
-// Package resolution under a second is not worth a line.
 const MIN_RESOLVE_MS = 1000;
 const ITEMS_PER_FINDING = 5;
 
@@ -58,8 +47,6 @@ const sumOf = (values: ReadonlyArray<number>) => values.reduce((total, value) =>
 
 const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 
-// Against the jobs before it: a new Xcode, runner image or Simulator runtime, and what it means
-// here.
 export const environmentNotice = (report: CiReport, history: History | null): string | null => {
   const seen = history?.environment?.seen;
   if (!seen) return null;
@@ -81,7 +68,6 @@ const timedJobOf = (report: CiReport): TimedJob => ({
   cacheMisses: sumOf(report.builds.map((build) => build.cacheMisses)),
 });
 
-// Which runs "before" is, in the summary's words.
 const baselineSource = (jobs: number) => {
   const runs = jobs === 1 ? "the one earlier run" : `the median of ${jobs} earlier runs`;
   return `${runs} of this job that took nothing from the cache (the run that filled it counts)`;
@@ -106,7 +92,6 @@ const speedupLine = (speedup: Speedup, jobsKnown: boolean): string => {
   );
 };
 
-// This job's time against the same job before the cache, at the top: the figure a reader wants.
 const speedupSection = (report: CiReport, history: History | null) => {
   const earlier = history?.earlierJobs;
   const speedup = speedupOf(timedJobOf(report), earlier ?? []);
@@ -150,23 +135,19 @@ const notCachedText = (report: CiReport) => {
   );
 };
 
-// What Xcode does for every compile task, hit or miss: plan the Swift modules and scan the
-// dependencies of each file. The cache serves neither.
+// Xcode plans the Swift modules and scans dependencies for every compile task, hit or miss: the
+// cache serves neither.
 const PLANNING_RULES: ReadonlySet<string> = new Set([
   "SwiftDriver",
   "SwiftDriverJobDiscovery",
   "ScanDependencies",
 ]);
-// The planning line is for builds that came from the cache, where "Compile" would mislead…
 const MIN_HIT_RATE_FOR_PLANNING_LINE = 0.8;
-// …and only once planning is most of what the Compile row holds.
 const MIN_PLANNING_SHARE = 0.5;
 
 const planningTaskMs = (build: CiReport["builds"][number]) =>
   sumOf(build.rules.filter((rule) => PLANNING_RULES.has(rule.rule)).map((rule) => rule.taskMs));
 
-// On a build served from the cache, the Compile row is mostly planning: say so, or a reader takes
-// it for compiling that the cache failed to spare.
 const planningText = (report: CiReport, hitRate: number) => {
   if (hitRate < MIN_HIT_RATE_FOR_PLANNING_LINE) return "";
   const compileTaskMs = sumOf(report.builds.map((build) => build.categories.compile?.taskMs ?? 0));

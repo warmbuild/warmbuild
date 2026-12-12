@@ -23,11 +23,6 @@ import { readJsonIfPresent } from "@warmbuild/core/files";
 import { Plan, PLAN_VERSION } from "@warmbuild/testcache/plan";
 import { STEP_CONFIGURATION, STEP_PLAN_VERSION, StepPlan } from "@warmbuild/testcache/step-plan";
 
-// What a CI report says about its job beyond Xcode's files: the job itself (from GitHub's
-// environment), and what the Action's main step left for the post step: the test selection, the
-// test-cache plan and the cache server's counters.
-
-// Report fields hold 300 characters.
 const FIELD_CHARS = 300;
 const MAX_SELECTION_TARGETS = 500;
 const MAX_TEST_CACHE_TARGETS = 200;
@@ -63,7 +58,6 @@ export const jobOf = Effect.fn("jobOf")(function* (xcode: string) {
   return job;
 });
 
-// `warmbuild tests --out`, before the report's limits apply.
 const SelectionFile = Schema.Struct({
   all: Schema.Boolean,
   reason: Schema.String,
@@ -75,7 +69,6 @@ const SelectionFile = Schema.Struct({
   targets: Schema.Array(Schema.String),
 });
 
-// The selection the Action's main step made, when it made one.
 export const selectionOf = Effect.fn("selectionOf")(function* (file: string | undefined) {
   if (!file) return null;
   const selection = yield* readJsonIfPresent(file, SelectionFile);
@@ -89,10 +82,7 @@ export const selectionOf = Effect.fn("selectionOf")(function* (file: string | un
   return limited;
 });
 
-// ---- The test-result cache
-
 type PlannedTarget = Plan["targets"][number];
-// What every target's entry has, whatever happened to it.
 type TargetBase = Pick<TestCacheTarget, "target" | "configuration" | "key">;
 
 const reusedTarget = (
@@ -105,7 +95,6 @@ const reusedTarget = (
 
 type BundleRun = NonNullable<TestRun["bundles"]>[number];
 
-// Ran whole, with tests that passed and none that failed or flaked.
 const passedWhole = (run: BundleRun) =>
   run.failed === 0 && run.flaky === 0 && run.passed > 0 && run.passed + run.skipped === run.total;
 
@@ -137,9 +126,6 @@ const testCacheTarget = (planned: PlannedTarget, testsAfter: ReadonlyArray<TestR
   return ranTarget(planned, base, testsAfter);
 };
 
-// What the test-result cache did with each planned target, from the plan (`warmbuild test-cache
-// plan --out`) and the test runs that started after it. A target counts as passed only when it ran
-// whole in every result bundle that has it.
 export const testCacheOf = Effect.fn("testCacheOf")(function* (
   file: string | undefined,
   tests: ReadonlyArray<TestRun>,
@@ -157,14 +143,11 @@ export const testCacheOf = Effect.fn("testCacheOf")(function* (
   return testCache;
 });
 
-// ---- Cached steps
-
 const stepStatus = (step: StepPlan): TestCacheTarget["status"] => {
   if (step.status === "planned") return "unread";
   return step.status;
 };
 
-// A cached step as a test-cache entry: reused with the run it came from, else how it ended.
 export const stepCacheTarget = (step: StepPlan): TestCacheTarget => {
   const base: TargetBase = {
     target: step.name.slice(0, FIELD_CHARS),
@@ -182,7 +165,6 @@ const readStepPlan = (file: string) =>
 
 const byCreation = Order.mapInput(Order.Number, (step: StepPlan) => step.createdAt);
 
-// The plans the step-cache step left in its directory, oldest first.
 const stepPlansIn = (directory: string) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -195,13 +177,11 @@ const stepPlansIn = (directory: string) =>
     return Arr.sort(plans.flat(), byCreation);
   });
 
-// What the step cache did with each cached step of the job (WARMBUILD_STEP_CACHE).
 export const stepCacheOf = Effect.fn("stepCacheOf")(function* (directory: string | undefined) {
   if (!directory) return [];
   return (yield* stepPlansIn(directory)).map(stepCacheTarget);
 });
 
-// The test targets and the cached steps in one entry; null when there is neither.
 export const withSteps = (
   testCache: CiReport["testCache"] | null,
   steps: ReadonlyArray<TestCacheTarget>,
@@ -211,22 +191,18 @@ export const withSteps = (
   return { off: testCache?.off ?? null, targets };
 };
 
-// ---- Pull requests a push merged
-
 const PushEvent = Schema.Struct({
   commits: Schema.optional(
     Schema.Array(Schema.Struct({ message: Schema.optional(Schema.String) })),
   ),
 });
 
-// "Title (#12)" from a squash merge, "Merge pull request #12" from a merge commit.
 const mergedPullRequest = (message: string | undefined) => {
   const title = (message ?? "").split("\n")[0]!;
   const match = /^Merge pull request #(\d+)/.exec(title) ?? /\(#(\d+)\)\s*$/.exec(title);
   return match ? [Number(match[1])] : [];
 };
 
-// Pull request numbers in a push's commit messages.
 export const mergedOf = Effect.fn("mergedOf")(function* () {
   const eventPath = yield* githubEventPath;
   if ((yield* githubEventName) !== "push" || !eventPath) return [];
@@ -235,15 +211,10 @@ export const mergedOf = Effect.fn("mergedOf")(function* () {
   return [...new Set(numbers)].slice(0, MAX_MERGED);
 });
 
-// ---- The repository's default branch
-
 const RepositoryEvent = Schema.Struct({
-  repository: Schema.optional(
-    Schema.Struct({ default_branch: Schema.optional(Schema.String) }),
-  ),
+  repository: Schema.optional(Schema.Struct({ default_branch: Schema.optional(Schema.String) })),
 });
 
-// The default branch, from the event payload: push and pull request events carry it.
 export const defaultBranchOf = Effect.fn("defaultBranchOf")(function* () {
   const eventPath = yield* githubEventPath;
   if (!eventPath) return undefined;
@@ -251,11 +222,8 @@ export const defaultBranchOf = Effect.fn("defaultBranchOf")(function* () {
   return event?.repository?.default_branch || undefined;
 });
 
-// ---- The cache server's counters
-
 const Counters = Schema.Record(Schema.String, Schema.Number);
 
-// Hits from any layer (this runner, the remote cache, the bundled warm-up) count alike.
 export const cacheOf = Effect.fn("cacheOf")(function* (statsFile: string | undefined) {
   if (!statsFile) return null;
   const counters = yield* readJsonIfPresent(statsFile, Counters);

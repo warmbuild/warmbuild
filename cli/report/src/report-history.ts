@@ -6,13 +6,7 @@ import { defaultBranchOf } from "./report-inputs.ts";
 import type { History } from "./report-summary.ts";
 import { Transport } from "@warmbuild/cas/transport";
 
-// What the post step asks the API before it stores this job's report: the repository's earlier
-// jobs, and which of this job's failed tests failed on the default branch too. Each question may
-// fail on its own; the summary then goes without that part.
-
-// Earlier jobs give this many reports to compare with.
 export const HISTORY_JOBS = 60;
-// Each answer holds up the end of the job, which ran its steps already, by at most this.
 const HISTORY_TIMEOUT = "20 seconds";
 
 const errorMessage = (error: unknown) =>
@@ -20,7 +14,6 @@ const errorMessage = (error: unknown) =>
     ? String(error.message)
     : String(error);
 
-// The answer, or null with a line saying why there is none.
 const answerOrNull = <A, E, R>(missing: string, question: Effect.Effect<A, E, R>) =>
   question.pipe(
     Effect.timeout(HISTORY_TIMEOUT),
@@ -29,8 +22,6 @@ const answerOrNull = <A, E, R>(missing: string, question: Effect.Effect<A, E, R>
     ),
   );
 
-// The type-check times of the same functions unchanged, what the jobs ran on, and how long they
-// took.
 const earlierJobs = Effect.gen(function* () {
   const insights = yield* (yield* Transport).insights(undefined, HISTORY_JOBS);
   return {
@@ -40,7 +31,6 @@ const earlierJobs = Effect.gen(function* () {
   };
 });
 
-// Only a job with failed or flaky tests asks.
 const branchFailures = (report: CiReport) =>
   Effect.gen(function* () {
     if (listedTests(report).length === 0) return null;

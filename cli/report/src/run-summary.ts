@@ -8,24 +8,18 @@ import { readBytesIfPresent } from "@warmbuild/core/files";
 import { savedLine } from "@warmbuild/core/saved-line";
 import { plainStyle, type Style } from "@warmbuild/core/terminal-output";
 
-// What `warmbuild run` says when the build ends. Its own server counts the lookups that reach it,
-// but Xcode first looks in its on-disk cache (COMPILATION_CACHE_CAS_PATH): a build that found
-// every task there never asks the server. Such a build's log still has a `Cache hit` or
-// `Cache miss` line per compile task, so the log counts them instead.
-
+// Xcode looks in its on-disk cache (COMPILATION_CACHE_CAS_PATH) before the server, so a build
+// served from it never asks the server; its log still has a `Cache hit` or `Cache miss` line per
+// compile task, so the log is counted instead.
 export interface CacheCounts {
   readonly hits: number;
   readonly misses: number;
 }
 
 export type RunLookups =
-  // The server was asked: its counts.
   | ({ readonly source: "server" } & CacheCounts)
-  // Only this Mac's on-disk cache answered: the build log's counts.
   | ({ readonly source: "local" } & CacheCounts)
-  // The build log has no compile task with a cache result: nothing was compiled.
   | { readonly source: "up-to-date" }
-  // The server was asked nothing and no build log was found.
   | { readonly source: "unknown" };
 
 const LOCAL_NOTE = "this Mac's cache, no request to Warmbuild";
@@ -36,7 +30,6 @@ const UNKNOWN_LINE =
 
 const askedAnything = (counts: CacheCounts) => counts.hits + counts.misses > 0;
 
-// The server's counts when it was asked anything, else the build log's (undefined: none found).
 export const runLookups = (server: CacheCounts, fromLog: CacheCounts | undefined): RunLookups => {
   if (askedAnything(server)) return { source: "server", ...server };
   if (fromLog === undefined) return { source: "unknown" };
@@ -44,13 +37,11 @@ export const runLookups = (server: CacheCounts, fromLog: CacheCounts | undefined
   return { source: "local", ...fromLog };
 };
 
-// The hits and misses the line and the cold-build estimate count.
 export const countedLookups = (lookups: RunLookups): CacheCounts =>
   lookups.source === "server" || lookups.source === "local"
     ? { hits: lookups.hits, misses: lookups.misses }
     : { hits: 0, misses: 0 };
 
-// The build's last line, after "warmbuild: ".
 export const runSummaryLine = (
   lookups: RunLookups,
   estimatedSavedMs: number | null,
@@ -59,15 +50,11 @@ export const runSummaryLine = (
   if (lookups.source === "up-to-date") return UP_TO_DATE_LINE;
   if (lookups.source === "unknown") return style.dim(UNKNOWN_LINE);
   const counts = { hits: lookups.hits, misses: lookups.misses, estimatedSavedMs };
-  // Not undefined: the lookups above counted at least one task.
   const line = savedLine(counts, style) ?? "";
   if (lookups.source === "server") return line;
   return `${line} ${style.dim(`(${LOCAL_NOTE})`)}`;
 };
 
-// ---- The build log
-
-// Xcode's default DerivedData, where a build without -derivedDataPath writes its logs.
 const XCODE_DERIVED_DATA = "Library/Developer/Xcode/DerivedData";
 
 const flagValue = (args: ReadonlyArray<string>, flag: string) => {
@@ -75,7 +62,6 @@ const flagValue = (args: ReadonlyArray<string>, flag: string) => {
   return at >= 0 ? args[at + 1] : undefined;
 };
 
-// Where the build's DerivedData folders are: its -derivedDataPath, or below Xcode's default.
 export const derivedDataRoot = (args: ReadonlyArray<string>, cwd: string, homeDir: string) => {
   const given = flagValue(args, "-derivedDataPath");
   if (given !== undefined) return resolve(cwd, given);
@@ -98,8 +84,6 @@ const addCounts = (sum: CacheCounts, counts: CacheCounts): CacheCounts => ({
   misses: sum.misses + counts.misses,
 });
 
-// The compile tasks Xcode found in its cache and missed, from the build logs written since
-// `since`; undefined when there is no readable one.
 export const buildLogCounts = Effect.fn("buildLogCounts")(function* (
   args: ReadonlyArray<string>,
   cwd: string,

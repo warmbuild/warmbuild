@@ -1,14 +1,9 @@
 import type { TestBundle, TestCase, TestRun } from "@warmbuild/api/CiReport";
 import type { LogNode, TestNode, TestSummary, XcresultTests } from "@warmbuild/xcode/xcresult";
 
-// One result bundle's test run: when the tests could start, ran and ended, their outcomes, the
-// cases worth naming, and each test bundle's totals. Times in xcresulttool's output are Unix
-// seconds.
-
-// The cases the report keeps: failed and flaky ones first, then the slowest.
+// Times in xcresulttool's output are Unix seconds, not Apple's epoch.
 const MAX_CASES = 60;
 const MAX_BUNDLES = 100;
-// Report fields hold 300 characters.
 const NAME_CHARS = 300;
 
 const endOf = (node: LogNode) => (node.startTime ?? 0) + (node.duration ?? 0);
@@ -16,7 +11,6 @@ const endOf = (node: LogNode) => (node.startTime ?? 0) + (node.duration ?? 0);
 const isTestBundle = (node: TestNode) =>
   node.nodeType === "Unit test bundle" || node.nodeType === "UI test bundle";
 
-// The outermost suite of each test runner; its children are the bundles and classes.
 const suitesOf = (node: LogNode): Array<LogNode> =>
   (node.subsections ?? []).flatMap((section) =>
     section.title?.startsWith("Run test suite") ? [section] : suitesOf(section),
@@ -29,7 +23,6 @@ const caseId = (bundle: string, node: TestNode) => {
 
 const durationMs = (node: TestNode) => (node.durationInSeconds ?? 0) * 1000;
 
-// A case run with repetitions (retries, -test-iterations) has one child per run.
 const testCaseOf = (bundle: string, node: TestNode): TestCase => {
   const repetitions = (node.children ?? []).filter((child) => child.nodeType === "Repetition");
   const repeated = repetitions.length > 0;
@@ -75,13 +68,11 @@ const bundleOf = (node: TestNode): TestBundle => {
   };
 };
 
-// Outcomes per test bundle, from every case (not only the ones the report keeps).
 const testBundlesOf = (nodes: ReadonlyArray<TestNode>): Array<TestBundle> =>
   nodes.flatMap((node) =>
     isTestBundle(node) ? [bundleOf(node)] : testBundlesOf(node.children ?? []),
   );
 
-// Failed cases, then flaky ones, then the slowest, each once.
 const casesToKeep = (all: ReadonlyArray<TestCase>) => {
   const slowest = [...all].sort((a, b) => b.ms - a.ms);
   const kept = new Map<string, TestCase>();
@@ -92,9 +83,7 @@ const casesToKeep = (all: ReadonlyArray<TestCase>) => {
   return [...kept.values()];
 };
 
-type Device = NonNullable<
-  NonNullable<TestSummary["devicesAndConfigurations"]>[number]["device"]
->;
+type Device = NonNullable<NonNullable<TestSummary["devicesAndConfigurations"]>[number]["device"]>;
 
 const destinationOf = (device: Device | undefined) => {
   if (!device) return "";
@@ -109,14 +98,12 @@ const runtimeOf = (device: Device | undefined) => {
 };
 
 interface Phases {
-  // When the tests could start: the action's start, or the end of its build.
   readonly ready: number;
   readonly firstTest: number;
   readonly lastTest: number;
   readonly finish: number;
 }
 
-// In ms. The test action's log starts with the build; the tests can start once it ends.
 const phasesOf = (json: XcresultTests): Phases => {
   const summary = json.summary;
   const start = (summary.startTime ?? json.actionLog?.startTime ?? 0) * 1000;

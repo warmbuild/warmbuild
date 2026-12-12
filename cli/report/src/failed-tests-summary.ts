@@ -2,34 +2,24 @@ import type { BranchFailure, BranchFailures } from "@warmbuild/api/branch-failur
 import type { CiReport, TestCase } from "@warmbuild/api/CiReport";
 import { Array as Arr, pipe } from "effect";
 
-// The job summary's failed and flaky tests: each with whether it also failed on the default branch
-// lately, so a red pull request whose failures were already red there needs no investigation, and
-// the -only-testing arguments that run only the failed ones again.
-
-// What the default branch says, when the post step could ask.
 export interface Attribution {
   readonly failures: BranchFailures | null;
-  // https://github.com/owner/repo, for links to the runs; null outside GitHub Actions.
   readonly repositoryUrl: string | null;
 }
 
-// A summary is read at a glance; past this many tests the rest are counted, not listed.
 const MAX_LISTED = 20;
 
 interface Listed {
   readonly id: string;
-  // Failed every run here, or failed and then passed on a retry.
   readonly failed: boolean;
 }
 
 const failedEveryRun = (testCase: TestCase) => testCase.result === "Failed";
 
-const passedOnRetry = (testCase: TestCase) =>
-  testCase.failures > 0 && testCase.result === "Passed";
+const passedOnRetry = (testCase: TestCase) => testCase.failures > 0 && testCase.result === "Passed";
 
 const listedAs = (testCase: TestCase, failed: boolean): Listed => ({ id: testCase.id, failed });
 
-// Failed tests first, then flaky ones, each once even when several runs had it.
 export const listedTests = (report: CiReport): Array<Listed> => {
   const cases = report.tests.flatMap((run) => run.cases);
   const failed = cases.filter(failedEveryRun).map((testCase) => listedAs(testCase, true));
@@ -71,7 +61,6 @@ const moreLine = (listed: ReadonlyArray<Listed>) =>
 // Single quotes keep a shell from reading the parentheses of Swift Testing names.
 const shellQuoted = (text: string) => `'${text.replace(/'/g, `'\\''`)}'`;
 
-// The xcodebuild arguments that run only these tests again.
 export const onlyTestingArguments = (ids: ReadonlyArray<string>): string =>
   ids.map((id) => shellQuoted(`-only-testing:${id}`)).join(" ");
 
