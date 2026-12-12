@@ -22,7 +22,11 @@ const commandsOfPage = (html: string) =>
 
 describe("the CLI commands page", () => {
   it("lists every subcommand of warmbuild --help, and nothing else", () => {
-    const help = execFileSync(process.execPath, [CLI, "--help"], { encoding: "utf8" });
+    const { FORCE_COLOR: _forced, ...plainEnv } = process.env;
+    const help = execFileSync(process.execPath, [CLI, "--help"], {
+      encoding: "utf8",
+      env: plainEnv,
+    });
     const fromHelp = subcommandsOfHelp(help);
     const fromPage = commandsOfPage(readFileSync(PAGE, "utf8"));
     expect(fromHelp.length).toBeGreaterThan(20);

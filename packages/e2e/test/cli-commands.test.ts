@@ -17,8 +17,13 @@ interface Section {
   readonly entries: ReadonlyArray<{ readonly name: string; readonly description: string }>;
 }
 
+const { FORCE_COLOR: _forced, ...plainEnv } = process.env;
+
 const help = (command: ReadonlyArray<string>) =>
-  execFileSync(process.execPath, [cli, ...command, "--help"], { encoding: "utf8" });
+  execFileSync(process.execPath, [cli, ...command, "--help"], {
+    encoding: "utf8",
+    env: plainEnv,
+  });
 
 const sectionsOf = (text: string): ReadonlyArray<Section> => {
   const sections: Array<{ title: string; entries: Array<Section["entries"][number]> }> = [];
@@ -76,7 +81,7 @@ describe("the CLI's help", () => {
 
 describe("commands that need no server or account", () => {
   const run = (...args: Array<string>) =>
-    spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+    spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env: plainEnv });
   const socket = join(mkdtempSync(join(tmpdir(), "wb-cli-")), "s.sock");
 
   it("flags prints the xcodebuild settings without --link", () => {

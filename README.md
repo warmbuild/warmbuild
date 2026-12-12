@@ -67,6 +67,7 @@ vp check                               # format, lint and type-check (TypeScript
 vp run build                           # the dashboard (vp build) and the CLI bundle (vp pack), cached
 vp test                                # every package's tests (build first: e2e runs the bundle);
                                        # Workers in workerd, the client against the Worker in Miniflare
+vp run --filter '@warmbuild/*' --cache test  # only packages whose inputs changed (what CI runs)
 vp exec alchemy dev                    # cache-api on :8787, web on :8788
 vp -C apps/web dev                     # dashboard with hot reload, proxied to :8788
 ```

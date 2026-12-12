@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly run without the task cache, so a test that only passes from cache still gets caught.
+  schedule:
+    - cron: "0 4 * * 1"
 
 permissions:
   contents: read
@@ -27,6 +30,15 @@ jobs:
           cache: true
           run-install: false
       - run: vp install --frozen-lockfile
+      # Vite+ task results and Vitest's transformed modules. A task replays from cache only when
+      # every file it read last time is unchanged, so a pull request reruns only what it affects.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            node_modules/.vite/task-cache
+            node_modules/.vitest-cache
+          key: vp-${{ runner.os }}-${{ github.sha }}
+          restore-keys: vp-${{ runner.os }}-
       - name: Format, lint and type-check
         run: vp check
       - name: No folder holds more than 15 files
@@ -38,7 +50,12 @@ jobs:
         run: |
           vp run --filter @warmbuild/cli build:action
           git diff --exit-code -- action/client || { echo "::error::run vp run --filter @warmbuild/cli build:action and commit action/client"; exit 1; }
-      - run: vp test
+      - name: Tests (packages whose inputs changed)
+        if: github.event_name != 'schedule'
+        run: vp run --filter '@warmbuild/*' --cache test
+      - name: Tests (all, uncached)
+        if: github.event_name == 'schedule'
+        run: vp test
       # The single binary (a Node.js single executable application) for Linux: the same bundle,
       # injection and self-invocation as the Mac's, which only the macOS e2e can run.
       - name: The single binary builds and serves the cache

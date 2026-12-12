@@ -1,4 +1,5 @@
 import { NodeServices } from "@effect/platform-node";
+import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it } from "@effect/vitest";
 import { Console, Effect } from "effect";
 import { Command } from "effect/cli";
@@ -17,7 +18,7 @@ describe("--version before the CLI loads", () => {
       const out: Array<string> = [];
       const console = {
         ...globalThis.console,
-        log: (...args: Array<unknown>) => void out.push(args.join(" ")),
+        log: (...args: Array<unknown>) => void out.push(stripVTControlCharacters(args.join(" "))),
       };
       const root = Command.make("warmbuild");
       yield* Command.runWith(root, { version: "9.8.7" })(["--version"]).pipe(
