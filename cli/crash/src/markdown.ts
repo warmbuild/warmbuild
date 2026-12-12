@@ -6,22 +6,14 @@ import {
   refLabel,
 } from "@warmbuild/api/Crashes";
 
-// The job summary's Crashes section: under each failed test, the app that crashed, why, the top
-// frames below the abort, the earlier run with the same crash, and the full report on the
-// dashboard.
-
 export interface CrashMarkdownOptions {
   readonly repository: string;
-  // The dashboard's page for the crash at this index of the report, when it was uploaded.
   readonly link?: ((index: number) => string | undefined) | undefined;
-  // The newest earlier job with the same crash.
   readonly earlier?: ((crash: Crash) => CrashOccurrence | undefined) | undefined;
 }
 
-// Enough frames to see where the app's own code went wrong, few enough to keep the summary short.
 const SHOWN_FRAMES = 6;
 
-// "**App** (com.example.app) crashed: EXC_CRASH (SIGABRT)".
 const whatCrashed = (crash: Crash) => {
   const bundle = crash.bundleId && crash.bundleId !== crash.process ? ` (${crash.bundleId})` : "";
   return `**${crash.process}**${bundle} crashed: ${crash.exception}`;
@@ -45,7 +37,6 @@ const earlierNote = (crash: Crash, options: CrashMarkdownOptions) => {
   return [`Same crash as [run ${before.runId}](${run}) on ${refLabel(before)}.`];
 };
 
-// Only when the frames shown include the app's own without a line.
 const missingLinesNote = (crash: Crash, frames: ReadonlyArray<Crash["frames"][number]>) => {
   if (!frames.some((frame) => frame.own && frame.line === null)) return [];
   const why = crash.symbolication.note ? ` (${crash.symbolication.note})` : "";

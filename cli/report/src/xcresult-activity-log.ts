@@ -1,10 +1,6 @@
 import { CACHING_NOTE, TARGET_IN } from "@warmbuild/api/Cacheability";
-import {
-  cacheLine,
-  type ActivityLog,
-  type CachingNote,
-  type LogSection,
-} from "@warmbuild/xcode/activity-log";
+import { cacheLine, type CachingNote, type LogSection } from "@warmbuild/xcode/activity-log-section";
+import { type ActivityLog } from "@warmbuild/xcode/activity-log";
 import { compilerCrashNotes } from "@warmbuild/xcode/compiler-crash";
 import { typecheckNotes } from "@warmbuild/xcode/typecheck-notes";
 import type { XcresultBuildLog } from "@warmbuild/xcode/xcresult";

@@ -11,8 +11,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { collectCrashes, crashedTests } from "@warmbuild/crash/collect";
-import { crashText, parseIps, scrub } from "@warmbuild/crash/ips";
+import { collectCrashes } from "@warmbuild/crash/collect";
+import { crashedTests } from "@warmbuild/crash/crashed-tests";
+import { crashText } from "@warmbuild/crash/crash-text";
+import { parseIps, scrub } from "@warmbuild/crash/ips";
 import { machOUuids } from "@warmbuild/crash/mach-o";
 import {
   APP,

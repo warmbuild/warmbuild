@@ -3,11 +3,6 @@ import type { AssetCatalog } from "@warmbuild/api/CiReport";
 import { Effect, FileSystem, Schema } from "effect";
 import { readJsonIfPresent } from "@warmbuild/core/files";
 
-// Asset catalogs in the checkout (what actool has to do for each) and the compiled catalogs
-// (Assets.car) in the build products: vector images rendered at every size are a common reason
-// asset tasks take minutes.
-
-// Directories that never hold a project's own asset catalogs, or hold too many files to walk.
 const SKIP = new Set([
   ".git",
   "node_modules",
@@ -20,25 +15,19 @@ const SKIP = new Set([
   "SourcePackages",
   ".turbo",
 ]);
-// Without a limit of its own, a search stops after this many directories.
 const DEFAULT_FOUND_LIMIT = 200;
-// Catalogs nest folders (groups, namespaces); deeper than this is not a real catalog.
 const MAX_CATALOG_DEPTH = 12;
-// Catalogs sit a few levels into a project; deeper ones are vendored.
 const MAX_CATALOG_SEARCH_DEPTH = 8;
 const MAX_CATALOGS = 50;
-// Apps sit at the top of a products directory, extensions inside them (PlugIns).
 const MAX_APP_DEPTH = 3;
 const MAX_APPEX_DEPTH = 6;
 const MAX_BUNDLES_PER_KIND = 30;
 const MAX_CARS = 50;
-// Report fields hold 300 characters.
 const PATH_CHARS = 300;
 const NOTHING_SKIPPED: ReadonlySet<string> = new Set();
 
 type Entry = FileSystem.DirectoryEntry;
 
-// A directory's entries, typed without following symbolic links; none when it cannot be read.
 const entriesOf = (dir: string) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -60,8 +49,6 @@ export interface FindOptions {
   readonly limit?: number;
 }
 
-// Every directory below `root` whose name ends with `suffix`, not looking inside them. Symbolic
-// links are not followed. Depth first, in directory order, until `limit` are found.
 export const findDirs = Effect.fn("findDirs")(function* (
   root: string,
   suffix: string,
@@ -107,7 +94,6 @@ interface CatalogCounts {
 
 const isImageSet = (name: string) => name.endsWith(".imageset") || name.endsWith(".symbolset");
 
-// One image or symbol set: its files' bytes, its vector files, and whether they are preserved.
 const countImageSet = (imageSet: string, counts: CatalogCounts) =>
   Effect.gen(function* () {
     counts.images++;
@@ -142,8 +128,6 @@ const countFolder = (
     }
   });
 
-// Counts what actool has to do for one catalog: image sets, their vector files, and those with
-// "Preserve Vector Data".
 export const scanCatalog = Effect.fn("scanCatalog")(function* (catalog: string, root: string) {
   const counts: CatalogCounts = { images: 0, svg: 0, pdf: 0, vectorPreserved: 0, bytes: 0 };
   yield* countFolder(catalog, 0, counts);
@@ -174,8 +158,6 @@ const bundlesIn = (productsDir: string) =>
     return [...apps, ...extensions];
   });
 
-// Compiled catalogs (Assets.car) in the build products under `productsDirs`: the biggest per
-// product name, since several configurations build the same product.
 export const findCars = Effect.fn("findCars")(function* (productsDirs: ReadonlyArray<string>) {
   const biggest = new Map<string, number>();
   for (const productsDir of productsDirs) {
@@ -185,7 +167,5 @@ export const findCars = Effect.fn("findCars")(function* (productsDirs: ReadonlyA
       if (bytes > 0) biggest.set(product, Math.max(biggest.get(product) ?? 0, bytes));
     }
   }
-  return [...biggest]
-    .map(([product, bytes]) => ({ product, bytes }))
-    .slice(0, MAX_CARS);
+  return [...biggest].map(([product, bytes]) => ({ product, bytes })).slice(0, MAX_CARS);
 });

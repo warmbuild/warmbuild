@@ -1,10 +1,7 @@
 import { Effect, Option, Schema } from "effect";
 import { Xcrun } from "./xcrun.ts";
 
-// What `xcresulttool get` prints about a result bundle, decoded with Schema: its tests' summary
-// and tree, and the logs of its build and of its whole action. Only the fields the report reads
-// are declared; xcresulttool prints many more. Times are Unix seconds, except the build log's,
-// which count from 2001-01-01 (BuildSummary.ts).
+// Times are Unix seconds, except the build log's, which count from 2001-01-01.
 
 export interface TestNode {
   readonly nodeType?: string | undefined;
@@ -84,7 +81,6 @@ const BuildTask = Schema.Struct({
   ),
 });
 
-// `get log --type build`: the build's tasks, one level deep.
 export const XcresultBuildLog = Schema.Struct({
   title: Schema.optional(Schema.String),
   startTime: Schema.optional(Schema.Number),
@@ -93,7 +89,6 @@ export const XcresultBuildLog = Schema.Struct({
 });
 export type XcresultBuildLog = typeof XcresultBuildLog.Type;
 
-// A result bundle's test run, as TestSummary.ts reads it.
 export interface XcresultTests {
   readonly summary: TestSummary;
   readonly tests: TestTree;
@@ -102,7 +97,6 @@ export interface XcresultTests {
 }
 
 export interface Xcresult {
-  // Absent for `xcodebuild build`, whose bundle holds only the build log.
   readonly tests: XcresultTests | undefined;
   readonly buildLog: XcresultBuildLog | undefined;
 }
@@ -128,8 +122,7 @@ const xcresulttoolGet = <S extends Schema.Codec<unknown>>(
 const ranTests = (summary: TestSummary | undefined, tree: TestTree | undefined) =>
   (summary?.totalTestCount ?? 0) > 0 || (tree?.testNodes?.length ?? 0) > 0;
 
-// A result bundle's tests and build log. Tests first: a test bundle's build log is usually also
-// in Logs/Build, so under a short budget the tests matter more.
+// Tests first: a build log is usually also in Logs/Build, so under a short budget tests matter more.
 export const readXcresult = Effect.fn("readXcresult")(function* (bundle: string) {
   const summary = yield* xcresulttoolGet(bundle, TestSummary, ["test-results", "summary"]);
   const tree = summary

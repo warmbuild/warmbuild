@@ -1,12 +1,4 @@
-// Type-check times and failures in a compile task's output, the lines xcodebuild prints:
-//   /path/File.swift:97:16: warning: instance method 'body' took 1520ms to type-check
-//     (limit: 100ms)
-//   /path/File.swift:104:15: warning: expression took 812ms to type-check (limit: 100ms)
-//   /path/File.swift:104:15: error: the compiler is unable to type-check this expression in
-//     reasonable time; …
-// The first two come only with -warn-long-function-bodies / -warn-long-expression-type-checking;
-// the error comes from every build. Only the location, the declaration's kind and name, and the
-// time are kept.
+// The warnings need -warn-long-function-bodies or -warn-long-expression-type-checking.
 
 export interface TypecheckNote {
   readonly path: string;
@@ -17,11 +9,9 @@ export interface TypecheckNote {
   readonly ms: number;
 }
 
-// "<file>.swift:<line>:<column>: ", where each note starts.
 const LOCATION = String.raw`^(.+?\.swift):(\d+):(\d+): `;
 const TIMED = new RegExp(
-  LOCATION +
-    String.raw`(?:warning|error): (.{1,300}?) took (\d+)ms to type-check \(limit: \d+ms\)`,
+  LOCATION + String.raw`(?:warning|error): (.{1,300}?) took (\d+)ms to type-check \(limit: \d+ms\)`,
 );
 const GAVE_UP = new RegExp(LOCATION + String.raw`error: .{0,200}\bin reasonable time\b`);
 

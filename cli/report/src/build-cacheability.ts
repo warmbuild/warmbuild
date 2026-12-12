@@ -4,7 +4,8 @@ import {
   type BuildCacheability,
   type CacheabilityReason,
 } from "@warmbuild/api/Cacheability";
-import type { ActivityLog, CachingNote } from "@warmbuild/xcode/activity-log";
+import type { ActivityLog } from "@warmbuild/xcode/activity-log";
+import type { CachingNote } from "@warmbuild/xcode/activity-log-section";
 import { countCache, REPORT_FIELD_CHARS, type Task } from "./build-tasks.ts";
 
 interface TargetCacheCounts {

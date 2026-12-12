@@ -1,5 +1,6 @@
 import type { Category } from "@warmbuild/api/CiReport";
-import type { ActivityLog, LogSection } from "@warmbuild/xcode/activity-log";
+import type { ActivityLog } from "@warmbuild/xcode/activity-log";
+import type { LogSection } from "@warmbuild/xcode/activity-log-section";
 import { appleToUnixMs } from "./apple-epoch.ts";
 
 const COMPILE = new Set([

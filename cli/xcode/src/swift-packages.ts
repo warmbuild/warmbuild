@@ -6,22 +6,15 @@ import { activityLogs } from "./derived-data.ts";
 import { readBytesIfPresent, readJsonIfPresent } from "@warmbuild/core/files";
 import { outputIfSucceeds } from "@warmbuild/core/run-command";
 
-// Swift package resolution in a job: Logs/Package (one log per resolve, sections per package:
-// "Fetching from <url>", "Creating working copy of package", "Checking out <version> of
-// package"), and how many pins are remote (from the checkout's Package.resolved files, else
-// SourcePackages).
-
 export interface PackagesResult {
   readonly packages: CiReport["packages"];
   readonly problems: ReadonlyArray<string>;
 }
 
-// The newest resolves of a job; one per xcodebuild call that resolved.
 const MAX_PACKAGE_LOGS = 20;
 const MAX_RESOLVED_FILES = 20;
 // git answers from the index; a stuck one must not hold up the report.
 const GIT_TIMEOUT = "20 seconds";
-// A problem names the file and the start of what went wrong.
 const PROBLEM_CHARS = 200;
 
 const FETCH = new RegExp(
@@ -30,7 +23,6 @@ const FETCH = new RegExp(
 const VENDORED = /(^|\/)(\.build|Pods|Carthage|node_modules)\//;
 const REMOTE_LOCATION = /^(https?:|git@|ssh:)/;
 
-// The time covered by the union of the spans, in their unit.
 const covered = (spans: ReadonlyArray<readonly [number, number]>) => {
   let total = 0;
   let end = -Infinity;
@@ -47,7 +39,6 @@ interface ResolveTimes {
   fetchMs: number | null;
 }
 
-// One resolve's wall time and the time spent fetching and checking out, in ms.
 const timeOne = (file: string, times: ResolveTimes, problems: Array<string>) =>
   Effect.gen(function* () {
     const bytes = (yield* readBytesIfPresent(file)) ?? new Uint8Array(0);
@@ -64,8 +55,6 @@ const timeOne = (file: string, times: ResolveTimes, problems: Array<string>) =>
       .map((section) => [section.start * 1000, section.end * 1000] as const);
     times.fetchMs = (times.fetchMs ?? 0) + covered(spans);
   });
-
-// ---- Remote pins
 
 const ResolvedFile = Schema.Struct({
   // Package.resolved version 2 and 3.
@@ -105,7 +94,6 @@ type ResolvedFile = typeof ResolvedFile.Type;
 const isRemote = (kind: string | undefined, location: string | undefined) =>
   kind === "remoteSourceControl" || REMOTE_LOCATION.test(location ?? "");
 
-// The remote packages a file pins, or null when it is none of the formats above.
 const remoteLocations = (file: ResolvedFile): Array<string> | null => {
   if (file.pins) {
     return file.pins
@@ -128,10 +116,8 @@ const remoteLocations = (file: ResolvedFile): Array<string> | null => {
   return null;
 };
 
-// The same package by https and with .git counts once.
 const pinKey = (location: string) => location.toLowerCase().replace(/\.git$/, "");
 
-// Distinct remote pins over the files that are in a known format; null when none is.
 const pinsIn = (files: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const pins = new Set<string>();
@@ -146,7 +132,6 @@ const pinsIn = (files: ReadonlyArray<string>) =>
     return read ? pins.size : null;
   });
 
-// The Package.resolved files the checkout commits, outside vendored directories.
 export const resolvedFilesIn = (workspace: string) =>
   Effect.map(
     outputIfSucceeds("git", ["-C", workspace, "ls-files", "-z", "--", "*Package.resolved"], {
@@ -160,7 +145,6 @@ export const resolvedFilesIn = (workspace: string) =>
         .map((file) => join(workspace, file)),
   );
 
-// The checkout's Package.resolved files; without any, what Xcode resolved into SourcePackages.
 const remotePinsOf = (workspace: string, derived: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const fromCheckout = yield* pinsIn(yield* resolvedFilesIn(workspace));
