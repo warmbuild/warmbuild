@@ -14,7 +14,7 @@ import { UserAuth } from "./web-api-auth.ts";
 import { Invalid, NotFound } from "./web-api-errors.ts";
 import { Growth } from "./web-api-growth.ts";
 
-const TenantParams = { tenantId: Schema.String };
+export const TenantParams = { tenantId: Schema.String };
 
 export class AdminGroup extends HttpApiGroup.make("admin")
   .add(

@@ -10,7 +10,7 @@ import {
   WriteRules,
 } from "./web-api-account.ts";
 import { RedeemedInviteLink } from "./web-api-admin.ts";
-import { AdminGroup } from "./web-api-admin-group.ts";
+import { AdminGroup, TenantParams } from "./web-api-admin-group.ts";
 import { UserAuth } from "./web-api-auth.ts";
 import { CliGroup } from "./web-api-cli-group.ts";
 import { Forbidden, GitHubUnavailable, Invalid, NotFound } from "./web-api-errors.ts";
@@ -24,7 +24,6 @@ import {
 import { CrashView, Insights, Repository, Stats } from "./web-api-insights.ts";
 import { CreatedInvite, Invite, NewInvite, Redeemed, Team } from "./web-api-team.ts";
 
-const TenantParams = { tenantId: Schema.String };
 const RepositoryQuery = { repository: Schema.String };
 const RepositoryPayload = Schema.Struct({
   repository: Schema.String.check(Schema.isMaxLength(201)),
