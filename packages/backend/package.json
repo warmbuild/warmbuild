@@ -6,7 +6,6 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p .",
     "test": "vp test --passWithNoTests"
   },
   "dependencies": {

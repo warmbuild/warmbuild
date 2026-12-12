@@ -8,7 +8,6 @@
   },
   "scripts": {
     "build": "vp run -r --cache build",
-    "typecheck": "tsc -p . && vp run -r --cache typecheck",
     "test": "vp run build && vp test",
     "dev": "alchemy dev",
     "deploy:dev": "alchemy deploy --stage dev"

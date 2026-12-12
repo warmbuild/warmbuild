@@ -64,7 +64,6 @@ task runner), configured in `vite.config.ts`; pnpm stays the package manager. Wi
 ```sh
 vp install
 vp check                               # format, lint and type-check (TypeScript Go)
-vp run typecheck                       # tsc in every package, cached
 vp run build                           # the dashboard (vp build) and the CLI bundle (vp pack), cached
 vp test                                # every package's tests (build first: e2e runs the bundle);
                                        # Workers in workerd, the client against the Worker in Miniflare
