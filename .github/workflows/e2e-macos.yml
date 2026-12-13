@@ -254,7 +254,7 @@ jobs:
         env:
           TESTS: ${{ steps.tc.outputs.tests }}
         run: |
-          node elsewhere/warmbuild/action/client/warmbuild.mjs test-cache keys --derived-data "$RUNNER_TEMP/dd-tc" --destination platform=macOS
+          node elsewhere/warmbuild/apps/action/client/warmbuild.mjs test-cache keys --derived-data "$RUNNER_TEMP/dd-tc" --destination platform=macOS
           [ "$TESTS" = none ] || { echo "::error::test cache said $TESTS: the products differ from the fill job's, or its pass was not recorded"; exit 1; }
       - name: No misses on a fresh runner
         env:
