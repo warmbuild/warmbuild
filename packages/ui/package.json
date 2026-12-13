@@ -1,0 +1,24 @@
+{
+  "name": "@warmbuild/ui",
+  "private": true,
+  "description": "Design tokens, fonts and the React primitives the site and dashboard are drawn with",
+  "license": "FSL-1.1-ALv2",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist-mono": "catalog:",
+    "@warmbuild/content": "workspace:*",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "catalog:",
+    "@fontsource-variable/instrument-sans": "catalog:",
+    "@fontsource-variable/martian-mono": "catalog:",
+    "@types/react": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}

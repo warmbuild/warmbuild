@@ -27,11 +27,17 @@
   `pp run --env-file .env.release.pass -- pnpm exec alchemy deploy --stage prod --no-input --yes`
   (`.env.release.pass` holds only references to that vault). Agents deploy the `dev` stage only. Run `alchemy plan` first, then
   `alchemy deploy --stage dev --no-input --yes`. `prod` is deployed by the owner.
-- Before a deploy, build the dashboard: `vp run --filter @warmbuild/web build`. Run Alchemy with
+- Before a deploy, build the static files: `vp run --filter @warmbuild/web build` (it builds
+  `apps/site` and `apps/dashboard` and merges them into `apps/web/dist`). Run Alchemy with
   `vp exec alchemy …` (`vp run` hides most environment variables from the script).
 
 ## Repository
 
+- Layout by role: `apps/` is what gets shipped or deployed (`cli`, `action`, the Workers `web`,
+  `cache-api` and `mcp`, and the `site` and `dashboard` the web Worker serves); `packages/` holds
+  libraries (`api`, the protocol; `cli/*`, the CLI's libraries; `backend`, `ui`, `content`);
+  `e2e/` runs the built CLI against the Workers. MIT: `apps/cli`, `apps/action`, `packages/api`,
+  `packages/cli/*`; everything else is FSL. MIT code never depends on FSL code.
 - One branch and PR per change, Conventional Commits, squash-merge once CI is green. Never
   force-push `main`.
 - CI runs on ubuntu. The macOS e2e runs nightly and on manual dispatch only.
@@ -39,8 +45,8 @@
   checking, test projects); pnpm stays the package manager. There is no separate `tsc` step:
   `vp check` type-checks every file. Before a PR: `vp check`, `vp run build`, `vp test`. Without a
   global `vp`, prefix with `pnpm exec`.
-- After changing `cli/`, run `vp run --filter @warmbuild/cli build:action` and commit
-  `action/client` (CI checks it).
+- After changing `apps/cli` or `packages/cli`, run `vp run --filter @warmbuild/cli build:action` and commit
+  `apps/action/client` (CI checks it).
 
 ## Code style
 
@@ -66,7 +72,7 @@ Readability comes first: a module reads top to bottom as a list of small, named 
    feature folders (`doctor/`, `checkup/`), and drop the prefix the folder now says
    (`doctor/checks.ts`, not `doctor/doctor-checks.ts`). Tests mirror their source folders.
 
-### Effect in `cli/`
+### Effect in the CLI (`apps/cli`, `packages/cli`)
 
 - Side effects go through Effect services: `FileSystem` and `Path` for files, `ChildProcess` (via
   `src/process/run-command.ts`) for processes, `HttpClient` for the network, `Config` for environment

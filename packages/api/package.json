@@ -1,6 +1,7 @@
 {
   "name": "@warmbuild/api",
   "private": true,
+  "description": "The contract between the CLI and the service: HTTP APIs, schemas and the batch format",
   "license": "MIT",
   "type": "module",
   "exports": {

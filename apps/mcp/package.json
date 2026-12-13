@@ -11,8 +11,8 @@
     "@effect/sql-d1": "catalog:",
     "@warmbuild/api": "workspace:*",
     "@warmbuild/backend": "workspace:*",
+    "@warmbuild/content": "workspace:*",
     "@warmbuild/dev": "workspace:*",
-    "@warmbuild/web": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

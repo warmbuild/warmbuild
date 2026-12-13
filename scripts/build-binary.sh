@@ -119,7 +119,7 @@ smoke_test() {
   "$binary" --version > /dev/null 2>&1 || return 0
   local expected
   expected="$(sed -n 's/^export const VERSION = "\(.*\)";$/\1/p' \
-    "$root/cli/core/src/version.ts")"
+    "$root/packages/cli/core/src/version.ts")"
   "$binary" --version | grep -qF "$expected" || fail "$binary does not report version $expected"
 }
 
@@ -127,7 +127,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 pnpm --dir "$root" --filter @warmbuild/cli build:binary > /dev/null
-bundle="$root/cli/bin/dist-binary/warmbuild.cjs"
+bundle="$root/apps/cli/dist-binary/warmbuild.cjs"
 [ -f "$bundle" ] || fail "the bundle $bundle was not built"
 
 target_node="$(fetch_node "$os" "$arch")"

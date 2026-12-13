@@ -9,7 +9,7 @@ const MAX_FILE_LINES = 250;
 
 const ignored = [
   "**/dist/**",
-  "action/client/**",
+  "apps/action/client/**",
   "fixtures/**",
   "**/test/**/fixtures/**",
   "packages/api/test/workflow/expected/**",
@@ -22,7 +22,7 @@ export default defineConfig({
   fmt: {
     printWidth: 100,
     // Tests read the text of these hand-written pages (the CLI reference, the agent prompt).
-    ignorePatterns: [...ignored, "apps/web/**/*.html"],
+    ignorePatterns: [...ignored, "apps/site/**/*.html", "apps/dashboard/**/*.html"],
   },
 
   lint: {
@@ -77,7 +77,12 @@ export default defineConfig({
     },
     overrides: [
       {
-        files: ["apps/web/ui/**/*.tsx", "apps/web/ui/**/*.ts"],
+        files: [
+          "apps/dashboard/**/*.ts",
+          "apps/dashboard/**/*.tsx",
+          "packages/ui/**/*.ts",
+          "packages/ui/**/*.tsx",
+        ],
         plugins: ["react"],
         rules: {
           "react/react-in-jsx-scope": "off",
@@ -104,6 +109,6 @@ export default defineConfig({
   },
 
   test: {
-    projects: ["apps/*", "packages/*", "cli/*/vite.config.ts"],
+    projects: ["apps/!(action)", "packages/!(cli)", "packages/cli/*/vite.config.ts", "e2e"],
   },
 });

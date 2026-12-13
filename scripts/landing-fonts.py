@@ -3,13 +3,13 @@
 
 Each variable font is cut down to the axes the page uses and to the characters it prints, so the
 three files the first screen needs stay small enough to preload. It also prints the metric
-overrides for the local fallback faces (see apps/web/ui/landing/fonts.css), so the swap from the
+overrides for the local fallback faces (see packages/ui/src/fonts.css), so the swap from the
 fallback to the real font does not move the layout.
 
     npx -y pnpm@12.16.1 install
     uv run --with fonttools --with brotli python scripts/landing-fonts.py
 
-Writes apps/web/ui/landing/fonts/*.woff2. All three fonts are under the SIL Open Font License 1.1;
+Writes packages/ui/src/fonts/*.woff2. All three fonts are under the SIL Open Font License 1.1;
 the license texts are copied next to them.
 """
 
@@ -21,8 +21,8 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCES = ROOT / "apps/web/node_modules/@fontsource-variable"
-OUT = ROOT / "apps/web/ui/landing/fonts"
+SOURCES = ROOT / "packages/ui/node_modules/@fontsource-variable"
+OUT = ROOT / "packages/ui/src/fonts"
 
 # Basic Latin, Latin-1 (accents, ×, ·, nbsp) and the typographic marks the page prints:
 # dashes, quotes, ellipsis, bullet, arrows, minus, ≤ ≥, ≈, check and thin spaces.

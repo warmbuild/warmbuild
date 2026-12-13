@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 
 // The timing warnings are on only in pull request builds, for the targets they change: the flags
-// are part of the compilation cache key (cli/typecheck/src/plan.ts).
+// are part of the compilation cache key (packages/cli/typecheck/src/plan.ts).
 
 export const TypecheckKind = Schema.Literals(["function", "expression", "error"]);
 export type TypecheckKind = typeof TypecheckKind.Type;

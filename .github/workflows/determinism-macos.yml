@@ -62,7 +62,7 @@ jobs:
         env:
           SETUP: ${{ inputs.setup }}
         run: bash -euo pipefail -c "$SETUP"
-      - uses: ./warmbuild
+      - uses: ./warmbuild/apps/action
         with:
           url: ${{ env.WARMBUILD_URL }}
           workspace: ${{ github.workspace }}/src

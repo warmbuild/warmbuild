@@ -11,7 +11,7 @@ pp run --env-file .env.pass -- <command>
 
 ```sh
 vp install --frozen-lockfile
-vp run --filter @warmbuild/web build          # the dashboard's static files
+vp run --filter @warmbuild/web build          # the site and dashboard, merged into apps/web/dist
 pp run --env-file .env.pass -- vp exec alchemy plan --stage dev --no-input
 pp run --env-file .env.pass -- vp exec alchemy deploy --stage dev --no-input --yes
 ```
@@ -33,8 +33,8 @@ Then run the macOS e2e by hand: `gh workflow run e2e-macos.yml --ref main`.
 ## Publish the Action
 
 Workflows use the Action from the public repository `warmbuild/action`, which holds
-only released builds: `action.yml`, `action/main.mjs`, `action/post.mjs`, the bundled client in
-`action/client/`, a README and the MIT license. Release from a clean `main` with your own `gh`
+only released builds: a copy of `apps/action` (`action.yml`, `src/`, the bundled client in
+`client/`, `test-cache/`, `step-cache/`, a README and the MIT license). Release from a clean `main` with your own `gh`
 login (no deploy keys or tokens):
 
 ```sh

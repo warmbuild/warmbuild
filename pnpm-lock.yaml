@@ -188,9 +188,6 @@ catalogs:
     '@fontsource-variable/bricolage-grotesque':
       specifier: 5.3.0
       version: 5.3.0
-    '@fontsource-variable/geist':
-      specifier: 5.3.0
-      version: 5.3.0
     '@fontsource-variable/geist-mono':
       specifier: 5.3.0
       version: 5.3.0
@@ -328,36 +325,48 @@ importers:
         specifier: 'catalog:'
         version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
 
-  apps/mcp:
+  apps/cli:
     dependencies:
-      '@cloudflare/workers-oauth-provider':
+      '@effect/platform-node':
         specifier: 'catalog:'
-        version: 1.2.4
-      '@effect/sql-d1':
-        specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)
+        version: 4.1.4(effect@4.1.4)(redis@6.3.1)
       '@warmbuild/api':
         specifier: workspace:*
         version: link:../../packages/api
-      '@warmbuild/backend':
+      '@warmbuild/auth':
         specifier: workspace:*
-        version: link:../../packages/backend
+        version: link:../../packages/cli/auth
+      '@warmbuild/cas':
+        specifier: workspace:*
+        version: link:../../packages/cli/cas
+      '@warmbuild/core':
+        specifier: workspace:*
+        version: link:../../packages/cli/core
+      '@warmbuild/crash':
+        specifier: workspace:*
+        version: link:../../packages/cli/crash
       '@warmbuild/dev':
         specifier: workspace:*
-        version: link:../../cli/dev
-      '@warmbuild/web':
+        version: link:../../packages/cli/dev
+      '@warmbuild/report':
         specifier: workspace:*
-        version: link:../web
+        version: link:../../packages/cli/report
+      '@warmbuild/selection':
+        specifier: workspace:*
+        version: link:../../packages/cli/selection
+      '@warmbuild/testcache':
+        specifier: workspace:*
+        version: link:../../packages/cli/testcache
+      '@warmbuild/typecheck':
+        specifier: workspace:*
+        version: link:../../packages/cli/typecheck
+      '@warmbuild/xcode':
+        specifier: workspace:*
+        version: link:../../packages/cli/xcode
       effect:
         specifier: 'catalog:'
         version: 4.1.4
     devDependencies:
-      '@cloudflare/vitest-plugin':
-        specifier: 'catalog:'
-        version: 1.7.0(@cloudflare/workers-types@5.20261110.1)(@types/node@24.19.2)(vitest@5.1.0)
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261110.1
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
@@ -371,23 +380,17 @@ importers:
         specifier: 'catalog:'
         version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
 
-  apps/web:
+  apps/dashboard:
     dependencies:
-      '@effect/sql-d1':
-        specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)
-      '@fontsource-variable/geist':
-        specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource-variable/geist-mono':
-        specifier: 'catalog:'
-        version: 5.3.0
       '@warmbuild/api':
         specifier: workspace:*
         version: link:../../packages/api
-      '@warmbuild/backend':
+      '@warmbuild/content':
         specifier: workspace:*
-        version: link:../../packages/backend
+        version: link:../../packages/content
+      '@warmbuild/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       effect:
         specifier: 'catalog:'
         version: 4.1.4
@@ -398,24 +401,9 @@ importers:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@cloudflare/vitest-plugin':
+      '@types/node':
         specifier: 'catalog:'
-        version: 1.7.0(@cloudflare/workers-types@5.20261110.1)(@types/node@24.19.2)(vitest@5.1.0)
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261110.1
-      '@effect/vitest':
-        specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
-      '@fontsource-variable/bricolage-grotesque':
-        specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource-variable/instrument-sans':
-        specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource-variable/martian-mono':
-        specifier: 'catalog:'
-        version: 5.3.0
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
@@ -438,73 +426,36 @@ importers:
         specifier: 'catalog:'
         version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
 
-  cli/auth:
+  apps/mcp:
     dependencies:
-      '@warmbuild/core':
-        specifier: workspace:*
-        version: link:../core
-      effect:
+      '@cloudflare/workers-oauth-provider':
         specifier: 'catalog:'
-        version: 4.1.4
-    devDependencies:
-      '@effect/platform-node':
+        version: 1.2.4
+      '@effect/sql-d1':
         specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)(redis@6.3.1)
-      '@effect/vitest':
-        specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vite-plus:
-        specifier: 'catalog:'
-        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
-
-  cli/bin:
-    dependencies:
-      '@effect/platform-node':
-        specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)(redis@6.3.1)
+        version: 4.1.4(effect@4.1.4)
       '@warmbuild/api':
         specifier: workspace:*
         version: link:../../packages/api
-      '@warmbuild/auth':
+      '@warmbuild/backend':
         specifier: workspace:*
-        version: link:../auth
-      '@warmbuild/cas':
+        version: link:../../packages/backend
+      '@warmbuild/content':
         specifier: workspace:*
-        version: link:../cas
-      '@warmbuild/core':
-        specifier: workspace:*
-        version: link:../core
-      '@warmbuild/crash':
-        specifier: workspace:*
-        version: link:../crash
+        version: link:../../packages/content
       '@warmbuild/dev':
         specifier: workspace:*
-        version: link:../dev
-      '@warmbuild/report':
-        specifier: workspace:*
-        version: link:../report
-      '@warmbuild/selection':
-        specifier: workspace:*
-        version: link:../selection
-      '@warmbuild/testcache':
-        specifier: workspace:*
-        version: link:../testcache
-      '@warmbuild/typecheck':
-        specifier: workspace:*
-        version: link:../typecheck
-      '@warmbuild/xcode':
-        specifier: workspace:*
-        version: link:../xcode
+        version: link:../../packages/cli/dev
       effect:
         specifier: 'catalog:'
         version: 4.1.4
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.7.0(@cloudflare/workers-types@5.20261110.1)(@types/node@24.19.2)(vitest@5.1.0)
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261110.1
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
@@ -518,296 +469,109 @@ importers:
         specifier: 'catalog:'
         version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
 
-  cli/cas:
+  apps/site:
     dependencies:
-      '@effect/platform-node':
+      '@warmbuild/api':
+        specifier: workspace:*
+        version: link:../../packages/api
+      '@warmbuild/content':
+        specifier: workspace:*
+        version: link:../../packages/content
+      '@warmbuild/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      effect:
         specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)(redis@6.3.1)
+        version: 4.1.4
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite:
+        specifier: 'catalog:'
+        version: '@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)'
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+
+  apps/web:
+    dependencies:
+      '@effect/sql-d1':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.1.4)
+      '@warmbuild/api':
+        specifier: workspace:*
+        version: link:../../packages/api
+      '@warmbuild/backend':
+        specifier: workspace:*
+        version: link:../../packages/backend
+      '@warmbuild/content':
+        specifier: workspace:*
+        version: link:../../packages/content
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.4
+    devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.7.0(@cloudflare/workers-types@5.20261110.1)(@types/node@24.19.2)(vitest@5.1.0)
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261110.1
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      '@warmbuild/dashboard':
+        specifier: workspace:*
+        version: link:../dashboard
+      '@warmbuild/site':
+        specifier: workspace:*
+        version: link:../site
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+
+  e2e:
+    devDependencies:
       '@grpc/grpc-js':
         specifier: 'catalog:'
         version: 1.14.7
       '@grpc/proto-loader':
         specifier: 'catalog:'
         version: 0.8.1
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
       '@warmbuild/api':
         specifier: workspace:*
-        version: link:../../packages/api
-      '@warmbuild/auth':
+        version: link:../packages/api
+      '@warmbuild/cache-api':
         specifier: workspace:*
-        version: link:../auth
-      '@warmbuild/core':
+        version: link:../apps/cache-api
+      '@warmbuild/cli':
         specifier: workspace:*
-        version: link:../core
-      '@warmbuild/xcode':
-        specifier: workspace:*
-        version: link:../xcode
-      effect:
+        version: link:../apps/cli
+      esbuild:
         specifier: 'catalog:'
-        version: 4.1.4
-    devDependencies:
-      '@effect/vitest':
+        version: 0.28.2
+      miniflare:
         specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vite-plus:
-        specifier: 'catalog:'
-        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
-
-  cli/core:
-    dependencies:
-      '@warmbuild/api':
-        specifier: workspace:*
-        version: link:../../packages/api
-      effect:
-        specifier: 'catalog:'
-        version: 4.1.4
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)(redis@6.3.1)
-      '@effect/vitest':
-        specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vite-plus:
-        specifier: 'catalog:'
-        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
-
-  cli/crash:
-    dependencies:
-      '@warmbuild/api':
-        specifier: workspace:*
-        version: link:../../packages/api
-      '@warmbuild/core':
-        specifier: workspace:*
-        version: link:../core
-      '@warmbuild/xcode':
-        specifier: workspace:*
-        version: link:../xcode
-      effect:
-        specifier: 'catalog:'
-        version: 4.1.4
-    devDependencies:
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vite-plus:
-        specifier: 'catalog:'
-        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
-
-  cli/dev:
-    dependencies:
-      '@warmbuild/api':
-        specifier: workspace:*
-        version: link:../../packages/api
-      '@warmbuild/auth':
-        specifier: workspace:*
-        version: link:../auth
-      '@warmbuild/cas':
-        specifier: workspace:*
-        version: link:../cas
-      '@warmbuild/core':
-        specifier: workspace:*
-        version: link:../core
-      '@warmbuild/report':
-        specifier: workspace:*
-        version: link:../report
-      '@warmbuild/selection':
-        specifier: workspace:*
-        version: link:../selection
-      '@warmbuild/typecheck':
-        specifier: workspace:*
-        version: link:../typecheck
-      '@warmbuild/xcode':
-        specifier: workspace:*
-        version: link:../xcode
-      effect:
-        specifier: 'catalog:'
-        version: 4.1.4
-      yaml:
-        specifier: 'catalog:'
-        version: 2.9.1
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)(redis@6.3.1)
-      '@effect/vitest':
-        specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vite-plus:
-        specifier: 'catalog:'
-        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
-
-  cli/report:
-    dependencies:
-      '@warmbuild/api':
-        specifier: workspace:*
-        version: link:../../packages/api
-      '@warmbuild/cas':
-        specifier: workspace:*
-        version: link:../cas
-      '@warmbuild/core':
-        specifier: workspace:*
-        version: link:../core
-      '@warmbuild/crash':
-        specifier: workspace:*
-        version: link:../crash
-      '@warmbuild/testcache':
-        specifier: workspace:*
-        version: link:../testcache
-      '@warmbuild/typecheck':
-        specifier: workspace:*
-        version: link:../typecheck
-      '@warmbuild/xcode':
-        specifier: workspace:*
-        version: link:../xcode
-      effect:
-        specifier: 'catalog:'
-        version: 4.1.4
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)(redis@6.3.1)
-      '@effect/vitest':
-        specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
-      '@warmbuild/selection':
-        specifier: workspace:*
-        version: link:../selection
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vite-plus:
-        specifier: 'catalog:'
-        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
-
-  cli/selection:
-    dependencies:
-      '@warmbuild/api':
-        specifier: workspace:*
-        version: link:../../packages/api
-      '@warmbuild/auth':
-        specifier: workspace:*
-        version: link:../auth
-      '@warmbuild/cas':
-        specifier: workspace:*
-        version: link:../cas
-      '@warmbuild/core':
-        specifier: workspace:*
-        version: link:../core
-      effect:
-        specifier: 'catalog:'
-        version: 4.1.4
-      yaml:
-        specifier: 'catalog:'
-        version: 2.9.1
-    devDependencies:
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vite-plus:
-        specifier: 'catalog:'
-        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
-
-  cli/testcache:
-    dependencies:
-      '@warmbuild/api':
-        specifier: workspace:*
-        version: link:../../packages/api
-      '@warmbuild/cas':
-        specifier: workspace:*
-        version: link:../cas
-      '@warmbuild/core':
-        specifier: workspace:*
-        version: link:../core
-      '@warmbuild/xcode':
-        specifier: workspace:*
-        version: link:../xcode
-      effect:
-        specifier: 'catalog:'
-        version: 4.1.4
-    devDependencies:
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vite-plus:
-        specifier: 'catalog:'
-        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
-
-  cli/typecheck:
-    dependencies:
-      '@warmbuild/api':
-        specifier: workspace:*
-        version: link:../../packages/api
-      '@warmbuild/core':
-        specifier: workspace:*
-        version: link:../core
-      '@warmbuild/selection':
-        specifier: workspace:*
-        version: link:../selection
-      '@warmbuild/xcode':
-        specifier: workspace:*
-        version: link:../xcode
-      effect:
-        specifier: 'catalog:'
-        version: 4.1.4
-      yaml:
-        specifier: 'catalog:'
-        version: 2.9.1
-    devDependencies:
-      '@effect/vitest':
-        specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vite-plus:
-        specifier: 'catalog:'
-        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
-
-  cli/xcode:
-    dependencies:
-      '@warmbuild/api':
-        specifier: workspace:*
-        version: link:../../packages/api
-      '@warmbuild/core':
-        specifier: workspace:*
-        version: link:../core
-      effect:
-        specifier: 'catalog:'
-        version: 4.1.4
-      yaml:
-        specifier: 'catalog:'
-        version: 2.9.1
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)(redis@6.3.1)
-      '@effect/vitest':
-        specifier: 'catalog:'
-        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
+        version: 4.20260730.0
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -871,32 +635,21 @@ importers:
         specifier: 'catalog:'
         version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
 
-  packages/e2e:
+  packages/cli/auth:
+    dependencies:
+      '@warmbuild/core':
+        specifier: workspace:*
+        version: link:../core
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.4
     devDependencies:
-      '@grpc/grpc-js':
+      '@effect/platform-node':
         specifier: 'catalog:'
-        version: 1.14.7
-      '@grpc/proto-loader':
+        version: 4.1.4(effect@4.1.4)(redis@6.3.1)
+      '@effect/vitest':
         specifier: 'catalog:'
-        version: 0.8.1
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.19.2
-      '@warmbuild/api':
-        specifier: workspace:*
-        version: link:../api
-      '@warmbuild/cache-api':
-        specifier: workspace:*
-        version: link:../../apps/cache-api
-      '@warmbuild/cli':
-        specifier: workspace:*
-        version: link:../../cli/bin
-      esbuild:
-        specifier: 'catalog:'
-        version: 0.28.2
-      miniflare:
-        specifier: 'catalog:'
-        version: 4.20260730.0
+        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -906,6 +659,359 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+
+  packages/cli/cas:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.1.4)(redis@6.3.1)
+      '@grpc/grpc-js':
+        specifier: 'catalog:'
+        version: 1.14.7
+      '@grpc/proto-loader':
+        specifier: 'catalog:'
+        version: 0.8.1
+      '@warmbuild/api':
+        specifier: workspace:*
+        version: link:../../api
+      '@warmbuild/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@warmbuild/core':
+        specifier: workspace:*
+        version: link:../core
+      '@warmbuild/xcode':
+        specifier: workspace:*
+        version: link:../xcode
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.4
+    devDependencies:
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+
+  packages/cli/core:
+    dependencies:
+      '@warmbuild/api':
+        specifier: workspace:*
+        version: link:../../api
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.4
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.1.4)(redis@6.3.1)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+
+  packages/cli/crash:
+    dependencies:
+      '@warmbuild/api':
+        specifier: workspace:*
+        version: link:../../api
+      '@warmbuild/core':
+        specifier: workspace:*
+        version: link:../core
+      '@warmbuild/xcode':
+        specifier: workspace:*
+        version: link:../xcode
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.4
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+
+  packages/cli/dev:
+    dependencies:
+      '@warmbuild/api':
+        specifier: workspace:*
+        version: link:../../api
+      '@warmbuild/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@warmbuild/cas':
+        specifier: workspace:*
+        version: link:../cas
+      '@warmbuild/core':
+        specifier: workspace:*
+        version: link:../core
+      '@warmbuild/report':
+        specifier: workspace:*
+        version: link:../report
+      '@warmbuild/selection':
+        specifier: workspace:*
+        version: link:../selection
+      '@warmbuild/typecheck':
+        specifier: workspace:*
+        version: link:../typecheck
+      '@warmbuild/xcode':
+        specifier: workspace:*
+        version: link:../xcode
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.4
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.1.4)(redis@6.3.1)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+
+  packages/cli/report:
+    dependencies:
+      '@warmbuild/api':
+        specifier: workspace:*
+        version: link:../../api
+      '@warmbuild/cas':
+        specifier: workspace:*
+        version: link:../cas
+      '@warmbuild/core':
+        specifier: workspace:*
+        version: link:../core
+      '@warmbuild/crash':
+        specifier: workspace:*
+        version: link:../crash
+      '@warmbuild/testcache':
+        specifier: workspace:*
+        version: link:../testcache
+      '@warmbuild/typecheck':
+        specifier: workspace:*
+        version: link:../typecheck
+      '@warmbuild/xcode':
+        specifier: workspace:*
+        version: link:../xcode
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.4
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.1.4)(redis@6.3.1)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
+      '@warmbuild/selection':
+        specifier: workspace:*
+        version: link:../selection
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+
+  packages/cli/selection:
+    dependencies:
+      '@warmbuild/api':
+        specifier: workspace:*
+        version: link:../../api
+      '@warmbuild/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@warmbuild/cas':
+        specifier: workspace:*
+        version: link:../cas
+      '@warmbuild/core':
+        specifier: workspace:*
+        version: link:../core
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.4
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+
+  packages/cli/testcache:
+    dependencies:
+      '@warmbuild/api':
+        specifier: workspace:*
+        version: link:../../api
+      '@warmbuild/cas':
+        specifier: workspace:*
+        version: link:../cas
+      '@warmbuild/core':
+        specifier: workspace:*
+        version: link:../core
+      '@warmbuild/xcode':
+        specifier: workspace:*
+        version: link:../xcode
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.4
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+
+  packages/cli/typecheck:
+    dependencies:
+      '@warmbuild/api':
+        specifier: workspace:*
+        version: link:../../api
+      '@warmbuild/core':
+        specifier: workspace:*
+        version: link:../core
+      '@warmbuild/selection':
+        specifier: workspace:*
+        version: link:../selection
+      '@warmbuild/xcode':
+        specifier: workspace:*
+        version: link:../xcode
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.4
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
+    devDependencies:
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+
+  packages/cli/xcode:
+    dependencies:
+      '@warmbuild/api':
+        specifier: workspace:*
+        version: link:../../api
+      '@warmbuild/core':
+        specifier: workspace:*
+        version: link:../core
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.4
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.1.4)(redis@6.3.1)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+
+  packages/content:
+    dependencies:
+      '@warmbuild/api':
+        specifier: workspace:*
+        version: link:../api
+    devDependencies:
+      '@warmbuild/core':
+        specifier: workspace:*
+        version: link:../cli/core
+      '@warmbuild/dev':
+        specifier: workspace:*
+        version: link:../cli/dev
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.6.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1))(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)
+
+  packages/ui:
+    dependencies:
+      '@fontsource-variable/geist-mono':
+        specifier: 'catalog:'
+        version: 5.3.0
+      '@warmbuild/content':
+        specifier: workspace:*
+        version: link:../content
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+    devDependencies:
+      '@fontsource-variable/bricolage-grotesque':
+        specifier: 'catalog:'
+        version: 5.3.0
+      '@fontsource-variable/instrument-sans':
+        specifier: 'catalog:'
+        version: 5.3.0
+      '@fontsource-variable/martian-mono':
+        specifier: 'catalog:'
+        version: 5.3.0
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite:
+        specifier: 'catalog:'
+        version: '@voidzero-dev/vite-plus-core@1.6.0(@types/node@24.19.2)(esbuild@0.28.2)(typescript@6.0.3)(yaml@2.9.1)'
 
 packages:
 
@@ -1390,9 +1496,6 @@ packages:
 
   '@fontsource-variable/geist-mono@5.3.0':
     resolution: {integrity: sha512-vBbuwDEo9AkrqADMXOrlAR3DFcJi4/JxeuU43FoiQERnNwsfXNnvxvReZG02cQKmyk4DZkZdBZX3oTDvy2zBAw==}
-
-  '@fontsource-variable/geist@5.3.0':
-    resolution: {integrity: sha512-j0m+vLQuG5XAYoHtGCVu0spvlGreR3EzpECUVzkFmI1mTVnAO38l/NEPDCFgZ177JxzYJCLSmTQibIiYPilGrA==}
 
   '@fontsource-variable/instrument-sans@5.3.0':
     resolution: {integrity: sha512-u4gKbDBTNFGkg997tfQn3eHOhHuquWUFTRT/rwzuKtrxX5P2ekfs2x+LgBPP4P32+cC+vUwF1Cr+IdRoPQbrGw==}
@@ -3906,8 +4009,6 @@ snapshots:
   '@fontsource-variable/bricolage-grotesque@5.3.0': {}
 
   '@fontsource-variable/geist-mono@5.3.0': {}
-
-  '@fontsource-variable/geist@5.3.0': {}
 
   '@fontsource-variable/instrument-sans@5.3.0': {}
 

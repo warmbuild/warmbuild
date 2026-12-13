@@ -13,22 +13,22 @@ if [ -n "$(git -C "$root" status --porcelain)" ]; then
   exit 1
 fi
 
-installer="$root/apps/web/ui/public/install.sh"
+installer="$root/apps/site/public/install.sh"
 pinned="$(sed -n 's/^version="\(.*\)"$/\1/p' "$installer")"
 if [ "$pinned" != "$version" ]; then
-  echo "apps/web/ui/public/install.sh pins version $pinned; set it to $version, merge, then publish" >&2
+  echo "apps/site/public/install.sh pins version $pinned; set it to $version, merge, then publish" >&2
   exit 1
 fi
 
-bundled="$(sed -n 's/^export const VERSION = "\(.*\)";$/\1/p' "$root/cli/core/src/version.ts")"
+bundled="$(sed -n 's/^export const VERSION = "\(.*\)";$/\1/p' "$root/packages/cli/core/src/version.ts")"
 if [ "$bundled" != "$version" ]; then
-  echo "cli/core/src/version.ts says $bundled; set it to $version, merge, then publish" >&2
+  echo "packages/cli/core/src/version.ts says $bundled; set it to $version, merge, then publish" >&2
   exit 1
 fi
 
-changelog="$root/apps/web/ui/docs/changelog/index.html"
+changelog="$root/apps/site/docs/changelog/index.html"
 if ! grep -q "id=\"v${version//./-}\"" "$changelog"; then
-  echo "apps/web/ui/docs/changelog/index.html has no entry id=\"v${version//./-}\"; add it, merge, then publish" >&2
+  echo "apps/site/docs/changelog/index.html has no entry id=\"v${version//./-}\"; add it, merge, then publish" >&2
   exit 1
 fi
 
@@ -38,8 +38,8 @@ if [ "$(uname -s)" != "Darwin" ]; then
 fi
 
 pnpm --dir "$root" --filter @warmbuild/cli build:action
-if [ -n "$(git -C "$root" status --porcelain -- action/client)" ]; then
-  echo "the rebuilt action/client differs from the committed one; commit it through a pull request first" >&2
+if [ -n "$(git -C "$root" status --porcelain -- apps/action/client)" ]; then
+  echo "the rebuilt apps/action/client differs from the committed one; commit it through a pull request first" >&2
   exit 1
 fi
 
@@ -61,14 +61,9 @@ git config user.name "$(git -C "$root" config user.name)"
 git config user.email "$(git -C "$root" config user.email)"
 
 find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-mkdir -p action skills test-cache step-cache
-cp "$root/action.yml" .
-cp "$root/test-cache/action.yml" test-cache/
-cp "$root/step-cache/action.yml" step-cache/
-cp "$root"/action/*.mjs action/
-cp -R "$root/action/client" action/client
+cp -R "$root/apps/action/." .
+mkdir -p skills
 cp -R "$root/skills/warmbuild" skills/warmbuild
-cp "$root/scripts/action-repo/README.md" "$root/scripts/action-repo/LICENSE" .
 cp "$installer" install.sh
 # The flake (github:warmbuild/action/vX.Y.Z) pins the Apple silicon binary built above, which this release
 # uploads under the same names.
@@ -90,8 +85,8 @@ cat > package.json <<JSON
   "description": "Warmbuild: remote compilation cache for Xcode, for CI and developers' Macs",
   "license": "MIT",
   "type": "module",
-  "bin": { "warmbuild": "action/client/warmbuild.mjs" },
-  "files": ["action", "skills", "test-cache", "step-cache"],
+  "bin": { "warmbuild": "client/warmbuild.mjs" },
+  "files": ["action.yml", "src", "client", "skills", "test-cache", "step-cache"],
   "engines": { "node": ">=20" }
 }
 JSON
@@ -124,7 +119,7 @@ for arch in arm64 x64; do
   cp "$work/binaries/warmbuild-darwin-$arch.gz" "$work/binaries/warmbuild-darwin-$arch.gz.sha256" "$assets/"
   binaries+=("$assets/warmbuild-darwin-$arch.gz" "$assets/warmbuild-darwin-$arch.gz.sha256")
 done
-cp action/client/warmbuild.mjs "$assets/warmbuild.mjs"
+cp client/warmbuild.mjs "$assets/warmbuild.mjs"
 (cd "$assets" && shasum -a 256 warmbuild.mjs 2> /dev/null || sha256sum warmbuild.mjs) > "$assets/warmbuild.mjs.sha256.tmp"
 awk '{print $1 "  warmbuild.mjs"}' "$assets/warmbuild.mjs.sha256.tmp" > "$assets/warmbuild.mjs.sha256"
 rm "$assets/warmbuild.mjs.sha256.tmp"

@@ -99,7 +99,7 @@ jobs:
           env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin sh -c '! command -v node'
           env -i HOME="$home" PATH=/usr/bin:/bin:/usr/sbin:/sbin SHELL=/bin/zsh \
             WARMBUILD_DOWNLOAD_URL=http://127.0.0.1:8765 WARMBUILD_INTERACTIVE=0 \
-            sh "$GITHUB_WORKSPACE/apps/web/ui/public/install.sh"
+            sh "$GITHUB_WORKSPACE/apps/site/public/install.sh"
           "$home/.warmbuild/bin/warmbuild" --version
 
   fill:
@@ -123,7 +123,7 @@ jobs:
           ls -d /Applications/Xcode*.app
           sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
       - run: xcodebuild -version
-      - uses: ./
+      - uses: ./apps/action
         id: warmbuild
         with:
           url: ${{ env.WARMBUILD_URL }}
@@ -131,7 +131,7 @@ jobs:
         run: .github/scripts/fixture-build.sh fill "$GITHUB_WORKSPACE"
       - name: Check the CI report
         run: |
-          node action/client/warmbuild.mjs ci-report --workspace "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/report.json"
+          node apps/action/client/warmbuild.mjs ci-report --workspace "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/report.json"
           node -e '
             const r = JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP + "/report.json", "utf8"));
             const fail = (m) => { console.log("::error::" + m); process.exit(1); };
@@ -170,7 +170,7 @@ jobs:
           cd fixtures/ios
           xcodebuild build-for-testing -project Fixture.xcodeproj -scheme FixtureTests -destination 'platform=macOS' \
             -derivedDataPath "$RUNNER_TEMP/dd-tc" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > "$RUNNER_TEMP/tc-build.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/tc-build.log"; exit 1; }
-      - uses: ./test-cache
+      - uses: ./apps/action/test-cache
         id: tc
         with:
           url: ${{ env.WARMBUILD_URL }}
@@ -209,7 +209,7 @@ jobs:
           ls -d /Applications/Xcode*.app
           sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
       - run: xcodebuild -version
-      - uses: ./elsewhere/warmbuild
+      - uses: ./elsewhere/warmbuild/apps/action
         id: warmbuild
         with:
           url: ${{ env.WARMBUILD_URL }}
@@ -238,7 +238,7 @@ jobs:
           cd elsewhere/warmbuild/fixtures/ios
           xcodebuild build-for-testing -project Fixture.xcodeproj -scheme FixtureTests -destination 'platform=macOS' \
             -derivedDataPath "$RUNNER_TEMP/dd-tc" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > "$RUNNER_TEMP/tc-build.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/tc-build.log"; exit 1; }
-      - uses: ./elsewhere/warmbuild/test-cache
+      - uses: ./elsewhere/warmbuild/apps/action/test-cache
         id: tc
         with:
           url: ${{ env.WARMBUILD_URL }}
@@ -289,7 +289,7 @@ jobs:
       - name: The client on main, for CI builds of the previous version
         run: |
           git fetch --depth 1 origin main
-          git show FETCH_HEAD:action/client/warmbuild.mjs > "$RUNNER_TEMP/old-warmbuild.mjs"
+          git show FETCH_HEAD:apps/action/client/warmbuild.mjs > "$RUNNER_TEMP/old-warmbuild.mjs"
       - name: Worktrees
         run: .github/scripts/worktrees-e2e.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/worktrees" "$RUNNER_TEMP/old-warmbuild.mjs"
       - uses: actions/upload-artifact@v4
@@ -319,7 +319,7 @@ jobs:
           XCODE_VERSION: ${{ inputs.xcode }}
         run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
       - run: echo "STARTED_MS=$(($(date +%s) * 1000))" >> "$GITHUB_ENV"
-      - uses: ./
+      - uses: ./apps/action
         with:
           url: ${{ env.WARMBUILD_URL }}
       - name: Tests that crash
@@ -349,7 +349,7 @@ jobs:
           du -sh "$RUNNER_TEMP/measure.dSYM"
       - name: Check the crashes in the CI report
         run: |
-          node action/client/warmbuild.mjs ci-report --workspace "$GITHUB_WORKSPACE" --since "$STARTED_MS" --out "$RUNNER_TEMP/report.json"
+          node apps/action/client/warmbuild.mjs ci-report --workspace "$GITHUB_WORKSPACE" --since "$STARTED_MS" --out "$RUNNER_TEMP/report.json"
           node -e '
             const r = JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP + "/report.json", "utf8"));
             const fail = (m) => { console.log("::error::" + m); process.exit(1); };

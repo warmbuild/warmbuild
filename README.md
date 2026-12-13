@@ -64,12 +64,13 @@ task runner), configured in `vite.config.ts`; pnpm stays the package manager. Wi
 ```sh
 vp install
 vp check                               # format, lint and type-check (TypeScript Go)
-vp run build                           # the dashboard (vp build) and the CLI bundle (vp pack), cached
+vp run build                           # site and dashboard (vp build), CLI bundle (vp pack), cached
 vp test                                # every package's tests (build first: e2e runs the bundle);
                                        # Workers in workerd, the client against the Worker in Miniflare
 vp run --filter '@warmbuild/*' --cache test  # only packages whose inputs changed (what CI runs)
 vp exec alchemy dev                    # cache-api on :8787, web on :8788
-vp -C apps/web dev                     # dashboard with hot reload, proxied to :8788
+vp -C apps/dashboard dev               # dashboard at /app/ with hot reload, proxied to :8788
+vp -C apps/site dev                    # landing, docs, guides and checkup, the same way
 ```
 
 `vp run` runs a script in dependency order across packages (`-r`, `--filter`) and, with `--cache`,
@@ -91,7 +92,8 @@ on Blacksmith macOS runners, nightly when main changed and on manual dispatch.
 
 ## License
 
-The CLI (`cli/`), its API contract (`packages/api`) and the GitHub Action (`action/`) are
-[MIT](cli/LICENSE). Everything else, including the hosted service, is under the
-[Functional Source License](LICENSE.md) (FSL-1.1-ALv2): use, modify and self-host it freely,
-except to offer a competing service; each version becomes Apache-2.0 two years after release.
+The CLI (`apps/cli` and its libraries in `packages/cli`), its API contract (`packages/api`) and
+the GitHub Action (`apps/action`) are [MIT](apps/cli/LICENSE). Everything else, including the hosted service,
+is under the [Functional Source License](LICENSE.md) (FSL-1.1-ALv2): use, modify and self-host it
+freely, except to offer a competing service; each version becomes Apache-2.0 two years after
+release.
