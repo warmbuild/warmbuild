@@ -20,7 +20,7 @@ if [ "$pinned" != "$version" ]; then
   exit 1
 fi
 
-bundled="$(sed -n 's/^export const VERSION = "\(.*\)";$/\1/p' "$root/cli/core/src/version.ts")"
+bundled="$(sed -n 's/^export const VERSION = "\(.*\)";$/\1/p' "$root/packages/cli/core/src/version.ts")"
 if [ "$bundled" != "$version" ]; then
   echo "packages/cli/core/src/version.ts says $bundled; set it to $version, merge, then publish" >&2
   exit 1
