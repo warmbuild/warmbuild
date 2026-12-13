@@ -6,7 +6,7 @@ out="$2"
 old="$3"
 mkdir -p "$out"
 export WARMBUILD_HOME="$HOME/.warmbuild"
-wb=(node "$repo/action/client/warmbuild.mjs")
+wb=(node "$repo/apps/action/client/warmbuild.mjs")
 
 mk() { # worktree path
   git -C "$repo" worktree add -f "$1" HEAD > /dev/null 2>&1
@@ -48,7 +48,7 @@ for ci in old new; do
   echo "== CI build with the $ci client" | tee -a "$out/summary.txt"
   start "$ci"
   cp "$WARMBUILD_HOME/warmbuild.xcconfig" "$out/mac.xcconfig"
-  [ "$ci" = old ] && bundle="$old" || bundle="$repo/action/client/warmbuild.mjs"
+  [ "$ci" = old ] && bundle="$old" || bundle="$repo/apps/action/client/warmbuild.mjs"
   ci_build "$ci" "$bundle"
   sleep 3
   snapshot "$ci"

@@ -83,7 +83,7 @@ jobs:
           find . -type l -print0 | sort -z | while IFS= read -r -d '' l; do printf '%s -> %s\n' "$l" "$(readlink "$l")"; done > "$RUNNER_TEMP/out/links.txt"
           wc -l "$RUNNER_TEMP/out/files.sha256" "$RUNNER_TEMP/out/links.txt"
           cp ./*.xctestrun "$RUNNER_TEMP/out/" 2>/dev/null || true
-          node "$GITHUB_WORKSPACE/warmbuild/action/client/warmbuild.mjs" test-cache keys --derived-data "$DERIVED_DATA" --json > "$RUNNER_TEMP/out/keys.json" 2> "$RUNNER_TEMP/out/keys.err" || true
+          node "$GITHUB_WORKSPACE/warmbuild/apps/action/client/warmbuild.mjs" test-cache keys --derived-data "$DERIVED_DATA" --json > "$RUNNER_TEMP/out/keys.json" 2> "$RUNNER_TEMP/out/keys.err" || true
       - name: Keep the named products
         if: inputs.keep != ''
         env:
