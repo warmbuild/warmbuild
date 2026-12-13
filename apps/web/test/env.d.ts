@@ -18,6 +18,12 @@ declare namespace Cloudflare {
   interface GlobalProps {
     mainModule: typeof import("../src/worker.ts");
   }
+
+  // What vitest.config.ts adds for the tests themselves.
+  interface Env {
+    readonly SESSION_SECRET: string;
+    readonly TEST_MIGRATIONS: import("cloudflare:test").D1Migration[];
+  }
 }
 
 declare module "*.svg?raw" {

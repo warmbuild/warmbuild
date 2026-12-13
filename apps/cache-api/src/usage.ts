@@ -1,6 +1,6 @@
 import type { UsagePool } from "@warmbuild/api";
-import { Context, Effect, Layer } from "effect";
-import { WorkerEnv } from "./env.ts";
+import { Context, Effect, Layer, Option } from "effect";
+import { UsageDataset } from "./bindings.ts";
 
 // One Analytics Engine row per batch, session exchange or build report. The column layout is in
 // docs/architecture.md; the web Worker's usage queries read the same positions.
@@ -39,32 +39,35 @@ export const Counters = [
 ] as const;
 export type Counter = (typeof Counters)[number];
 
+const dataPoint = (event: UsageEvent): AnalyticsEngineDataPoint => ({
+  indexes: [event.tenantId],
+  blobs: [
+    event.kind,
+    event.tenantId,
+    event.repository,
+    event.ref,
+    event.build,
+    event.subject,
+    event.pool,
+  ],
+  doubles: Counters.map((counter) => event.counters[counter] ?? 0),
+});
+
 export class Usage extends Context.Service<
   Usage,
   { readonly record: (event: UsageEvent) => Effect.Effect<void> }
 >()("warmbuild/Usage") {
-  static readonly layer = Layer.effect(
-    Usage,
+  static readonly live = (dataset: AnalyticsEngineDataset) =>
+    Layer.succeed(Usage, {
+      record: (event) => Effect.sync(() => dataset.writeDataPoint(dataPoint(event))),
+    });
+
+  static readonly unconfigured = Layer.succeed(Usage, { record: () => Effect.void });
+
+  static readonly layer = Layer.unwrap(
     Effect.gen(function* () {
-      const env = yield* WorkerEnv;
-      return {
-        record: (event) =>
-          Effect.sync(() => {
-            env.USAGE?.writeDataPoint({
-              indexes: [event.tenantId],
-              blobs: [
-                event.kind,
-                event.tenantId,
-                event.repository,
-                event.ref,
-                event.build,
-                event.subject,
-                event.pool,
-              ],
-              doubles: Counters.map((c) => event.counters[c] ?? 0),
-            });
-          }),
-      };
+      const dataset = yield* UsageDataset;
+      return Option.match(dataset, { onNone: () => Usage.unconfigured, onSome: Usage.live });
     }),
   );
 

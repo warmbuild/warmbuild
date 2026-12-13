@@ -1,37 +1,59 @@
 import { signJson, verifyJson } from "@warmbuild/backend/crypto";
 import type { UserClaims } from "@warmbuild/api";
+import { Effect, Option, Redacted, Schema } from "effect";
 
 export const SESSION_DAYS = 7;
+const DAY_MS = 86_400_000;
+const STATE_MS = 10 * 60_000;
 
-// The purpose prefix keeps a cache session token from ever being a valid dashboard session and
-// the other way round.
-const key = (secret: string) => `web-session:${secret}`;
+type Secret = Redacted.Redacted;
 
-export const signSession = (secret: string, claims: UserClaims) =>
-  signJson(key(secret), { ...claims, exp: Date.now() + SESSION_DAYS * 86_400_000 });
+// The purpose prefix keeps a cache session token from ever being a valid dashboard session, and
+// each kind of token here from being any other kind.
+type Purpose = "web-session" | "oauth-state" | "invite-link";
 
-export const verifySession = async (
-  secret: string,
+const sign = (purpose: Purpose, secret: Secret, value: object) =>
+  Effect.promise(() => signJson(`${purpose}:${Redacted.value(secret)}`, value));
+
+const verify = <A>(
+  purpose: Purpose,
+  secret: Secret,
   token: string,
-): Promise<UserClaims | undefined> => {
-  const value = (await verifyJson(key(secret), token)) as
-    | (UserClaims & { exp: number })
-    | undefined;
-  if (!value || typeof value.exp !== "number" || value.exp < Date.now()) return undefined;
-  return { userId: value.userId, login: value.login, isAdmin: value.isAdmin };
-};
+  schema: Schema.ConstraintDecoder<A>,
+) =>
+  Effect.promise(() => verifyJson(`${purpose}:${Redacted.value(secret)}`, token)).pipe(
+    Effect.map(Schema.decodeUnknownOption(schema)),
+  );
 
-const stateKey = (secret: string) => `oauth-state:${secret}`;
+const unexpired = <A extends { readonly exp: number }>(value: Option.Option<A>) =>
+  Option.filter(value, (claims) => claims.exp >= Date.now());
 
-export const signState = (secret: string, state: { nonce: string; next: string }) =>
-  signJson(stateKey(secret), { ...state, exp: Date.now() + 10 * 60_000 });
+const SessionToken = Schema.Struct({
+  userId: Schema.String,
+  login: Schema.String,
+  isAdmin: Schema.Boolean,
+  exp: Schema.Number,
+});
 
-export const verifyState = async (secret: string, token: string) => {
-  const value = (await verifyJson(stateKey(secret), token)) as
-    | { nonce: string; next: string; exp: number }
-    | undefined;
-  return value && value.exp >= Date.now() ? value : undefined;
-};
+export const signSession = (secret: Secret, claims: UserClaims) =>
+  sign("web-session", secret, { ...claims, exp: Date.now() + SESSION_DAYS * DAY_MS });
+
+export const verifySession = (secret: Secret, token: string) =>
+  verify("web-session", secret, token, SessionToken).pipe(
+    Effect.map((session) =>
+      unexpired(session).pipe(
+        Option.map(({ userId, login, isAdmin }): UserClaims => ({ userId, login, isAdmin })),
+      ),
+    ),
+  );
+
+const StateToken = Schema.Struct({ nonce: Schema.String, next: Schema.String, exp: Schema.Number });
+
+export const signState = (secret: Secret, state: { nonce: string; next: string }) =>
+  sign("oauth-state", secret, { ...state, exp: Date.now() + STATE_MS });
+
+export const verifyState = (secret: Secret, token: string) =>
+  verify("oauth-state", secret, token, StateToken).pipe(Effect.map(unexpired));
 
 export const cookie = (
   name: string,
@@ -63,17 +85,28 @@ export const cookieOf = (header: string | undefined, name: string) => {
 
 export const INVITE_COOKIE = "wb_invite";
 export const INVITE_DAYS = 7;
-const inviteKey = (secret: string) => `invite-link:${secret}`;
 
-export const signInvite = (secret: string, invite: { code: string; visitedAt: number }) =>
-  signJson(inviteKey(secret), { ...invite, exp: invite.visitedAt + INVITE_DAYS * 86_400_000 });
+const InviteToken = Schema.Struct({
+  code: Schema.String,
+  visitedAt: Schema.Number,
+  exp: Schema.Number,
+});
 
-export const verifyInvite = async (secret: string, token: string | undefined) => {
-  if (!token) return undefined;
-  const value = (await verifyJson(inviteKey(secret), token)) as
-    | { code: string; visitedAt: number; exp: number }
-    | undefined;
-  return value && typeof value.code === "string" && value.exp >= Date.now()
-    ? { code: value.code, visitedAt: value.visitedAt }
-    : undefined;
-};
+export interface InviteVisit {
+  readonly code: string;
+  readonly visitedAt: number;
+}
+
+export const signInvite = (secret: Secret, invite: InviteVisit) =>
+  sign("invite-link", secret, { ...invite, exp: invite.visitedAt + INVITE_DAYS * DAY_MS });
+
+export const verifyInvite = (secret: Secret, token: string | undefined) =>
+  token
+    ? verify("invite-link", secret, token, InviteToken).pipe(
+        Effect.map((invite) =>
+          unexpired(invite).pipe(
+            Option.map(({ code, visitedAt }): InviteVisit => ({ code, visitedAt })),
+          ),
+        ),
+      )
+    : Effect.succeedNone;

@@ -1,14 +1,10 @@
 import { Context, Effect, Layer, Schema } from "effect";
 import { SqlClient } from "effect/sql";
-import type { McpUser } from "./env.ts";
+import type { McpUser } from "./user.ts";
 
 export class ToolError extends Schema.TaggedError<ToolError>()("ToolError", {
   message: Schema.String,
 }) {}
-
-export class CurrentUser extends Context.Service<CurrentUser, McpUser>()(
-  "warmbuild/mcp/CurrentUser",
-) {}
 
 export interface AccessibleTenant {
   readonly id: string;

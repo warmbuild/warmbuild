@@ -1,14 +1,24 @@
-import type { Effect } from "effect";
-import type { WebEnv } from "./env.ts";
-import type { GitHub } from "./github/github.ts";
-import type { InviteLinks } from "./invite-links/invite-links.ts";
-import type { Store } from "./store/store.ts";
+import { Effect } from "effect";
+import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
 export const DASHBOARD = "/app/";
 
-export type Run = <A, E>(
-  effect: Effect.Effect<A, E, GitHub | Store | InviteLinks | WebEnv>,
-) => Promise<A>;
+// The Worker's own Request: `cf`, the assets binding and HTMLRewriter all need it.
+export const webRequest = HttpServerRequest.HttpServerRequest.pipe(
+  Effect.flatMap((request) => HttpServerRequest.toWeb(request)),
+  Effect.orDie,
+);
+
+// Routes outside the HttpApi build a Web Response and send it as is, so its headers and cookies go
+// out exactly as written.
+export const webRoute = <R>(handle: (request: Request) => Effect.Effect<Response, never, R>) =>
+  webRequest.pipe(
+    Effect.flatMap(handle),
+    Effect.map((response) => HttpServerResponse.raw(response)),
+  );
+
+export const searchParam = (request: Request, name: string) =>
+  new URL(request.url).searchParams.get(name);
 
 // A path on this site only. Browsers read `/\host` and `/<tab>/host` as `//host`, so the value is
 // parsed the way they parse it and must stay on the origin it was resolved against.

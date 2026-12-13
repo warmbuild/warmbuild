@@ -1,6 +1,5 @@
 import { Effect, Layer } from "effect";
 import { describe, expect, it } from "vitest";
-import { makeApp } from "../../src/app.ts";
 import { badgeSvg, escapeXml, textWidth } from "../../src/badge/svg.ts";
 import {
   badgeFor,
@@ -8,7 +7,7 @@ import {
   repositoryOfBadgePath,
   RepositoryUsage,
 } from "../../src/badge/badge.ts";
-import { BASE, testEnv } from "../helpers.ts";
+import { BASE, makeApp } from "../helpers.ts";
 
 const publicBuilds: PoolUsage = { pool: "open-source", builds: 12, hits: 940, misses: 60 };
 const privateBuilds: PoolUsage = { pool: "standard", builds: 30, hits: 900, misses: 100 };
@@ -31,7 +30,7 @@ const usage = fakeUsage({
   "acme/cached-twice": [publicBuilds],
   "acme/analytics-down": undefined,
 });
-const app = makeApp(testEnv, { repositoryUsage: usage.layer });
+const app = makeApp({ repositoryUsage: usage.layer });
 
 const badge = (path: string) => app.fetch(new Request(`${BASE}${path}`));
 

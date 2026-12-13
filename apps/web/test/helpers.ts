@@ -1,17 +1,18 @@
 import { CSRF_HEADER, SESSION_COOKIE } from "@warmbuild/api";
 import { env } from "cloudflare:workers";
-import { Effect, Layer } from "effect";
-import { makeApp } from "../src/app.ts";
-import type { Env } from "../src/env.ts";
+import { ConfigProvider, Effect, Layer, ManagedRuntime } from "effect";
+import { type AppOverrides, makeAppLayer, WebHandler } from "../src/app.ts";
+import { bindingsLayer, type WebBindings } from "../src/bindings.ts";
 import {
   GitHub,
   GitHubError,
   type GitHubInstallation,
   type GitHubUser,
 } from "../src/github/github.ts";
+import { sweep } from "../src/sweep.ts";
 import { UsageStats } from "../src/usage-stats.ts";
 
-export const testEnv = env as unknown as Env;
+export const testEnv = env;
 export const BASE = "https://web.test";
 export const OTHER_APP_TOKEN_PREFIX = "ghu_other_";
 
@@ -74,8 +75,28 @@ export const codes = {
   "code-eve": "gho_eve",
 };
 
+export interface TestAppOptions extends AppOverrides {
+  readonly bindings?: Partial<WebBindings>;
+}
+
+// The Worker's own wiring, configured by the Miniflare bindings in vitest.config.ts.
+export const makeApp = ({ bindings = {}, ...overrides }: TestAppOptions = {}) => {
+  const runtime = ManagedRuntime.make(
+    makeAppLayer(overrides).pipe(
+      Layer.provide(bindingsLayer({ ...env, ...bindings })),
+      Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))),
+    ),
+  );
+  const handler = runtime.runPromise(Effect.service(WebHandler));
+  return {
+    fetch: (request: Request) => handler.then((handle) => handle(request)),
+    sweep: () => runtime.runPromise(sweep),
+    dispose: () => runtime.dispose(),
+  };
+};
+
 export const makeTestApp = () =>
-  makeApp(testEnv, {
+  makeApp({
     github: fakeGitHub(accounts, codes),
     stats: UsageStats.fixed({
       available: true,

@@ -1,8 +1,18 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import type { McpUser } from "../src/env.ts";
-import { makeMcp, MCP_PATH } from "../src/server.ts";
+import { MCP_PATH } from "../src/server.ts";
+import type { McpUser } from "../src/user.ts";
 import { history, stored } from "./fixtures.ts";
-import { admin, bob, eve, MCP_URL, readRpc, rpcHeaders, seed, testEnv } from "./helpers.ts";
+import {
+  admin,
+  bob,
+  eve,
+  handleMcp,
+  MCP_URL,
+  readRpc,
+  rpcHeaders,
+  seed,
+  testEnv,
+} from "./helpers.ts";
 
 let ids: Array<number> = [];
 beforeAll(async () => {
@@ -12,7 +22,7 @@ beforeAll(async () => {
 // A 2025-06-18 session, as Claude and Cursor open one: initialize, then calls with the session id.
 // Every call goes to a new server, as a request may land on another Worker isolate.
 const session = async (user: McpUser) => {
-  const init = await makeMcp(testEnv).handle(
+  const init = await handleMcp(
     new Request(MCP_URL, {
       method: "POST",
       headers: rpcHeaders(),
@@ -36,7 +46,7 @@ const session = async (user: McpUser) => {
   expect(sessionId).toBeTruthy();
   let id = 1;
   const rpc = (method: string, params?: unknown, as: McpUser = user, sid = sessionId) =>
-    makeMcp(testEnv).handle(
+    handleMcp(
       new Request(MCP_URL, {
         method: "POST",
         headers: rpcHeaders({ "mcp-session-id": sid, "mcp-protocol-version": "2025-06-18" }),
@@ -210,7 +220,7 @@ describe("tools", () => {
   it("answers GET with 405: there is no server-sent stream", async () => {
     expect(
       (
-        await makeMcp(testEnv).handle(
+        await handleMcp(
           new Request(`https://mcp.test${MCP_PATH}`, { headers: { accept: "text/event-stream" } }),
           bob,
         )

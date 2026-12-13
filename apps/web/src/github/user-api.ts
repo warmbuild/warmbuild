@@ -1,10 +1,11 @@
 import { githubHeaders } from "@warmbuild/backend/github-app";
+import { Redacted } from "effect";
 import type { GitHubInstallation, GitHubUser } from "./github.ts";
 import { getJson, GITHUB_API } from "./requests.ts";
 
 export interface OAuthApp {
   readonly clientId: string;
-  readonly clientSecret: string;
+  readonly clientSecret: Redacted.Redacted;
 }
 
 const INSTALLATIONS_PER_PAGE = 100;
@@ -25,7 +26,7 @@ export const exchangeCode = async (app: OAuthApp, code: string, redirectUri: str
     },
     body: JSON.stringify({
       client_id: app.clientId,
-      client_secret: app.clientSecret,
+      client_secret: Redacted.value(app.clientSecret),
       code,
       redirect_uri: redirectUri,
     }),
@@ -71,7 +72,7 @@ export const appOwnsToken = async (app: OAuthApp, token: string) => {
     {
       method: "POST",
       headers: {
-        authorization: `Basic ${btoa(`${app.clientId}:${app.clientSecret}`)}`,
+        authorization: `Basic ${btoa(`${app.clientId}:${Redacted.value(app.clientSecret)}`)}`,
         accept: "application/vnd.github+json",
         "content-type": "application/json",
         "user-agent": "warmbuild",

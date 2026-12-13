@@ -1,9 +1,16 @@
 import { env } from "cloudflare:workers";
-import { makeApp } from "./app.ts";
-import type { Env } from "./env.ts";
+import { ConfigProvider, Layer, ManagedRuntime } from "effect";
+import { appLayer, makeFetch } from "./app.ts";
+import { bindingsLayer } from "./bindings.ts";
 
-const app = makeApp(env as unknown as Env);
+const runtime = ManagedRuntime.make(
+  appLayer().pipe(
+    Layer.provide(bindingsLayer(env)),
+    Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))),
+  ),
+);
+const handle = makeFetch(runtime);
 
 export default {
-  fetch: (request: Request, _env: unknown, ctx: ExecutionContext) => app.fetch(request, ctx),
+  fetch: (request: Request, _env: unknown, ctx: ExecutionContext) => handle(request, ctx),
 };

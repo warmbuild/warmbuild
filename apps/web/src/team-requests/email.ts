@@ -1,4 +1,5 @@
-import { Effect } from "effect";
+import { Context, Effect, Layer, Option } from "effect";
+import { TeamRequestEmailBinding } from "../bindings.ts";
 import type { NewTeamRequest } from "./team-requests.ts";
 
 // The binding in alchemy.run.ts can deliver nowhere else.
@@ -37,16 +38,13 @@ export const teamRequestMessage = (id: string, request: NewTeamRequest): EmailMe
   text: bodyOf(id, request),
 });
 
-export const notifyTeamRequest = Effect.fn("notifyTeamRequest")(function* (
-  mailer: TeamRequestMailer | undefined,
-  id: string,
-  request: NewTeamRequest,
-) {
-  if (!mailer) {
-    yield* Effect.logInfo(`team request ${id} stored; no TEAM_REQUEST_EMAIL binding, no email`);
-    return false;
-  }
-  return yield* Effect.tryPromise(() => mailer.send(teamRequestMessage(id, request))).pipe(
+const notConfigured = (id: string) =>
+  Effect.logInfo(`team request ${id} stored; no TEAM_REQUEST_EMAIL binding, no email`).pipe(
+    Effect.as(false),
+  );
+
+const sendWith = (mailer: TeamRequestMailer) => (id: string, request: NewTeamRequest) =>
+  Effect.tryPromise(() => mailer.send(teamRequestMessage(id, request))).pipe(
     Effect.as(true),
     Effect.catch((error) =>
       Effect.logWarning(`team request ${id} stored; the email failed`, error).pipe(
@@ -54,4 +52,16 @@ export const notifyTeamRequest = Effect.fn("notifyTeamRequest")(function* (
       ),
     ),
   );
-});
+
+export class TeamRequestNotifier extends Context.Service<
+  TeamRequestNotifier,
+  { readonly notify: (id: string, request: NewTeamRequest) => Effect.Effect<boolean> }
+>()("warmbuild/TeamRequestNotifier") {
+  static readonly layer = Layer.unwrap(
+    TeamRequestEmailBinding.useSync((mailer) =>
+      Layer.succeed(TeamRequestNotifier, {
+        notify: Option.match(mailer, { onNone: () => notConfigured, onSome: sendWith }),
+      }),
+    ),
+  );
+}

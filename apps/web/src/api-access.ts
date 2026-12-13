@@ -2,23 +2,19 @@ import { CSRF_HEADER, CurrentUser, Forbidden, NotFound, SignedOut, UserAuth } fr
 import type { UserClaims } from "@warmbuild/api";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
-import { WebEnv } from "./env.ts";
+import { WebConfig } from "./config.ts";
 import { verifySession } from "./sessions.ts";
 import type { Store } from "./store/store.ts";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 export const DAY_MS = 86_400_000;
-export const DEFAULT_ACTION_REF = "warmbuild/action@v1";
 
 export const storeDown = Effect.die;
-
-export const actionRef = (env: { readonly ACTION_REF?: string }) =>
-  env.ACTION_REF || DEFAULT_ACTION_REF;
 
 export const UserAuthLive = Layer.effect(
   UserAuth,
   Effect.gen(function* () {
-    const env = yield* WebEnv;
+    const { sessionSecret } = yield* WebConfig;
     return UserAuth.of({
       cookie: (httpEffect, { credential }) =>
         Effect.gen(function* () {
@@ -26,11 +22,9 @@ export const UserAuthLive = Layer.effect(
           if (!SAFE_METHODS.has(request.method) && request.headers[CSRF_HEADER] !== "1") {
             return yield* new Forbidden({ message: `missing ${CSRF_HEADER} header` });
           }
-          const claims = yield* Effect.promise(() =>
-            verifySession(env.SESSION_SECRET, Redacted.value(credential)),
-          );
-          if (!claims) return yield* new SignedOut();
-          return yield* Effect.provideService(httpEffect, CurrentUser, claims);
+          const claims = yield* verifySession(sessionSecret, Redacted.value(credential));
+          if (Option.isNone(claims)) return yield* new SignedOut();
+          return yield* Effect.provideService(httpEffect, CurrentUser, claims.value);
         }),
     });
   }),

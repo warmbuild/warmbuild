@@ -1,17 +1,19 @@
 import { CurrentUser, Forbidden, Invalid, NotFound } from "@warmbuild/api";
 import { Effect, Option } from "effect";
 import { type AccountDeps, inviteOfRequest } from "./deps.ts";
-import { actionRef, requireTenantAdmin, storeDown, tenantFor } from "../api-access.ts";
-import { WebEnv } from "../env.ts";
+import { requireTenantAdmin, storeDown, tenantFor } from "../api-access.ts";
 import { InviteLinks, redeemInviteLink } from "../invite-links/invite-links.ts";
+import { ProductEvents } from "../product-events.ts";
 import { Store, tenantView } from "../store/store.ts";
 
 interface TenantParams {
   readonly params: { readonly tenantId: string };
 }
 
+const installUrlOf = (appSlug: string) => `https://github.com/apps/${appSlug}/installations/new`;
+
 export const tenantHandlers = (deps: AccountDeps) => {
-  const { env, store, links } = deps;
+  const { config, store, links, events } = deps;
 
   const me = () =>
     Effect.gen(function* () {
@@ -27,11 +29,9 @@ export const tenantHandlers = (deps: AccountDeps) => {
         },
         isAdmin: user.isAdmin,
         tenants,
-        installUrl: env.GITHUB_APP_SLUG
-          ? `https://github.com/apps/${env.GITHUB_APP_SLUG}/installations/new`
-          : null,
-        cacheUrl: env.CACHE_URL,
-        actionRef: actionRef(env),
+        installUrl: Option.getOrNull(Option.map(config.githubAppSlug, installUrlOf)),
+        cacheUrl: config.cacheUrl,
+        actionRef: config.actionRef,
       };
     });
 
@@ -60,7 +60,7 @@ export const tenantHandlers = (deps: AccountDeps) => {
       const result = yield* redeemInviteLink(tenant.id, link.id, user.userId).pipe(
         Effect.provideService(InviteLinks, links),
         Effect.provideService(Store, store),
-        Effect.provideService(WebEnv, env),
+        Effect.provideService(ProductEvents, events),
         Effect.catch(storeDown),
       );
       if (result._tag === "AlreadyRedeemed")
