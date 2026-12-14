@@ -24,7 +24,7 @@ const askedTheCacheDuring = (
 ) => {
   const counted = build.worktree !== undefined && slots[build.worktree] !== undefined;
   if (!counted) return undefined;
-  const last = builds[build.worktree!];
+  const last = builds[build.worktree];
   return last !== undefined && last.endedAt >= build.startedAt;
 };
 
@@ -71,9 +71,8 @@ export const watchBuilds = (watch: BuildWatch) =>
     const { started, newestWorktree } = recordNewBuilds(watch, now);
     if (newestWorktree && !/\s/.test(newestWorktree)) yield* linkSourceRoot(newestWorktree);
     if (started === 0 && finished.length === 0) return;
-    const kept = (yield* readSeenBuilds(watch.paths)).filter(
-      (build) => build.endedAt !== undefined,
-    );
+    const seen = yield* readSeenBuilds(watch.paths);
+    const kept = seen.filter((build) => build.endedAt !== undefined);
     const all = [...kept, ...finished, ...watch.seenByPid.values()].slice(-SEEN_BUILDS_KEPT);
     yield* writeSeenBuilds(watch.paths, all);
   });

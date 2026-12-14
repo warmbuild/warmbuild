@@ -77,15 +77,18 @@ export const latestVersion = Effect.fn("latestVersion")(
   Effect.mapError(failure),
 );
 
+const fetchBytes = Effect.fnUntraced(function* (url: string) {
+  const client = yield* HttpClient.HttpClient;
+  const response = yield* client.execute(HttpClientRequest.get(url).pipe(withUserAgent));
+  if (response.status < 200 || response.status >= 300) {
+    return yield* new UpdateError({ message: `could not download ${url} (${response.status})` });
+  }
+  const body = yield* response.arrayBuffer;
+  return new Uint8Array(body);
+});
+
 const download = (url: string) =>
-  Effect.gen(function* () {
-    const client = yield* HttpClient.HttpClient;
-    const response = yield* client.execute(HttpClientRequest.get(url).pipe(withUserAgent));
-    if (response.status < 200 || response.status >= 300) {
-      return yield* new UpdateError({ message: `could not download ${url} (${response.status})` });
-    }
-    return new Uint8Array(yield* response.arrayBuffer);
-  }).pipe(
+  fetchBytes(url).pipe(
     Effect.timeoutOrElse({
       duration: DOWNLOAD_TIMEOUT,
       orElse: () => Effect.fail(new UpdateError({ message: `could not download ${url}` })),
@@ -119,15 +122,15 @@ export type UpdateResult =
 
 const SHA256 = /^[0-9a-f]{64}$/;
 
-const publishedChecksum = (base: string, asset: string) =>
-  Effect.gen(function* () {
-    const sums = new TextDecoder().decode(yield* download(`${base}/${asset}.sha256`));
-    const expected = sums.trim().split(/\s+/)[0] ?? "";
-    if (!SHA256.test(expected)) {
-      return yield* new UpdateError({ message: "the published checksum is not a SHA-256" });
-    }
-    return expected;
-  });
+const publishedChecksum = Effect.fnUntraced(function* (base: string, asset: string) {
+  const sumsFile = yield* download(`${base}/${asset}.sha256`);
+  const sums = new TextDecoder().decode(sumsFile);
+  const expected = sums.trim().split(/\s+/)[0] ?? "";
+  if (!SHA256.test(expected)) {
+    return yield* new UpdateError({ message: "the published checksum is not a SHA-256" });
+  }
+  return expected;
+});
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
@@ -167,6 +170,30 @@ export interface UpdateOptions {
   readonly program?: string | undefined;
 }
 
+interface UpdateAttempt {
+  readonly paths: DevPaths;
+  readonly releasesBase: string;
+  readonly current: string;
+  readonly now: number;
+}
+
+const installNewer = Effect.fnUntraced(function* (attempt: UpdateAttempt) {
+  const { paths, releasesBase, current, now } = attempt;
+  const latest = yield* latestVersion(releasesBase);
+  if (compareVersions(latest, current) <= 0) {
+    yield* writeState(paths, { checkedAt: now, latest });
+    return { kind: "current", version: current, latest } satisfies UpdateResult;
+  }
+  const installed = yield* install(paths, releasesBase, latest);
+  yield* writeState(paths, { checkedAt: now, latest });
+  return {
+    kind: "installed",
+    from: current,
+    to: latest,
+    sha256: installed,
+  } satisfies UpdateResult;
+});
+
 export const update = Effect.fn("update")(function* (paths: DevPaths, options: UpdateOptions = {}) {
   const current = options.current ?? VERSION;
   const storeProgram = yield* nixStoreProgram(options.program);
@@ -175,21 +202,7 @@ export const update = Effect.fn("update")(function* (paths: DevPaths, options: U
   }
   const releasesBase = options.releases ?? (yield* releases);
   const now = yield* Clock.currentTimeMillis;
-  const attempt = Effect.gen(function* () {
-    const latest = yield* latestVersion(releasesBase);
-    if (compareVersions(latest, current) <= 0) {
-      yield* writeState(paths, { checkedAt: now, latest });
-      return { kind: "current", version: current, latest } satisfies UpdateResult;
-    }
-    const installed = yield* install(paths, releasesBase, latest);
-    yield* writeState(paths, { checkedAt: now, latest });
-    return {
-      kind: "installed",
-      from: current,
-      to: latest,
-      sha256: installed,
-    } satisfies UpdateResult;
-  });
+  const attempt = installNewer({ paths, releasesBase, current, now });
   return yield* attempt.pipe(
     Effect.mapError(failure),
     Effect.tapError((error) => writeState(paths, { checkedAt: now, error: error.message })),

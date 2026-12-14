@@ -33,30 +33,34 @@ const recentBuilds = (seen: ReadonlyArray<SeenBuild>, now: number) =>
     (build) => build.endedAt !== undefined && now - (build.endedAt ?? build.startedAt) < RECENT_MS,
   );
 
-export const surroundingsOf = (input: DoctorInput, now: number) =>
-  Effect.gen(function* () {
-    const { paths } = input;
-    const repo = yield* repoOf(input.cwd);
-    const checkout = repo?.checkout;
-    const daemonRuns = (yield* runningPid(paths)) !== undefined;
-    const linked = yield* linkedWorktrees(paths, daemonRuns);
-    const plans = checkout ? yield* includePlans(checkout) : [];
-    const projectIncludes = plans.length > 0 && plans.every(planDone);
-    const inspectIncludes = checkout !== undefined && projectIncludes;
-    const packages = inspectIncludes ? yield* packageDependencies(checkout) : [];
-    const overrides = inspectIncludes ? yield* cacheOverrides(checkout) : [];
-    const seen = yield* readSeenBuilds(paths);
-    const surroundings: Surroundings = {
-      paths,
-      now,
-      tilde: tildeIn(yield* userHome),
-      checkout,
-      linked,
-      projectIncludes,
-      shellEnv: (yield* xcodeXcconfigFile) === paths.xcconfig,
-      packages,
-      harmful: harmfulOverrides(overrides),
-      recentSeen: recentBuilds(seen, now),
-    };
-    return surroundings;
-  });
+export const surroundingsOf = Effect.fn("surroundingsOf")(function* (
+  input: DoctorInput,
+  now: number,
+) {
+  const { paths } = input;
+  const repo = yield* repoOf(input.cwd);
+  const checkout = repo?.checkout;
+  const daemonPid = yield* runningPid(paths);
+  const linked = yield* linkedWorktrees(paths, daemonPid !== undefined);
+  const plans = checkout ? yield* includePlans(checkout) : [];
+  const projectIncludes = plans.length > 0 && plans.every(planDone);
+  const inspectIncludes = checkout !== undefined && projectIncludes;
+  const packages = inspectIncludes ? yield* packageDependencies(checkout) : [];
+  const overrides = inspectIncludes ? yield* cacheOverrides(checkout) : [];
+  const seen = yield* readSeenBuilds(paths);
+  const homeDirectory = yield* userHome;
+  const shellXcconfig = yield* xcodeXcconfigFile;
+  const surroundings: Surroundings = {
+    paths,
+    now,
+    tilde: tildeIn(homeDirectory),
+    checkout,
+    linked,
+    projectIncludes,
+    shellEnv: shellXcconfig === paths.xcconfig,
+    packages,
+    harmful: harmfulOverrides(overrides),
+    recentSeen: recentBuilds(seen, now),
+  };
+  return surroundings;
+});

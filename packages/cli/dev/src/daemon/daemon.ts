@@ -70,21 +70,21 @@ const prepareDaemon = (paths: DevPaths) =>
   });
 
 // A newer daemon that replaced this one owns the xcconfig and the pid file.
-const releaseIfStillOwner = (paths: DevPaths) =>
-  Effect.gen(function* () {
-    if (!(yield* ownsPidFile(paths))) return;
-    yield* writeXcconfig(paths, false);
-    yield* removeIfPresent(paths.ready);
-    yield* removeIfPresent(paths.pid);
-  });
+const releaseIfStillOwner = Effect.fnUntraced(function* (paths: DevPaths) {
+  const owner = yield* ownsPidFile(paths);
+  if (!owner) return;
+  yield* writeXcconfig(paths, false);
+  yield* removeIfPresent(paths.ready);
+  yield* removeIfPresent(paths.pid);
+});
 
 // launchd starts the LaunchAgent again by itself (KeepAlive).
-const startNewBundle = (state: DaemonState) =>
-  Effect.gen(function* () {
-    if ((yield* launchdServiceName) === AGENT_LABEL) return;
-    const start = launcher(state.paths, process.execPath);
-    yield* spawnDaemonOutsideLaunchd(start, state.paths, state.options.write).pipe(Effect.ignore);
-  });
+const startNewBundle = Effect.fnUntraced(function* (state: DaemonState) {
+  const serviceName = yield* launchdServiceName;
+  if (serviceName === AGENT_LABEL) return;
+  const start = launcher(state.paths, process.execPath);
+  yield* spawnDaemonOutsideLaunchd(start, state.paths, state.options.write).pipe(Effect.ignore);
+});
 
 const forkLoop = <E, R>(loop: Effect.Effect<unknown, E, R>) =>
   Effect.forkScoped(Effect.interruptible(loop));
@@ -106,7 +106,8 @@ export const runDaemon = Effect.fn("runDaemon")(function* (options: DaemonOption
   const bundle = yield* prepareDaemon(paths);
   const account = yield* readAccount();
   const url = account?.cacheUrl || options.url;
-  const state = initialState(paths, options, url, bundle, yield* Clock.currentTimeMillis);
+  const now = yield* Clock.currentTimeMillis;
+  const state = initialState(paths, options, url, bundle, now);
   const code = yield* Effect.scoped(superviseWithLoops(paths, state));
   yield* releaseIfStillOwner(paths);
   if (state.restarting) {

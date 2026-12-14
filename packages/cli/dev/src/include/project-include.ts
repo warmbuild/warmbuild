@@ -27,14 +27,17 @@ export const ensureProjectInclude = Effect.fn("ensureProjectInclude")(function* 
   const toAdd = options.add ? todoOf(found) : [];
   const changed = yield* applyPlans(checkout, toAdd);
   const plans = toAdd.length ? yield* includePlans(checkout) : found;
+  const including = yield* syncLocalIncludes(checkout, xcconfig);
+  const packages = yield* packageDependencies(checkout);
+  const overrides = yield* cacheOverrides(checkout);
   const state: IncludeState = {
     plans,
     todo: todoOf(plans),
     manual: plans.filter((plan) => plan.kind === "manual"),
     changed,
-    including: yield* syncLocalIncludes(checkout, xcconfig),
-    packages: yield* packageDependencies(checkout),
-    overrides: yield* cacheOverrides(checkout),
+    including,
+    packages,
+    overrides,
   };
   return state;
 });
