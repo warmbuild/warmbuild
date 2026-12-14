@@ -18,13 +18,13 @@ export interface ListOptions {
   readonly cursor?: string | null | undefined;
 }
 
-export interface ListedKey {
+interface ListedKey {
   readonly name: string;
   readonly expiration?: number;
   readonly metadata?: unknown;
 }
 
-export interface ListResult {
+interface ListResult {
   readonly keys: ReadonlyArray<ListedKey>;
   readonly list_complete: boolean;
   readonly cursor?: string;
@@ -37,6 +37,7 @@ interface ListedRow {
   readonly expires_at: number | null;
 }
 
+// Workers KV's own cap on keys per list call, which the provider expects.
 const MAX_LIST = 1000;
 const parseJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 const nowSeconds = Effect.sync(() => Math.floor(Date.now() / 1000));
@@ -82,6 +83,8 @@ export class OAuthStore extends Context.Service<
     OAuthStore,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
+      // Each method dies on a SQL error: the provider calls them through the KV interface, which
+      // has no error channel.
 
       const get = (key: string, type: ValueType) =>
         Effect.gen(function* () {
@@ -94,11 +97,15 @@ export class OAuthStore extends Context.Service<
           return type === "json" ? yield* parseJson(row.value) : row.value;
         }).pipe(Effect.orDie);
 
+      // D1 has no expiry of its own, so every write sweeps the rows that have expired.
+      const purgeExpired = (now: number) =>
+        sql`DELETE FROM mcp_oauth WHERE expires_at IS NOT NULL AND expires_at <= ${now}`;
+
       const put = (key: string, value: string, options: PutOptions) =>
         Effect.gen(function* () {
           const now = yield* nowSeconds;
           const metadata = options.metadata === undefined ? null : JSON.stringify(options.metadata);
-          yield* sql`DELETE FROM mcp_oauth WHERE expires_at IS NOT NULL AND expires_at <= ${now}`;
+          yield* purgeExpired(now);
           yield* sql`
             INSERT INTO mcp_oauth (key, value, metadata, expires_at)
             VALUES (${key}, ${value}, ${metadata}, ${expiresAt(options, now)})

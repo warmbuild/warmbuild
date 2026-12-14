@@ -1,6 +1,6 @@
 import { Config, Context, Layer, type Redacted } from "effect";
 
-export interface McpConfigShape {
+interface McpConfigShape {
   readonly sessionSecret: Redacted.Redacted;
   readonly publicUrl: string;
   readonly webUrl: string;

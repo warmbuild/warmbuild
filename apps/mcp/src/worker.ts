@@ -5,7 +5,7 @@ import { ConfigProvider, Context, Effect, Layer, ManagedRuntime } from "effect";
 import { HttpRouter } from "effect/http";
 import { McpConfig } from "./config.ts";
 import { type OAuthKvNamespace, oauthKvNamespace } from "./oauth/kv-namespace.ts";
-import { OAuthRequest } from "./oauth/request.ts";
+import { OAuthRequest, READ_SCOPE } from "./oauth/request.ts";
 import { Routes } from "./routes.ts";
 import { MCP_PATH } from "./server.ts";
 import { AppServices } from "./services.ts";
@@ -64,8 +64,8 @@ const provider = new OAuthProvider<ProviderEnv>({
   authorizeEndpoint: "/authorize",
   tokenEndpoint: "/token",
   clientRegistrationEndpoint: "/register",
-  scopesSupported: ["read"],
-  requiredScopes: ["read"],
+  scopesSupported: [READ_SCOPE],
+  requiredScopes: [READ_SCOPE],
   resourceMetadata: { resource: `${config.publicUrl}${MCP_PATH}`, resource_name: "Warmbuild" },
   clientIdMetadataDocumentEnabled: true,
   accessTokenTTL: ACCESS_TOKEN_SECONDS,
