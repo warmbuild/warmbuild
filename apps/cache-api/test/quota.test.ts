@@ -31,7 +31,8 @@ describe("quotas", () => {
       ),
     );
     const rows = await testEnv.DB.prepare(
-      "SELECT id, over_quota, usage_egress_bytes, usage_ops, usage_swept_at FROM tenants WHERE id IN ('q1', 'q2') ORDER BY id",
+      "SELECT id, over_quota, usage_egress_bytes, usage_ops, usage_swept_at " +
+        "FROM tenants WHERE id IN ('q1', 'q2') ORDER BY id",
     ).all<{
       id: string;
       over_quota: string | null;

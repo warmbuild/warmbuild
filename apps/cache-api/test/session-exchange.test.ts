@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it } from "@effect/vitest";
+import { Effect, Layer } from "effect";
 import { DefaultBranch } from "../src/github.ts";
+import { JwksSource } from "../src/session/oidc.ts";
 import {
   exchange,
   makeTestApp,
@@ -84,7 +86,24 @@ describe("session exchange", () => {
       expect((await exchange(app, { kind: "oidc", token })).status).toBe(401);
   });
 
-  it("exchanges API tokens, read-only unless made for writing, and refuses revoked or expired ones", async () => {
+  it("refetches the key set for an unknown key id at most once a minute", async () => {
+    let fetches = 0;
+    const jwks = Layer.succeed(JwksSource, {
+      fetch: Effect.sync(() => {
+        fetches++;
+        return [];
+      }),
+    });
+    const { app } = makeTestApp({ overrides: { jwks } });
+    for (const attempt of [1, 2]) {
+      const r = await exchange(app, { kind: "oidc", token: await oidcToken() });
+      expect([attempt, r.status]).toEqual([attempt, 401]);
+      expect(r.body).toMatchObject({ message: "OIDC token rejected: unknown signing key" });
+    }
+    expect(fetches).toBe(1);
+  });
+
+  it("exchanges API tokens, read-only unless for writing; refuses revoked or expired", async () => {
     const { app } = makeTestApp();
     await seedToken("1001", "wbt_reader");
     await seedToken("1001", "wbt_writer", { canWrite: true });
@@ -103,7 +122,7 @@ describe("session exchange", () => {
 });
 
 describe("usage pool", () => {
-  it("counts a public repository's sessions as open source and everything else as standard", async () => {
+  it("counts a public repository's sessions as open source, the rest as standard", async () => {
     const { app, events } = makeTestApp();
     await session(app, { repository_visibility: "public" });
     await session(app, { repository_visibility: "private" });

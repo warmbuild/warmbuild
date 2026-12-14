@@ -113,7 +113,7 @@ describe("branch failures", () => {
     ]);
   });
 
-  it("answers with nothing when nobody knows the default branch, and prefers GitHub's answer", async () => {
+  it("answers nothing when no one knows the default branch; prefers GitHub's answer", async () => {
     const { app } = makeTestApp();
     await upload(
       app,

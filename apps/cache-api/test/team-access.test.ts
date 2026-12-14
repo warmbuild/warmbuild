@@ -33,7 +33,9 @@ const seedScoped = async (token: string, userId: string, canWrite = false) => {
     .bind(userId, `dev${userId}`, now(), now())
     .run();
   await testEnv.DB.prepare(
-    "INSERT INTO api_tokens (id, tenant_id, user_id, name, hash, can_write, created_at, scope) VALUES (?, '3001', ?, 'dev', ?, ?, ?, 'repositories')",
+    "INSERT INTO api_tokens (id, tenant_id, user_id, name, hash, can_write, " +
+      "created_at, scope) VALUES (?, '3001', ?, 'dev', ?, ?, ?, " +
+      "'repositories')",
   )
     .bind(crypto.randomUUID(), userId, await sha256Hex(token), canWrite ? 1 : 0, now())
     .run();
@@ -44,7 +46,9 @@ const grant = (
   options: { source?: string; expiresAt?: number | null; revoked?: boolean } = {},
 ) =>
   testEnv.DB.prepare(
-    "INSERT OR REPLACE INTO repo_access (tenant_id, user_id, repository, source, created_at, checked_at, expires_at, revoked_at) VALUES ('3001', ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT OR REPLACE INTO repo_access (tenant_id, user_id, repository, " +
+      "source, created_at, checked_at, expires_at, revoked_at) VALUES " +
+      "('3001', ?, ?, ?, ?, ?, ?, ?)",
   )
     .bind(
       userId,
@@ -83,7 +87,8 @@ describe("repository tokens", () => {
     await grant("d2", "teamco/app");
     expect((await exchange(app, { kind: "apiToken", token: "wbt_dev2" })).status).toBe(200);
     await testEnv.DB.prepare(
-      "INSERT INTO access_blocks (tenant_id, user_id, blocked_by, blocked_at) VALUES ('3001', 'd2', 'admin', ?)",
+      "INSERT INTO access_blocks (tenant_id, user_id, blocked_by, blocked_at) " +
+        "VALUES ('3001', 'd2', 'admin', ?)",
     )
       .bind(now())
       .run();
