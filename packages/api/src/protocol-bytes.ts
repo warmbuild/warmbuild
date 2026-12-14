@@ -1,3 +1,5 @@
+// Thrown, not returned: the codec is pure and runs on every cache request, so callers catch
+// it once at their boundary and turn it into a typed failure.
 export class ProtocolError extends Error {}
 
 export class Writer {

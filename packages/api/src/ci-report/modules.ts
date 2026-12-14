@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { adviseSplits } from "./module-splits.ts";
 
 const Name = Schema.String.check(Schema.isMaxLength(300));
 
@@ -65,85 +66,18 @@ export const ModulesView = Schema.Struct({
 });
 export type ModulesView = typeof ModulesView.Type;
 
-const median = (xs: ReadonlyArray<number>) => {
-  if (xs.length === 0) return 0;
-  const s = [...xs].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
-};
+export { adviseSplits, partFolders } from "./module-splits.ts";
 
-const rank = (a: SplitAdvice) =>
-  a.sparedShare * a.lines * ((a.fileCount - a.pulledIn) / Math.max(1, a.fileCount));
+// A module pulls another in when both miss the cache in at least half of its missing jobs.
+const MIN_PULL_SHARE = 0.5;
+const MAX_PULLS = 8;
+const MAX_MODULES = 15;
 
-export const partFolders = (root: string, files: ReadonlyArray<string>) => {
-  const counts = new Map<string, number>();
-  for (const f of files) {
-    const rel = root && f.startsWith(`${root}/`) ? f.slice(root.length + 1) : f;
-    const parts = rel.split("/");
-    const key =
-      parts.length > 2 ? parts.slice(0, 2).join("/") : parts.length === 2 ? parts[0]! : rel;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return [...counts].sort((a, b) => b[1] - a[1]).map(([folder, files]) => ({ folder, files }));
-};
-
-export const adviseSplits = (
-  structure: ModuleStructure,
-  changes: ReadonlyArray<ReadonlyArray<string>>,
-  compileMs: number | null,
-): ModuleAdvice => {
-  const prefix = structure.root ? `${structure.root}/` : "";
-  const touchedModule = changes.filter((c) =>
-    c.some((f) => f.startsWith(prefix) && f.endsWith(".swift")),
-  );
-  const ranked = structure.candidates
-    .map((c): SplitAdvice => {
-      const part = new Set(c.files);
-      const spared = touchedModule.filter(
-        (ch) =>
-          !ch.some((f) => part.has(f)) && ch.some((f) => f.startsWith(prefix) && !part.has(f)),
-      ).length;
-      const saveMs =
-        compileMs !== null && structure.lines > 0
-          ? Math.round(compileMs * (c.lines / structure.lines))
-          : 0;
-      return {
-        folder: c.folder,
-        fileCount: c.fileCount,
-        lines: c.lines,
-        pulledIn: c.pulledIn,
-        usedBy: c.usedBy,
-        spared,
-        sparedShare: touchedModule.length ? spared / touchedModule.length : 0,
-        saveMs,
-        files: c.files,
-      };
-    })
-    .filter((a) => a.spared > 0)
-    .sort((a, b) => rank(b) - rank(a));
-  const chosen: Array<SplitAdvice> = [];
-  for (const a of ranked) {
-    const mine = new Set(a.files);
-    if (
-      chosen.some(
-        (c) =>
-          c.files.filter((f) => mine.has(f)).length >= 0.6 * Math.min(c.files.length, mine.size),
-      )
-    )
-      continue;
-    chosen.push(a);
-    if (chosen.length === 3) break;
-  }
-  return {
-    target: structure.target,
-    root: structure.root,
-    fileCount: structure.fileCount,
-    lines: structure.lines,
-    changes: changes.length,
-    touched: touchedModule.length,
-    compileMs,
-    splits: chosen,
-  };
+const median = (values: ReadonlyArray<number>) => {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 };
 
 interface ReportLike {
@@ -164,77 +98,126 @@ interface ReportLike {
   readonly modules?: ReadonlyArray<ModuleStructure> | null | undefined;
 }
 
-const parallelism = (r: ReportLike) => {
-  const task = r.builds.reduce((a, b) => a + (b.categories.compile?.taskMs ?? 0), 0);
-  const wall = r.builds.reduce((a, b) => a + (b.categories.compile?.shareMs ?? 0), 0);
+interface TargetCompile {
+  ms: number;
+  misses: number;
+}
+
+interface ModuleTally {
+  jobs: number;
+  miss: Array<number>;
+  prs: Set<number>;
+  with: Map<string, number>;
+}
+
+interface TargetMiss {
+  readonly name: string;
+  readonly ms: number;
+  readonly pr: number | null;
+  readonly missing: ReadonlyArray<string>;
+}
+
+const parallelism = (report: ReportLike) => {
+  const compiles = report.builds.map((build) => build.categories.compile);
+  const task = compiles.reduce((sum, compile) => sum + (compile?.taskMs ?? 0), 0);
+  const wall = compiles.reduce((sum, compile) => sum + (compile?.shareMs ?? 0), 0);
   return task > 0 ? Math.min(1, wall / task) : 1;
 };
 
-export const modulesView = (reports: ReadonlyArray<ReportLike>): ModulesView | null => {
-  const stats = new Map<
-    string,
-    { jobs: number; miss: Array<number>; prs: Set<number>; with: Map<string, number> }
-  >();
-  for (const r of reports) {
-    const factor = parallelism(r);
-    const per = new Map<string, { ms: number; misses: number }>();
-    for (const b of r.builds)
-      for (const t of b.targets) {
-        const e = per.get(t.name) ?? { ms: 0, misses: 0 };
-        // A module's compile jobs (one per batch of files) run side by side, so their task time adds
-        // up to more than the build waits for.
-        e.ms += t.swiftWallMs ?? t.compileMs * factor;
-        e.misses += t.cacheMisses;
-        per.set(t.name, e);
-      }
-    const missing = [...per].filter(([, e]) => e.misses > 0).map(([n]) => n);
-    for (const [name, e] of per) {
-      const s = stats.get(name) ?? {
-        jobs: 0,
-        miss: [],
-        prs: new Set<number>(),
-        with: new Map<string, number>(),
-      };
-      s.jobs++;
-      if (e.misses > 0) {
-        s.miss.push(e.ms);
-        if (r.job.pr !== null) s.prs.add(r.job.pr);
-        for (const o of missing) if (o !== name) s.with.set(o, (s.with.get(o) ?? 0) + 1);
-      }
-      stats.set(name, s);
-    }
+const compileByTarget = (report: ReportLike) => {
+  const factor = parallelism(report);
+  const perTarget = new Map<string, TargetCompile>();
+  const targets = report.builds.flatMap((build) => build.targets);
+  for (const target of targets) {
+    const compile = perTarget.get(target.name) ?? { ms: 0, misses: 0 };
+    // A module's compile jobs (one per batch of files) run side by side, so their task time adds
+    // up to more than the build waits for.
+    compile.ms += target.swiftWallMs ?? target.compileMs * factor;
+    compile.misses += target.cacheMisses;
+    perTarget.set(target.name, compile);
   }
+  return perTarget;
+};
+
+const emptyTally = (): ModuleTally => ({
+  jobs: 0,
+  miss: [],
+  prs: new Set<number>(),
+  with: new Map<string, number>(),
+});
+
+const recordMiss = (tally: ModuleTally, miss: TargetMiss) => {
+  tally.miss.push(miss.ms);
+  if (miss.pr !== null) tally.prs.add(miss.pr);
+  const others = miss.missing.filter((other) => other !== miss.name);
+  for (const other of others) {
+    tally.with.set(other, (tally.with.get(other) ?? 0) + 1);
+  }
+};
+
+const tallyReport = (stats: Map<string, ModuleTally>, report: ReportLike) => {
+  const perTarget = compileByTarget(report);
+  const missing = [...perTarget].filter(([, compile]) => compile.misses > 0).map(([name]) => name);
+  const pr = report.job.pr;
+  for (const [name, compile] of perTarget) {
+    const tally = stats.get(name) ?? emptyTally();
+    tally.jobs++;
+    if (compile.misses > 0) recordMiss(tally, { name, ms: compile.ms, pr, missing });
+    stats.set(name, tally);
+  }
+};
+
+const tallyModules = (reports: ReadonlyArray<ReportLike>) => {
+  const stats = new Map<string, ModuleTally>();
+  for (const report of reports) tallyReport(stats, report);
+  return stats;
+};
+
+const pullsOf = (tally: ModuleTally) =>
+  [...tally.with]
+    .map(([target, count]) => ({ target, share: count / tally.miss.length }))
+    .filter((pull) => pull.share >= MIN_PULL_SHARE)
+    .sort((a, b) => b.share - a.share)
+    .slice(0, MAX_PULLS);
+
+const moduleStat = ([target, tally]: [string, ModuleTally]): ModuleStat => ({
+  target,
+  jobs: tally.jobs,
+  missJobs: tally.miss.length,
+  prs: tally.prs.size,
+  compileMs: Math.round(median(tally.miss)),
+  totalMs: Math.round(tally.miss.reduce((sum, ms) => sum + ms, 0)),
+  pulls: pullsOf(tally),
+});
+
+const changesByPr = (reports: ReadonlyArray<ReportLike>) => {
+  const byPr = new Map<number, ReadonlyArray<string>>();
+  for (const report of reports) {
+    const pr = report.job.pr;
+    const firstOfPr = pr !== null && !byPr.has(pr);
+    if (firstOfPr && report.changes) byPr.set(pr, report.changes.swift);
+  }
+  return byPr;
+};
+
+const moduleAdvice = (reports: ReadonlyArray<ReportLike>, modules: ReadonlyArray<ModuleStat>) => {
+  const changes = [...changesByPr(reports).values()];
+  const structures = reports.find((report) => report.modules?.length)?.modules ?? [];
+  const compileMsOf = (target: string) =>
+    modules.find((stat) => stat.target === target)?.compileMs ?? null;
+  return structures
+    .map((structure) => adviseSplits(structure, changes, compileMsOf(structure.target)))
+    .filter((advice) => advice.splits.length > 0)
+    .sort((a, b) => (b.compileMs ?? 0) * b.touched - (a.compileMs ?? 0) * a.touched);
+};
+
+export const modulesView = (reports: ReadonlyArray<ReportLike>): ModulesView | null => {
+  const stats = tallyModules(reports);
   if (stats.size === 0) return null;
   const modules = [...stats]
-    .filter(([, s]) => s.miss.length > 0)
-    .map(([target, s]): ModuleStat => ({
-      target,
-      jobs: s.jobs,
-      missJobs: s.miss.length,
-      prs: s.prs.size,
-      compileMs: Math.round(median(s.miss)),
-      totalMs: Math.round(s.miss.reduce((a, b) => a + b, 0)),
-      pulls: [...s.with]
-        .map(([t, n]) => ({ target: t, share: n / s.miss.length }))
-        .filter((p) => p.share >= 0.5)
-        .sort((a, b) => b.share - a.share)
-        .slice(0, 8),
-    }))
+    .filter(([, tally]) => tally.miss.length > 0)
+    .map(moduleStat)
     .sort((a, b) => b.totalMs - a.totalMs)
-    .slice(0, 15);
-  const byPr = new Map<number, ReadonlyArray<string>>();
-  for (const r of reports)
-    if (r.job.pr !== null && r.changes && !byPr.has(r.job.pr)) byPr.set(r.job.pr, r.changes.swift);
-  const structures = reports.find((r) => r.modules && r.modules.length > 0)?.modules ?? [];
-  const advice = structures
-    .map((s) =>
-      adviseSplits(
-        s,
-        [...byPr.values()],
-        modules.find((m) => m.target === s.target)?.compileMs ?? null,
-      ),
-    )
-    .filter((a) => a.splits.length > 0)
-    .sort((a, b) => (b.compileMs ?? 0) * b.touched - (a.compileMs ?? 0) * a.touched);
-  return { modules, advice };
+    .slice(0, MAX_MODULES);
+  return { modules, advice: moduleAdvice(reports, modules) };
 };

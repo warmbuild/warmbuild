@@ -1,10 +1,13 @@
 import type { CiReport } from "./ci-report/ci-report.ts";
 
-const median = (xs: ReadonlyArray<number>) => {
-  if (xs.length === 0) return 0;
-  const s = [...xs].sort((a, b) => a - b);
-  const mid = Math.floor(s.length / 2);
-  return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+const MAX_MISSES = 50;
+const MAX_HINTS = 200;
+
+const median = (values: ReadonlyArray<number>) => {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 };
 
 export interface SelectionMiss {
@@ -27,100 +30,168 @@ export interface SelectionSummary {
   readonly misses: ReadonlyArray<SelectionMiss>;
 }
 
-const testMs = (r: CiReport) => r.tests.reduce((a, t) => a + t.testMs, 0);
-const failedIds = (r: CiReport) =>
+type Selection = NonNullable<CiReport["selection"]>;
+
+interface ReportRow {
+  readonly createdAt: number;
+  readonly report: CiReport;
+}
+
+const testMs = (report: CiReport) => report.tests.reduce((sum, run) => sum + run.testMs, 0);
+const failedIds = (report: CiReport) =>
   new Set(
-    r.tests
-      .flatMap((t) => t.cases)
-      .filter((c) => c.result === "Failed")
-      .map((c) => c.id),
+    report.tests
+      .flatMap((run) => run.cases)
+      .filter((testCase) => testCase.result === "Failed")
+      .map((testCase) => testCase.id),
   );
 
-export const selects = (selection: NonNullable<CiReport["selection"]>, test: string) =>
+export const selects = (selection: Selection, test: string) =>
   selection.all ||
   selection.ids.some((id) => test === id || test.startsWith(`${id}/`)) ||
   !selection.targets.includes(test.slice(0, test.indexOf("/")));
 
 const isFlaky = (reports: ReadonlyArray<CiReport>, test: string) =>
-  reports.some((r) =>
-    r.tests.some((t) =>
-      t.cases.some((c) => c.id === test && c.failures > 0 && c.result === "Passed"),
+  reports.some((report) =>
+    report.tests.some((run) =>
+      run.cases.some(
+        (testCase) => testCase.id === test && testCase.failures > 0 && testCase.result === "Passed",
+      ),
     ),
   );
 
-export const selectionSummary = (
-  reports: ReadonlyArray<{ readonly createdAt: number; readonly report: CiReport }>,
-): SelectionSummary | null => {
-  const selecting = reports.filter((r) => r.report.selection && r.report.job.pr !== null);
-  if (selecting.length === 0) return null;
-  const partial = selecting.filter((r) => !r.report.selection!.all);
-  const full = reports
-    .filter((r) => !r.report.selection || r.report.selection.all)
-    .map((r) => testMs(r.report))
+const selectionShare = (selection: Selection) =>
+  selection.totalTests > 0 ? selection.selectedTests / selection.totalTests : 1;
+
+const ranEveryTest = (report: CiReport) => !report.selection || report.selection.all;
+
+const fullRunMs = (reports: ReadonlyArray<ReportRow>) => {
+  const durations = reports
+    .filter((row) => ranEveryTest(row.report))
+    .map((row) => testMs(row.report))
     .filter((ms) => ms > 0);
-  const fullMs = median(full);
-  const share = (s: NonNullable<CiReport["selection"]>) =>
-    s.totalTests > 0 ? s.selectedTests / s.totalTests : 1;
-  const saved = partial.map((r) => fullMs * (1 - share(r.report.selection!)));
+  return median(durations);
+};
 
-  const byPr = new Map<number, NonNullable<CiReport["selection"]>>();
-  for (const r of selecting)
-    if (!byPr.has(r.report.job.pr!)) byPr.set(r.report.job.pr!, r.report.selection!);
-
-  const misses: Array<SelectionMiss> = [];
-  let checked = 0;
-  const all = reports.map((r) => r.report);
-  const mainJobs = reports
-    .filter((r) => r.report.job.event === "push" && (!r.report.selection || r.report.selection.all))
-    .reverse();
-  const lastByJob = new Map<string, { failed: Set<string>; pending: Array<number> }>();
-  for (const { createdAt, report } of mainJobs) {
-    const key = `${report.job.workflow}\0${report.job.job}`;
-    const before = lastByJob.get(key);
-    const merged = [...(before?.pending ?? []), ...(report.merged ?? [])];
-    if (report.tests.length === 0) {
-      // A cancelled or build-only job: its merges belong to the next job that ran the tests.
-      lastByJob.set(key, { failed: before?.failed ?? new Set(), pending: merged });
-      continue;
-    }
-    const failed = failedIds(report);
-    for (const test of failed) {
-      // The oldest job read has nothing to compare with: its failures may be older than the window.
-      if (!before || before.failed.has(test) || isFlaky(all, test)) continue;
-      checked++;
-      for (const pr of merged) {
-        const selection = byPr.get(pr);
-        if (selection && !selects(selection, test))
-          misses.push({ test, sha: report.job.sha, runId: report.job.runId, at: createdAt, pr });
-      }
-    }
-    lastByJob.set(key, { failed, pending: [] });
+const firstSelectionByPr = (selecting: ReadonlyArray<ReportRow>) => {
+  const byPr = new Map<number, Selection>();
+  for (const { report } of selecting) {
+    const pr = report.job.pr!;
+    if (!byPr.has(pr)) byPr.set(pr, report.selection!);
   }
+  return byPr;
+};
+
+interface JobHistory {
+  readonly failed: ReadonlySet<string>;
+  readonly pending: ReadonlyArray<number>;
+}
+
+interface MissSearch {
+  readonly all: ReadonlyArray<CiReport>;
+  readonly byPr: ReadonlyMap<number, Selection>;
+  readonly lastByJob: Map<string, JobHistory>;
+  readonly misses: Array<SelectionMiss>;
+  checked: number;
+}
+
+interface FailureCheck {
+  readonly row: ReportRow;
+  readonly before: JobHistory;
+  readonly failed: ReadonlySet<string>;
+  readonly merged: ReadonlyArray<number>;
+}
+
+const recordNewFailures = (search: MissSearch, check: FailureCheck) => {
+  const { createdAt, report } = check.row;
+  const newFailures = [...check.failed].filter(
+    (test) => !check.before.failed.has(test) && !isFlaky(search.all, test),
+  );
+  for (const test of newFailures) {
+    search.checked++;
+    const skippedBy = check.merged.filter((pr) => {
+      const selection = search.byPr.get(pr);
+      return selection !== undefined && !selects(selection, test);
+    });
+    const misses = skippedBy.map((pr) => ({
+      test,
+      sha: report.job.sha,
+      runId: report.job.runId,
+      at: createdAt,
+      pr,
+    }));
+    search.misses.push(...misses);
+  }
+};
+
+const checkMainJob = (search: MissSearch, row: ReportRow) => {
+  const { report } = row;
+  const key = `${report.job.workflow}\0${report.job.job}`;
+  const before = search.lastByJob.get(key);
+  const merged = [...(before?.pending ?? []), ...(report.merged ?? [])];
+  if (report.tests.length === 0) {
+    // A cancelled or build-only job: its merges belong to the next job that ran the tests.
+    search.lastByJob.set(key, { failed: before?.failed ?? new Set(), pending: merged });
+    return;
+  }
+  const failed = failedIds(report);
+  // The oldest job read has nothing to compare with: its failures may be older than the window.
+  if (before) recordNewFailures(search, { row, before, failed, merged });
+  search.lastByJob.set(key, { failed, pending: [] });
+};
+
+const findMisses = (reports: ReadonlyArray<ReportRow>, byPr: ReadonlyMap<number, Selection>) => {
+  const search: MissSearch = {
+    all: reports.map((row) => row.report),
+    byPr,
+    lastByJob: new Map(),
+    misses: [],
+    checked: 0,
+  };
+  const mainJobsOldestFirst = reports
+    .filter((row) => row.report.job.event === "push" && ranEveryTest(row.report))
+    .reverse();
+  for (const row of mainJobsOldestFirst) checkMainJob(search, row);
+  return search;
+};
+
+export const selectionSummary = (reports: ReadonlyArray<ReportRow>): SelectionSummary | null => {
+  const selecting = reports.filter((row) => row.report.selection && row.report.job.pr !== null);
+  if (selecting.length === 0) return null;
+  const selections = selecting.map((row) => row.report.selection!);
+  const partial = selections.filter((selection) => !selection.all);
+  const fullMs = fullRunMs(reports);
+  const saved = partial.map((selection) => fullMs * (1 - selectionShare(selection)));
+  const { checked, misses } = findMisses(reports, firstSelectionByPr(selecting));
   return {
     jobs: selecting.length,
     ranAll: selecting.length - partial.length,
-    medianShare: median(selecting.map((r) => share(r.report.selection!))),
-    medianSelected: median(selecting.map((r) => r.report.selection!.selectedTests)),
-    medianTotal: median(selecting.map((r) => r.report.selection!.totalTests)),
+    medianShare: median(selections.map(selectionShare)),
+    medianSelected: median(selections.map((selection) => selection.selectedTests)),
+    medianTotal: median(selections.map((selection) => selection.totalTests)),
     savedMsPerJob: Math.round(median(saved.length ? saved : [0])),
-    savedMs: Math.round(saved.reduce((a, b) => a + b, 0)),
+    savedMs: Math.round(saved.reduce((sum, ms) => sum + ms, 0)),
     checkedFailures: checked,
-    misses: misses.reverse().slice(0, 50),
+    misses: misses.reverse().slice(0, MAX_MISSES),
   };
 };
+
+const suiteOf = (id: string) => id.split("/").slice(0, 2).join("/");
 
 export const testHints = (
   reports: ReadonlyArray<CiReport>,
   jobs = 10,
 ): { readonly failing: Array<string>; readonly flaky: Array<string> } => {
-  const suite = (id: string) => id.split("/").slice(0, 2).join("/");
   const failing = new Set<string>();
   const flaky = new Set<string>();
-  for (const r of reports.filter((r) => r.job.event === "push").slice(0, jobs)) {
-    for (const c of r.tests.flatMap((t) => t.cases)) {
-      if (c.result === "Failed") failing.add(suite(c.id));
-      else if (c.failures > 0) flaky.add(suite(c.id));
-    }
+  const recentMainJobs = reports.filter((report) => report.job.event === "push").slice(0, jobs);
+  const cases = recentMainJobs.flatMap((report) => report.tests.flatMap((run) => run.cases));
+  for (const testCase of cases) {
+    if (testCase.result === "Failed") failing.add(suiteOf(testCase.id));
+    else if (testCase.failures > 0) flaky.add(suiteOf(testCase.id));
   }
-  return { failing: [...failing].sort().slice(0, 200), flaky: [...flaky].sort().slice(0, 200) };
+  return {
+    failing: [...failing].sort().slice(0, MAX_HINTS),
+    flaky: [...flaky].sort().slice(0, MAX_HINTS),
+  };
 };

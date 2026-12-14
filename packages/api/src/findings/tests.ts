@@ -53,7 +53,7 @@ export const flakyTests = (reports: ReadonlyArray<CiReport>): Array<Finding> => 
   return [
     {
       kind: "flaky-tests",
-      title: `${plural(flaky.length, "flaky test")}`,
+      title: plural(flaky.length, "flaky test"),
       detail: `These tests failed and passed for the same code: on a retry in the same run, or across the last ${plural(reports.length, "build")}.`,
       fix: "Fix or quarantine them. Each flaky failure costs a retry at best and a rerun of the whole job at worst; the saving counts only the retries.",
       saveMs: Math.round(sum(flaky.map((f) => f.retryMs)) / reports.length),

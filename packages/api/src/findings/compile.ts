@@ -2,45 +2,83 @@ import type { CiReport } from "../ci-report/ci-report.ts";
 import type { Finding } from "./findings.ts";
 import { compileParallelism, mb, median, plural, seconds, sum } from "../report-figures.ts";
 
-export const assets = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
-  const latest = reports.find((r) => r.catalogs.length > 0) ?? reports[0]!;
-  const images = sum(latest.catalogs.map((c) => c.images));
-  const vector = sum(latest.catalogs.map((c) => c.vectorPreserved));
-  const sole = median(
-    reports.map((r) => sum(r.builds.map((b) => b.categories.assets?.soleMs ?? 0))),
+const MIN_ASSET_SOLE_MS = 30_000;
+const MIN_VECTOR_SAVE_MS = 5_000;
+const LARGE_CAR_BYTES = 20e6;
+const MAX_HEAVY_CATALOGS = 5;
+
+interface AssetFigures {
+  readonly latest: CiReport;
+  readonly images: number;
+  readonly vector: number;
+  readonly soleMs: number;
+  readonly taskMs: number;
+  readonly carBytes: number;
+}
+
+const medianAssetTime = (reports: ReadonlyArray<CiReport>, field: "soleMs" | "taskMs") =>
+  median(
+    reports.map((report) =>
+      sum(report.builds.map((build) => build.categories.assets?.[field] ?? 0)),
+    ),
   );
-  const task = median(
-    reports.map((r) => sum(r.builds.map((b) => b.categories.assets?.taskMs ?? 0))),
-  );
-  const car = Math.max(0, ...latest.cars.map((c) => c.bytes));
-  if (vector === 0 && sole < 30_000 && car < 20e6) return [];
-  const save = vector > 0 && images > 0 ? sole * (vector / images) : null;
-  if (vector > 0 && (save ?? 0) < 5_000 && car < 20e6) return [];
-  const heavy = [...latest.catalogs]
+
+const assetFigures = (reports: ReadonlyArray<CiReport>): AssetFigures => {
+  const latest = reports.find((report) => report.catalogs.length > 0) ?? reports[0]!;
+  return {
+    latest,
+    images: sum(latest.catalogs.map((catalog) => catalog.images)),
+    vector: sum(latest.catalogs.map((catalog) => catalog.vectorPreserved)),
+    soleMs: medianAssetTime(reports, "soleMs"),
+    taskMs: medianAssetTime(reports, "taskMs"),
+    carBytes: Math.max(0, ...latest.cars.map((car) => car.bytes)),
+  };
+};
+
+const vectorSaveMs = ({ vector, images, soleMs }: AssetFigures) =>
+  vector > 0 && images > 0 ? soleMs * (vector / images) : null;
+
+const assetsWorthFixing = (figures: AssetFigures, saveMs: number | null) => {
+  if (figures.carBytes >= LARGE_CAR_BYTES) return true;
+  if (figures.vector === 0) return figures.soleMs >= MIN_ASSET_SOLE_MS;
+  return (saveMs ?? 0) >= MIN_VECTOR_SAVE_MS;
+};
+
+const assetsDetail = ({ vector, images, soleMs, taskMs, carBytes }: AssetFigures) => {
+  const vectors =
+    vector > 0
+      ? ` ${vector} of ${images} images are SVG or PDF with Preserve Vector Data, which actool renders at every size and scale.`
+      : "";
+  const car = carBytes > 0 ? ` The largest Assets.car is ${mb(carBytes)}.` : "";
+  return `Asset catalog tasks take ${seconds(taskMs)} of task time per build; for ${seconds(soleMs)} nothing else runs.${vectors}${car}`;
+};
+
+const heaviestCatalogs = (latest: CiReport) =>
+  [...latest.catalogs]
     .sort((a, b) => b.vectorPreserved - a.vectorPreserved || b.bytes - a.bytes)
-    .slice(0, 5);
+    .slice(0, MAX_HEAVY_CATALOGS)
+    .map((catalog) => ({
+      name: catalog.path,
+      value: `${catalog.images} images, ${catalog.vectorPreserved} vector-preserved, ${mb(catalog.bytes)}`,
+    }));
+
+export const assets = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
+  const figures = assetFigures(reports);
+  const saveMs = vectorSaveMs(figures);
+  if (!assetsWorthFixing(figures, saveMs)) return [];
+  const hasVectors = figures.vector > 0;
   return [
     {
       kind: "assets",
-      title:
-        vector > 0
-          ? `${plural(vector, "vector image")} with Preserve Vector Data slow the asset catalogs`
-          : "Asset catalogs hold up the build",
-      detail:
-        `Asset catalog tasks take ${seconds(task)} of task time per build; for ${seconds(sole)} nothing else runs.` +
-        (vector > 0
-          ? ` ${vector} of ${images} images are SVG or PDF with Preserve Vector Data, which actool renders at every size and scale.`
-          : "") +
-        (car > 0 ? ` The largest Assets.car is ${mb(car)}.` : ""),
-      fix:
-        vector > 0
-          ? "Turn off Preserve Vector Data where the image is only shown at one size, or ship those images as PNG (or text, e.g. emoji flags). The saving assumes asset time scales with the share of vector images."
-          : "Move rarely changing images into a separate catalog or a resource bundle so they are not recompiled with every change.",
-      saveMs: save === null ? null : Math.round(save),
-      items: heavy.map((c) => ({
-        name: c.path,
-        value: `${c.images} images, ${c.vectorPreserved} vector-preserved, ${mb(c.bytes)}`,
-      })),
+      title: hasVectors
+        ? `${plural(figures.vector, "vector image")} with Preserve Vector Data slow the asset catalogs`
+        : "Asset catalogs hold up the build",
+      detail: assetsDetail(figures),
+      fix: hasVectors
+        ? "Turn off Preserve Vector Data where the image is only shown at one size, or ship those images as PNG (or text, e.g. emoji flags). The saving assumes asset time scales with the share of vector images."
+        : "Move rarely changing images into a separate catalog or a resource bundle so they are not recompiled with every change.",
+      saveMs: saveMs === null ? null : Math.round(saveMs),
+      items: heaviestCatalogs(figures.latest),
     },
   ];
 };

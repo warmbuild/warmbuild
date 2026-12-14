@@ -40,142 +40,169 @@ export const CACHING_NOTE =
 
 export const TARGET_IN = /\(in target '([^']{1,200})' from project '[^']{0,200}'\)/;
 
-const short = (s: string) => s.replace(/\s+/g, " ").replace(TARGET_IN, "").trim().slice(0, 300);
+const MAX_NOTE_LENGTH = 300;
+
+const short = (text: string) =>
+  text.replace(/\s+/g, " ").replace(TARGET_IN, "").trim().slice(0, MAX_NOTE_LENGTH);
+
+type NoteFix = Omit<CacheabilityReason, "target" | "tasks" | "message">;
+type NoteClassifier = (note: string) => NoteFix | null;
+
+const whenMatches =
+  (pattern: RegExp, fix: NoteFix): NoteClassifier =>
+  (note) =>
+    pattern.test(note) ? fix : null;
+
+const incompatibleFlag: NoteClassifier = (note) => {
+  const flag = /incompatible option '([^']+)' with '-fcas-include-tree'/i.exec(note);
+  if (!flag) return null;
+  return {
+    kind: "flag",
+    what: flag[1]!,
+    fix: `clang cannot cache a compile with ${flag[1]}: remove it from OTHER_CFLAGS / OTHER_CPLUSPLUSFLAGS (or the file's own compiler flags) of this target.`,
+  };
+};
+
+const DISABLED_REASONS: ReadonlyArray<{ readonly says: string; readonly fix: NoteFix }> = [
+  {
+    says: "-fmodules is enabled",
+    fix: {
+      kind: "flag",
+      what: "-fmodules",
+      fix: "Remove -fmodules from the target's compiler flags; CLANG_ENABLE_MODULES with explicit modules is what caching works with.",
+    },
+  },
+  {
+    says: "assembler",
+    fix: {
+      kind: "other",
+      what: "assembly sources",
+      fix: "Assembly files are not cached; nothing to change.",
+    },
+  },
+  {
+    says: "AS_SECURE_LOG_FILE",
+    fix: {
+      kind: "setting",
+      what: "AS_SECURE_LOG_FILE",
+      fix: "Unset AS_SECURE_LOG_FILE in the build's environment.",
+    },
+  },
+  {
+    says: "analyzer",
+    fix: {
+      kind: "setting",
+      what: "RUN_CLANG_STATIC_ANALYZER = YES",
+      fix: "The static analyzer's output is not cached: run the analyzer in a job of its own, not in every build.",
+    },
+  },
+];
+
+const cachingDisabled: NoteClassifier = (note) => {
+  const because = /caching disabled because (.+)$/i.exec(note);
+  if (!because) return null;
+  const why = because[1]!.trim();
+  const known = DISABLED_REASONS.find((reason) => why.includes(reason.says));
+  if (known) return known.fix;
+  return {
+    kind: "other",
+    what: why.slice(0, MAX_NOTE_LENGTH),
+    fix: "This compile cannot be cached for the reason clang gives.",
+  };
+};
+
+const otherCachingNote: NoteClassifier = (note) =>
+  CACHING_NOTE.test(note)
+    ? { kind: "other", what: note, fix: "Xcode named this reason; see its message." }
+    : null;
+
+const NOTE_CLASSIFIERS: ReadonlyArray<NoteClassifier> = [
+  whenMatches(/swift compiler caching requires explicit module build/i, {
+    kind: "setting",
+    what: "SWIFT_ENABLE_EXPLICIT_MODULES = NO",
+    fix: "Swift caches only with explicit modules: set SWIFT_ENABLE_EXPLICIT_MODULES = YES for this target. React Native below 0.87 turns it off for every pod target (react_native_pods.rb); 0.87 no longer does.",
+  }),
+  whenMatches(/swift compiler caching requires integrated driver/i, {
+    kind: "setting",
+    what: "SWIFT_USE_INTEGRATED_DRIVER = NO",
+    fix: "Set SWIFT_USE_INTEGRATED_DRIVER = YES (the default) for this target.",
+  }),
+  whenMatches(/swift compiler caching is not supported by toolchain/i, {
+    kind: "toolchain",
+    what: "a Swift toolchain without caching (TOOLCHAINS)",
+    fix: "Build with the Swift toolchain that ships with Xcode 26 or later; unset TOOLCHAINS.",
+  }),
+  whenMatches(/compile caching is not supported with implicit modules/i, {
+    kind: "setting",
+    what: "CLANG_ENABLE_EXPLICIT_MODULES = NO",
+    fix: "clang caches only with explicit modules: set CLANG_ENABLE_EXPLICIT_MODULES = YES for this target.",
+  }),
+  incompatibleFlag,
+  whenMatches(/Explicit modules is not supported with C_COMPILER_LAUNCHER/i, {
+    kind: "setting",
+    what: "C_COMPILER_LAUNCHER",
+    fix: "A compiler launcher (ccache, sccache) turns explicit modules off, and caching with them: remove C_COMPILER_LAUNCHER, or set CLANG_ENABLE_EXPLICIT_MODULES_WITH_COMPILER_LAUNCHER = YES for a launcher that passes clang's options through.",
+  }),
+  whenMatches(/Explicit modules is enabled but the compiler was not recognized/i, {
+    kind: "setting",
+    what: "CC (a compiler other than clang)",
+    fix: "Build with Xcode's clang: remove the CC / CPLUSPLUS override for this target.",
+  }),
+  cachingDisabled,
+  otherCachingNote,
+];
 
 export const classifyNote = (
   message: string,
 ): Omit<CacheabilityReason, "target" | "tasks"> | null => {
-  const m = short(message);
-  const base = { message: m };
-  if (/swift compiler caching requires explicit module build/i.test(m))
-    return {
-      ...base,
-      kind: "setting",
-      what: "SWIFT_ENABLE_EXPLICIT_MODULES = NO",
-      fix: "Swift caches only with explicit modules: set SWIFT_ENABLE_EXPLICIT_MODULES = YES for this target. React Native below 0.87 turns it off for every pod target (react_native_pods.rb); 0.87 no longer does.",
-    };
-  if (/swift compiler caching requires integrated driver/i.test(m))
-    return {
-      ...base,
-      kind: "setting",
-      what: "SWIFT_USE_INTEGRATED_DRIVER = NO",
-      fix: "Set SWIFT_USE_INTEGRATED_DRIVER = YES (the default) for this target.",
-    };
-  if (/swift compiler caching is not supported by toolchain/i.test(m))
-    return {
-      ...base,
-      kind: "toolchain",
-      what: "a Swift toolchain without caching (TOOLCHAINS)",
-      fix: "Build with the Swift toolchain that ships with Xcode 26 or later; unset TOOLCHAINS.",
-    };
-  if (/compile caching is not supported with implicit modules/i.test(m))
-    return {
-      ...base,
-      kind: "setting",
-      what: "CLANG_ENABLE_EXPLICIT_MODULES = NO",
-      fix: "clang caches only with explicit modules: set CLANG_ENABLE_EXPLICIT_MODULES = YES for this target.",
-    };
-  const flag = /incompatible option '([^']+)' with '-fcas-include-tree'/i.exec(m);
-  if (flag)
-    return {
-      ...base,
-      kind: "flag",
-      what: flag[1]!,
-      fix: `clang cannot cache a compile with ${flag[1]}: remove it from OTHER_CFLAGS / OTHER_CPLUSPLUSFLAGS (or the file's own compiler flags) of this target.`,
-    };
-  if (/Explicit modules is not supported with C_COMPILER_LAUNCHER/i.test(m))
-    return {
-      ...base,
-      kind: "setting",
-      what: "C_COMPILER_LAUNCHER",
-      fix: "A compiler launcher (ccache, sccache) turns explicit modules off, and caching with them: remove C_COMPILER_LAUNCHER, or set CLANG_ENABLE_EXPLICIT_MODULES_WITH_COMPILER_LAUNCHER = YES for a launcher that passes clang's options through.",
-    };
-  if (/Explicit modules is enabled but the compiler was not recognized/i.test(m))
-    return {
-      ...base,
-      kind: "setting",
-      what: "CC (a compiler other than clang)",
-      fix: "Build with Xcode's clang: remove the CC / CPLUSPLUS override for this target.",
-    };
-  const because = /caching disabled because (.+)$/i.exec(m);
-  if (because) {
-    const why = because[1]!.trim();
-    if (/-fmodules is enabled/.test(why))
-      return {
-        ...base,
-        kind: "flag",
-        what: "-fmodules",
-        fix: "Remove -fmodules from the target's compiler flags; CLANG_ENABLE_MODULES with explicit modules is what caching works with.",
-      };
-    if (/assembler/.test(why))
-      return {
-        ...base,
-        kind: "other",
-        what: "assembly sources",
-        fix: "Assembly files are not cached; nothing to change.",
-      };
-    if (/AS_SECURE_LOG_FILE/.test(why))
-      return {
-        ...base,
-        kind: "setting",
-        what: "AS_SECURE_LOG_FILE",
-        fix: "Unset AS_SECURE_LOG_FILE in the build's environment.",
-      };
-    if (/analyzer/.test(why))
-      return {
-        ...base,
-        kind: "setting",
-        what: "RUN_CLANG_STATIC_ANALYZER = YES",
-        fix: "The static analyzer's output is not cached: run the analyzer in a job of its own, not in every build.",
-      };
-    return {
-      ...base,
-      kind: "other",
-      what: why.slice(0, 300),
-      fix: "This compile cannot be cached for the reason clang gives.",
-    };
+  const note = short(message);
+  for (const classify of NOTE_CLASSIFIERS) {
+    const fix = classify(note);
+    if (fix) return { message: note, ...fix };
   }
-  if (CACHING_NOTE.test(m))
-    return { ...base, kind: "other", what: m, fix: "Xcode named this reason; see its message." };
   return null;
+};
+
+const keepLargestCount = (reasons: ReadonlyArray<CacheabilityReason>) => {
+  const byTargetAndWhat = new Map<string, CacheabilityReason>();
+  for (const reason of reasons) {
+    const key = `${reason.target}\n${reason.what}`;
+    const had = byTargetAndWhat.get(key);
+    byTargetAndWhat.set(key, had ? { ...had, tasks: Math.max(had.tasks, reason.tasks) } : reason);
+  }
+  return [...byTargetAndWhat.values()];
 };
 
 export const jobCacheability = (
   builds: ReadonlyArray<{ readonly cacheability?: BuildCacheability | undefined }>,
 ) => {
-  const all = builds.flatMap((b) => (b.cacheability ? [b.cacheability] : []));
+  const all = builds.flatMap((build) => (build.cacheability ? [build.cacheability] : []));
   if (all.length === 0) return null;
-  const reasons = new Map<string, CacheabilityReason>();
-  for (const c of all)
-    for (const r of c.reasons) {
-      const key = `${r.target}\n${r.what}`;
-      const had = reasons.get(key);
-      reasons.set(key, had ? { ...had, tasks: Math.max(had.tasks, r.tasks) } : r);
-    }
+  const reasons = keepLargestCount(all.flatMap((cacheability) => cacheability.reasons));
   return {
-    cacheable: all.reduce((a, c) => a + c.cacheable, 0),
-    uncacheable: all.reduce((a, c) => a + c.uncacheable, 0),
-    reasons: [...reasons.values()].sort((a, b) => b.tasks - a.tasks),
-    scriptTargets: [...new Set(all.flatMap((c) => c.scriptTargets ?? []))],
+    cacheable: all.reduce((sum, cacheability) => sum + cacheability.cacheable, 0),
+    uncacheable: all.reduce((sum, cacheability) => sum + cacheability.uncacheable, 0),
+    reasons: reasons.sort((a, b) => b.tasks - a.tasks),
+    scriptTargets: [...new Set(all.flatMap((cacheability) => cacheability.scriptTargets ?? []))],
   };
 };
 
+interface ReasonGroup {
+  kind: ReasonKind;
+  what: string;
+  fix: string;
+  tasks: number;
+  targets: Array<string>;
+}
+
 export const groupReasons = (reasons: ReadonlyArray<CacheabilityReason>) => {
-  const groups = new Map<
-    string,
-    { kind: ReasonKind; what: string; fix: string; tasks: number; targets: Array<string> }
-  >();
-  for (const r of reasons) {
-    const g = groups.get(r.what) ?? {
-      kind: r.kind,
-      what: r.what,
-      fix: r.fix,
-      tasks: 0,
-      targets: [],
-    };
-    g.tasks += r.tasks;
-    g.targets.push(r.target);
-    groups.set(r.what, g);
+  const groups = new Map<string, ReasonGroup>();
+  for (const reason of reasons) {
+    const { kind, what, fix } = reason;
+    const group = groups.get(what) ?? { kind, what, fix, tasks: 0, targets: [] };
+    group.tasks += reason.tasks;
+    group.targets.push(reason.target);
+    groups.set(what, group);
   }
   return [...groups.values()].sort((a, b) => b.tasks - a.tasks);
 };

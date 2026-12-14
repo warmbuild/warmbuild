@@ -3,58 +3,110 @@ import type { Finding } from "./findings.ts";
 import { groupReasons, jobCacheability } from "../ci-report/cacheability.ts";
 import { compileParallelism, median, plural, seconds, sum } from "../report-figures.ts";
 
+const MAX_SCRIPT_JOBS = 10;
+// A Run Script target is named once it missed in at least 3 jobs and in 60% of the jobs read.
+const MIN_SCRIPT_MISS_JOBS = 3;
+const MIN_SCRIPT_MISS_SHARE = 0.6;
+const MIN_UNCACHEABLE_SHARE = 0.02;
+const MIN_UNCACHEABLE_TASKS = 10;
+const MAX_REASON_ITEMS = 6;
+const MAX_SCRIPT_ITEMS = 4;
+const MAX_NAMED_TARGETS = 4;
+
+type JobCacheability = NonNullable<ReturnType<typeof jobCacheability>>;
+type ReasonGroup = ReturnType<typeof groupReasons>[number];
+
+const hasCacheability = (report: CiReport) => report.builds.some((build) => build.cacheability);
+
+const scriptTargetCounts = (jobs: ReadonlyArray<CiReport>) => {
+  const counts = new Map<string, number>();
+  const targets = jobs.flatMap((job) => jobCacheability(job.builds)!.scriptTargets);
+  for (const name of targets) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return counts;
+};
+
+const repeatedScriptTargets = (counts: ReadonlyMap<string, number>, jobs: number) =>
+  [...counts]
+    .filter(
+      ([, misses]) => misses >= MIN_SCRIPT_MISS_JOBS && misses >= jobs * MIN_SCRIPT_MISS_SHARE,
+    )
+    .map(([name]) => name);
+
+const cacheHitRate = (report: CiReport) => {
+  const hits = report.builds.reduce((total, build) => total + build.cacheHits, 0);
+  const lookups = hits + report.builds.reduce((total, build) => total + build.cacheMisses, 0);
+  return lookups > 0 ? hits / lookups : 0;
+};
+
+const uncachedCompileMs = (report: CiReport) => {
+  const perTarget = report.builds.flatMap((build) =>
+    (build.cacheability?.targets ?? []).map((counts) => {
+      const time = build.targets.find((each) => each.name === counts.target);
+      if (!time) return 0;
+      const uncachedShare = counts.uncacheable / Math.max(1, counts.cacheable + counts.uncacheable);
+      return time.compileMs * uncachedShare;
+    }),
+  );
+  return sum(perTarget);
+};
+
+const uncacheableSaveMs = (newest: CiReport, job: JobCacheability) => {
+  const ms = uncachedCompileMs(newest);
+  if (job.uncacheable <= 0 || ms <= 0) return null;
+  return Math.round(ms * compileParallelism(newest) * cacheHitRate(newest));
+};
+
+const reasonItem = (group: ReasonGroup) => {
+  const named = group.targets.filter(Boolean).slice(0, MAX_NAMED_TARGETS).join(", ") || "the build";
+  const hidden = group.targets.length - MAX_NAMED_TARGETS;
+  const more = hidden > 0 ? ` and ${hidden} more` : "";
+  return {
+    name: group.what,
+    value: `${plural(group.tasks, "task")} in ${named}${more}: ${group.fix}`,
+  };
+};
+
+const scriptItem = (name: string, misses: number | undefined, jobs: number) => ({
+  name: `${name}: likely a script-generated input`,
+  value: `misses in ${misses} of the last ${jobs} jobs after its Run Script phase, while the rest of the build hits. If the script writes a source file (a build number, a date, generated code) on every build, write it only when its content changes.`,
+});
+
+const uncacheableTitle = (job: JobCacheability, share: number, scriptTargets: number) =>
+  job.uncacheable > 0
+    ? `${Math.round(share * 100)}% of compile tasks can't use the cache`
+    : `${plural(scriptTargets, "target")} miss after a Run Script phase`;
+
+const uncacheableDetail = (job: JobCacheability, reasons: number) => {
+  if (job.uncacheable <= 0)
+    return "These targets recompile on almost every build although the rest of it comes from the cache, and a Run Script phase of theirs runs first.";
+  const total = (job.cacheable + job.uncacheable).toLocaleString("en");
+  const named = reasons ? `, for ${plural(reasons, "reason")} Xcode named` : "";
+  return `In the newest job, ${job.uncacheable.toLocaleString("en")} of ${total} compile tasks ran without the compilation cache${named}.`;
+};
+
 export const uncacheable = (reports: ReadonlyArray<CiReport>): Array<Finding> => {
-  const r = reports.find((x) => x.builds.some((b) => b.cacheability));
-  if (!r) return [];
-  const job = jobCacheability(r.builds)!;
+  const newest = reports.find(hasCacheability);
+  if (!newest) return [];
+  const job = jobCacheability(newest.builds)!;
   const total = job.cacheable + job.uncacheable;
-  const scripts = reports.filter((x) => x.builds.some((b) => b.cacheability)).slice(0, 10);
-  const scriptCounts = new Map<string, number>();
-  for (const x of scripts)
-    for (const t of jobCacheability(x.builds)!.scriptTargets)
-      scriptCounts.set(t, (scriptCounts.get(t) ?? 0) + 1);
-  const scriptTargets = [...scriptCounts]
-    .filter(([, n]) => n >= 3 && n >= scripts.length * 0.6)
-    .map(([t]) => t);
+  const scriptJobs = reports.filter(hasCacheability).slice(0, MAX_SCRIPT_JOBS);
+  const scriptCounts = scriptTargetCounts(scriptJobs);
+  const scriptTargets = repeatedScriptTargets(scriptCounts, scriptJobs.length);
   const share = total > 0 ? job.uncacheable / total : 0;
-  if ((share < 0.02 || job.uncacheable < 10) && scriptTargets.length === 0) return [];
-  const factor = compileParallelism(r);
-  const hits = r.builds.reduce((a, b) => a + b.cacheHits, 0);
-  const lookups = hits + r.builds.reduce((a, b) => a + b.cacheMisses, 0);
-  const hitRate = lookups > 0 ? hits / lookups : 0;
-  let ms = 0;
-  for (const b of r.builds)
-    for (const t of b.cacheability?.targets ?? []) {
-      const time = b.targets.find((x) => x.name === t.target);
-      if (time) ms += time.compileMs * (t.uncacheable / Math.max(1, t.cacheable + t.uncacheable));
-    }
+  const fewUncacheable = share < MIN_UNCACHEABLE_SHARE || job.uncacheable < MIN_UNCACHEABLE_TASKS;
+  if (fewUncacheable && scriptTargets.length === 0) return [];
   const groups = groupReasons(job.reasons);
-  const top = groups[0];
-  const pct = Math.round(share * 100);
-  const items = [
-    ...groups.slice(0, 6).map((g) => ({
-      name: g.what,
-      value: `${plural(g.tasks, "task")} in ${g.targets.filter(Boolean).slice(0, 4).join(", ") || "the build"}${g.targets.length > 4 ? ` and ${g.targets.length - 4} more` : ""}: ${g.fix}`,
-    })),
-    ...scriptTargets.slice(0, 4).map((t) => ({
-      name: `${t}: likely a script-generated input`,
-      value: `misses in ${scriptCounts.get(t)} of the last ${scripts.length} jobs after its Run Script phase, while the rest of the build hits. If the script writes a source file (a build number, a date, generated code) on every build, write it only when its content changes.`,
-    })),
-  ];
+  const scriptItems = scriptTargets
+    .slice(0, MAX_SCRIPT_ITEMS)
+    .map((name) => scriptItem(name, scriptCounts.get(name), scriptJobs.length));
   return [
     {
       kind: "uncacheable",
-      title:
-        job.uncacheable > 0
-          ? `${pct}% of compile tasks can't use the cache`
-          : `${plural(scriptTargets.length, "target")} miss after a Run Script phase`,
-      detail:
-        job.uncacheable > 0
-          ? `In the newest job, ${job.uncacheable.toLocaleString("en")} of ${total.toLocaleString("en")} compile tasks ran without the compilation cache${groups.length ? `, for ${plural(groups.length, "reason")} Xcode named` : ""}.`
-          : "These targets recompile on almost every build although the rest of it comes from the cache, and a Run Script phase of theirs runs first.",
-      fix: top ? top.fix : "See each target.",
-      saveMs: job.uncacheable > 0 && ms > 0 ? Math.round(ms * factor * hitRate) : null,
-      items,
+      title: uncacheableTitle(job, share, scriptTargets.length),
+      detail: uncacheableDetail(job, groups.length),
+      fix: groups[0]?.fix ?? "See each target.",
+      saveMs: uncacheableSaveMs(newest, job),
+      items: [...groups.slice(0, MAX_REASON_ITEMS).map(reasonItem), ...scriptItems],
     },
   ];
 };
