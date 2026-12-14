@@ -1,3 +1,4 @@
+import { Option, Result, Schema } from "effect";
 import { Protocol } from "@warmbuild/api";
 
 const utf8 = new TextEncoder();
@@ -40,29 +41,30 @@ export const randomToken = (prefix: string, bytes = 32): string => {
 
 export const signJson = async (secret: string, value: unknown): Promise<string> => {
   const payload = base64url(JSON.stringify(value));
-  const sig = await crypto.subtle.sign("HMAC", await hmacKey(secret), utf8.encode(payload));
+  const key = await hmacKey(secret);
+  const sig = await crypto.subtle.sign("HMAC", key, utf8.encode(payload));
   return `${payload}.${base64url(new Uint8Array(sig))}`;
+};
+
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
+
+// atob throws on text that is not base64; such a token is not one of ours.
+const bytesOfBase64url = (text: string) =>
+  Result.getOrUndefined(Result.try(() => fromBase64url(text)));
+
+const payloadValue = (payload: string) => {
+  const bytes = bytesOfBase64url(payload);
+  if (bytes === undefined) return undefined;
+  return Option.getOrUndefined(decodeJson(new TextDecoder().decode(bytes)));
 };
 
 export const verifyJson = async (secret: string, token: string): Promise<unknown> => {
   const [payload, sig, extra] = token.split(".");
   if (!payload || !sig || extra !== undefined) return undefined;
-  let signature: Uint8Array;
-  try {
-    signature = fromBase64url(sig);
-  } catch {
-    return undefined;
-  }
-  const ok = await crypto.subtle.verify(
-    "HMAC",
-    await hmacKey(secret),
-    signature,
-    utf8.encode(payload),
-  );
+  const signature = bytesOfBase64url(sig);
+  if (signature === undefined) return undefined;
+  const key = await hmacKey(secret);
+  const ok = await crypto.subtle.verify("HMAC", key, signature, utf8.encode(payload));
   if (!ok) return undefined;
-  try {
-    return JSON.parse(new TextDecoder().decode(fromBase64url(payload)));
-  } catch {
-    return undefined;
-  }
+  return payloadValue(payload);
 };

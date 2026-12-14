@@ -1,4 +1,5 @@
 import { Context, Effect, Layer, Schema } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { SqlClient } from "effect/sql";
 import type { Quota } from "./tenants.ts";
 
@@ -11,62 +12,104 @@ export interface TenantUsage {
   readonly ops: number;
 }
 
+const NO_USAGE: Usage = { storageBytes: 0, egressBytes: 0, ops: 0 };
+
 export class UsageSourceError extends Schema.TaggedError<UsageSourceError>()("UsageSourceError", {
   message: Schema.String,
 }) {}
+
+interface AnalyticsOptions {
+  readonly accountId: string;
+  readonly token: string;
+  readonly dataset: string;
+}
+
+const ANALYTICS_API = "https://api.cloudflare.com/client/v4/accounts";
+
+type AnalyticsRow = Readonly<Record<string, unknown>>;
+
+const AnalyticsAnswer = Schema.Struct({
+  data: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
+});
+
+const storageQuery = (dataset: string) =>
+  [
+    "SELECT index1 AS tenant, SUM(_sample_interval * double14) AS bytes",
+    `FROM ${dataset}`,
+    "WHERE blob1 = 'batch' AND timestamp > NOW() - INTERVAL '14' DAY",
+    "GROUP BY tenant",
+  ].join(" ");
+
+const monthQuery = (dataset: string) =>
+  [
+    "SELECT index1 AS tenant, SUM(_sample_interval * double15) AS egress,",
+    "SUM(_sample_interval * double1) AS ops",
+    `FROM ${dataset}`,
+    "WHERE blob1 = 'batch' AND timestamp >= toStartOfMonth(NOW())",
+    "GROUP BY tenant",
+  ].join(" ");
+
+const runQuery = Effect.fnUntraced(function* (
+  http: HttpClient.HttpClient,
+  options: AnalyticsOptions,
+  sql: string,
+) {
+  const request = HttpClientRequest.post(
+    `${ANALYTICS_API}/${options.accountId}/analytics_engine/sql`,
+  ).pipe(HttpClientRequest.bearerToken(options.token), HttpClientRequest.bodyText(sql));
+  const response = yield* http.execute(request);
+  if (response.status < 200 || response.status >= 300) {
+    return yield* new UsageSourceError({ message: `analytics ${response.status}` });
+  }
+  const answer = yield* HttpClientResponse.schemaBodyJson(AnalyticsAnswer)(response);
+  return answer.data;
+});
+
+type Usage = Omit<TenantUsage, "tenantId">;
+
+const usageByTenant = (
+  storage: ReadonlyArray<AnalyticsRow>,
+  month: ReadonlyArray<AnalyticsRow>,
+): ReadonlyArray<TenantUsage> => {
+  const tenants = new Map<string, Usage>();
+  const usageOf = (tenant: unknown) => tenants.get(String(tenant)) ?? NO_USAGE;
+  for (const row of storage) {
+    tenants.set(String(row["tenant"]), {
+      ...usageOf(row["tenant"]),
+      storageBytes: Number(row["bytes"]),
+    });
+  }
+  for (const row of month) {
+    const egressBytes = Number(row["egress"]);
+    const ops = Number(row["ops"]);
+    tenants.set(String(row["tenant"]), { ...usageOf(row["tenant"]), egressBytes, ops });
+  }
+  return [...tenants].map(([tenantId, usage]) => ({ tenantId, ...usage }));
+};
+
+const toUsageSourceError = (error: unknown) =>
+  error instanceof UsageSourceError ? error : new UsageSourceError({ message: String(error) });
+
+const analyticsUsage = (http: HttpClient.HttpClient, options: AnalyticsOptions) =>
+  Effect.gen(function* () {
+    const dataset = options.dataset.replace(/[^a-z0-9_]/g, "");
+    const storage = yield* runQuery(http, options, storageQuery(dataset));
+    const month = yield* runQuery(http, options, monthQuery(dataset));
+    return usageByTenant(storage, month);
+  }).pipe(Effect.mapError(toUsageSourceError));
 
 export class UsageSource extends Context.Service<
   UsageSource,
   { readonly usage: Effect.Effect<ReadonlyArray<TenantUsage>, UsageSourceError> }
 >()("warmbuild/UsageSource") {
-  static readonly analyticsEngine = (options: {
-    readonly accountId: string;
-    readonly token: string;
-    readonly dataset: string;
-  }) =>
-    Layer.succeed(UsageSource, {
-      usage: Effect.tryPromise({
-        try: async () => {
-          const query = async (sql: string) => {
-            const response = await fetch(
-              `https://api.cloudflare.com/client/v4/accounts/${options.accountId}/analytics_engine/sql`,
-              {
-                method: "POST",
-                headers: { authorization: `Bearer ${options.token}` },
-                body: sql,
-              },
-            );
-            if (!response.ok) throw new Error(`analytics ${response.status}`);
-            return ((await response.json()) as { data: Array<Record<string, string | number>> })
-              .data;
-          };
-          const ds = options.dataset.replace(/[^a-z0-9_]/g, "");
-          const storage = await query(
-            `SELECT index1 AS tenant, SUM(_sample_interval * double14) AS bytes FROM ${ds} WHERE blob1 = 'batch' AND timestamp > NOW() - INTERVAL '14' DAY GROUP BY tenant`,
-          );
-          const month = await query(
-            `SELECT index1 AS tenant, SUM(_sample_interval * double15) AS egress, SUM(_sample_interval * double1) AS ops FROM ${ds} WHERE blob1 = 'batch' AND timestamp >= toStartOfMonth(NOW()) GROUP BY tenant`,
-          );
-          const byTenant = new Map<
-            string,
-            { storageBytes: number; egressBytes: number; ops: number }
-          >();
-          const entry = (t: string) => {
-            let e = byTenant.get(t);
-            if (!e) byTenant.set(t, (e = { storageBytes: 0, egressBytes: 0, ops: 0 }));
-            return e;
-          };
-          for (const row of storage) entry(String(row.tenant)).storageBytes = Number(row.bytes);
-          for (const row of month) {
-            const e = entry(String(row.tenant));
-            e.egressBytes = Number(row.egress);
-            e.ops = Number(row.ops);
-          }
-          return [...byTenant].map(([tenantId, u]) => ({ tenantId, ...u }));
-        },
-        catch: (e) => new UsageSourceError({ message: String(e) }),
+  static readonly analyticsEngine = (options: AnalyticsOptions) =>
+    Layer.effect(
+      UsageSource,
+      Effect.gen(function* () {
+        const http = yield* HttpClient.HttpClient;
+        return { usage: analyticsUsage(http, options) };
       }),
-    });
+    ).pipe(Layer.provide(FetchHttpClient.layer));
 
   static readonly fixed = (usage: ReadonlyArray<TenantUsage>) =>
     Layer.succeed(UsageSource, { usage: Effect.succeed(usage) });
@@ -89,20 +132,33 @@ export const overQuota = (usage: Omit<TenantUsage, "tenantId">, quotas: Quotas):
         ? "storage"
         : null;
 
+const sweepTenant = Effect.fnUntraced(function* (
+  sql: SqlClient.SqlClient,
+  tenant: { readonly id: string } & Quotas,
+  usage: Usage,
+  now: number,
+) {
+  const over = overQuota(usage, tenant);
+  yield* sql`UPDATE tenants
+    SET over_quota = ${over}, usage_storage_bytes = ${usage.storageBytes},
+      usage_egress_bytes = ${usage.egressBytes}, usage_ops = ${usage.ops},
+      usage_swept_at = ${now}
+    WHERE id = ${tenant.id}`;
+  return over;
+});
+
 export const sweepQuotas = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const source = yield* UsageSource;
-  const usage = new Map((yield* source.usage).map((u) => [u.tenantId, u]));
+  const usages = yield* source.usage;
+  const usage = new Map(usages.map((tenantUsage) => [tenantUsage.tenantId, tenantUsage]));
   const tenants = yield* sql<
     { id: string } & Quotas
   >`SELECT id, quota_storage_bytes, quota_egress_bytes, quota_ops FROM tenants`;
   const now = Date.now();
-  let flagged = 0;
-  for (const tenant of tenants) {
-    const u = usage.get(tenant.id) ?? { storageBytes: 0, egressBytes: 0, ops: 0 };
-    const over = overQuota(u, tenant);
-    if (over) flagged++;
-    yield* sql`UPDATE tenants SET over_quota = ${over}, usage_storage_bytes = ${u.storageBytes}, usage_egress_bytes = ${u.egressBytes}, usage_ops = ${u.ops}, usage_swept_at = ${now} WHERE id = ${tenant.id}`;
-  }
+  const outcomes = yield* Effect.forEach(tenants, (tenant) =>
+    sweepTenant(sql, tenant, usage.get(tenant.id) ?? NO_USAGE, now),
+  );
+  const flagged = outcomes.filter((over) => over !== null).length;
   return { tenants: tenants.length, flagged };
 });

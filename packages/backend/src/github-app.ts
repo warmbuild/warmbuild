@@ -1,4 +1,9 @@
+import { Schema } from "effect";
 import { base64url } from "./crypto.ts";
+
+const decodeInstallationToken = Schema.decodeUnknownPromise(
+  Schema.Struct({ token: Schema.String }),
+);
 
 // GitHub hands out PKCS#1 keys ("BEGIN RSA PRIVATE KEY"); WebCrypto imports PKCS#8 only, so a
 // PKCS#1 key is wrapped in the PKCS#8 envelope for rsaEncryption.
@@ -73,5 +78,6 @@ export const installationToken = async (
     },
   );
   if (!response.ok) throw new Error(`installation token ${response.status}`);
-  return ((await response.json()) as { token: string }).token;
+  const body = await decodeInstallationToken(await response.json());
+  return body.token;
 };
