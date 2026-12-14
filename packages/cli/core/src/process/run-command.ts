@@ -153,9 +153,10 @@ export const commandOutput = (
   args: ReadonlyArray<string>,
   options: RunOptions = {},
 ): Effect.Effect<string, CommandError, ChildProcessSpawner.ChildProcessSpawner> =>
-  Effect.flatMap(runCommand(command, args, options), (result) => {
-    if (result.exitCode === 0) return Effect.succeed(result.stdout);
-    return Effect.fail(exitedError(command, args, result));
+  Effect.gen(function* () {
+    const result = yield* runCommand(command, args, options);
+    if (result.exitCode !== 0) return yield* exitedError(command, args, result);
+    return result.stdout;
   });
 
 export const runCommandBytes = (
