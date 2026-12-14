@@ -46,6 +46,9 @@ const json = (
 
 const RAW = "https://raw.githubusercontent.com";
 
+const urlOf = (input: string | URL | Request) =>
+  input instanceof Request ? input.url : input.toString();
+
 const MAIN_FILES: Readonly<Record<string, string>> = {
   ".github/workflows/w1.yml":
     "jobs:\n  build:\n    runs-on: macos-26\n    steps:\n" +
@@ -57,8 +60,8 @@ const MAIN_FILES: Readonly<Record<string, string>> = {
 const fakeGitHub = (runs: ReadonlyArray<FakeRun>) => {
   const paths: Array<string> = [];
   const raw: Array<string> = [];
-  const fetch = async (input: string) => {
-    const url = input;
+  const fetch = async (input: string | URL | Request) => {
+    const url = urlOf(input);
     if (url.startsWith(`${RAW}/acme/app/main/`)) {
       const file = url.slice(`${RAW}/acme/app/main/`.length);
       raw.push(file);
@@ -161,6 +164,31 @@ describe("fetchCheckupData", () => {
       })) as typeof globalThis.fetch;
     const failure = await failureOf(fetchCheckupData("acme/app", { ...options, fetch }));
     expect(failure).toEqual({ reason: "rate-limited", resetAt: "2026-11-23T12:00:00.000Z" });
+  });
+
+  it("asks again once when GitHub answers with a server error", async () => {
+    const github = fakeGitHub([{ id: 3, workflow: 1, mac: true }]);
+    let answered = 0;
+    const flaky = (async (input: string | URL | Request) => {
+      const isRepository = urlOf(input) === `${API}/repos/acme/app`;
+      if (isRepository) answered += 1;
+      if (isRepository && answered === 1) return json({}, 502);
+      return github.fetch(input);
+    }) as typeof globalThis.fetch;
+    const data = await fetchCheckupData("acme/app", { ...options, fetch: flaky });
+    expect(answered).toBe(2);
+    expect(data.repository).toBe("acme/app");
+  });
+
+  it("reads a workflow file that cannot be fetched as missing", async () => {
+    const github = fakeGitHub([{ id: 4, workflow: 1, mac: true }]);
+    const offline = (async (input: string | URL | Request) => {
+      if (urlOf(input).startsWith(RAW)) throw new TypeError("network down");
+      return github.fetch(input);
+    }) as typeof globalThis.fetch;
+    const data = await fetchCheckupData("acme/app", { ...options, fetch: offline });
+    expect(data.onDefaultBranch.workflows).toEqual([]);
+    expect(data.onDefaultBranch.missing).toEqual([".github/workflows/w1.yml"]);
   });
 
   it("tells a missing repository from a malformed name", async () => {
