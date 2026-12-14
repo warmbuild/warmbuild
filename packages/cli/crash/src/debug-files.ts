@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { Effect, FileSystem } from "effect";
+import { Effect, FileSystem, Option } from "effect";
 import { namesIn } from "@warmbuild/core/files";
 import { machOUuids } from "./mach-o.ts";
 
@@ -17,9 +17,27 @@ const isDirectory = (path: string) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const info = yield* Effect.option(fileSystem.stat(path));
-    if (info._tag === "None") return undefined;
+    if (Option.isNone(info)) return undefined;
     return info.value.type === "Directory";
   });
+
+interface FileEntry {
+  readonly path: string;
+  readonly name: string;
+}
+
+const recordFile = (
+  entry: FileEntry,
+  inDsym: boolean,
+  names: ReadonlySet<string>,
+  found: Candidates,
+) => {
+  if (inDsym) {
+    found.dsyms.push(entry.path);
+    return;
+  }
+  if (names.has(entry.name)) found.binaries.push(entry.path);
+};
 
 const walkProducts = (
   dir: string,
@@ -30,7 +48,8 @@ const walkProducts = (
 ): Effect.Effect<void, never, FileSystem.FileSystem> =>
   Effect.gen(function* () {
     if (depth > MAX_SEARCH_DEPTH || found.seen > MAX_FILES) return;
-    for (const name of yield* namesIn(dir)) {
+    const entries = yield* namesIn(dir);
+    for (const name of entries) {
       found.seen++;
       const path = join(dir, name);
       if (name.endsWith(".dSYM")) {
@@ -39,10 +58,11 @@ const walkProducts = (
       }
       const directory = yield* isDirectory(path);
       if (directory === undefined) continue;
-      if (directory) {
-        if (!SKIP.has(name)) yield* walkProducts(path, depth + 1, inDsym, names, found);
-      } else if (inDsym) found.dsyms.push(path);
-      else if (names.has(name)) found.binaries.push(path);
+      if (!directory) {
+        recordFile({ path, name }, inDsym, names, found);
+        continue;
+      }
+      if (!SKIP.has(name)) yield* walkProducts(path, depth + 1, inDsym, names, found);
     }
   });
 
@@ -60,19 +80,23 @@ export interface DebugFiles {
   readonly binary?: string;
 }
 
-export const debugFilesByUuid = (dsyms: ReadonlyArray<string>, binaries: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    const byUuid = new Map<string, DebugFiles>();
-    for (const dsym of dsyms) {
-      for (const slice of yield* machOUuids(dsym)) {
-        byUuid.set(slice.uuid, { ...byUuid.get(slice.uuid), dsym });
-      }
+export const debugFilesByUuid = Effect.fn("debugFilesByUuid")(function* (
+  dsyms: ReadonlyArray<string>,
+  binaries: ReadonlyArray<string>,
+) {
+  const byUuid = new Map<string, DebugFiles>();
+  for (const dsym of dsyms) {
+    const slices = yield* machOUuids(dsym);
+    for (const slice of slices) {
+      byUuid.set(slice.uuid, { ...byUuid.get(slice.uuid), dsym });
     }
-    for (const binary of binaries) {
-      for (const slice of yield* machOUuids(binary)) {
-        const files = byUuid.get(slice.uuid) ?? {};
-        if (!files.binary) byUuid.set(slice.uuid, { ...files, binary });
-      }
+  }
+  for (const binary of binaries) {
+    const slices = yield* machOUuids(binary);
+    for (const slice of slices) {
+      const files = byUuid.get(slice.uuid) ?? {};
+      if (!files.binary) byUuid.set(slice.uuid, { ...files, binary });
     }
-    return byUuid;
-  });
+  }
+  return byUuid;
+});

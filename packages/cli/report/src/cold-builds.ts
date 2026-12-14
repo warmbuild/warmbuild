@@ -41,12 +41,14 @@ const coldBuildsPath = (storeDir: string) =>
 
 const readColdBuilds = (storeDir: string) =>
   Effect.gen(function* () {
-    const file = yield* readJsonIfPresent(yield* coldBuildsPath(storeDir), ColdBuildsFile);
+    const path = yield* coldBuildsPath(storeDir);
+    const file = yield* readJsonIfPresent(path, ColdBuildsFile);
     return file?.builds ?? [];
   });
 
 export const localMissCostMs = Effect.fn("localMissCostMs")(function* (storeDir: string) {
-  return msPerMiss(coldTotals(yield* readColdBuilds(storeDir)));
+  const builds = yield* readColdBuilds(storeDir);
+  return msPerMiss(coldTotals(builds));
 });
 
 export const rememberColdBuild = Effect.fn("rememberColdBuild")(function* (
@@ -54,7 +56,8 @@ export const rememberColdBuild = Effect.fn("rememberColdBuild")(function* (
   build: FinishedBuild,
 ) {
   if (!isColdBuild(build)) return;
-  const kept = keepColdBuild(yield* readColdBuilds(storeDir), build);
+  const known = yield* readColdBuilds(storeDir);
+  const kept = keepColdBuild(known, build);
   const path = yield* coldBuildsPath(storeDir);
   yield* writeAtomic(path, JSON.stringify({ builds: kept })).pipe(
     Effect.catch((error) =>

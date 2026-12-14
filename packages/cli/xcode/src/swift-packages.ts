@@ -41,7 +41,8 @@ interface ResolveTimes {
 
 const timeOne = (file: string, times: ResolveTimes, problems: Array<string>) =>
   Effect.gen(function* () {
-    const bytes = (yield* readBytesIfPresent(file)) ?? new Uint8Array(0);
+    const present = yield* readBytesIfPresent(file);
+    const bytes = present ?? new Uint8Array(0);
     const parsed = parseActivityLog(bytes);
     if (Result.isFailure(parsed)) {
       const why = parsed.failure.message.slice(0, PROBLEM_CHARS);
@@ -147,7 +148,8 @@ export const resolvedFilesIn = (workspace: string) =>
 
 const remotePinsOf = (workspace: string, derived: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    const fromCheckout = yield* pinsIn(yield* resolvedFilesIn(workspace));
+    const resolvedFiles = yield* resolvedFilesIn(workspace);
+    const fromCheckout = yield* pinsIn(resolvedFiles);
     if (fromCheckout !== null) return fromCheckout;
     return yield* pinsIn(derived.map((dir) => join(dir, "SourcePackages/workspace-state.json")));
   });

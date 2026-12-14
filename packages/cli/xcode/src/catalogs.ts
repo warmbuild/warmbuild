@@ -1,6 +1,6 @@
 import { extname, join, relative } from "node:path";
 import type { AssetCatalog } from "@warmbuild/api/ci-report/ci-report";
-import { Effect, FileSystem, Schema } from "effect";
+import { Effect, FileSystem, Option, Schema } from "effect";
 import { readJsonIfPresent } from "@warmbuild/core/files";
 
 const SKIP = new Set([
@@ -40,7 +40,7 @@ const sizeOf = (path: string) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const info = yield* Effect.option(fileSystem.stat(path));
-    return info._tag === "Some" ? Number(info.value.size) : 0;
+    return Option.isSome(info) ? Number(info.value.size) : 0;
   });
 
 export interface FindOptions {
@@ -60,7 +60,8 @@ export const findDirs = Effect.fn("findDirs")(function* (
   const walk = (dir: string, depth: number): Effect.Effect<void, never, FileSystem.FileSystem> =>
     Effect.gen(function* () {
       if (found.length >= limit) return;
-      for (const entry of yield* entriesOf(dir)) {
+      const entries = yield* entriesOf(dir);
+      for (const entry of entries) {
         if (entry.type !== "Directory") continue;
         const path = join(dir, entry.name);
         if (entry.name.endsWith(suffix)) found.push(path);
@@ -99,9 +100,11 @@ const countImageSet = (imageSet: string, counts: CatalogCounts) =>
     counts.images++;
     const preserved = yield* preservesVectors(imageSet);
     let vector = false;
-    for (const file of yield* entriesOf(imageSet)) {
+    const files = yield* entriesOf(imageSet);
+    for (const file of files) {
       if (file.type !== "File") continue;
-      counts.bytes += yield* sizeOf(join(imageSet, file.name));
+      const size = yield* sizeOf(join(imageSet, file.name));
+      counts.bytes += size;
       const extension = extname(file.name).toLowerCase();
       if (extension === ".svg") counts.svg++;
       if (extension === ".pdf") counts.pdf++;
@@ -116,14 +119,16 @@ const countFolder = (
   counts: CatalogCounts,
 ): Effect.Effect<void, never, FileSystem.FileSystem> =>
   Effect.gen(function* () {
-    for (const entry of yield* entriesOf(dir)) {
+    const entries = yield* entriesOf(dir);
+    for (const entry of entries) {
       const path = join(dir, entry.name);
       if (entry.type === "Directory") {
         if (depth > MAX_CATALOG_DEPTH) continue;
         if (isImageSet(entry.name)) yield* countImageSet(path, counts);
         else yield* countFolder(path, depth + 1, counts);
       } else if (entry.type === "File" && entry.name !== "Contents.json") {
-        counts.bytes += yield* sizeOf(path);
+        const size = yield* sizeOf(path);
+        counts.bytes += size;
       }
     }
   });
@@ -161,7 +166,8 @@ const bundlesIn = (productsDir: string) =>
 export const findCars = Effect.fn("findCars")(function* (productsDirs: ReadonlyArray<string>) {
   const biggest = new Map<string, number>();
   for (const productsDir of productsDirs) {
-    for (const bundle of yield* bundlesIn(productsDir)) {
+    const bundles = yield* bundlesIn(productsDir);
+    for (const bundle of bundles) {
       const bytes = yield* sizeOf(join(bundle, "Assets.car"));
       const product = bundle.split("/").pop()!;
       if (bytes > 0) biggest.set(product, Math.max(biggest.get(product) ?? 0, bytes));
