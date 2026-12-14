@@ -60,14 +60,23 @@
   background: var(--surface-2);
   font-size: 0.88em;
 }
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
 .text a,
-a.link {
+a.link,
+button.link {
   color: var(--text);
   text-decoration: underline;
   text-decoration-color: var(--border-strong);
   text-underline-offset: 3px;
 }
 .text a:hover,
-a.link:hover {
+a.link:hover,
+button.link:hover {
   text-decoration-color: currentColor;
 }

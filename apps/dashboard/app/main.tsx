@@ -2,7 +2,7 @@ import type { TenantSummary } from "@warmbuild/api";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Callout, SkeletonCard, Stack, ToastProvider } from "@warmbuild/ui";
-import { Admin } from "./admin/admin.tsx";
+import { Admin, AdminLoading } from "./admin/admin.tsx";
 import { call } from "./api.ts";
 import { Shell } from "./dashboard-shell.tsx";
 import { Problem, useHash, useLoad } from "./hooks.tsx";
@@ -25,12 +25,18 @@ function App() {
         <Problem error={me.error} onRetry={me.reload} />
       </Shell>
     );
-  if (!me.data)
+  if (!me.data) {
+    const [section, tab] = route;
     return (
       <Shell>
-        <SkeletonCard rows={4} label="Loading your account" />
+        {section === "admin" ? (
+          <AdminLoading tab={tab ?? "tenants"} />
+        ) : (
+          <SkeletonCard rows={4} label="Loading your account" />
+        )}
       </Shell>
     );
+  }
 
   restorePendingHash();
   const data = me.data;

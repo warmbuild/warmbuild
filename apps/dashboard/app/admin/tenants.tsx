@@ -3,6 +3,8 @@ import { useState } from "react";
 import {
   Card,
   EmptyState,
+  SkeletonCard,
+  SkeletonStats,
   SkeletonTable,
   Stack,
   Stat,
@@ -51,7 +53,7 @@ export function AdminTenants() {
   const { dialog, confirm } = useConfirm();
   const toast = useToast();
   if (tenants.error) return <Problem error={tenants.error} onRetry={tenants.reload} />;
-  if (!tenants.data) return <SkeletonTable rows={6} label="Loading accounts" />;
+  if (!tenants.data) return <TenantsSkeleton />;
   const all = [...tenants.data].sort(
     (a, b) => statusOrder(a) - statusOrder(b) || a.login.localeCompare(b.login),
   );
@@ -112,6 +114,19 @@ export function AdminTenants() {
           )}
         </TabPanel>
       </Card>
+    </Stack>
+  );
+}
+
+const SKELETON_ROWS = 6;
+const CHECKBOX_ROW_HEIGHT = 36;
+
+export function TenantsSkeleton() {
+  return (
+    <Stack gap={6}>
+      <SkeletonCard rows={1} rowHeight={CHECKBOX_ROW_HEIGHT} label="Loading new-account settings" />
+      <SkeletonStats label="Loading accounts" />
+      <SkeletonTable tabs rows={SKELETON_ROWS} label="Loading accounts" />
     </Stack>
   );
 }

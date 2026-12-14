@@ -28,8 +28,16 @@ export {
   type Step,
 } from "./data-display/pulse.tsx";
 export { Select } from "./controls/select.tsx";
-export { Skeleton, SkeletonCard, SkeletonTable } from "./feedback/skeleton.tsx";
+export {
+  Skeleton,
+  SkeletonCard,
+  SkeletonStats,
+  SkeletonTable,
+  type SkeletonColumn,
+  SkeletonText,
+} from "./feedback/skeleton.tsx";
 export { Grid, Spacer, Stack } from "./layout/stack.tsx";
+export { PixelMark } from "./data-display/pixel-mark.tsx";
 export { Stat, Stats } from "./data-display/stat.tsx";
 export { Table, Truncate, TwoLine, type Column } from "./data-display/table.tsx";
 export { TabLinks, TabPanel, Tabs } from "./controls/tabs.tsx";

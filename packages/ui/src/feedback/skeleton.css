@@ -1,39 +1,67 @@
 .skel {
   display: block;
   border-radius: var(--r-sm);
-  background: linear-gradient(90deg, var(--gray-3) 0%, var(--gray-4) 50%, var(--gray-3) 100%);
-  background-size: 200% 100%;
-  animation: skel 1.4s linear infinite;
+  background: linear-gradient(100deg, var(--gray-3) 30%, var(--gray-4) 50%, var(--gray-3) 70%);
+  background-size: 300% 100%;
+  animation: skel 1.6s ease-in-out infinite;
 }
 @keyframes skel {
   from {
     background-position: 100% 0;
   }
   to {
-    background-position: -100% 0;
+    background-position: -200% 0;
+  }
+}
+.skel-text {
+  display: inline-block;
+  height: 0.8em;
+  vertical-align: middle;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skel {
+    animation-duration: 3s;
   }
 }
 .skel-table {
   overflow: hidden;
 }
 .skel-row {
-  display: flex;
+  display: grid;
   align-items: center;
   gap: var(--s-6);
-  min-height: 56px;
+  min-height: var(--skel-row-height, 54px);
   padding: 0 var(--s-5);
   border-top: 1px solid var(--border);
 }
 .skel-row:first-child {
   border-top: 0;
 }
+.skel-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--s-6);
+  height: 41px;
+  padding: 0 var(--s-5);
+  border-bottom: 1px solid var(--border);
+}
+.skel-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  border-bottom: 1px solid var(--border-strong);
+}
+.skel-bars > .skel {
+  flex: 1;
+  border-radius: 2px 2px 0 0;
+}
+.skel-titled {
+  padding-bottom: var(--s-4);
+}
 .skel-head {
-  min-height: 36px;
-  justify-content: space-between;
-  background: var(--surface-2);
+  min-height: 34px;
 }
 .skel-two {
-  flex: 1;
   display: grid;
   gap: 6px;
 }

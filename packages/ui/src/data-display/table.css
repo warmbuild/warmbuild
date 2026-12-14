@@ -11,7 +11,7 @@
   text-align: left;
 }
 .tbl th {
-  height: 36px;
+  height: 34px;
   padding: 0 var(--s-3);
   text-align: left;
   vertical-align: middle;
@@ -20,11 +20,10 @@
   color: var(--text-3);
   white-space: nowrap;
   border-bottom: 1px solid var(--border);
-  background: var(--surface-2);
 }
 .tbl td {
-  height: 44px;
-  padding: var(--s-2) var(--s-3);
+  height: 40px;
+  padding: 6px var(--s-3);
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
 }
@@ -110,12 +109,15 @@
 .tbl-wrap + .tbl-wrap {
   border-top: 1px solid var(--border);
 }
-.tbl a.link {
+.tbl a.link,
+.tbl button.link {
   text-decoration-color: transparent;
   font-weight: 500;
 }
 .tbl a.link:hover,
-.tbl a.link:focus-visible {
+.tbl a.link:focus-visible,
+.tbl button.link:hover,
+.tbl button.link:focus-visible {
   text-decoration-color: currentColor;
 }
 .tbl-sub[data-tone="warning"] {

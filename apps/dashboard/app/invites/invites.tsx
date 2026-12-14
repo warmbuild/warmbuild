@@ -6,7 +6,9 @@ import {
   Card,
   Checkbox,
   EmptyState,
+  SkeletonCard,
   SkeletonTable,
+  type SkeletonColumn,
   Stack,
   useToast,
 } from "@warmbuild/ui";
@@ -15,6 +17,33 @@ import { usd } from "../format.ts";
 import { Problem, useLoad } from "../hooks.tsx";
 import { NewLinkDialog, RedemptionsDialog } from "./link-dialogs.tsx";
 import { InviteLinksTable } from "./link-table.tsx";
+
+const CHECKBOX_ROW_HEIGHT = 36;
+const LINK_SKELETON_ROWS = 3;
+const LINK_ROW_HEIGHT = 61;
+const LINK_DESCRIPTION_LINES = 2;
+const LINK_SKELETON_COLUMNS: ReadonlyArray<SkeletonColumn> = [
+  { lines: 2 },
+  { width: 74, shape: "pill" },
+  { width: 50 },
+  { width: 70 },
+  { width: 90 },
+  { width: 64, shape: "button" },
+];
+
+export function InviteLinksSkeleton() {
+  return (
+    <SkeletonTable
+      titled
+      action
+      descriptionLines={LINK_DESCRIPTION_LINES}
+      rows={LINK_SKELETON_ROWS}
+      rowHeight={LINK_ROW_HEIGHT}
+      columns={LINK_SKELETON_COLUMNS}
+      label="Loading invite links"
+    />
+  );
+}
 
 const creditText = (cents: number) => (cents > 0 ? ` and ${usd(cents)} of credit` : "");
 
@@ -75,7 +104,10 @@ export function AutoApprove() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   if (settings.error) return <Problem error={settings.error} onRetry={settings.reload} />;
-  if (!settings.data) return null;
+  if (!settings.data)
+    return (
+      <SkeletonCard rows={1} rowHeight={CHECKBOX_ROW_HEIGHT} label="Loading new-account settings" />
+    );
   const on = settings.data.autoApprove;
   const toggle = async (autoApprove: boolean) => {
     setBusy(true);
@@ -130,7 +162,7 @@ export function InviteLinks() {
     }
   };
   if (links.error) return <Problem error={links.error} onRetry={links.reload} />;
-  if (!links.data) return <SkeletonTable rows={4} label="Loading invite links" />;
+  if (!links.data) return <InviteLinksSkeleton />;
   return (
     <Stack gap={6}>
       {creating && (

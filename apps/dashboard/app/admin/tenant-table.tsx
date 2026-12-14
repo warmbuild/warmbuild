@@ -1,4 +1,4 @@
-import { Button, MiniMeter, Stack, Table, TenantStatus, TwoLine } from "@warmbuild/ui";
+import { Button, MiniMeter, PixelMark, Stack, Table, TenantStatus, TwoLine } from "@warmbuild/ui";
 import type { AdminTenant, TenantDecision } from "./tenants.tsx";
 import { bytes, count } from "../format.ts";
 
@@ -85,37 +85,40 @@ export function AdminTenantTable({
 
 function TenantName({ tenant: t }: { readonly tenant: AdminTenant }) {
   return (
-    <TwoLine
-      top={
-        <a className="link" href={`#/t/${t.id}`} title={t.login}>
-          {t.login}
-        </a>
-      }
-      bottom={
-        <>
-          {t.accountType === "User" ? "Personal account" : t.accountType}
-          {t.inviteCode && <> · via /r/{t.inviteCode}</>}
-          {!t.installed && (
-            <>
-              {" "}
-              ·{" "}
-              <span className="tbl-sub" data-tone="warning">
-                app not installed
-              </span>
-            </>
-          )}
-          {t.overQuota && (
-            <>
-              {" "}
-              ·{" "}
-              <span className="tbl-sub" data-tone="error">
-                over {t.overQuota} quota
-              </span>
-            </>
-          )}
-        </>
-      }
-    />
+    <Stack direction="row" gap={3} align="center">
+      <PixelMark seed={t.login} />
+      <TwoLine
+        top={
+          <a className="link" href={`#/t/${t.id}`} title={t.login}>
+            {t.login}
+          </a>
+        }
+        bottom={
+          <>
+            {t.accountType === "User" ? "Personal account" : t.accountType}
+            {t.inviteCode && <> · via /r/{t.inviteCode}</>}
+            {!t.installed && (
+              <>
+                {" "}
+                ·{" "}
+                <span className="tbl-sub" data-tone="warning">
+                  app not installed
+                </span>
+              </>
+            )}
+            {t.overQuota && (
+              <>
+                {" "}
+                ·{" "}
+                <span className="tbl-sub" data-tone="error">
+                  over {t.overQuota} quota
+                </span>
+              </>
+            )}
+          </>
+        }
+      />
+    </Stack>
   );
 }
 

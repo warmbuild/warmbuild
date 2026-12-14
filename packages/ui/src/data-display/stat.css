@@ -15,17 +15,22 @@
     0 -1px 0 var(--border);
   min-width: 0;
 }
+/* The labels and figures speak the landing's language: small mono capitals over a mono number. */
 .stat-label {
-  font-size: var(--t-sm);
-  color: var(--text-2);
+  font-family: "Martian Mono", "Martian Fallback", var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .stat-value {
-  font-size: 28px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-family: "Martian Mono", "Martian Fallback", var(--mono);
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.04em;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -54,12 +59,27 @@
 .stats[data-top] .stat {
   align-content: start;
 }
+/* A tone marks a figure with a small square, in the product's own shape, and leaves the number
+   in the text colour. */
+.stat-value[data-tone] {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.stat-value[data-tone]::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--tone);
+  flex-shrink: 0;
+}
 .stat-value[data-tone="warning"] {
-  color: var(--warning);
+  --tone: var(--warning);
 }
 .stat-value[data-tone="error"] {
-  color: var(--error-text);
+  --tone: var(--error);
 }
 .stat-value[data-tone="warm"] {
-  color: var(--warm-text);
+  --tone: var(--warm);
 }

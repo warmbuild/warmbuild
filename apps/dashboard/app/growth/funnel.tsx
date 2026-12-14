@@ -81,6 +81,7 @@ export function GrowthFunnel({ g }: { readonly g: GrowthData }) {
             shrink: true,
             cell: (s) => (
               <MiniMeter
+                plain
                 label={`${s[0]} of visits`}
                 value={s[1]}
                 max={Math.max(1, f.visits)}

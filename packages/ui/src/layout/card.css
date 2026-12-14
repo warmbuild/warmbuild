@@ -40,6 +40,20 @@
 .card[data-flush] > .card-body:first-child {
   padding: 0;
 }
+/* A table's header band and its hovered last row are square; the card's corners are not. The inner
+   radius is one border narrower than the card's, so the rounded content sits inside the border. */
+.card > :is(.card-body, .card-table):first-child {
+  border-top-left-radius: calc(var(--r) - 1px);
+  border-top-right-radius: calc(var(--r) - 1px);
+}
+.card > :is(.card-body, .card-table):last-child {
+  border-bottom-left-radius: calc(var(--r) - 1px);
+  border-bottom-right-radius: calc(var(--r) - 1px);
+}
+.card[data-flush] > :is(.card-body, .card-table):is(:first-child, :last-child),
+.card > .card-table:last-child {
+  overflow: clip;
+}
 .card[data-flush] .empty {
   padding: var(--s-6) var(--s-5);
 }
