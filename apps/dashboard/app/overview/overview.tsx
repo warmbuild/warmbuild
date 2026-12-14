@@ -1,9 +1,9 @@
 import type { Tenant } from "@warmbuild/api";
 import { useMemo } from "react";
 import { Card, EmptyState, Grid, LinkButton, RankList, SkeletonCard, Stack } from "@warmbuild/ui";
-import { call } from "../api.ts";
 import { fillStateOf, showsChecklist } from "./first-warm.ts";
 import { ago, plural } from "../format.ts";
+import { insightsKey, tenantKey, tenantLoaders } from "../first-screen.ts";
 import { Problem, useLoad } from "../hooks.tsx";
 import { CreditsCard } from "../invites/credits.tsx";
 import { GetStarted } from "./get-started.tsx";
@@ -12,6 +12,39 @@ import { Pulse } from "./pulse.tsx";
 import { SlowestTargets } from "./slowest-targets.tsx";
 import { Usage } from "./usage.tsx";
 import { Workflow } from "./workflow.tsx";
+
+const PULSE_HEIGHT = 430;
+const PULSE_CHART_HEIGHT = 180;
+const JOBS_ROW_HEIGHT = 437;
+const SKELETON_LINES = 6;
+
+/** What the Overview draws before its data arrives: the hit-rate card with its chart over the two
+ * cards of the latest job, at the heights they take once loaded. */
+export function OverviewSkeleton() {
+  return (
+    <Stack gap={6}>
+      <SkeletonCard
+        bars
+        figures
+        rowHeight={PULSE_CHART_HEIGHT}
+        minHeight={PULSE_HEIGHT}
+        label="Loading build statistics"
+      />
+      <Grid min={420} gap={6}>
+        <SkeletonCard
+          rows={SKELETON_LINES}
+          minHeight={JOBS_ROW_HEIGHT}
+          label="Loading the latest jobs"
+        />
+        <SkeletonCard
+          rows={SKELETON_LINES}
+          minHeight={JOBS_ROW_HEIGHT}
+          label="Loading the slowest targets"
+        />
+      </Grid>
+    </Stack>
+  );
+}
 
 export function Overview({
   tenant,
@@ -22,31 +55,22 @@ export function Overview({
   readonly actionRef: string;
   readonly installUrl: string | null;
 }) {
-  const stats = useLoad(
-    () => call((c) => c.account.stats({ params: { tenantId: tenant.id } })),
-    [tenant.id],
-  );
-  const repos = useLoad(
-    () => call((c) => c.account.repositories({ params: { tenantId: tenant.id } })),
-    [tenant.id],
-  );
+  const loads = tenantLoaders(tenant.id);
+  const stats = useLoad(loads.stats, [tenant.id], tenantKey("stats", tenant.id));
+  const repos = useLoad(loads.repositories, [tenant.id], tenantKey("repositories", tenant.id));
   const sorted = useMemo(
     () => [...(repos.data ?? [])].sort((a, b) => b.lastAt - a.lastAt),
     [repos.data],
   );
   const recent = sorted[0]?.repository;
   const insights = useLoad(
-    () =>
-      recent
-        ? call((c) =>
-            c.account.insights({ params: { tenantId: tenant.id }, query: { repository: recent } }),
-          )
-        : Promise.resolve(null),
+    () => (recent ? loads.insights(recent) : Promise.resolve(null)),
     [tenant.id, recent],
+    recent ? insightsKey(tenant.id, recent) : undefined,
   );
 
   if (stats.error) return <Problem error={stats.error} onRetry={stats.reload} />;
-  if (!stats.data || !repos.data) return <SkeletonCard rows={4} label="Loading build statistics" />;
+  if (!stats.data || !repos.data) return <OverviewSkeleton />;
 
   const built = stats.data.days.some((d) => d.builds > 0);
   const reported = sorted.length > 0;

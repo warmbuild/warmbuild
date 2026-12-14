@@ -5,7 +5,7 @@ import {
   Card,
   HitRate,
   LinkButton,
-  SkeletonCard,
+  SkeletonRows,
   Table,
   Text,
   TwoLine,
@@ -97,7 +97,7 @@ export function LatestJobs({
           </div>
         ) : !insights ? (
           <div className="card-pad">
-            <SkeletonCard rows={4} label="Loading the latest jobs" />
+            <SkeletonRows label="Loading the latest jobs" />
           </div>
         ) : (
           <Table

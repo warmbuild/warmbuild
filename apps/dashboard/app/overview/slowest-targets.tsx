@@ -1,6 +1,6 @@
 import type { CiReport } from "@warmbuild/api";
 import { useMemo } from "react";
-import { Card, EmptyState, RankList, SkeletonCard, Text } from "@warmbuild/ui";
+import { Card, EmptyState, RankList, SkeletonRows, Text } from "@warmbuild/ui";
 import { jobLabel } from "../ci/jobs.ts";
 import { dateTime, duration, percent } from "../format.ts";
 
@@ -53,7 +53,7 @@ export function SlowestTargets({
       }
     >
       {loading ? (
-        <SkeletonCard rows={4} label="Loading the newest job" />
+        <SkeletonRows label="Loading the newest job" />
       ) : targets.length === 0 ? (
         <EmptyState
           title="No build in the newest report"
