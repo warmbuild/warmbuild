@@ -18,6 +18,7 @@ export function Tabs({
   idBase,
   size,
   inset,
+  variant,
 }: {
   readonly label: string;
   readonly items: ReadonlyArray<TabItem>;
@@ -26,6 +27,8 @@ export function Tabs({
   readonly idBase: string;
   readonly size?: "sm" | "md" | undefined;
   readonly inset?: boolean | undefined;
+  /** `segmented` is a compact pill switch for a choice inside a page, not a section of it. */
+  readonly variant?: "underline" | "segmented" | undefined;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const onKey = (e: KeyboardEvent) => {
@@ -55,6 +58,7 @@ export function Tabs({
       role="tablist"
       aria-label={label}
       data-size={size}
+      data-variant={variant}
       data-inset={inset ? "" : undefined}
       onKeyDown={onKey}
     >

@@ -40,14 +40,23 @@ export function MiniMeter({
   value,
   max,
   format,
+  plain = false,
 }: {
   readonly label: string;
   readonly value: number;
   readonly max: number;
   readonly format: (n: number) => string;
+  /** A share of a whole, not a use of a limit: full is not a warning. */
+  readonly plain?: boolean | undefined;
 }) {
   const share = max > 0 ? Math.min(1, value / max) : 0;
-  const level = max > 0 && value >= max ? "full" : share >= 0.8 ? "high" : undefined;
+  const level = plain
+    ? undefined
+    : max > 0 && value >= max
+      ? "full"
+      : share >= 0.8
+        ? "high"
+        : undefined;
   const text = `${format(value)} of ${format(max)}`;
   return (
     <span className="mini-meter" data-level={level}>

@@ -1,0 +1,22 @@
+.pixel-mark {
+  --mark: var(--warm);
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--mark) 12%, var(--surface));
+  fill: var(--mark);
+}
+.pixel-mark[data-hue="1"] {
+  --mark: var(--gray-9);
+}
+.pixel-mark[data-hue="2"] {
+  --mark: var(--warm-text);
+}
+.pixel-mark[data-hue="3"] {
+  --mark: var(--text-2);
+}
+.pixel-mark[data-hue="4"] {
+  --mark: var(--accent-text);
+}

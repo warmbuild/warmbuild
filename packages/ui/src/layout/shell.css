@@ -82,8 +82,9 @@
   min-width: 0;
 }
 .page-head h1 {
-  font-size: var(--t-2xl);
-  letter-spacing: -0.03em;
+  font-weight: 500;
+  font-size: var(--t-3xl);
+  letter-spacing: -0.035em;
   min-width: 0;
   overflow-wrap: anywhere;
 }

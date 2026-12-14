@@ -21,7 +21,7 @@ export function Stat({
   sub,
   tone,
 }: {
-  readonly label: string;
+  readonly label: ReactNode;
   readonly value: ReactNode;
   readonly sub?: ReactNode | undefined;
   readonly tone?: "warning" | "error" | "warm" | undefined;

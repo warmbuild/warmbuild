@@ -51,14 +51,8 @@
   padding-left: 0;
 }
 .tab-count {
-  min-width: 20px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 9px;
-  background: var(--hover);
-  color: var(--text-2);
-  font: 500 11px / 16px var(--sans);
-  text-align: center;
+  color: var(--text-3);
+  font: 400 var(--t-sm) / 1 var(--sans);
   font-variant-numeric: tabular-nums;
 }
 .tabs[data-size="sm"] .tab {
@@ -75,6 +69,29 @@
 }
 .tab[aria-selected="true"] .tab-count,
 .tab[aria-current="page"] .tab-count {
-  background: var(--text);
-  color: var(--inverse);
+  color: var(--text-2);
+}
+.tabs[data-variant="segmented"] {
+  display: inline-flex;
+  gap: 2px;
+  width: fit-content;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+}
+.tabs[data-variant="segmented"] .tab {
+  --px: var(--s-3);
+  height: 26px;
+  border-radius: 6px;
+  font-size: var(--t-sm);
+  transition: background-color 120ms var(--ease);
+}
+.tabs[data-variant="segmented"] .tab[aria-selected="true"] {
+  background: color-mix(in srgb, var(--text) 11%, var(--surface));
+}
+.tabs[data-variant="segmented"] .tab[aria-selected="true"]::after {
+  content: none;
+}
+.tabs[data-variant="segmented"] > .tab:first-child {
+  padding-left: var(--px);
 }

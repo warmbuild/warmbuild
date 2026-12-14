@@ -3,6 +3,7 @@ import {
   Card,
   EmptyState,
   SkeletonTable,
+  type SkeletonColumn,
   Table,
   Text,
   type Tone,
@@ -12,6 +13,27 @@ import { call } from "../api.ts";
 import { dateTime } from "../format.ts";
 import { Problem, useLoad } from "../hooks.tsx";
 
+const AUDIT_ROW_HEIGHT = 40;
+const AUDIT_SKELETON_ROWS = 5;
+const AUDIT_SKELETON_COLUMNS: ReadonlyArray<SkeletonColumn> = [
+  { width: 120 },
+  { width: 124, shape: "pill" },
+  { width: 120 },
+  { width: 100 },
+  {},
+];
+
+export function AuditLogSkeleton() {
+  return (
+    <SkeletonTable
+      rows={AUDIT_SKELETON_ROWS}
+      rowHeight={AUDIT_ROW_HEIGHT}
+      columns={AUDIT_SKELETON_COLUMNS}
+      label="Loading the audit log"
+    />
+  );
+}
+
 const ACTION_TONE: Record<string, Tone> = { "tenant.approve": "success", "tenant.revoke": "error" };
 
 export function AuditLog() {
@@ -19,7 +41,10 @@ export function AuditLog() {
   const accountNames = useLoad(() => call((c) => c.admin.tenants()), []);
   const names = new Map((accountNames.data ?? []).map((t) => [t.id, t.login]));
   if (audit.error) return <Problem error={audit.error} onRetry={audit.reload} />;
-  if (!audit.data) return <SkeletonTable rows={5} label="Loading the audit log" />;
+  const namesPending = accountNames.data === undefined && accountNames.error === undefined;
+  if (!audit.data || namesPending) {
+    return <AuditLogSkeleton />;
+  }
   if (audit.data.length === 0)
     return (
       <EmptyState

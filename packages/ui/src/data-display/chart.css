@@ -17,8 +17,12 @@
 .bar {
   width: 100%;
   min-height: 2px;
-  background: var(--k-compile);
-  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--text) 34%, var(--surface));
+  border-radius: 2px 2px 0 0;
+  transition: background-color 120ms var(--ease);
+}
+.bars .tip-trigger:hover .bar {
+  background: var(--accent);
 }
 .bars[data-tall] {
   height: 180px;
@@ -50,7 +54,6 @@
   transform: translateX(-1px);
   pointer-events: none;
 }
-.bars .tip-trigger:hover .bar,
 .bars .tip-trigger:hover .bar-stack,
 .bars a:focus-visible .bar-stack {
   opacity: 0.8;
