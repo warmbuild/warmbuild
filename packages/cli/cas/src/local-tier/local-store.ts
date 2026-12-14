@@ -50,43 +50,30 @@ const makeLocalStore = (dir: string) =>
     const temporaryPath = () => paths.join(dir, TEMPORARY, uniqueSuffix());
     const handoffPath = (hex: string) => paths.join(dir, HANDOFFS, `${hex}-${uniqueSuffix()}`);
 
-    const countWritten = (bytes: Uint8Array) =>
-      Effect.sync(() => {
-        written += bytes.length;
-      });
-
-    const writeAtomically = (path: string, bytes: Uint8Array) => {
+    const writeAtomically = Effect.fnUntraced(function* (path: string, bytes: Uint8Array) {
       const temporary = temporaryPath();
-      return fileSystem
-        .writeFile(temporary, bytes)
-        .pipe(
-          Effect.andThen(fileSystem.rename(temporary, path)),
-          Effect.andThen(countWritten(bytes)),
-          Effect.orDie,
-        );
-    };
+      yield* fileSystem.writeFile(temporary, bytes);
+      yield* fileSystem.rename(temporary, path);
+      written += bytes.length;
+    }, Effect.orDie);
 
-    const markAccessed = (path: string) =>
-      Effect.sync(() => {
+    const read = Effect.fnUntraced(
+      function* (path: string) {
+        const bytes = yield* fileSystem.readFile(path);
         accessed.add(path);
-      });
+        return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      },
+      Effect.orElseSucceed(() => undefined),
+    );
 
-    const read = (path: string) =>
-      fileSystem.readFile(path).pipe(
-        Effect.map(
-          (bytes): Uint8Array | undefined =>
-            new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
-        ),
-        Effect.tap(() => markAccessed(path)),
-        Effect.orElseSucceed(() => undefined),
-      );
-
-    const putObject = (hex: string, bytes: Uint8Array) => {
-      if (knownObjects.has(hex)) return markAccessed(objectPath(hex));
-      return writeAtomically(objectPath(hex), bytes).pipe(
-        Effect.tap(() => Effect.sync(() => knownObjects.add(hex))),
-      );
-    };
+    const putObject = Effect.fnUntraced(function* (hex: string, bytes: Uint8Array) {
+      if (knownObjects.has(hex)) {
+        accessed.add(objectPath(hex));
+        return;
+      }
+      yield* writeAtomically(objectPath(hex), bytes);
+      knownObjects.add(hex);
+    });
 
     const hasObject = (hex: string) => {
       if (knownObjects.has(hex)) return Effect.succeed(true);
@@ -94,40 +81,42 @@ const makeLocalStore = (dir: string) =>
     };
 
     // Rewriting a blob would give later clones blocks of their own.
-    const keepBlob = (hex: string, blob: Uint8Array) => {
-      if (knownBlobs.has(hex)) return markAccessed(blobPath(hex));
-      return fileSystem.exists(blobPath(hex)).pipe(
-        Effect.orElseSucceed(() => false),
-        Effect.flatMap((found) => (found ? Effect.void : writeAtomically(blobPath(hex), blob))),
-        Effect.tap(() => Effect.sync(() => knownBlobs.add(hex))),
-      );
-    };
-
-    const dropBlob = (hex: string) =>
-      Effect.sync(() => {
-        knownBlobs.delete(hex);
-      });
+    const keepBlob = Effect.fnUntraced(function* (hex: string, blob: Uint8Array) {
+      if (knownBlobs.has(hex)) {
+        accessed.add(blobPath(hex));
+        return;
+      }
+      const found = yield* fileSystem.exists(blobPath(hex)).pipe(Effect.orElseSucceed(() => false));
+      if (!found) yield* writeAtomically(blobPath(hex), blob);
+      knownBlobs.add(hex);
+    });
 
     // clonefile keeps the source's times: a fresh time keeps the sweep off the handoff until
     // Xcode has moved it.
-    const markFresh = (path: string) =>
-      Effect.suspend(() => {
-        const now = new Date();
-        return fileSystem.utimes(path, now, now);
-      });
+    const markFresh = Effect.fnUntraced(function* (path: string) {
+      const now = new Date();
+      yield* fileSystem.utimes(path, now, now);
+    });
 
-    const cloneOut = (hex: string, blob: Uint8Array, handoff: string) =>
-      keepBlob(hex, blob).pipe(
-        Effect.andThen(cloneOrCopy(blobPath(hex), handoff)),
-        Effect.andThen(markFresh(handoff)),
-        Effect.catch(() => dropBlob(hex).pipe(Effect.andThen(writeAtomically(handoff, blob)))),
-      );
+    const copyOut = Effect.fnUntraced(function* (hex: string, blob: Uint8Array, handoff: string) {
+      knownBlobs.delete(hex);
+      yield* writeAtomically(handoff, blob);
+    });
+
+    const cloneOut = Effect.fnUntraced(
+      function* (hex: string, blob: Uint8Array, handoff: string) {
+        yield* keepBlob(hex, blob);
+        yield* cloneOrCopy(blobPath(hex), handoff);
+        yield* markFresh(handoff);
+      },
+      (cloning, hex, blob, handoff) => Effect.catch(cloning, () => copyOut(hex, blob, handoff)),
+    );
 
     const writeOut = (blob: Uint8Array) => {
       const hex = createHash("sha256").update(blob).digest("hex");
       const handoff = handoffPath(hex);
-      const written = clones ? cloneOut(hex, blob, handoff) : writeAtomically(handoff, blob);
-      return written.pipe(Effect.as(handoff));
+      const writing = clones ? cloneOut(hex, blob, handoff) : writeAtomically(handoff, blob);
+      return writing.pipe(Effect.as(handoff));
     };
 
     const takeAccessed = Effect.sync(() => {

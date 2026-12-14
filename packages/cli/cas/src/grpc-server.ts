@@ -41,6 +41,25 @@ const outcomeErrorReply = (description: string) => ({
 
 const errorText = (error: unknown) => String((error as { message?: unknown })?.message ?? error);
 
+const bind = (server: grpc.Server, path: string) =>
+  Effect.callback<grpc.Server, Error>((resume) => {
+    const credentials = grpc.ServerCredentials.createInsecure();
+    server.bindAsync(`unix://${path}`, credentials, (error) =>
+      resume(error ? Effect.fail(error) : Effect.succeed(server)),
+    );
+  });
+
+// A node timer, not an Effect timeout: this runs as a release finalizer, which cannot be
+// interrupted, so a timeout around tryShutdown would wait for the open calls all the same.
+const shutDown = (server: grpc.Server) =>
+  Effect.callback<void>((resume) => {
+    const force = setTimeout(() => server.forceShutdown(), SHUTDOWN_GRACE_MS);
+    server.tryShutdown(() => {
+      clearTimeout(force);
+      resume(Effect.void);
+    });
+  });
+
 export class GrpcServer extends Context.Service<GrpcServer, { readonly address: string }>()(
   "warmbuild/GrpcServer",
 ) {
@@ -55,7 +74,7 @@ const makeServer = (socket: string, tagged: ReadonlyMap<string, string>) =>
     const stats = yield* Stats;
     const fileSystem = yield* FileSystem.FileSystem;
     const paths = yield* Path.Path;
-    const context = yield* Effect.context<never>();
+    const context = yield* Effect.context();
     const services = yield* loadServices;
     const runRequest = Effect.runPromiseWith(context);
 
@@ -141,23 +160,6 @@ const makeServer = (socket: string, tagged: ReadonlyMap<string, string>) =>
       GetValue: handle("GetValue", getValue(tag), outcomeErrorReply),
       PutValue: handle("PutValue", putValue, errorReply),
     });
-
-    const bind = (server: grpc.Server, path: string) =>
-      Effect.callback<grpc.Server, Error>((resume) => {
-        const credentials = grpc.ServerCredentials.createInsecure();
-        server.bindAsync(`unix://${path}`, credentials, (error) =>
-          resume(error ? Effect.fail(error) : Effect.succeed(server)),
-        );
-      });
-
-    const shutDown = (server: grpc.Server) =>
-      Effect.callback<void>((resume) => {
-        const force = setTimeout(() => server.forceShutdown(), SHUTDOWN_GRACE_MS);
-        server.tryShutdown(() => {
-          clearTimeout(force);
-          resume(Effect.void);
-        });
-      });
 
     const start = (path: string, tag: string | undefined) =>
       Effect.gen(function* () {

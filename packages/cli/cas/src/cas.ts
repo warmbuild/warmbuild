@@ -81,7 +81,8 @@ const makeCas = (options: CasOptions) =>
         const id = sha256(bytes);
         const hex = toHex(id);
         yield* local.putObject(hex, bytes);
-        if (yield* writer) yield* startObjectUpload(id, hex, bytes);
+        const canWrite = yield* writer;
+        if (canWrite) yield* startObjectUpload(id, hex, bytes);
         return id;
       });
 
@@ -112,7 +113,8 @@ const makeCas = (options: CasOptions) =>
     const preloadEntry = (hashedKey: Uint8Array) =>
       Effect.gen(function* () {
         const khex = toHex(hashedKey);
-        if (yield* local.getKv(khex)) return;
+        const cached = yield* local.getKv(khex);
+        if (cached) return;
         const result = yield* read(Op.GetKv, hashedKey, true);
         const value = result.status === Status.Ok ? decodeEntry(result.body) : undefined;
         if (!value) return;
@@ -125,17 +127,18 @@ const makeCas = (options: CasOptions) =>
         stats.add("preloadedEntries");
       }).pipe(Effect.catchCause(() => Effect.void));
 
-    const preload = (hashedKeys: ReadonlyArray<Uint8Array>) =>
-      Effect.suspend(() => {
-        const started = Date.now();
-        return Effect.forEach(hashedKeys, preloadEntry, {
-          concurrency: "unbounded",
-          discard: true,
-        }).pipe(
-          Effect.catchCause(() => Effect.void),
-          Effect.ensuring(Effect.sync(() => stats.add("preloadMs", Date.now() - started))),
-        );
-      });
+    const preloadAll = (hashedKeys: ReadonlyArray<Uint8Array>) =>
+      Effect.forEach(hashedKeys, preloadEntry, { concurrency: "unbounded", discard: true }).pipe(
+        Effect.catchCause(() => Effect.void),
+      );
+
+    const preload = Effect.fnUntraced(function* (hashedKeys: ReadonlyArray<Uint8Array>) {
+      const started = Date.now();
+      yield* Effect.ensuring(
+        preloadAll(hashedKeys),
+        Effect.sync(() => stats.add("preloadMs", Date.now() - started)),
+      );
+    });
 
     // On the bulk lane: an API that does not know lists yet refuses the whole request a list
     // read is in.
@@ -146,7 +149,8 @@ const makeCas = (options: CasOptions) =>
 
     const writeList = (key: Uint8Array, list: Uint8Array) =>
       Effect.gen(function* () {
-        if (!(yield* writer)) return false;
+        const canWrite = yield* writer;
+        if (!canWrite) return false;
         return yield* write(Op.PutList, key, list);
       });
 
@@ -157,7 +161,8 @@ const makeCas = (options: CasOptions) =>
         const hashedKey = entryKey(key);
         used.add(toHex(hashedKey));
         yield* local.putKv(toHex(hashedKey), kv);
-        if (!(yield* writer)) return;
+        const canWrite = yield* writer;
+        if (!canWrite) return;
         yield* startEntryUpload(hashedKey, kv, value);
       });
 
