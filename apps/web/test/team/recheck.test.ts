@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { TenantRow } from "@warmbuild/backend/tenants";
 import { Effect, Layer, Option } from "effect";
-import { GitHubApp, GitHubError } from "../../src/github/github.ts";
+import { GitHubApp } from "../../src/github/github.ts";
+import { GitHubError } from "../../src/github/github-error.ts";
 import { checkRepositories, recheckAccess } from "../../src/team/access.ts";
 import { type StaleAccess, TeamStore } from "../../src/team/team-store.ts";
 
