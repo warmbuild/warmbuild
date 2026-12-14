@@ -19,23 +19,15 @@ export const readBytesIfPresent = (
     return Option.getOrUndefined(bytes);
   });
 
-const parseJson = (text: string): Option.Option<unknown> => {
-  try {
-    return Option.some(JSON.parse(text));
-  } catch {
-    return Option.none();
-  }
-};
-
 export const readJsonIfPresent = <S extends Schema.Top & { readonly DecodingServices: never }>(
   path: string,
   schema: S,
 ): Effect.Effect<S["Type"] | undefined, never, FileSystem.FileSystem> =>
   Effect.gen(function* () {
     const text = yield* readTextIfPresent(path);
-    const json = text === undefined ? Option.none() : parseJson(text);
-    if (Option.isNone(json)) return undefined;
-    const decoded = yield* Effect.option(Schema.decodeUnknownEffect(schema)(json.value));
+    if (text === undefined) return undefined;
+    const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(schema));
+    const decoded = yield* Effect.option(decode(text));
     return Option.getOrUndefined(decoded);
   });
 

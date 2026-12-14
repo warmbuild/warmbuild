@@ -11,17 +11,16 @@ import { Effect, Layer, Option, Redacted } from "effect";
 import { CacheConfig } from "../config.ts";
 import { Sessions } from "./tokens.ts";
 
-export const approved = (record: Option.Option<TenantRecord>, tenantId: string) =>
-  Option.isNone(record)
-    ? Effect.fail(new NotApproved({ tenant: tenantId, status: "unknown" }))
-    : record.value.tenant.status !== "approved"
-      ? Effect.fail(
-          new NotApproved({
-            tenant: record.value.tenant.login,
-            status: record.value.tenant.status,
-          }),
-        )
-      : Effect.succeed(record.value);
+export const approved = (record: Option.Option<TenantRecord>, tenantId: string) => {
+  if (Option.isNone(record)) {
+    return Effect.fail(new NotApproved({ tenant: tenantId, status: "unknown" }));
+  }
+  const { tenant } = record.value;
+  if (tenant.status !== "approved") {
+    return Effect.fail(new NotApproved({ tenant: tenant.login, status: tenant.status }));
+  }
+  return Effect.succeed(record.value);
+};
 
 export const storeFailure = () =>
   new Unauthorized({ message: "tenant directory unavailable, try again" });

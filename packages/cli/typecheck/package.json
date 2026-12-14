@@ -15,8 +15,7 @@
     "@warmbuild/core": "workspace:*",
     "@warmbuild/selection": "workspace:*",
     "@warmbuild/xcode": "workspace:*",
-    "effect": "catalog:",
-    "yaml": "catalog:"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

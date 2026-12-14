@@ -5,7 +5,7 @@ import { CacheConfig } from "../config.ts";
 
 export const GITHUB_ISSUER = "https://token.actions.githubusercontent.com";
 
-export const OidcClaims = Schema.Struct({
+const OidcClaims = Schema.Struct({
   iss: Schema.String,
   aud: Schema.Union([Schema.String, Schema.Array(Schema.String)]),
   exp: Schema.Number,
@@ -22,9 +22,9 @@ export const OidcClaims = Schema.Struct({
   // counts as private.
   repository_visibility: Schema.optional(Schema.String),
 });
-export type OidcClaims = typeof OidcClaims.Type;
+type OidcClaims = typeof OidcClaims.Type;
 
-export class InvalidOidcToken extends Schema.TaggedError<InvalidOidcToken>()("InvalidOidcToken", {
+class InvalidOidcToken extends Schema.TaggedError<InvalidOidcToken>()("InvalidOidcToken", {
   reason: Schema.String,
 }) {}
 
@@ -39,6 +39,17 @@ export type Jwk = typeof Jwk.Type;
 
 const JwkSet = Schema.Struct({ keys: Schema.Array(Jwk) });
 
+const githubJwks = (client: HttpClient.HttpClient) =>
+  Effect.gen(function* () {
+    const response = yield* client.get(`${GITHUB_ISSUER}/.well-known/jwks`);
+    const set = yield* HttpClientResponse.schemaBodyJson(JwkSet)(response);
+    return set.keys;
+  }).pipe(
+    Effect.mapError(
+      (cause) => new InvalidOidcToken({ reason: `jwks unavailable: ${String(cause)}` }),
+    ),
+  );
+
 export class JwksSource extends Context.Service<
   JwksSource,
   { readonly fetch: Effect.Effect<ReadonlyArray<Jwk>, InvalidOidcToken> }
@@ -47,15 +58,7 @@ export class JwksSource extends Context.Service<
     JwksSource,
     Effect.gen(function* () {
       const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
-      return {
-        fetch: client.get(`${GITHUB_ISSUER}/.well-known/jwks`).pipe(
-          Effect.flatMap(HttpClientResponse.schemaBodyJson(JwkSet)),
-          Effect.map((set) => set.keys),
-          Effect.mapError(
-            (cause) => new InvalidOidcToken({ reason: `jwks unavailable: ${String(cause)}` }),
-          ),
-        ),
-      };
+      return { fetch: githubJwks(client) };
     }),
   );
 }
@@ -76,6 +79,18 @@ const base64urlBytes = (segment: string) =>
 const base64urlText = (segment: string) =>
   Effect.map(base64urlBytes(segment), (bytes) => new TextDecoder().decode(bytes));
 
+const headerOf = (segment: string) =>
+  Effect.gen(function* () {
+    const text = yield* base64urlText(segment);
+    return yield* decodeHeader(text);
+  }).pipe(Effect.mapError(malformed));
+
+const payloadOf = (segment: string) =>
+  Effect.gen(function* () {
+    const text = yield* base64urlText(segment);
+    return yield* decodePayload(text);
+  }).pipe(Effect.mapError(malformed));
+
 const splitToken = (token: string) => {
   const [header, payload, signature, ...rest] = token.split(".");
   if (header === undefined || payload === undefined || signature === undefined || rest.length > 0)
@@ -86,22 +101,31 @@ const splitToken = (token: string) => {
 const parseToken = (token: string) =>
   Effect.gen(function* () {
     const segments = yield* splitToken(token);
-    const header = yield* base64urlText(segments.header).pipe(
-      Effect.flatMap(decodeHeader),
-      Effect.mapError(malformed),
-    );
-    const payload = yield* base64urlText(segments.payload).pipe(
-      Effect.flatMap(decodePayload),
-      Effect.mapError(malformed),
-    );
+    const header = yield* headerOf(segments.header);
+    const payload = yield* payloadOf(segments.payload);
     const signature = yield* base64urlBytes(segments.signature);
     const signed = `${segments.header}.${segments.payload}`;
     return { header, payload, signature, signed };
   });
 
-const JWKS_TTL = 60 * 60 * 1000;
-const JWKS_MIN_REFRESH = 60 * 1000;
-const CLOCK_SKEW = 60;
+const JWKS_TTL_MS = 60 * 60 * 1000;
+// An unknown key id refetches the key set at most this often, so made-up ids cannot flood GitHub.
+const JWKS_MIN_REFRESH_MS = 60 * 1000;
+const CLOCK_SKEW_SECONDS = 60;
+
+interface JwksCache {
+  readonly at: number;
+  readonly byKid: Map<string, CryptoKey>;
+}
+
+const isFresh = (cache: JwksCache | undefined, now: number): cache is JwksCache =>
+  cache !== undefined && now - cache.at < JWKS_TTL_MS;
+
+const mayRefetch = (cache: JwksCache | undefined, now: number) =>
+  cache !== undefined && now - cache.at > JWKS_MIN_REFRESH_MS;
+
+const isSigningKey = (jwk: Jwk): jwk is Jwk & { readonly kid: string } =>
+  jwk.kty === "RSA" && Boolean(jwk.kid);
 
 interface ExpectedClaims {
   readonly issuer: string;
@@ -112,8 +136,9 @@ const claimProblem = (claims: OidcClaims, expected: ExpectedClaims, nowSeconds: 
   if (claims.iss !== expected.issuer) return "wrong issuer";
   const audiences = typeof claims.aud === "string" ? [claims.aud] : claims.aud;
   if (!audiences.includes(expected.audience)) return "wrong audience";
-  if (claims.exp + CLOCK_SKEW < nowSeconds) return "expired";
-  if (claims.nbf !== undefined && claims.nbf - CLOCK_SKEW > nowSeconds) return "not yet valid";
+  if (claims.exp + CLOCK_SKEW_SECONDS < nowSeconds) return "expired";
+  if (claims.nbf !== undefined && claims.nbf - CLOCK_SKEW_SECONDS > nowSeconds)
+    return "not yet valid";
   return undefined;
 };
 
@@ -136,24 +161,36 @@ export class Oidc extends Context.Service<
         const { oidcAudience } = yield* CacheConfig;
         const expected: ExpectedClaims = { issuer, audience: oidcAudience };
         const utf8 = new TextEncoder();
-        let keys: { at: number; byKid: Map<string, CryptoKey> } | undefined;
+        let keys: JwksCache | undefined;
 
         const refresh = Effect.gen(function* () {
           const jwks = yield* source.fetch;
           const byKid = new Map<string, CryptoKey>();
-          for (const jwk of jwks) {
-            if (jwk.kty !== "RSA" || !jwk.kid) continue;
+          for (const jwk of jwks.filter(isSigningKey)) {
             byKid.set(jwk.kid, yield* importJwk(jwk));
           }
           keys = { at: Date.now(), byKid };
           return byKid;
         });
 
+        const currentKeys = (now: number) =>
+          Effect.gen(function* () {
+            if (isFresh(keys, now)) return keys.byKid;
+            return yield* refresh;
+          });
+
+        // Reads `keys` after `currentKeys`: a set fetched in this call is never refetched.
+        const withKid = (known: Map<string, CryptoKey>, kid: string, now: number) =>
+          Effect.gen(function* () {
+            if (known.has(kid) || !mayRefetch(keys, now)) return known;
+            return yield* refresh;
+          });
+
         const keyFor = (kid: string) =>
           Effect.gen(function* () {
             const now = Date.now();
-            let byKid = keys && now - keys.at < JWKS_TTL ? keys.byKid : yield* refresh;
-            if (!byKid.has(kid) && keys && now - keys.at > JWKS_MIN_REFRESH) byKid = yield* refresh;
+            const known = yield* currentKeys(now);
+            const byKid = yield* withKid(known, kid, now);
             const key = byKid.get(kid);
             if (!key) return yield* new InvalidOidcToken({ reason: "unknown signing key" });
             return key;
