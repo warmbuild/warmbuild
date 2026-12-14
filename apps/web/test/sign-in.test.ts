@@ -21,10 +21,10 @@ describe("sign-in", () => {
     expect(me.body.installUrl).toBe("https://github.com/apps/warmbuild-test/installations/new");
     expect(me.body.actionRef).toBe("owner/repo@test");
     expect(
-      me.body.tenants.map((t: { login: string; role: string; status: string }) => [
-        t.login,
-        t.role,
-        t.status,
+      me.body.tenants.map((tenant: { login: string; role: string; status: string }) => [
+        tenant.login,
+        tenant.role,
+        tenant.status,
       ]),
     ).toEqual([
       ["acme500", "admin", "pending"],
@@ -36,24 +36,28 @@ describe("sign-in", () => {
     expect((await as.admin("GET", "/api/me")).body.isAdmin).toBe(true);
   });
 
-  it("sets a script-readable signed-in hint with no credential in it, and clears it on logout", async () => {
+  it("sets a script-readable signed-in hint without credentials, clears it on logout", async () => {
     const start = await app.fetch(new Request(`${BASE}/auth/github/login`));
     const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
     const nonce = start.headers
       .getSetCookie()
-      .find((c) => c.startsWith("wb_oauth="))!
+      .find((cookie) => cookie.startsWith("wb_oauth="))!
       .split(";")[0]!
       .split("=")[1];
-    const r = await app.fetch(
+    const response = await app.fetch(
       new Request(
         `${BASE}/auth/github/callback?code=code-alice&state=${encodeURIComponent(state)}`,
         { headers: { cookie: `wb_oauth=${nonce}` } },
       ),
     );
-    const hint = r.headers.getSetCookie().find((c) => c.startsWith("wb_signed_in="));
+    const hint = response.headers
+      .getSetCookie()
+      .find((cookie) => cookie.startsWith("wb_signed_in="));
     expect(hint).toMatch(/^wb_signed_in=1; /);
     expect(hint).not.toContain("HttpOnly");
-    expect(r.headers.getSetCookie().find((c) => c.startsWith("wb_session="))).toContain("HttpOnly");
+    expect(
+      response.headers.getSetCookie().find((cookie) => cookie.startsWith("wb_session=")),
+    ).toContain("HttpOnly");
     const out = await app.fetch(new Request(`${BASE}/auth/logout`));
     expect(out.headers.getSetCookie()).toEqual(
       expect.arrayContaining([
@@ -66,14 +70,16 @@ describe("sign-in", () => {
   it("refuses a callback whose state does not match the browser's cookie", async () => {
     const start = await app.fetch(new Request(`${BASE}/auth/github/login`));
     const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
-    const r = await app.fetch(
+    const response = await app.fetch(
       new Request(
         `${BASE}/auth/github/callback?code=code-alice&state=${encodeURIComponent(state)}`,
         { headers: { cookie: "wb_oauth=other" } },
       ),
     );
-    expect(r.status).toBe(400);
-    expect(r.headers.getSetCookie().some((c) => c.startsWith("wb_session="))).toBe(false);
+    expect(response.status).toBe(400);
+    expect(response.headers.getSetCookie().some((cookie) => cookie.startsWith("wb_session="))).toBe(
+      false,
+    );
   });
 
   it("sends GitHub to the configured callback and only redirects to local paths", async () => {
@@ -102,34 +108,38 @@ describe("sign-in", () => {
   });
 
   it("sends /setup through sign-in and back to the dashboard", async () => {
-    const r = await app.fetch(
+    const response = await app.fetch(
       new Request(`${BASE}/setup?installation_id=777&setup_action=install`),
     );
-    expect(r.status).toBe(302);
-    expect(r.headers.get("location")).toBe(
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(
       `/auth/github/login?next=${encodeURIComponent("/app/?installed=777")}`,
     );
   });
 
-  it("rejects the API without a session, with a forged one, and changes without the CSRF header", async () => {
-    expect((await api(app, undefined)("GET", "/api/me")).status).toBe(401);
-    expect((await api(app, "wb_session=abc.def")("GET", "/api/me")).status).toBe(401);
-    expect(
-      (
-        await as.alice(
-          "POST",
-          "/api/tenants/500/tokens",
-          { name: "x", canWrite: false, expiresInDays: null },
-          false,
-        )
-      ).status,
-    ).toBe(403);
-  });
+  it(
+    "rejects the API without a session, with a forged one, " +
+      "and changes without the CSRF header",
+    async () => {
+      expect((await api(app, undefined)("GET", "/api/me")).status).toBe(401);
+      expect((await api(app, "wb_session=abc.def")("GET", "/api/me")).status).toBe(401);
+      expect(
+        (
+          await as.alice(
+            "POST",
+            "/api/tenants/500/tokens",
+            { name: "x", canWrite: false, expiresInDays: null },
+            false,
+          )
+        ).status,
+      ).toBe(403);
+    },
+  );
 
   it("serves the health check through the worker entry", async () => {
-    const r = await exports.default.fetch("http://x/api/cli/config");
-    expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({
+    const response = await exports.default.fetch("http://x/api/cli/config");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
       githubClientId: "Iv1.test",
       cacheUrl: "https://cache.test",
       actionRef: "owner/repo@test",

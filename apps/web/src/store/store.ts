@@ -20,33 +20,57 @@ export type StoreWrap = <A, E, R>(
 export const wrapStoreError: StoreWrap = (effect) =>
   effect.pipe(Effect.mapError((cause) => new StoreError({ cause })));
 
-export const tenantView = (t: TenantRow): Tenant => ({
-  id: t.id,
-  login: t.login,
-  accountType: t.account_type,
-  status: t.status,
-  regions: t.regions,
+export const tenantView = (row: TenantRow): Tenant => ({
+  id: row.id,
+  login: row.login,
+  accountType: row.account_type,
+  status: row.status,
+  regions: row.regions,
   quotas: {
-    storageBytes: t.quota_storage_bytes,
-    egressBytes: t.quota_egress_bytes,
-    ops: t.quota_ops,
+    storageBytes: row.quota_storage_bytes,
+    egressBytes: row.quota_egress_bytes,
+    ops: row.quota_ops,
   },
   usage: {
-    storageBytes: t.usage_storage_bytes,
-    egressBytes: t.usage_egress_bytes,
-    ops: t.usage_ops,
+    storageBytes: row.usage_storage_bytes,
+    egressBytes: row.usage_egress_bytes,
+    ops: row.usage_ops,
   },
-  overQuota: t.over_quota,
-  usageSweptAt: t.usage_swept_at,
-  installed: t.installation_id !== null,
-  createdAt: t.created_at,
-  inviteCode: t.invite_code ?? null,
+  overQuota: row.over_quota,
+  usageSweptAt: row.usage_swept_at,
+  installed: row.installation_id !== null,
+  createdAt: row.created_at,
+  inviteCode: row.invite_code ?? null,
 });
 
 const TenantWithMembers = Schema.Struct({
   ...TenantRow.fields,
   members: Schema.Number,
   credit_cents: Schema.Number,
+});
+
+const tenantWithMembersView = (row: typeof TenantWithMembers.Type) => ({
+  ...tenantView(new TenantRow(row)),
+  members: row.members,
+  creditCents: row.credit_cents,
+});
+
+const findAllTenants = (sql: SqlClient.SqlClient) =>
+  SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: TenantWithMembers,
+    execute: () => sql`SELECT t.*,
+        (SELECT COUNT(*) FROM memberships m WHERE m.tenant_id = t.id) AS members,
+        (SELECT COALESCE(SUM(c.amount_cents), 0) FROM credit_ledger c
+          WHERE c.tenant_id = t.id) AS credit_cents
+      FROM tenants t
+      ORDER BY CASE t.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,
+        t.created_at DESC`,
+  });
+
+const allTenantsWithMembers = Effect.fnUntraced(function* (sql: SqlClient.SqlClient) {
+  const rows = yield* findAllTenants(sql)(undefined);
+  return rows.map(tenantWithMembersView);
 });
 
 export interface NewTenant {
@@ -127,24 +151,7 @@ export class Store extends Context.Service<
     Store,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const allTenants = wrapStoreError(
-        SqlSchema.findAll({
-          Request: Schema.Void,
-          Result: TenantWithMembers,
-          execute: () =>
-            sql`SELECT t.*, (SELECT COUNT(*) FROM memberships m WHERE m.tenant_id = t.id) AS members,
-                  (SELECT COALESCE(SUM(c.amount_cents), 0) FROM credit_ledger c WHERE c.tenant_id = t.id) AS credit_cents FROM tenants t
-                ORDER BY CASE t.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, t.created_at DESC`,
-        })(undefined).pipe(
-          Effect.map((rows) =>
-            rows.map((r) => ({
-              ...tenantView(new TenantRow(r)),
-              members: r.members,
-              creditCents: r.credit_cents,
-            })),
-          ),
-        ),
-      );
+      const allTenants = wrapStoreError(allTenantsWithMembers(sql));
       return {
         ...storeTenantQueries(sql, wrapStoreError),
         ...storeTokenQueries(sql, wrapStoreError),
