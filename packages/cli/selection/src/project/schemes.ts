@@ -1,6 +1,6 @@
 import { dirname, join } from "node:path";
 import { Option, Schema } from "effect";
-import { parse } from "yaml";
+import { yamlDocument } from "@warmbuild/core/documents";
 import type { ReadFile } from "@warmbuild/core/checkout-files";
 
 // xcodebuild refuses the whole run when an -only-testing or -skip-testing names a target the
@@ -63,14 +63,6 @@ const entryNames = (entries: unknown) =>
 const objectOr = <A>(value: unknown, fallback: A): A =>
   (value && typeof value === "object" ? value : fallback) as A;
 
-const parseYaml = (text: string): unknown => {
-  try {
-    return parse(text);
-  } catch {
-    return undefined;
-  }
-};
-
 type XcodegenTargets = Record<string, Record<string, unknown> | null>;
 
 interface SchemeSpec {
@@ -106,7 +98,7 @@ const fromProjectYml = (
   scheme: string | undefined,
   read: ReadFile,
 ): Array<string> | null => {
-  const spec = parseYaml(text);
+  const spec = yamlDocument(text);
   if (!spec || typeof spec !== "object") return null;
   const fields = spec as Record<string, unknown>;
   const targets = objectOr<XcodegenTargets>(fields.targets, {});

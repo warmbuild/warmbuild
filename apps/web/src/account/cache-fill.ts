@@ -4,6 +4,7 @@ import { CiReports } from "@warmbuild/backend/ci-reports";
 import type { TenantRow } from "@warmbuild/backend/tenants";
 import { Effect } from "effect";
 import { type Access, readableRepository, unavailable } from "./ci-setup.ts";
+import { storeDown } from "../api-access.ts";
 import {
   type ActionsWorkflow,
   type AppRepository,
@@ -16,8 +17,6 @@ import {
 
 const REPORTS_FOR_NAMES = 60;
 const DISPATCH_PERMISSION = "write";
-
-const storeDown = Effect.die;
 
 const reportedWorkflows = (tenantId: string, repository: string) =>
   Effect.gen(function* () {

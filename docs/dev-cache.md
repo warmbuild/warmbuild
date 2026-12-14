@@ -231,21 +231,26 @@ file removed under a build is a local miss, which Warmbuild's cache answers.
 
 ### What each worktree's DerivedData costs
 
-Xcode asks the server for each cached object over gRPC. The server answers in one of two ways:
+Xcode asks the server for each cached object over gRPC. The server answers inline for payloads up
+to 1 MiB, and with a file in `~/.warmbuild/store/out/` for larger ones when Xcode sets
+`write_to_disk` (Xcode 27 does). Either way Xcode keeps its own copy in the worktree's
+`CompilationCache.noindex`: it copies a handed-off file into a `leaf.*.v1` file of its cache (a
+new inode) and deletes ours. A clone or a hardlink of a kept copy therefore saves nothing, and the
+server writes a plain file.
 
-- **Inline**, for payloads up to 1 MiB or when Xcode does not ask for a file. Xcode writes the
-  bytes into the worktree's DerivedData (its `CompilationCache.noindex` and the build products)
-  itself, so every worktree holds its own copy. Warmbuild cannot change that.
-- **As a file**, for larger payloads when Xcode sets `write_to_disk`. The server writes a file in
-  `~/.warmbuild/store/out/` and Xcode moves it into DerivedData. On APFS, that file is a clone
-  (`clonefile`) of the one copy in `~/.warmbuild/store/blob/`, so every worktree's copy shares
-  the same blocks until Xcode changes it. On a file system without clones it is a plain copy,
-  and `blob/` stays empty. If `blob/` holds files, Xcode asked for files.
+Measured on an M-series Mac with Xcode 27.2, `fixtures/ios`, Debug for the simulator, store warm
+from worktree A, worktree B built with empty DerivedData (#77):
 
-The server uses clones and never hardlinks: Xcode owns the moved file and may rewrite it in place,
-which through a hardlink would corrupt the cache, and the sweep's last-use marks would change
-Xcode's file times. Clones share blocks only while DerivedData is on the same APFS volume as
-`~/.warmbuild`.
+| B's DerivedData                                   | Apparent size | Of which `CompilationCache.noindex` |
+| ------------------------------------------------- | ------------: | ----------------------------------: |
+| Its own CAS (Warmbuild's setting)                 |       431 MiB |                             269 MiB |
+| One `COMPILATION_CACHE_CAS_PATH` for both (trial) |       161 MiB |                    shared (289 MiB) |
+
+The rest of B (131 MiB `SDKExplicitPrecompiledModules`, 17 MiB `ModuleCache.noindex`, the
+products) is Xcode's per-DerivedData work and does not come from the cache. A shared CAS path
+would remove the largest per-worktree cost, but Xcode then answers a worktree's lookups from what
+another worktree fetched, out of the server's sight (`dev-xcconfig.ts`), so `status` could not
+count them.
 
 `start` stops a running server of another version first (and anything it left behind), then waits
 for the new one to say it is ready, however long a busy Mac takes. If it gives up while the server

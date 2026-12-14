@@ -1,17 +1,19 @@
-import { githubHeaders } from "@warmbuild/backend/github-app";
+import { Effect, type Schema } from "effect";
+import { HttpClientResponse } from "effect/http";
+import { asGitHubError, unexpectedStatus } from "./github-error.ts";
 
 export const GITHUB_API = "https://api.github.com";
 
-export const getJson = async (token: string, path: string) => {
-  const response = await fetch(`${GITHUB_API}${path}`, { headers: githubHeaders(token) });
-  if (!response.ok) throw new Error(`GitHub ${path.split("?")[0]} ${response.status}`);
-  return response.json();
-};
+export const jsonBody =
+  <S extends Schema.Constraint>(schema: S) =>
+  (response: HttpClientResponse.HttpClientResponse) =>
+    HttpClientResponse.schemaBodyJson(schema)(response).pipe(Effect.mapError(asGitHubError));
 
-export const failUnlessOk = async (response: Response, what: string) => {
-  if (response.ok) return response;
-  throw new Error(`GitHub ${what} ${response.status}`);
-};
+export const okJson = <S extends Schema.Constraint>(schema: S, what: string) =>
+  HttpClientResponse.matchStatus({ "2xx": jsonBody(schema), orElse: unexpectedStatus(what) });
+
+export const requireOk = (what: string) =>
+  HttpClientResponse.matchStatus({ "2xx": () => Effect.void, orElse: unexpectedStatus(what) });
 
 export const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
 

@@ -54,7 +54,8 @@ const statsWriter = (statsFile: string | undefined, withTags: boolean) =>
 const reportBuild = (startedAt: number) =>
   Effect.gen(function* () {
     const transport = yield* Transport;
-    const counters = (yield* Stats).snapshot();
+    const stats = yield* Stats;
+    const counters = stats.snapshot();
     const report = transport.report({
       hits: counters.kvLocalHits + counters.kvRemoteHits,
       misses: counters.kvMisses,
@@ -85,7 +86,8 @@ export const serve = (
     const writeStats = yield* statsWriter(options.statsFile, (options.tagged?.size ?? 0) > 0);
     yield* writeStats.pipe(Effect.delay(STATS_INTERVAL), Effect.forever, Effect.forkDetach);
     yield* Effect.forkDetach(sweepLocalTier(options.maxBytes ?? DEFAULT_MAX_BYTES));
-    yield* Effect.logInfo(`warmbuild: listening on ${address}, writer=${yield* cas.writer}`);
+    const writer = yield* cas.writer;
+    yield* Effect.logInfo(`warmbuild: listening on ${address}, writer=${writer}`);
     yield* Effect.forkDetach(preloadLastBuild);
     yield* Effect.forkDetach(preloadListedKeys);
     yield* until;

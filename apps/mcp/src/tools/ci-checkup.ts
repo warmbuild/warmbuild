@@ -15,7 +15,8 @@ import {
 } from "@warmbuild/content/benchmarks";
 import { Effect, Schema } from "effect";
 import { Tool } from "effect/ai";
-import { ToolError } from "./access.ts";
+import { ToolError } from "../access.ts";
+import { readOnly } from "./annotations.ts";
 
 // Unauthenticated, from the Worker's shared address: fewer runs than the page's 30, so one call
 // costs at most 1 + 1 + 6 + 15 = 23 of the 60 requests an hour GitHub allows per address.
@@ -36,7 +37,8 @@ const changeFor = (data: CheckupData, report: NonNullable<Checkup>) => {
     missing: data.onDefaultBranch.missing,
     callees: data.onDefaultBranch.callees,
     actions: data.onDefaultBranch.actions,
-    selfHostedJobs: report.minutes.runners.find((r) => r.kind === "self-hosted")?.jobs ?? 0,
+    selfHostedJobs:
+      report.minutes.runners.find((runner) => runner.kind === "self-hosted")?.jobs ?? 0,
   });
   return {
     actionRef: change.actionRef,
@@ -46,29 +48,28 @@ const changeFor = (data: CheckupData, report: NonNullable<Checkup>) => {
   };
 };
 
-export const CiCheckup = Tool.make("ci_checkup", {
-  description:
-    "A free checkup of a public iOS or macOS repository's GitHub Actions, no Warmbuild install " +
-    "needed: from its newest runs of the workflows that run on macOS, the macOS minutes a week " +
-    "and their cost at GitHub's per-minute prices (standard runners are free in public " +
-    "repositories, so there the minutes are waiting time), time by kind of step (runner setup, " +
-    "checkout, Xcode select, dependencies, build, test, lint, upload, other), the 10 slowest " +
-    "steps with median and p90 seconds, time to feedback on pull requests, re-attempted runs, " +
-    "failures by kind of step, and what Warmbuild's measured fresh-runner speedups would mean " +
-    "for build steps; `change` holds the patches that add the Warmbuild step to the macOS " +
-    "workflows on the default branch, with what they do not cover " +
-    "(test steps: unknown for this repository until the Action's CI report " +
-    "runs; testCompileSeen lists what one bench run measured on two other projects).",
-  parameters: Schema.Struct({
-    repository: Schema.String.annotate({ description: "Public GitHub repository, owner/name" }),
+export const CiCheckup = readOnly(
+  Tool.make("ci_checkup", {
+    description:
+      "A free checkup of a public iOS or macOS repository's GitHub Actions, no Warmbuild install " +
+      "needed: from its newest runs of the workflows that run on macOS, the macOS minutes a week " +
+      "and their cost at GitHub's per-minute prices (standard runners are free in public " +
+      "repositories, so there the minutes are waiting time), time by kind of step (runner setup, " +
+      "checkout, Xcode select, dependencies, build, test, lint, upload, other), the 10 slowest " +
+      "steps with median and p90 seconds, time to feedback on pull requests, re-attempted runs, " +
+      "failures by kind of step, and what Warmbuild's measured fresh-runner speedups would mean " +
+      "for build steps; `change` holds the patches that add the Warmbuild step to the macOS " +
+      "workflows on the default branch, with what they do not cover " +
+      "(test steps: unknown for this repository until the Action's CI report " +
+      "runs; testCompileSeen lists what one bench run measured on two other projects).",
+    parameters: Schema.Struct({
+      repository: Schema.String.annotate({ description: "Public GitHub repository, owner/name" }),
+    }),
+    success: Schema.Record(Schema.String, Schema.Unknown),
+    failure: ToolError,
   }),
-  success: Schema.Record(Schema.String, Schema.Unknown),
-  failure: ToolError,
-})
-  .annotate(Tool.Readonly, true)
-  .annotate(Tool.Destructive, false)
-  .annotate(Tool.Idempotent, true)
-  .annotate(Tool.OpenWorld, true);
+  "open",
+);
 
 const failureMessage = (failure: CheckupFailure, repository: string) => {
   switch (failure.reason) {
@@ -101,6 +102,7 @@ const withUserAgent: typeof fetch = (input, init) => {
 
 export const runCiCheckup = ({ repository }: { readonly repository: string }) =>
   Effect.gen(function* () {
+    // fetchCheckupData is shared with the checkup page, so it takes `fetch` and returns a Promise.
     const data = yield* Effect.tryPromise({
       try: () => fetchCheckupData(repository, { ...LIMITS, fetch: withUserAgent }),
       catch: toToolError(repository),

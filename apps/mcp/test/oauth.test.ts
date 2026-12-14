@@ -103,7 +103,8 @@ const signInAsBob = async () => {
     login: bob.login,
     isAdmin: false,
   });
-  const callbackUrl = `https://mcp.test/callback?state=${encodeURIComponent(state)}&grant=${encodeURIComponent(grant)}`;
+  const query = `state=${encodeURIComponent(state)}&grant=${encodeURIComponent(grant)}`;
+  const callbackUrl = `https://mcp.test/callback?${query}`;
   expect((await SELF.fetch(callbackUrl, { redirect: "manual" })).status).toBe(400);
   const back = await SELF.fetch(callbackUrl, {
     redirect: "manual",
@@ -133,63 +134,67 @@ const signInAsBob = async () => {
 };
 
 describe("OAuth and the MCP handshake", () => {
-  it("signs in through consent and the dashboard, then initializes, lists tools and calls one (2025-06-18)", async () => {
-    const accessToken = await signInAsBob();
-    const auth = { authorization: `Bearer ${accessToken}` };
-    const init = await SELF.fetch(MCP_URL, {
-      method: "POST",
-      headers: rpcHeaders(auth),
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "initialize",
-        params: {
-          protocolVersion: "2025-06-18",
-          capabilities: {},
-          clientInfo: { name: "claude-test", version: "1" },
-        },
-      }),
-    });
-    expect(init.status).toBe(200);
-    const session = {
-      ...auth,
-      "mcp-session-id": init.headers.get("mcp-session-id")!,
-      "mcp-protocol-version": "2025-06-18",
-    };
-    expect(
-      (
+  it(
+    "signs in through consent and the dashboard, then initializes, lists tools and calls one " +
+      "(2025-06-18)",
+    async () => {
+      const accessToken = await signInAsBob();
+      const auth = { authorization: `Bearer ${accessToken}` };
+      const init = await SELF.fetch(MCP_URL, {
+        method: "POST",
+        headers: rpcHeaders(auth),
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-06-18",
+            capabilities: {},
+            clientInfo: { name: "claude-test", version: "1" },
+          },
+        }),
+      });
+      expect(init.status).toBe(200);
+      const session = {
+        ...auth,
+        "mcp-session-id": init.headers.get("mcp-session-id")!,
+        "mcp-protocol-version": "2025-06-18",
+      };
+      expect(
+        (
+          await SELF.fetch(MCP_URL, {
+            method: "POST",
+            headers: rpcHeaders(session),
+            body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+          })
+        ).status,
+      ).toBe(202);
+      const tools = await readRpc(
         await SELF.fetch(MCP_URL, {
           method: "POST",
           headers: rpcHeaders(session),
-          body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
-        })
-      ).status,
-    ).toBe(202);
-    const tools = await readRpc(
-      await SELF.fetch(MCP_URL, {
-        method: "POST",
-        headers: rpcHeaders(session),
-        body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
-      }),
-    );
-    expect(tools.result.tools).toHaveLength(7);
-    const call = await readRpc(
-      await SELF.fetch(MCP_URL, {
-        method: "POST",
-        headers: rpcHeaders(session),
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 3,
-          method: "tools/call",
-          params: { name: "list_repositories", arguments: {} },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
         }),
-      }),
-    );
-    expect(call.result.structuredContent.repositories[0]).toMatchObject({
-      repository: "acme/app",
-      account: "acme",
-    });
-  });
+      );
+      expect(tools.result.tools).toHaveLength(7);
+      const call = await readRpc(
+        await SELF.fetch(MCP_URL, {
+          method: "POST",
+          headers: rpcHeaders(session),
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 3,
+            method: "tools/call",
+            params: { name: "list_repositories", arguments: {} },
+          }),
+        }),
+      );
+      expect(call.result.structuredContent.repositories[0]).toMatchObject({
+        repository: "acme/app",
+        account: "acme",
+      });
+    },
+  );
 
   it("works with Effect's MCP client on the sessionless 2026-07-28 revision", async () => {
     const accessToken = await signInAsBob();

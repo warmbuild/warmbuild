@@ -2,7 +2,7 @@ import { Array as Arr, Effect, FileSystem, Option, Order, Path, Schema } from "e
 import { githubWorkspace } from "@warmbuild/core/environment-variables";
 import { xcodeFromPlist } from "@warmbuild/xcode/xcode-version";
 import { resolveDestination } from "./destination.ts";
-import { keyOf, testRunnerEnv } from "./test-key.ts";
+import { type KeyInputs, keyOf, testRunnerEnv } from "./test-key.ts";
 import { toolOutput } from "./tool-output.ts";
 import { testTargets } from "./xctestrun-targets.ts";
 
@@ -60,16 +60,16 @@ const xctestrunFile = (options: TargetFlags) =>
     }
     const file = yield* newestXctestrun(derivedData);
     if (file) return file;
-    const message =
-      `no .xctestrun in ${derivedData}/Build/Products: ` + "run xcodebuild build-for-testing first";
+    const hint = "run xcodebuild build-for-testing first";
+    const message = `no .xctestrun in ${derivedData}/Build/Products: ${hint}`;
     return yield* new TestCacheError({ message });
   });
 
-export const workspaceOf = (option: Option.Option<string>) =>
-  Effect.gen(function* () {
-    if (Option.isSome(option)) return option.value;
-    return (yield* githubWorkspace) ?? process.cwd();
-  });
+export const workspaceOf = Effect.fn("workspaceOf")(function* (option: Option.Option<string>) {
+  if (Option.isSome(option)) return option.value;
+  const workspace = yield* githubWorkspace;
+  return workspace ?? process.cwd();
+});
 
 export const xcodeVersion = Effect.gen(function* () {
   const fromPlist = yield* xcodeFromPlist();
@@ -82,23 +82,26 @@ export const xcodeVersion = Effect.gen(function* () {
 // once, at the command's edge.
 const testRunnerVariables = Effect.sync(() => testRunnerEnv(process.env));
 
-export const keyedTargets = (options: TargetFlags) =>
-  Effect.gen(function* () {
-    const file = yield* xctestrunFile(options);
-    const derivedData = Option.getOrUndefined(options.derivedData);
-    const targets = testTargets(yield* readPlist(file), file, derivedData);
-    const inputs = {
-      xcode: yield* xcodeVersion,
-      destination: yield* resolveDestination(options.destination),
-      env: yield* testRunnerVariables,
-      extra: options.extra,
-      workspace: yield* workspaceOf(options.workspace),
-    };
-    const xctestrunDirectory = file.slice(0, file.lastIndexOf("/"));
-    const root = derivedData ? `${derivedData}/Build/Products` : xctestrunDirectory;
-    const hashesSharedByTargetsOfOneHost = new Map<string, string>();
-    const keyed = yield* Effect.forEach(targets, (target) =>
-      keyOf(target, inputs, root, hashesSharedByTargetsOfOneHost),
-    );
-    return { file, inputs, targets: keyed };
-  });
+const keyInputs = Effect.fnUntraced(function* (options: TargetFlags) {
+  const xcode = yield* xcodeVersion;
+  const destination = yield* resolveDestination(options.destination);
+  const env = yield* testRunnerVariables;
+  const workspace = yield* workspaceOf(options.workspace);
+  const inputs: KeyInputs = { xcode, destination, env, extra: options.extra, workspace };
+  return inputs;
+});
+
+export const keyedTargets = Effect.fn("keyedTargets")(function* (options: TargetFlags) {
+  const file = yield* xctestrunFile(options);
+  const derivedData = Option.getOrUndefined(options.derivedData);
+  const plist = yield* readPlist(file);
+  const targets = testTargets(plist, file, derivedData);
+  const inputs = yield* keyInputs(options);
+  const xctestrunDirectory = file.slice(0, file.lastIndexOf("/"));
+  const root = derivedData ? `${derivedData}/Build/Products` : xctestrunDirectory;
+  const hashesSharedByTargetsOfOneHost = new Map<string, string>();
+  const keyed = yield* Effect.forEach(targets, (target) =>
+    keyOf(target, inputs, root, hashesSharedByTargetsOfOneHost),
+  );
+  return { file, inputs, targets: keyed };
+});

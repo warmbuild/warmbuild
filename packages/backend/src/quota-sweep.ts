@@ -1,5 +1,7 @@
 import { Context, Effect, Layer, Schema } from "effect";
+import { HttpClient } from "effect/http";
 import { SqlClient } from "effect/sql";
+import { type AnalyticsAccount, analyticsQuery, type AnalyticsRow } from "./analytics-engine.ts";
 import type { Quota } from "./tenants.ts";
 
 export interface TenantUsage {
@@ -11,6 +13,25 @@ export interface TenantUsage {
   readonly ops: number;
 }
 
+const usageByTenant = (
+  storage: ReadonlyArray<AnalyticsRow>,
+  month: ReadonlyArray<AnalyticsRow>,
+): ReadonlyArray<TenantUsage> => {
+  const byTenant = new Map<string, { storageBytes: number; egressBytes: number; ops: number }>();
+  const entry = (t: string) => {
+    let e = byTenant.get(t);
+    if (!e) byTenant.set(t, (e = { storageBytes: 0, egressBytes: 0, ops: 0 }));
+    return e;
+  };
+  for (const row of storage) entry(String(row.tenant)).storageBytes = Number(row.bytes);
+  for (const row of month) {
+    const e = entry(String(row.tenant));
+    e.egressBytes = Number(row.egress);
+    e.ops = Number(row.ops);
+  }
+  return [...byTenant].map(([tenantId, u]) => ({ tenantId, ...u }));
+};
+
 export class UsageSourceError extends Schema.TaggedError<UsageSourceError>()("UsageSourceError", {
   message: Schema.String,
 }) {}
@@ -19,54 +40,28 @@ export class UsageSource extends Context.Service<
   UsageSource,
   { readonly usage: Effect.Effect<ReadonlyArray<TenantUsage>, UsageSourceError> }
 >()("warmbuild/UsageSource") {
-  static readonly analyticsEngine = (options: {
-    readonly accountId: string;
-    readonly token: string;
-    readonly dataset: string;
-  }) =>
-    Layer.succeed(UsageSource, {
-      usage: Effect.tryPromise({
-        try: async () => {
-          const query = async (sql: string) => {
-            const response = await fetch(
-              `https://api.cloudflare.com/client/v4/accounts/${options.accountId}/analytics_engine/sql`,
-              {
-                method: "POST",
-                headers: { authorization: `Bearer ${options.token}` },
-                body: sql,
-              },
-            );
-            if (!response.ok) throw new Error(`analytics ${response.status}`);
-            return ((await response.json()) as { data: Array<Record<string, string | number>> })
-              .data;
-          };
-          const ds = options.dataset.replace(/[^a-z0-9_]/g, "");
-          const storage = await query(
+  static readonly analyticsEngine = (options: AnalyticsAccount & { readonly dataset: string }) =>
+    Layer.effect(
+      UsageSource,
+      Effect.gen(function* () {
+        const query = analyticsQuery(yield* HttpClient.HttpClient, options);
+        const ds = options.dataset.replace(/[^a-z0-9_]/g, "");
+        const usage = Effect.gen(function* () {
+          const storage = yield* query(
             `SELECT index1 AS tenant, SUM(_sample_interval * double14) AS bytes FROM ${ds} WHERE blob1 = 'batch' AND timestamp > NOW() - INTERVAL '14' DAY GROUP BY tenant`,
           );
-          const month = await query(
+          const month = yield* query(
             `SELECT index1 AS tenant, SUM(_sample_interval * double15) AS egress, SUM(_sample_interval * double1) AS ops FROM ${ds} WHERE blob1 = 'batch' AND timestamp >= toStartOfMonth(NOW()) GROUP BY tenant`,
           );
-          const byTenant = new Map<
-            string,
-            { storageBytes: number; egressBytes: number; ops: number }
-          >();
-          const entry = (t: string) => {
-            let e = byTenant.get(t);
-            if (!e) byTenant.set(t, (e = { storageBytes: 0, egressBytes: 0, ops: 0 }));
-            return e;
-          };
-          for (const row of storage) entry(String(row.tenant)).storageBytes = Number(row.bytes);
-          for (const row of month) {
-            const e = entry(String(row.tenant));
-            e.egressBytes = Number(row.egress);
-            e.ops = Number(row.ops);
-          }
-          return [...byTenant].map(([tenantId, u]) => ({ tenantId, ...u }));
-        },
-        catch: (e) => new UsageSourceError({ message: String(e) }),
+          return usageByTenant(storage, month);
+        });
+        return {
+          usage: usage.pipe(
+            Effect.mapError((error) => new UsageSourceError({ message: error.message })),
+          ),
+        };
       }),
-    });
+    );
 
   static readonly fixed = (usage: ReadonlyArray<TenantUsage>) =>
     Layer.succeed(UsageSource, { usage: Effect.succeed(usage) });

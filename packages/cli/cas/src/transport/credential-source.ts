@@ -24,7 +24,8 @@ const requestOidcToken = (client: HttpClient.HttpClient, url: string, bearer: st
     if (response.status < 200 || response.status >= 300) {
       return yield* Effect.fail(new Error(`OIDC token request ${response.status}`));
     }
-    const body = yield* Schema.decodeUnknownEffect(OidcToken)(yield* response.json);
+    const json = yield* response.json;
+    const body = yield* Schema.decodeUnknownEffect(OidcToken)(json);
     return body.value;
   }).pipe(
     Effect.mapError(

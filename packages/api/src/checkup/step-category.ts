@@ -1,3 +1,4 @@
+import { Predicate, Result } from "effect";
 import { parse } from "yaml";
 
 export const STEP_CATEGORIES = [
@@ -147,16 +148,13 @@ export const stepCategory = (name: string, command?: string): StepCategory => {
   return fromName === "other" ? byWords(words) : fromName;
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const stringField = (record: Record<string, unknown>, key: string) => {
   const value = record[key];
   return typeof value === "string" ? value : undefined;
 };
 
 const toStep = (raw: unknown): WorkflowStep | undefined => {
-  if (!isRecord(raw)) return undefined;
+  if (!Predicate.isObject(raw)) return undefined;
   const name = stringField(raw, "name");
   const run = stringField(raw, "run");
   const uses = stringField(raw, "uses");
@@ -168,18 +166,14 @@ const toStep = (raw: unknown): WorkflowStep | undefined => {
 };
 
 const jobSteps = (job: unknown): ReadonlyArray<WorkflowStep> => {
-  if (!isRecord(job) || !Array.isArray(job["steps"])) return [];
+  if (!Predicate.isObject(job) || !Array.isArray(job["steps"])) return [];
   return job["steps"].flatMap((raw) => toStep(raw) ?? []);
 };
 
 export const workflowSteps = (text: string): ReadonlyArray<WorkflowStep> => {
-  try {
-    const document: unknown = parse(text);
-    if (!isRecord(document) || !isRecord(document["jobs"])) return [];
-    return Object.values(document["jobs"]).flatMap(jobSteps);
-  } catch {
-    return [];
-  }
+  const document = Result.getOrUndefined(Result.try((): unknown => parse(text)));
+  if (!Predicate.isObject(document) || !Predicate.isObject(document["jobs"])) return [];
+  return Object.values(document["jobs"]).flatMap(jobSteps);
 };
 
 const EXPRESSION = /\$\{\{[^}]*\}\}/g;

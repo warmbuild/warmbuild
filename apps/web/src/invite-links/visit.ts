@@ -7,6 +7,7 @@ import { DASHBOARD, webRoute } from "../routes.ts";
 import { page, redirect } from "../server-page.ts";
 import {
   cookie,
+  DAY_SECONDS,
   INVITE_COOKIE,
   INVITE_DAYS,
   readCookie,
@@ -14,7 +15,6 @@ import {
   signInvite,
 } from "../sessions.ts";
 
-const DAY_SECONDS = 86_400;
 const VISIT_PREFIX = "/r/";
 
 const rawCodeOf = (request: Request) =>
@@ -36,7 +36,8 @@ const unusableLinkPage = (status: string) =>
   page(
     status === "unknown" ? 404 : 410,
     "This invite link can’t be used",
-    `The link ${unusableReason(status)}. You can still sign up: install the GitHub App and your account is set up as usual.`,
+    `The link ${unusableReason(status)}. You can still sign up: ` +
+      "install the GitHub App and your account is set up as usual.",
     {
       href: `/auth/github/login?next=${encodeURIComponent(DASHBOARD)}`,
       label: "Sign up with GitHub",

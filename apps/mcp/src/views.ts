@@ -1,36 +1,62 @@
 import type { StoredCiReport } from "@warmbuild/api";
+import type { TestCacheTarget, TestSelection } from "@warmbuild/api/ci-report/ci-report";
 import { insightsOf, timeSplit } from "@warmbuild/api/findings/findings";
+import { median, sum } from "@warmbuild/api/report-figures";
 import { selectionSummary } from "@warmbuild/api/selection-insights";
 import { testStats, type TestKind } from "@warmbuild/api/test-stats";
 import { refMatches, reportView } from "@warmbuild/dev/analytics/analytics";
+import { Array, Result } from "effect";
 
 // Tool results land in an agent's context, so each view keeps the numbers an agent acts on and
 // drops the rest: seconds with one decimal, short lists, no logs.
 
+const SHORT_SHA_LENGTH = 12;
+// sec() rounds anything shorter to 0.
+const MIN_LISTED_MS = 50;
+const REPORT_TARGETS = 8;
+const REPORT_SLOW_TASKS = 5;
+const REPORT_SLOWEST_TESTS = 5;
+const REPORT_LISTED_TESTS = 10;
+const REPORT_FINDINGS = 3;
+const REPORT_PROBLEMS = 5;
+const FINDING_ITEMS = 5;
+const INSIGHT_FINDINGS = 8;
+const SELECTION_TARGETS = 20;
+const SELECTION_IDS = 40;
+const SELECTION_MISSED_FAILURES = 10;
+
+type Report = StoredCiReport["report"];
+type ReportView = ReturnType<typeof reportView>;
+type Findings = ReturnType<typeof insightsOf>["findings"];
+type SelectingReport = StoredCiReport & { readonly report: { readonly selection: TestSelection } };
+
 export const sec = (ms: number) => Math.round(ms / 100) / 10;
 export const iso = (ms: number) => new Date(ms).toISOString().slice(0, 16) + "Z";
+export const shortSha = (sha: string) => sha.slice(0, SHORT_SHA_LENGTH);
+
 const rate = (hits: number, misses: number) =>
   hits + misses === 0 ? null : Math.round((100 * hits) / (hits + misses)) / 100;
-const capped = <A>(xs: ReadonlyArray<A>, n: number) => ({
-  items: xs.slice(0, n),
-  more: Math.max(0, xs.length - n),
+
+const capped = <A>(items: ReadonlyArray<A>, limit: number) => ({
+  items: items.slice(0, limit),
+  more: Math.max(0, items.length - limit),
 });
 
 const splitSec = (split: Readonly<Record<string, number>>) =>
   Object.fromEntries(
     Object.entries(split)
-      .filter(([, ms]) => ms >= 50)
-      .sort((a, b) => b[1] - a[1])
-      .map(([k, ms]) => [k, sec(ms)]),
+      .filter(([, ms]) => ms >= MIN_LISTED_MS)
+      .toSorted((a, b) => b[1] - a[1])
+      .map(([kind, ms]) => [kind, sec(ms)]),
   );
 
-export const findingsView = (findings: ReturnType<typeof insightsOf>["findings"], limit: number) =>
-  findings.slice(0, limit).map((f) => ({
-    kind: f.kind,
-    title: f.title,
-    saveSecPerJob: f.saveMs === null ? null : sec(f.saveMs),
-    fix: f.fix,
-    items: f.items.slice(0, 5).map((i) => `${i.name}: ${i.value}`),
+const findingsView = (findings: Findings, limit: number) =>
+  findings.slice(0, limit).map((finding) => ({
+    kind: finding.kind,
+    title: finding.title,
+    saveSecPerJob: finding.saveMs === null ? null : sec(finding.saveMs),
+    fix: finding.fix,
+    items: finding.items.slice(0, FINDING_ITEMS).map((item) => `${item.name}: ${item.value}`),
   }));
 
 export interface ReportFilter {
@@ -39,156 +65,200 @@ export interface ReportFilter {
   readonly pr?: number | undefined;
 }
 
-export const pickReport = (rows: ReadonlyArray<StoredCiReport>, filter: ReportFilter) =>
-  rows.find(
-    (r) =>
-      (filter.jobId === undefined || r.id === filter.jobId) &&
-      (filter.branch === undefined || refMatches(r.report.job.ref, filter.branch)) &&
-      (filter.pr === undefined || r.report.job.pr === filter.pr),
-  );
+const matchesFilter = (filter: ReportFilter) => (stored: StoredCiReport) =>
+  (filter.jobId === undefined || stored.id === filter.jobId) &&
+  (filter.branch === undefined || refMatches(stored.report.job.ref, filter.branch)) &&
+  (filter.pr === undefined || stored.report.job.pr === filter.pr);
 
-export const ciReportView = (stored: StoredCiReport, rows: ReadonlyArray<StoredCiReport>) => {
-  const r = stored.report;
-  const v = reportView(stored, 8);
-  const cases = r.tests.flatMap((t) => t.cases);
-  const failed = cases.filter((c) => c.runs > 0 && c.failures >= c.runs).map((c) => c.id);
-  const flaky = cases.filter((c) => c.failures > 0 && c.failures < c.runs).map((c) => c.id);
-  const sum = (f: (t: (typeof r.tests)[number]) => number) => r.tests.reduce((a, t) => a + f(t), 0);
-  const xcodeHits = r.builds.reduce((a, b) => a + b.cacheHits, 0);
-  const xcodeMisses = r.builds.reduce((a, b) => a + b.cacheMisses, 0);
-  const testCache = r.testCache?.targets.length ? r.testCache.targets : null;
+export const pickReport = (rows: ReadonlyArray<StoredCiReport>, filter: ReportFilter) =>
+  rows.find(matchesFilter(filter));
+
+const jobHeader = (stored: StoredCiReport) => {
+  const job = stored.report.job;
   return {
     jobId: stored.id,
     repository: stored.repository,
     at: iso(stored.createdAt),
-    workflow: r.job.workflow,
-    job: r.job.job,
-    ref: r.job.ref,
-    sha: r.job.sha.slice(0, 12),
-    event: r.job.event,
-    pr: r.job.pr,
-    xcode: r.job.xcode,
-    runner: r.job.runner,
-    wallSec: sec(r.finishedAt - r.startedAt),
-    timeSec: splitSec(timeSplit(r)),
-    cache:
-      xcodeHits + xcodeMisses > 0
-        ? { hits: xcodeHits, misses: xcodeMisses, hitRate: rate(xcodeHits, xcodeMisses) }
-        : null,
-    targets: v.targets.map((t) => ({
-      name: t.name,
-      compileSec: sec(t.compileMs),
-      hits: t.cacheHits,
-      misses: t.cacheMisses,
-    })),
-    slowTasks: v.slowTasks
-      .slice(0, 5)
-      .map((t) => ({ rule: t.rule, item: t.item, target: t.target, sec: sec(t.ms) })),
-    tests:
-      r.tests.length === 0
-        ? null
-        : {
-            passed: sum((t) => t.passed),
-            failed: sum((t) => t.failed),
-            flaky: sum((t) => t.flaky),
-            skipped: sum((t) => t.skipped),
-            failedTests: capped(failed, 10),
-            flakyTests: capped(flaky, 10),
-            slowest: v.slowTests.slice(0, 5).map((c) => ({ id: c.id, sec: sec(c.ms) })),
-          },
-    selection: r.selection
-      ? {
-          ranAll: r.selection.all,
-          reason: r.selection.reason,
-          selected: r.selection.selectedTests,
-          total: r.selection.totalTests,
-        }
-      : null,
-    testCache: testCache
-      ? {
-          reused: testCache.filter((t) => t.status === "reused").length,
-          ran: testCache.filter((t) => t.status !== "reused").length,
-          savedSec: sec(
-            testCache.filter((t) => t.status === "reused").reduce((a, t) => a + t.durationMs, 0),
-          ),
-        }
-      : null,
-    findings: findingsView(insightsOf(stored.repository, rows).findings, 3),
-    problems: r.problems.slice(0, 5),
+    workflow: job.workflow,
+    job: job.job,
+    ref: job.ref,
+    sha: shortSha(job.sha),
+    event: job.event,
+    pr: job.pr,
+    xcode: job.xcode,
+    runner: job.runner,
+  };
+};
+
+const xcodeCacheView = (report: Report) => {
+  const hits = sum(report.builds.map((build) => build.cacheHits));
+  const misses = sum(report.builds.map((build) => build.cacheMisses));
+  if (hits + misses === 0) return null;
+  return { hits, misses, hitRate: rate(hits, misses) };
+};
+
+const targetsView = (view: ReportView) =>
+  view.targets.map((target) => ({
+    name: target.name,
+    compileSec: sec(target.compileMs),
+    hits: target.cacheHits,
+    misses: target.cacheMisses,
+  }));
+
+const slowTasksView = (view: ReportView) =>
+  view.slowTasks.slice(0, REPORT_SLOW_TASKS).map((task) => ({
+    rule: task.rule,
+    item: task.item,
+    target: task.target,
+    sec: sec(task.ms),
+  }));
+
+type TestCase = Report["tests"][number]["cases"][number];
+
+const failedEveryRun = (testCase: TestCase) =>
+  testCase.runs > 0 && testCase.failures >= testCase.runs;
+
+const passedOnRetry = (testCase: TestCase) =>
+  testCase.failures > 0 && testCase.failures < testCase.runs;
+
+const testResultsView = (report: Report, view: ReportView) => {
+  if (report.tests.length === 0) return null;
+  const cases = report.tests.flatMap((run) => run.cases);
+  const failed = cases.filter(failedEveryRun).map((testCase) => testCase.id);
+  const flaky = cases.filter(passedOnRetry).map((testCase) => testCase.id);
+  const slowest = view.slowTests.slice(0, REPORT_SLOWEST_TESTS);
+  return {
+    passed: sum(report.tests.map((run) => run.passed)),
+    failed: sum(report.tests.map((run) => run.failed)),
+    flaky: sum(report.tests.map((run) => run.flaky)),
+    skipped: sum(report.tests.map((run) => run.skipped)),
+    failedTests: capped(failed, REPORT_LISTED_TESTS),
+    flakyTests: capped(flaky, REPORT_LISTED_TESTS),
+    slowest: slowest.map((testCase) => ({ id: testCase.id, sec: sec(testCase.ms) })),
+  };
+};
+
+const reportSelectionView = (selection: Report["selection"]) => {
+  if (!selection) return null;
+  return {
+    ranAll: selection.all,
+    reason: selection.reason,
+    selected: selection.selectedTests,
+    total: selection.totalTests,
+  };
+};
+
+const reusedOrRan = (target: TestCacheTarget) =>
+  target.status === "reused" ? Result.succeed(target) : Result.fail(target);
+
+const testCacheView = (testCache: Report["testCache"]) => {
+  if (!testCache?.targets.length) return null;
+  const [reused, ran] = Array.partition(testCache.targets, reusedOrRan);
+  return {
+    reused: reused.length,
+    ran: ran.length,
+    savedSec: sec(sum(reused.map((target) => target.durationMs))),
+  };
+};
+
+export const ciReportView = (stored: StoredCiReport, rows: ReadonlyArray<StoredCiReport>) => {
+  const report = stored.report;
+  const view = reportView(stored, REPORT_TARGETS);
+  const findings = insightsOf(stored.repository, rows).findings;
+  return {
+    ...jobHeader(stored),
+    wallSec: sec(report.finishedAt - report.startedAt),
+    timeSec: splitSec(timeSplit(report)),
+    cache: xcodeCacheView(report),
+    targets: targetsView(view),
+    slowTasks: slowTasksView(view),
+    tests: testResultsView(report, view),
+    selection: reportSelectionView(report.selection),
+    testCache: testCacheView(report.testCache),
+    findings: findingsView(findings, REPORT_FINDINGS),
+    problems: report.problems.slice(0, REPORT_PROBLEMS),
   };
 };
 
 export const testsView = (rows: ReadonlyArray<StoredCiReport>, kind: TestKind, limit: number) =>
-  testStats(rows, kind, limit).map((t) => ({
-    id: t.id,
-    jobs: t.jobs,
-    flakyJobs: t.flakyJobs,
-    failedJobs: t.failedJobs,
-    medianSec: sec(t.medianMs),
-    maxSec: sec(t.maxMs),
-    last: { at: iso(t.lastAt), result: t.lastResult, pr: t.lastPr },
+  testStats(rows, kind, limit).map((test) => ({
+    id: test.id,
+    jobs: test.jobs,
+    flakyJobs: test.flakyJobs,
+    failedJobs: test.failedJobs,
+    medianSec: sec(test.medianMs),
+    maxSec: sec(test.maxMs),
+    last: { at: iso(test.lastAt), result: test.lastResult, pr: test.lastPr },
   }));
 
+const selectingFor =
+  (pr: number) =>
+  (stored: StoredCiReport): stored is SelectingReport =>
+    stored.report.job.pr === pr && Boolean(stored.report.selection);
+
+const missedFailuresOf = (rows: ReadonlyArray<StoredCiReport>, pr: number) => {
+  const misses = selectionSummary(rows)?.misses.filter((miss) => miss.pr === pr) ?? [];
+  return misses.slice(0, SELECTION_MISSED_FAILURES).map((miss) => ({
+    test: miss.test,
+    sha: shortSha(miss.sha),
+    runId: miss.runId,
+  }));
+};
+
 export const selectionView = (rows: ReadonlyArray<StoredCiReport>, pr: number) => {
-  const stored = rows.find((r) => r.report.job.pr === pr && r.report.selection);
+  const stored = rows.find(selectingFor(pr));
   if (!stored) return null;
-  const s = stored.report.selection!;
-  const misses = selectionSummary(rows)?.misses.filter((m) => m.pr === pr) ?? [];
+  const selection = stored.report.selection;
   return {
     pr,
     jobId: stored.id,
     at: iso(stored.createdAt),
-    sha: stored.report.job.sha.slice(0, 12),
-    ranAll: s.all,
-    reason: s.reason,
-    base: s.base,
-    changedFiles: s.changed,
-    selectedTests: s.selectedTests,
-    totalTests: s.totalTests,
-    targets: capped(s.targets, 20),
-    selected: capped(s.ids, 40),
-    missedFailures: misses
-      .slice(0, 10)
-      .map((m) => ({ test: m.test, sha: m.sha.slice(0, 12), runId: m.runId })),
+    sha: shortSha(stored.report.job.sha),
+    ranAll: selection.all,
+    reason: selection.reason,
+    base: selection.base,
+    changedFiles: selection.changed,
+    selectedTests: selection.selectedTests,
+    totalTests: selection.totalTests,
+    targets: capped(selection.targets, SELECTION_TARGETS),
+    selected: capped(selection.ids, SELECTION_IDS),
+    missedFailures: missedFailuresOf(rows, pr),
   };
 };
 
 export const insightsView = (repository: string, rows: ReadonlyArray<StoredCiReport>) => {
-  const i = insightsOf(repository, rows);
+  const insights = insightsOf(repository, rows);
+  const jobs = insights.jobs;
+  const oldest = jobs.at(-1);
+  const selection = insights.selection;
+  const testCache = insights.testCache;
   return {
     repository,
-    jobs: i.jobs.length,
-    since: i.jobs.length ? iso(i.jobs[i.jobs.length - 1]!.createdAt) : null,
-    medianJobSec: splitSec(i.split),
-    medianWallSec: sec(median(i.jobs.map((j) => j.wallMs))),
+    jobs: jobs.length,
+    since: oldest ? iso(oldest.createdAt) : null,
+    medianJobSec: splitSec(insights.split),
+    medianWallSec: sec(median(jobs.map((job) => job.wallMs))),
     cacheHitRate: rate(
-      i.jobs.reduce((a, j) => a + j.cacheHits, 0),
-      i.jobs.reduce((a, j) => a + j.cacheMisses, 0),
+      sum(jobs.map((job) => job.cacheHits)),
+      sum(jobs.map((job) => job.cacheMisses)),
     ),
-    findings: findingsView(i.findings, 8),
-    selection: i.selection
+    findings: findingsView(insights.findings, INSIGHT_FINDINGS),
+    selection: selection
       ? {
-          jobs: i.selection.jobs,
-          ranAll: i.selection.ranAll,
-          medianShare: Math.round(i.selection.medianShare * 100) / 100,
-          savedSecPerJob: sec(i.selection.savedMsPerJob),
-          missedFailures: i.selection.misses.length,
+          jobs: selection.jobs,
+          ranAll: selection.ranAll,
+          medianShare: Math.round(selection.medianShare * 100) / 100,
+          savedSecPerJob: sec(selection.savedMsPerJob),
+          missedFailures: selection.misses.length,
         }
       : null,
-    testCache: i.testCache
+    testCache: testCache
       ? {
-          jobs: i.testCache.jobs,
-          nothingRan: i.testCache.nothingRan,
-          reusedTargets: i.testCache.reusedTargets,
-          savedSecPerJob: sec(i.testCache.savedMsPerJob),
+          jobs: testCache.jobs,
+          nothingRan: testCache.nothingRan,
+          reusedTargets: testCache.reusedTargets,
+          savedSecPerJob: sec(testCache.savedMsPerJob),
         }
       : null,
   };
-};
-
-const median = (xs: ReadonlyArray<number>) => {
-  if (xs.length === 0) return 0;
-  const s = [...xs].sort((a, b) => a - b);
-  const mid = Math.floor(s.length / 2);
-  return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
 };

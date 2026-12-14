@@ -49,16 +49,23 @@ const simctlList = <S extends Schema.Top & { readonly DecodingServices: never }>
     return Option.getOrUndefined(decode(json));
   });
 
-const macDestination = (fields: Record<string, string>) =>
-  Effect.gen(function* () {
-    const build = (yield* toolOutput("sw_vers", ["-buildVersion"]))?.trim() ?? "?";
-    const arch = fields.arch ?? (yield* toolOutput("uname", ["-m"]))?.trim() ?? "?";
-    const destination: Destination = {
-      description: `macOS ${build} ${arch}`,
-      key: `macos:${build}:${arch}`,
-    };
-    return destination;
-  });
+const trimmedOrUnknown = Effect.fnUntraced(function* (
+  command: string,
+  args: ReadonlyArray<string>,
+) {
+  const output = yield* toolOutput(command, args);
+  return output?.trim() ?? "?";
+});
+
+const macDestination = Effect.fnUntraced(function* (fields: Record<string, string>) {
+  const build = yield* trimmedOrUnknown("sw_vers", ["-buildVersion"]);
+  const arch = fields.arch ?? (yield* trimmedOrUnknown("uname", ["-m"]));
+  const destination: Destination = {
+    description: `macOS ${build} ${arch}`,
+    key: `macos:${build}:${arch}`,
+  };
+  return destination;
+});
 
 const isMac = (fields: Record<string, string>) =>
   /macos/i.test(fields.platform ?? "") && !/catalyst/i.test(fields.variant ?? "");
@@ -88,8 +95,10 @@ export const matchDevice = (
 export const resolveDestination = Effect.fn("resolveDestination")(function* (destination: string) {
   const fields = parseDestination(destination);
   if (isMac(fields)) return yield* macDestination(fields);
-  const devices = (yield* simctlList("devices", SimDevices))?.devices ?? {};
-  const runtimes = (yield* simctlList("runtimes", SimRuntimes))?.runtimes ?? [];
+  const deviceList = yield* simctlList("devices", SimDevices);
+  const runtimeList = yield* simctlList("runtimes", SimRuntimes);
+  const devices = deviceList?.devices ?? {};
+  const runtimes = runtimeList?.runtimes ?? [];
   const placed = Object.entries(devices).flatMap(([runtime, list]) =>
     list.map((device) => ({ runtime, device })),
   );
