@@ -45,43 +45,30 @@ const makeLocalStore = (dir: string) =>
     const temporaryPath = () => paths.join(dir, TEMPORARY, uniqueSuffix());
     const handoffPath = (hex: string) => paths.join(dir, HANDOFFS, `${hex}-${uniqueSuffix()}`);
 
-    const countWritten = (bytes: Uint8Array) =>
-      Effect.sync(() => {
-        written += bytes.length;
-      });
-
-    const writeAtomically = (path: string, bytes: Uint8Array) => {
+    const writeAtomically = Effect.fnUntraced(function* (path: string, bytes: Uint8Array) {
       const temporary = temporaryPath();
-      return fileSystem
-        .writeFile(temporary, bytes)
-        .pipe(
-          Effect.andThen(fileSystem.rename(temporary, path)),
-          Effect.andThen(countWritten(bytes)),
-          Effect.orDie,
-        );
-    };
+      yield* fileSystem.writeFile(temporary, bytes);
+      yield* fileSystem.rename(temporary, path);
+      written += bytes.length;
+    }, Effect.orDie);
 
-    const markAccessed = (path: string) =>
-      Effect.sync(() => {
+    const read = Effect.fnUntraced(
+      function* (path: string) {
+        const bytes = yield* fileSystem.readFile(path);
         accessed.add(path);
-      });
+        return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      },
+      Effect.orElseSucceed(() => undefined),
+    );
 
-    const read = (path: string) =>
-      fileSystem.readFile(path).pipe(
-        Effect.map(
-          (bytes): Uint8Array | undefined =>
-            new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
-        ),
-        Effect.tap(() => markAccessed(path)),
-        Effect.orElseSucceed(() => undefined),
-      );
-
-    const putObject = (hex: string, bytes: Uint8Array) => {
-      if (knownObjects.has(hex)) return markAccessed(objectPath(hex));
-      return writeAtomically(objectPath(hex), bytes).pipe(
-        Effect.tap(() => Effect.sync(() => knownObjects.add(hex))),
-      );
-    };
+    const putObject = Effect.fnUntraced(function* (hex: string, bytes: Uint8Array) {
+      if (knownObjects.has(hex)) {
+        accessed.add(objectPath(hex));
+        return;
+      }
+      yield* writeAtomically(objectPath(hex), bytes);
+      knownObjects.add(hex);
+    });
 
     const hasObject = (hex: string) => {
       if (knownObjects.has(hex)) return Effect.succeed(true);
