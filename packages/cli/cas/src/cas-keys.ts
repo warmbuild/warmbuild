@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { Result } from "effect";
 import { Protocol } from "@warmbuild/api";
 
 const ENTRY_GENERATION = "warmbuild entries 2\n";
@@ -12,21 +13,12 @@ export const sha256 = (bytes: Uint8Array | string): Uint8Array =>
 export const entryKey = (key: Uint8Array): Uint8Array =>
   new Uint8Array(createHash("sha256").update(ENTRY_GENERATION).update(key).digest());
 
-export const decodeObject = (bytes: Uint8Array) => {
-  try {
-    return Protocol.decodeObject(bytes);
-  } catch {
-    return undefined;
-  }
-};
+// The codec throws on malformed bytes; here a damaged object or entry reads as missing.
+export const decodeObject = (bytes: Uint8Array) =>
+  Result.getOrUndefined(Result.try(() => Protocol.decodeObject(bytes)));
 
-export const decodeEntry = (kv: Uint8Array) => {
-  try {
-    return Protocol.decodeKv(kv);
-  } catch {
-    return undefined;
-  }
-};
+export const decodeEntry = (kv: Uint8Array) =>
+  Result.getOrUndefined(Result.try(() => Protocol.decodeKv(kv)));
 
 export const isHealthCheck = (id: Uint8Array) => id.every((byte) => byte === 0);
 

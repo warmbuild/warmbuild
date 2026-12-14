@@ -1,5 +1,5 @@
 import { Console, Effect } from "effect";
-import { currentDevPaths } from "../dev.ts";
+import { currentDevPaths, type DevPaths } from "../dev.ts";
 import { daemonReady, readRunningHash, runningPid } from "../daemon/state.ts";
 import { programHash } from "../program-install.ts";
 import { EXIT_OK } from "@warmbuild/core/process/exit-codes";
@@ -8,6 +8,12 @@ import { pollUntil } from "../poll-until.ts";
 import { NIX_UPDATE_ADVICE } from "./nix-store.ts";
 
 const UPDATE_SWITCH_MS = 10 * 60_000;
+
+const runsProgram = Effect.fnUntraced(function* (paths: DevPaths, hash: string) {
+  const runningHash = yield* readRunningHash(paths);
+  if (runningHash !== hash) return false;
+  return yield* daemonReady(paths, hash);
+});
 
 export const devUpdate = Effect.fn("devUpdate")(function* (
   options: { readonly waitMs?: number; readonly program?: string } = {},
@@ -27,7 +33,8 @@ export const devUpdate = Effect.fn("devUpdate")(function* (
   yield* Console.log(
     `Installed warmbuild ${result.to} (was ${result.from}; sha256 ${result.sha256}).`,
   );
-  if ((yield* runningPid(paths)) === undefined) {
+  const pid = yield* runningPid(paths);
+  if (pid === undefined) {
     yield* Console.log(
       "The cache is not running; warmbuild start (in your repository) starts it on the new " +
         "version.",
@@ -36,11 +43,7 @@ export const devUpdate = Effect.fn("devUpdate")(function* (
   }
   yield* Console.log("The cache restarts on it as soon as no build is running…");
   const hash = yield* programHash(paths);
-  const switched = Effect.gen(function* () {
-    if ((yield* readRunningHash(paths)) !== hash) return false;
-    return yield* daemonReady(paths, hash);
-  });
-  const ok = yield* pollUntil(options.waitMs ?? UPDATE_SWITCH_MS, switched);
+  const ok = yield* pollUntil(options.waitMs ?? UPDATE_SWITCH_MS, runsProgram(paths, hash));
   yield* Console.log(
     ok
       ? `The cache runs ${result.to}.`

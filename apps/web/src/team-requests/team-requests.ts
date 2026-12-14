@@ -49,14 +49,10 @@ const TeamRequestRow = Schema.Struct({
 type TeamRequestRow = typeof TeamRequestRow.Type;
 
 export const pageOf = (referer: string | null, ownOrigin: string) => {
-  if (!referer) return "";
-  try {
-    const url = new URL(referer);
-    if (url.origin !== ownOrigin) return "";
-    return (url.pathname + url.search).slice(0, PAGE_MAX_LENGTH);
-  } catch {
-    return "";
-  }
+  if (!referer || !URL.canParse(referer)) return "";
+  const url = new URL(referer);
+  if (url.origin !== ownOrigin) return "";
+  return (url.pathname + url.search).slice(0, PAGE_MAX_LENGTH);
 };
 
 export const newTeamRequest = (input: TeamRequestInput, request: Request): NewTeamRequest => ({

@@ -7,8 +7,13 @@ import {
   type SessionClaims,
 } from "@warmbuild/api";
 import { sha256Hex } from "@warmbuild/backend/crypto";
-import { ruleAllows, TenantDirectory, type ApiTokenRow } from "@warmbuild/backend/tenants";
-import { Effect, Option } from "effect";
+import {
+  ruleAllows,
+  TenantDirectory,
+  type ApiTokenRow,
+  type TenantRow,
+} from "@warmbuild/backend/tenants";
+import { type Context, Effect, Option } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 import { Activation } from "../activation.ts";
 import { CacheConfig } from "../config.ts";
@@ -24,6 +29,56 @@ const WRITE_EVENTS = new Set(["push", "schedule", "workflow_dispatch", "merge_gr
 
 const isRevokedOrExpired = (token: ApiTokenRow, now: number) =>
   token.revoked_at !== null || (token.expires_at !== null && token.expires_at < now);
+
+type Tenants = Context.Service.Shape<typeof TenantDirectory>;
+
+const tokenOf = (tenants: Tenants, apiToken: string) =>
+  Effect.gen(function* () {
+    const hash = yield* Effect.promise(() => sha256Hex(apiToken));
+    return yield* tenants.tokenByHash(hash).pipe(Effect.mapError(storeFailure));
+  });
+
+const liveRow = (token: Option.Option<ApiTokenRow>, now: number) => {
+  if (Option.isNone(token) || isRevokedOrExpired(token.value, now)) {
+    return Effect.fail(new Unauthorized({ message: "unknown, revoked or expired API token" }));
+  }
+  return Effect.succeed(token.value);
+};
+
+const approvedTenant = (tenants: Tenants, tenantId: string) =>
+  Effect.gen(function* () {
+    const record = yield* tenants.get(tenantId).pipe(Effect.mapError(storeFailure));
+    const { tenant } = yield* approved(record, tenantId);
+    return tenant;
+  });
+
+const ensureNotBlocked = (tenants: Tenants, tenant: TenantRow, row: ApiTokenRow) =>
+  Effect.gen(function* () {
+    const blocked = yield* tenants
+      .isBlocked(tenant.id, row.user_id)
+      .pipe(Effect.mapError(storeFailure));
+    if (blocked) {
+      yield* new Unauthorized({ message: `an admin of ${tenant.login} revoked your access` });
+    }
+  });
+
+// The repositories a token scoped to repositories may read; undefined when it may read all.
+const scopedRepositories = (tenants: Tenants, tenant: TenantRow, row: ApiTokenRow) =>
+  Effect.gen(function* () {
+    if (row.scope !== "repositories") return undefined;
+    const live = yield* tenants
+      .repositoriesOf(tenant.id, row.user_id)
+      .pipe(Effect.mapError(storeFailure));
+    if (live.length === 0) {
+      return yield* new Unauthorized({
+        message:
+          `your access to ${tenant.login}'s repositories ended ` +
+          "(GitHub access, invite or revoked); run warmbuild login",
+      });
+    }
+    if (live.includes("*")) return undefined;
+    return live;
+  });
 
 export const SessionLive = HttpApiBuilder.group(
   CacheApi,
@@ -92,35 +147,12 @@ export const SessionLive = HttpApiBuilder.group(
 
     const exchangeApiToken = (apiToken: string) =>
       Effect.gen(function* () {
-        const hash = yield* Effect.promise(() => sha256Hex(apiToken));
-        const token = yield* tenants.tokenByHash(hash).pipe(Effect.mapError(storeFailure));
+        const token = yield* tokenOf(tenants, apiToken);
         const now = Date.now();
-        if (Option.isNone(token) || isRevokedOrExpired(token.value, now)) {
-          return yield* new Unauthorized({ message: "unknown, revoked or expired API token" });
-        }
-        const row = token.value;
-        const record = yield* tenants.get(row.tenant_id).pipe(Effect.mapError(storeFailure));
-        const { tenant } = yield* approved(record, row.tenant_id);
-        const blocked = yield* tenants
-          .isBlocked(tenant.id, row.user_id)
-          .pipe(Effect.mapError(storeFailure));
-        if (blocked) {
-          return yield* new Unauthorized({
-            message: `an admin of ${tenant.login} revoked your access`,
-          });
-        }
-        let repositories: ReadonlyArray<string> | undefined;
-        if (row.scope === "repositories") {
-          const live = yield* tenants
-            .repositoriesOf(tenant.id, row.user_id)
-            .pipe(Effect.mapError(storeFailure));
-          if (live.length === 0) {
-            return yield* new Unauthorized({
-              message: `your access to ${tenant.login}'s repositories ended (GitHub access, invite or revoked); run warmbuild login`,
-            });
-          }
-          if (!live.includes("*")) repositories = live;
-        }
+        const row = yield* liveRow(token, now);
+        const tenant = yield* approvedTenant(tenants, row.tenant_id);
+        yield* ensureNotBlocked(tenants, tenant, row);
+        const repositories = yield* scopedRepositories(tenants, tenant, row);
         yield* tenants.touchToken(row.id).pipe(Effect.ignore);
         return yield* issue(
           {

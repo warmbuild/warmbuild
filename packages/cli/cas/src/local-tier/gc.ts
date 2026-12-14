@@ -97,11 +97,12 @@ export const collectGarbage = Effect.fn("collectGarbage")(function* (
   });
   const evicted = outcomes.filter((file): file is TierFile => file !== undefined);
   const evictedBytes = totalBytes(evicted);
+  const freeAfter = yield* freeDiskBytes(dir);
   const summary: SweepSummary = {
     sweptAt: now,
     bytes: totalBytes(files) - evictedBytes,
     maxBytes: options.maxBytes,
-    freeBytes: (yield* freeDiskBytes(dir)) ?? null,
+    freeBytes: freeAfter ?? null,
     evictedFiles: evicted.length,
     evictedBytes,
   };

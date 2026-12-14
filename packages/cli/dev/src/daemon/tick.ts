@@ -16,7 +16,7 @@ import { rememberColdBuild } from "@warmbuild/report/cold-builds";
 import { compilersRunning, runningXcodebuilds } from "@warmbuild/xcode/local-builds";
 import { sendSignal } from "@warmbuild/core/process/signals";
 import { syncLinkedIncludes } from "../include/local-includes.ts";
-import { update, updateDue } from "../update/update.ts";
+import { update, updateDue, type UpdateResult } from "../update/update.ts";
 import { modeName } from "../cache-mode.ts";
 import { watchBuilds } from "./builds.ts";
 import type { DaemonState } from "./loop-state.ts";
@@ -33,11 +33,14 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 const enableOnceServing = (state: DaemonState) =>
   Effect.gen(function* () {
     if (state.enabled) return;
-    if (!(yield* selftestFor(SELFTEST_MS)(state.paths.socket))) return;
+    const serving = yield* selftestFor(SELFTEST_MS)(state.paths.socket);
+    if (!serving) return;
     state.enabled = true;
     state.scannedAt = 0;
     const { paths } = state;
-    yield* writeXcconfig(paths, true, yield* readProjects(paths), yield* readSlots(paths));
+    const projects = yield* readProjects(paths);
+    const slots = yield* readSlots(paths);
+    yield* writeXcconfig(paths, true, projects, slots);
     yield* writeReady(paths, { pid: process.pid, bundle: state.bundle });
     const mode = modeName(state.options.write);
     yield* Console.log(`warmbuild: serving on ${paths.socket} (${mode}), ${state.url}`);
@@ -55,16 +58,19 @@ const rescanWorktrees = (state: DaemonState, now: number) =>
     yield* syncLinkedIncludes(state.worktrees, state.paths.xcconfig, state.includeScans);
   });
 
+const updateMessage = (result: UpdateResult) =>
+  result.kind === "installed"
+    ? `warmbuild: installed ${result.to} (sha256 ${result.sha256}); restarting on it ` +
+      "between builds"
+    : `warmbuild: ${result.version} is the latest release`;
+
+const updateAndReport = Effect.fnUntraced(function* (state: DaemonState) {
+  const result = yield* update(state.paths);
+  yield* Console.log(updateMessage(result));
+});
+
 const updateOutcome = (state: DaemonState) =>
-  update(state.paths).pipe(
-    Effect.flatMap((result) =>
-      Console.log(
-        result.kind === "installed"
-          ? `warmbuild: installed ${result.to} (sha256 ${result.sha256}); restarting on it ` +
-              "between builds"
-          : `warmbuild: ${result.version} is the latest release`,
-      ),
-    ),
+  updateAndReport(state).pipe(
     Effect.catch((error) => Console.error(`warmbuild: update check failed: ${error.message}`)),
     Effect.ensuring(
       Effect.sync(() => {
@@ -81,7 +87,8 @@ const checkForUpdate = (state: DaemonState, now: number) =>
     if (config.autoUpdate === false) return;
     const storeProgram = yield* nixStoreProgram();
     if (storeProgram) return;
-    if (!(yield* updateDue(state.paths))) return;
+    const due = yield* updateDue(state.paths);
+    if (!due) return;
     state.updating = true;
     yield* Effect.forkDetach(updateOutcome(state));
   });
@@ -97,13 +104,16 @@ const noticeNewBundle = (state: DaemonState, now: number) =>
 const buildsQuiet = (state: DaemonState, now: number) =>
   Effect.gen(function* () {
     if (state.running.length > 0 || now - state.tracker.changedAt <= IDLE_MS) return false;
-    return !(isMac && (yield* compilersRunning));
+    if (!isMac) return true;
+    const compiling = yield* compilersRunning;
+    return !compiling;
   });
 
 const restartWhenQuiet = (state: DaemonState, now: number) =>
   Effect.gen(function* () {
     if (!state.restartPending || state.restarting || !state.enabled) return;
-    if (!(yield* buildsQuiet(state, now))) return;
+    const quiet = yield* buildsQuiet(state, now);
+    if (!quiet) return;
     state.restarting = true;
     yield* Console.log("warmbuild: restarting on the new version (no build is running)");
     yield* sendSignal(process.pid, "SIGTERM");

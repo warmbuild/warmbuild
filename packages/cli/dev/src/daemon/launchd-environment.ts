@@ -19,7 +19,8 @@ export type LaunchdOutcome = "kept" | "set" | "failed";
 export const keepXcconfigInLaunchd = Effect.fn("keepXcconfigInLaunchd")(function* (
   xcconfig: string,
 ) {
-  if ((yield* launchdXcconfig) === xcconfig) return "kept" satisfies LaunchdOutcome;
+  const current = yield* launchdXcconfig;
+  if (current === xcconfig) return "kept" satisfies LaunchdOutcome;
   const code = yield* launchctl(["setenv", XCCONFIG_VARIABLE, xcconfig]);
   const outcome: LaunchdOutcome = code === 0 ? "set" : "failed";
   return outcome;

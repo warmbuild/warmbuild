@@ -1,13 +1,13 @@
 import { Clock, Console, Effect, FileSystem, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import { reportFailure } from "@warmbuild/core/process/command-failure";
-import { githubRepository, warmbuildUrl } from "@warmbuild/core/environment-variables";
-import { DEFAULT_URL, earlierPasses } from "./earlier-passes.ts";
+import { githubRepository } from "@warmbuild/core/environment-variables";
+import { cacheUrl, earlierPasses } from "./earlier-passes.ts";
 import { keyedTargets, type TargetFlags, type TestCacheError } from "./keyed-targets.ts";
 import { withFixedNarrowing } from "./narrowing.ts";
-import { forcedOff, markdown, plan, type Plan } from "./plan.ts";
+import { markdown, plan, type Plan } from "./plan.ts";
 import type { KeyedTarget } from "./test-key.ts";
-import { workflowEvent } from "./workflow-event.ts";
+import { whyCachingIsOff } from "./workflow-event.ts";
 
 const common = {
   derivedData: Flag.String("derived-data").pipe(
@@ -52,7 +52,10 @@ const printKeys = (options: TargetFlags & { readonly json: boolean }) =>
         products: target.productHashes,
       })),
     };
-    if (options.json) return yield* Console.log(JSON.stringify(view, null, 2));
+    if (options.json) {
+      yield* Console.log(JSON.stringify(view, null, 2));
+      return;
+    }
     for (const target of view.targets) {
       const configuration = configurationText(target.configuration);
       yield* Console.log(`${target.key}  ${target.target}${configuration}`);
@@ -95,8 +98,8 @@ const writePlanOutputs = (options: PlanFlags, testPlan: Plan) =>
       yield* fileSystem.writeFileString(options.out.value, JSON.stringify(testPlan));
     }
     if (Option.isSome(options.summary)) {
-      const repository = (yield* githubRepository) ?? "";
-      const text = markdown(testPlan, repository);
+      const repository = yield* githubRepository;
+      const text = markdown(testPlan, repository ?? "");
       yield* fileSystem.writeFileString(options.summary.value, text, { flag: "a" });
     }
   });
@@ -105,14 +108,16 @@ const runPlan = (options: PlanFlags) =>
   Effect.gen(function* () {
     const keyed = yield* keyedTargets(options);
     const targets = withFixedNarrowing(keyed.targets, options.workflowArgs);
-    const off = options.off ? "cache-tests is false" : forcedOff(yield* workflowEvent);
-    const url = Option.getOrUndefined(options.url) || (yield* warmbuildUrl) || DEFAULT_URL;
+    const off = yield* whyCachingIsOff(options.off, "cache-tests is false");
+    const url = yield* cacheUrl(options.url);
     const keys = targets.map((target) => target.key);
     const found = off ? [] : yield* earlierPasses(keys, url);
     const now = yield* Clock.currentTimeMillis;
     const testPlan = plan(targets, options.args, found, off, now, options.workflowArgs);
     yield* writePlanOutputs(options, testPlan);
-    for (const target of testPlan.targets) yield* Console.error(`warmbuild: ${targetNote(target)}`);
+    for (const target of testPlan.targets) {
+      yield* Console.error(`warmbuild: ${targetNote(target)}`);
+    }
     yield* Console.log(JSON.stringify({ tests: testPlan.tests, args: testPlan.args }));
   }).pipe(Effect.catchTags(failures));
 

@@ -40,7 +40,7 @@ describe("test results", () => {
         };
       });
 
-  it("records passed targets; the default branch's count everywhere, a pull request's only on its ref", async () => {
+  it("records passed targets: the default branch's for all refs, a PR's for its own", async () => {
     const { app } = makeTestApp();
     const claims = {
       repository_owner_id: "2002",

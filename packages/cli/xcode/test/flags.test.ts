@@ -77,6 +77,7 @@ describe("xcodebuild settings", () => {
       "$(PROJECT_TEMP_DIR)=/tmp/warmbuild/derived/temp",
       "$(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products",
       "$(MODULE_CACHE_DIR)=/tmp/warmbuild/derived/root/ModuleCache.noindex",
+      "$(OBJROOT)=/tmp/warmbuild/derived/objects",
       "$(WARMBUILD_DERIVED_DATA)=/tmp/warmbuild/derived/root",
       "/Users/runner/work/app/app=/tmp/warmbuild/src",
     ].join(" ");
@@ -95,7 +96,11 @@ describe("xcodebuild settings", () => {
       "$(WARMBUILD_SWIFT_MAPS_$(WARMBUILD_SWIFT_MAPS_KIND))",
     );
     expect(s.WARMBUILD_DERIVED_DATA).toBe("$(WARMBUILD_DERIVED_DATA_RAW:standardizepath)");
-    expect(s.WARMBUILD_DERIVED_DATA_RAW).toBe("$(OBJROOT)/../..");
+    expect(s.WARMBUILD_DERIVED_DATA_RAW).toBe(
+      "$(OBJROOT)$(WARMBUILD_UP_FROM_OBJROOT_$(ACTION):default=/../..)",
+    );
+    expect(s.WARMBUILD_UP_FROM_OBJROOT_archive).toBe("/../../../../..");
+    expect(s.WARMBUILD_UP_FROM_OBJROOT_install).toBe("/../../../../..");
     expect(s.CLANG_OTHER_PREFIX_MAPPINGS).toBe(maps);
     expect(s.SWIFT_ENABLE_PROJECT_PREFIX_MAPPING).toBe("NO");
     expect(s.CLANG_ENABLE_PROJECT_PREFIX_MAPPING).toBe("NO");

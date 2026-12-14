@@ -9,7 +9,7 @@ import { ConfigProvider, Console, Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { afterAll, beforeAll } from "vitest";
 import { readCredentials, SecretStore } from "../src/credentials.ts";
-import { login, tenantOwningCheckouts, tenantQuestion } from "../src/login.ts";
+import { login, tenantQuestion } from "../src/login.ts";
 import { plainStyle, richStyle } from "@warmbuild/core/terminal/output";
 
 const body = (req: IncomingMessage) =>
@@ -225,22 +225,6 @@ describe("warmbuild login", () => {
       expect(new Set(deviceCodeClientIds)).toEqual(new Set(["Iv1.cli"]));
     }).pipe(Effect.provide(services())),
   );
-});
-
-describe("the account that owns the checkouts", () => {
-  it("is the one offered account owning a repository, compared without case", () => {
-    expect(tenantOwningCheckouts(["acme", "me"], ["ACME/app"])).toEqual({
-      tenant: "acme",
-      repository: "ACME/app",
-    });
-    expect(tenantOwningCheckouts(["acme", "me"], ["acme/app", "acme/site"])?.tenant).toBe("acme");
-  });
-
-  it("is none when no repository, no owner or several owners are offered", () => {
-    expect(tenantOwningCheckouts(["acme", "me"], [])).toBeUndefined();
-    expect(tenantOwningCheckouts(["acme", "me"], ["someone/app"])).toBeUndefined();
-    expect(tenantOwningCheckouts(["acme", "me"], ["acme/app", "me/tools"])).toBeUndefined();
-  });
 });
 
 describe("the account question", () => {

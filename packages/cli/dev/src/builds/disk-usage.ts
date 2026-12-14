@@ -122,7 +122,7 @@ const seenFolders = (paths: DevPaths, worktrees: ReadonlyArray<string>) =>
     return builds.flatMap((build): ReadonlyArray<DerivedDataFolder> => {
       const known = build.worktree !== undefined && worktrees.includes(build.worktree);
       if (!known || build.derivedData === undefined) return [];
-      return [{ folder: build.derivedData, worktree: build.worktree! }];
+      return [{ folder: build.derivedData, worktree: build.worktree }];
     });
   });
 
@@ -137,7 +137,9 @@ export const measureDiskUsage = Effect.fn("measureDiskUsage")(function* (
   worktrees: ReadonlyArray<string>,
   now: number,
 ) {
-  const found = [...(yield* defaultFolders(worktrees)), ...(yield* seenFolders(paths, worktrees))];
+  const inDefaultLocation = yield* defaultFolders(worktrees);
+  const seenInBuilds = yield* seenFolders(paths, worktrees);
+  const found = [...inDefaultLocation, ...seenInBuilds];
   const byWorktree = foldersByWorktree(worktrees, found);
   const folders = Arr.dedupe(Object.values(byWorktree).flat());
   const sizes = yield* folderSizes([paths.store, ...folders]);

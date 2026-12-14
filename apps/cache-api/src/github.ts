@@ -25,7 +25,8 @@ export class DefaultBranch extends Context.Service<
     Layer.effect(
       DefaultBranch,
       Effect.gen(function* () {
-        const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
+        const http = yield* HttpClient.HttpClient;
+        const client = HttpClient.filterStatusOk(http);
         const appKey = yield* Effect.cached(
           Effect.tryPromise(() => importAppKey(Redacted.value(app.privateKey))),
         );
@@ -34,9 +35,7 @@ export class DefaultBranch extends Context.Service<
         const fromGitHub = (repository: string, installationId: string) =>
           Effect.gen(function* () {
             const key = yield* appKey;
-            const token = yield* Effect.tryPromise(() =>
-              installationToken(app.appId, key, installationId),
-            );
+            const token = yield* installationToken(http, app.appId, key, installationId);
             const response = yield* client.get(`https://api.github.com/repos/${repository}`, {
               headers: githubHeaders(token),
             });

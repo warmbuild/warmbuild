@@ -1,6 +1,6 @@
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { Array as Arr, Effect, FileSystem, Option, Order } from "effect";
-import { parse as parseYaml } from "yaml";
+import { Array as Arr, Effect, FileSystem, Option, Order, Predicate } from "effect";
+import { yamlDocument } from "@warmbuild/core/documents";
 import { exists, readTextIfPresent, realPathIfPresent } from "@warmbuild/core/files";
 import { outputIfSucceeds } from "@warmbuild/core/process/run-command";
 
@@ -95,12 +95,9 @@ const PROJECT_FILES = ["*Package.swift", "*project.yml", "*.xcodeproj/project.pb
 const packageName = (text: string) => /Package\s*\(\s*name\s*:\s*"([^"]+)"/.exec(text)?.[1];
 
 const xcodegenName = (text: string) => {
-  try {
-    const document = parseYaml(text) as { name?: unknown } | null;
-    return typeof document?.name === "string" ? document.name : undefined;
-  } catch {
-    return undefined;
-  }
+  const document = yamlDocument(text);
+  if (!Predicate.isObject(document)) return undefined;
+  return Predicate.isString(document["name"]) ? document["name"] : undefined;
 };
 
 interface FoundProject {

@@ -1,3 +1,5 @@
+import { Effect, Schema } from "effect";
+import { type HttpClient, HttpClientResponse } from "effect/http";
 import { base64url } from "./crypto.ts";
 
 // GitHub hands out PKCS#1 keys ("BEGIN RSA PRIVATE KEY"); WebCrypto imports PKCS#8 only, so a
@@ -60,18 +62,36 @@ export const githubHeaders = (token: string) => ({
   "x-github-api-version": "2022-11-28",
 });
 
-export const installationToken = async (
+export class InstallationTokenError extends Schema.TaggedError<InstallationTokenError>()(
+  "InstallationTokenError",
+  { message: Schema.String },
+) {}
+
+const InstallationTokenJson = Schema.Struct({ token: Schema.String });
+
+const accessTokensUrl = (installationId: string) =>
+  `https://api.github.com/app/installations/${installationId}/access_tokens`;
+
+export const installationToken = (
+  client: HttpClient.HttpClient,
   appId: string,
   key: CryptoKey,
   installationId: string,
-): Promise<string> => {
-  const response = await fetch(
-    `https://api.github.com/app/installations/${installationId}/access_tokens`,
-    {
-      method: "POST",
-      headers: githubHeaders(await appJwt(appId, key)),
-    },
-  );
-  if (!response.ok) throw new Error(`installation token ${response.status}`);
-  return ((await response.json()) as { token: string }).token;
-};
+) =>
+  Effect.gen(function* () {
+    const jwt = yield* Effect.tryPromise(() => appJwt(appId, key));
+    const response = yield* client.post(accessTokensUrl(installationId), {
+      headers: githubHeaders(jwt),
+    });
+    return yield* HttpClientResponse.matchStatus(response, {
+      "2xx": (ok) =>
+        Effect.map(
+          HttpClientResponse.schemaBodyJson(InstallationTokenJson)(ok),
+          (body) => body.token,
+        ),
+      orElse: (refused) =>
+        Effect.fail(
+          new InstallationTokenError({ message: `installation token ${refused.status}` }),
+        ),
+    });
+  });

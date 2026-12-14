@@ -81,7 +81,7 @@ describe("regions", () => {
     expect(orderRegions(["weur", "enam"], undefined)).toEqual(["weur", "enam"]);
   });
 
-  it("writes to the nearest region, reads the others on a miss and copies objects back", async () => {
+  it("writes to the nearest region, reads others on a miss and copies objects back", async () => {
     const us = fakeBucket();
     const eu = fakeBucket();
     const env: Partial<WorkerBindings> = { STORE_ENAM: us.bucket, STORE_WEUR: eu.bucket };
@@ -108,5 +108,22 @@ describe("regions", () => {
     const scope: Scope = { tenantId: "t3", regions: ["apac", "enam"] };
     await run(env, (s) => s.put(scope, "b", "ee", new Uint8Array([5])));
     expect(us.objects.has("t/t3/b/ee")).toBe(true);
+  });
+});
+
+describe("edge cache", () => {
+  it("answers objects from the edge, never KV entries", async () => {
+    const us = fakeBucket();
+    const env = { STORE_ENAM: us.bucket };
+    const scope: Scope = { tenantId: "t4", regions: ["enam"] };
+    await run(env, (s) => s.putObject(scope, "o", "gg", new Uint8Array([7])));
+    await run(env, (s) => s.put(scope, "k", "hh", new Uint8Array([8])));
+    us.objects.clear();
+
+    const object = await run(env, (s) => s.get(scope, "o", "gg"));
+    expect(Option.getOrUndefined(object.found)?.source).toBe("edge");
+    expect(object.reads).toBe(0);
+    const kv = await run(env, (s) => s.get(scope, "k", "hh"));
+    expect([Option.isNone(kv.found), kv.reads]).toEqual([true, 1]);
   });
 });

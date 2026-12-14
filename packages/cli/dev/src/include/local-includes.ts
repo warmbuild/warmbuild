@@ -17,21 +17,20 @@ const IGNORE_ENTRIES = new Set([LOCAL_NAME, `/${LOCAL_NAME}`, `**/${LOCAL_NAME}`
 const ignoresLocal = (exclude: string) =>
   exclude.split("\n").some((line) => IGNORE_ENTRIES.has(line.trim()));
 
-const ignoreLocal = (checkout: string) =>
-  Effect.gen(function* () {
-    const output = yield* git(checkout, [
-      "rev-parse",
-      "--path-format=absolute",
-      "--git-common-dir",
-    ]);
-    const common = output?.trim();
-    if (!common) return;
-    const excludePath = join(common, "info", "exclude");
-    const text = (yield* readTextIfPresent(excludePath)) ?? "";
-    if (ignoresLocal(text)) return;
-    const entry = `# Warmbuild's per-Mac include\n${LOCAL_NAME}\n`;
-    yield* writeFile(excludePath, appendedOnOwnLine(text, entry));
-  });
+const ignoreLocal = Effect.fnUntraced(function* (checkout: string) {
+  const output = yield* git(checkout, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  const common = output?.trim();
+  if (!common) return;
+  const excludePath = join(common, "info", "exclude");
+  const exclude = yield* readTextIfPresent(excludePath);
+  const text = exclude ?? "";
+  if (ignoresLocal(text)) return;
+  const entry = `# Warmbuild's per-Mac include\n${LOCAL_NAME}\n`;
+  yield* writeFile(excludePath, appendedOnOwnLine(text, entry));
+});
+
+const writeLocalInclude = (checkout: string, file: string, text: string) =>
+  writeIfChanged(join(checkout, posix.dirname(file), LOCAL_NAME), text).pipe(Effect.orDie);
 
 export const syncLocalIncludes = Effect.fn("syncLocalIncludes")(function* (
   checkout: string,
@@ -43,9 +42,7 @@ export const syncLocalIncludes = Effect.fn("syncLocalIncludes")(function* (
   if (including.length === 0) return [];
   yield* ignoreLocal(checkout);
   const text = localText(xcconfig);
-  yield* Effect.forEach(including, (file) =>
-    writeIfChanged(join(checkout, posix.dirname(file), LOCAL_NAME), text).pipe(Effect.orDie),
-  );
+  yield* Effect.forEach(including, (file) => writeLocalInclude(checkout, file, text));
   return including;
 });
 
@@ -56,10 +53,10 @@ const scanDue = (scans: IncludeScans, worktree: string, now: number, maxAgeMs: n
   return at === undefined || now - at >= maxAgeMs;
 };
 
-const syncWorktree = (worktree: string, xcconfig: string) =>
-  Effect.gen(function* () {
-    if (yield* exists(worktree)) yield* syncLocalIncludes(worktree, xcconfig);
-  });
+const syncWorktree = Effect.fnUntraced(function* (worktree: string, xcconfig: string) {
+  const present = yield* exists(worktree);
+  if (present) yield* syncLocalIncludes(worktree, xcconfig);
+});
 
 export const syncLinkedIncludes = Effect.fn("syncLinkedIncludes")(function* (
   worktrees: ReadonlyArray<string>,

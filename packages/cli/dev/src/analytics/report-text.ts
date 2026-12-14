@@ -112,6 +112,6 @@ export const formatFindings = (insights: Insights) => {
   return [
     `${insights.repository}: ${count} over the last ${jobs} jobs`,
     ...(split ? [`Median job: ${split}`] : []),
-    ...(insights.findings as ReadonlyArray<FindingView>).flatMap(findingLines),
+    ...insights.findings.flatMap(findingLines),
   ];
 };
