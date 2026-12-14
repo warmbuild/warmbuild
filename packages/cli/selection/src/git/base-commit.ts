@@ -21,16 +21,20 @@ const mergeBase = (repo: string, ref: string) =>
     Effect.map((output) => output?.trim() || null),
   );
 
-export const explicitBase = (repo: string, explicit: string) =>
-  Effect.gen(function* () {
-    if (!(yield* hasCommit(repo, explicit))) {
-      yield* gitIfSucceeds(repo, ["fetch", "--no-tags", "--depth=1", "origin", explicit]);
-    }
-    const base = yield* mergeBase(repo, explicit);
-    if (base) return { rev: base, how: `merge base with ${explicit}` };
-    if (yield* hasCommit(repo, explicit)) return { rev: explicit, how: explicit };
-    return null;
-  });
+const fetchIfMissing = Effect.fnUntraced(function* (repo: string, rev: string) {
+  const present = yield* hasCommit(repo, rev);
+  if (present) return;
+  yield* gitIfSucceeds(repo, ["fetch", "--no-tags", "--depth=1", "origin", rev]);
+});
+
+export const explicitBase = Effect.fn("explicitBase")(function* (repo: string, explicit: string) {
+  yield* fetchIfMissing(repo, explicit);
+  const base = yield* mergeBase(repo, explicit);
+  if (base) return { rev: base, how: `merge base with ${explicit}` };
+  const present = yield* hasCommit(repo, explicit);
+  if (present) return { rev: explicit, how: explicit };
+  return null;
+});
 
 const headParents = (repo: string) =>
   Effect.gen(function* () {
@@ -48,24 +52,30 @@ const firstParentIsHere = (repo: string, parents: ReadonlyArray<string>) =>
     return yield* hasCommit(repo, parents[0]!);
   });
 
-export const pullRequestBase = (repo: string) =>
-  Effect.gen(function* () {
-    let parents = yield* headParents(repo);
-    if (!(yield* firstParentIsHere(repo, parents))) {
-      // actions/checkout fetches one commit; the merge commit's parents come with one more.
-      const sha = (yield* githubSha) ?? "HEAD";
-      yield* gitIfSucceeds(repo, ["fetch", "--no-tags", "--deepen=1", "origin", sha]);
-      parents = yield* headParents(repo);
-    }
-    if (yield* firstParentIsHere(repo, parents)) {
-      return { rev: parents[0]!, how: "the pull request's base branch" };
-    }
-    const baseRef = yield* githubBaseRef;
-    if (!baseRef) return null;
-    yield* gitIfSucceeds(repo, ["fetch", "--no-tags", "--deepen=50", "origin", baseRef]);
-    const base = yield* mergeBase(repo, `origin/${baseRef}`);
-    return base ? { rev: base, how: `merge base with origin/${baseRef}` } : null;
-  });
+// actions/checkout fetches one commit; the merge commit's parents come with one more.
+const mergeCommitParents = Effect.fnUntraced(function* (repo: string) {
+  const parents = yield* headParents(repo);
+  const parentIsHere = yield* firstParentIsHere(repo, parents);
+  if (parentIsHere) return parents;
+  const sha = yield* githubSha;
+  yield* gitIfSucceeds(repo, ["fetch", "--no-tags", "--deepen=1", "origin", sha ?? "HEAD"]);
+  return yield* headParents(repo);
+});
+
+const baseRefMergeBase = Effect.fnUntraced(function* (repo: string) {
+  const baseRef = yield* githubBaseRef;
+  if (!baseRef) return null;
+  yield* gitIfSucceeds(repo, ["fetch", "--no-tags", "--deepen=50", "origin", baseRef]);
+  const base = yield* mergeBase(repo, `origin/${baseRef}`);
+  return base ? { rev: base, how: `merge base with origin/${baseRef}` } : null;
+});
+
+export const pullRequestBase = Effect.fn("pullRequestBase")(function* (repo: string) {
+  const parents = yield* mergeCommitParents(repo);
+  const parentIsHere = yield* firstParentIsHere(repo, parents);
+  if (parentIsHere) return { rev: parents[0]!, how: "the pull request's base branch" };
+  return yield* baseRefMergeBase(repo);
+});
 
 export const defaultBranchBase = (repo: string) =>
   Effect.gen(function* () {

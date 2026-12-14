@@ -829,6 +829,9 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
+      '@warmbuild/auth':
+        specifier: workspace:*
+        version: link:../auth
       '@warmbuild/selection':
         specifier: workspace:*
         version: link:../selection

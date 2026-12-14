@@ -18,19 +18,22 @@ type GitRun<Output> = Effect.Effect<
   ChildProcessSpawner.ChildProcessSpawner
 >;
 
+const commandFailed = (args: ReadonlyArray<string>, error: CommandError) =>
+  new GitError({ message: `git ${args.join(" ")}: ${error.message}` });
+
+const gitFailed = (args: ReadonlyArray<string>, stderr: string) => {
+  const firstLine = stderr.trim().split("\n")[0];
+  return new GitError({ message: `git ${args.join(" ")}: ${firstLine}` });
+};
+
 export const checked =
   (args: ReadonlyArray<string>) =>
   <Output>(run: GitRun<Output>) =>
-    run.pipe(
-      Effect.mapError(
-        (error) => new GitError({ message: `git ${args.join(" ")}: ${error.message}` }),
-      ),
-      Effect.flatMap((result) => {
-        if (result.exitCode === 0) return Effect.succeed(result.stdout);
-        const firstLine = result.stderr.trim().split("\n")[0];
-        return Effect.fail(new GitError({ message: `git ${args.join(" ")}: ${firstLine}` }));
-      }),
-    );
+    Effect.gen(function* () {
+      const result = yield* run.pipe(Effect.mapError((error) => commandFailed(args, error)));
+      if (result.exitCode !== 0) return yield* gitFailed(args, result.stderr);
+      return result.stdout;
+    });
 
 export const git = (repo: string, args: ReadonlyArray<string>) =>
   runCommand("git", ["-C", repo, ...args], { stderr: "capture" }).pipe(checked(args));

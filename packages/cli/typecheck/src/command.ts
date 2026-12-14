@@ -66,28 +66,35 @@ interface PlanFlags {
   readonly previousXcconfig: Option.Option<string>;
 }
 
-const runPlan = (options: PlanFlags) =>
-  Effect.gen(function* () {
+const writePlanFile = Effect.fnUntraced(function* (
+  out: Option.Option<string>,
+  plan: TypecheckPlan,
+) {
+  if (Option.isNone(out)) return;
+  const fileSystem = yield* FileSystem.FileSystem;
+  yield* fileSystem.writeFileString(out.value, JSON.stringify(plan));
+});
+
+const runPlan = Effect.fn("runPlan")(
+  function* (options: PlanFlags) {
+    const repo = yield* repoRoot(options.repo);
     const plan = yield* planTypecheck({
-      repo: yield* repoRoot(options.repo),
+      repo,
       thresholdMs: options.threshold,
       warnMs: options.warn,
       maxFiles: options.maxFiles,
       previousXcconfig: Option.getOrUndefined(options.previousXcconfig),
     });
-    if (Option.isSome(options.out)) {
-      const fileSystem = yield* FileSystem.FileSystem;
-      yield* fileSystem.writeFileString(options.out.value, JSON.stringify(plan));
-    }
+    yield* writePlanFile(options.out, plan);
     yield* Console.error(planNote(plan));
     for (const skipped of plan.skipped ?? []) yield* Console.error(skippedNote(skipped));
     yield* Console.log(xcconfigLines(plan).join("\n"));
-  }).pipe(
-    Effect.catchTags({
-      GitError: (error) => reportFailure(error.message),
-      PlatformError: (error) => reportFailure(error.message),
-    }),
-  );
+  },
+  Effect.catchTags({
+    GitError: (error) => reportFailure(error.message),
+    PlatformError: (error) => reportFailure(error.message),
+  }),
+);
 
 const planCommand = Command.make("plan", flags, runPlan).pipe(
   Command.withDescription(

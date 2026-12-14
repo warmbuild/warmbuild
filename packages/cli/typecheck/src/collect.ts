@@ -92,7 +92,8 @@ export const finishTypecheck = Effect.fn("finishTypecheck")(function* (
   planFile: string | undefined,
 ) {
   const plan = yield* readPlan(planFile);
-  const realWorkspace = (yield* realPathIfPresent(workspace)) ?? workspace;
+  const realPath = yield* realPathIfPresent(workspace);
+  const realWorkspace = realPath ?? workspace;
   const roots = Arr.dedupe([workspace, realWorkspace, SOURCE_ROOT, `/private${SOURCE_ROOT}`]);
   const relative = (path: string) => relativeTo(roots)(path).slice(0, FIELD_CHARS);
   const entries = builds.flatMap((build) => build.typecheck ?? []);
