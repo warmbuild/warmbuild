@@ -1,13 +1,13 @@
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
 import { liveRepoAccess } from "./repo-access-sql.ts";
+import { DAY_MS } from "../sessions.ts";
 import type { StoreWrap } from "../store/store.ts";
 import type { TeamStore } from "./team-store.ts";
 
 type RosterQueries = Pick<TeamStore["Service"], "team" | "block" | "unblock">;
 
 const REVOKED_TOKENS_SHOWN_DAYS = 90;
-const DAY_MS = 86_400_000;
 
 const membersOf = (sql: SqlClient.SqlClient, tenantId: string) =>
   sql<{

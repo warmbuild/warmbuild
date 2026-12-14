@@ -17,23 +17,27 @@ const QUIET_OFF_LINE = "Warmbuild: off";
 
 const STOPPING_LABEL = "Stopping the cache (the server finishes its uploads)…";
 
-const turnOff = (paths: DevPaths) =>
-  Effect.gen(function* () {
-    yield* stopRunningDaemon(paths);
-    if (isMac) {
-      yield* removeIfPresent(yield* agentPlistPath);
-      yield* launchctl(["unsetenv", "XCODE_XCCONFIG_FILE"]);
-    }
-    yield* writeXcconfig(paths, false);
-    yield* removeIfPresent(paths.pid);
-  });
+const removeLaunchAgent = Effect.gen(function* () {
+  const plist = yield* agentPlistPath;
+  yield* removeIfPresent(plist);
+  yield* launchctl(["unsetenv", "XCODE_XCCONFIG_FILE"]);
+});
+
+const turnOff = Effect.fnUntraced(function* (paths: DevPaths) {
+  yield* stopRunningDaemon(paths);
+  if (isMac) yield* removeLaunchAgent;
+  yield* writeXcconfig(paths, false);
+  yield* removeIfPresent(paths.pid);
+});
 
 export const devStop = Effect.fn("devStop")(function* (options: { readonly quiet?: boolean } = {}) {
   const paths = yield* currentDevPaths;
   if (options.quiet) {
     yield* turnOff(paths);
-    return yield* Console.log(QUIET_OFF_LINE);
+    yield* Console.log(QUIET_OFF_LINE);
+    return;
   }
   yield* waiting(STOPPING_LABEL, turnOff(paths));
-  yield* Console.log(headerLine((yield* Output).style, OFF_HEADER));
+  const { style } = yield* Output;
+  yield* Console.log(headerLine(style, OFF_HEADER));
 });

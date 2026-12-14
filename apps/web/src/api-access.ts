@@ -7,7 +7,6 @@ import { verifySession } from "./sessions.ts";
 import type { Store } from "./store/store.ts";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-export const DAY_MS = 86_400_000;
 
 export const storeDown = Effect.die;
 

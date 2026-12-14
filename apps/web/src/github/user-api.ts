@@ -1,7 +1,9 @@
 import { githubHeaders } from "@warmbuild/backend/github-app";
-import { Redacted } from "effect";
+import { Effect, Redacted, Schema } from "effect";
+import { type HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import type { GitHubInstallation, GitHubUser } from "./github.ts";
-import { getJson, GITHUB_API } from "./requests.ts";
+import { asGitHubError, GitHubError, unexpectedStatus } from "./github-error.ts";
+import { GITHUB_API, jsonBody, okJson } from "./requests.ts";
 
 export interface OAuthApp {
   readonly clientId: string;
@@ -11,42 +13,28 @@ export interface OAuthApp {
 const INSTALLATIONS_PER_PAGE = 100;
 const MAX_INSTALLATION_PAGES = 10;
 
-interface InstallationJson {
-  id: number;
-  account: { id: number; login: string; type: string };
-}
+const OAuthTokenJson = Schema.Struct({
+  access_token: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
+});
 
-export const exchangeCode = async (app: OAuthApp, code: string, redirectUri: string) => {
-  const response = await fetch("https://github.com/login/oauth/access_token", {
-    method: "POST",
-    headers: {
-      accept: "application/json",
-      "content-type": "application/json",
-      "user-agent": "warmbuild",
-    },
-    body: JSON.stringify({
-      client_id: app.clientId,
-      client_secret: Redacted.value(app.clientSecret),
-      code,
-      redirect_uri: redirectUri,
-    }),
-  });
-  const body = (await response.json()) as { access_token?: string; error?: string };
-  if (!body.access_token) throw new Error(`code exchange: ${body.error ?? response.status}`);
-  return body.access_token;
-};
+const UserJson = Schema.Struct({
+  id: Schema.Number,
+  login: Schema.String,
+  name: Schema.NullOr(Schema.String),
+  avatar_url: Schema.NullOr(Schema.String),
+});
 
-export const fetchUser = async (token: string): Promise<GitHubUser> => {
-  const u = (await getJson(token, "/user")) as {
-    id: number;
-    login: string;
-    name: string | null;
-    avatar_url: string | null;
-  };
-  return { id: String(u.id), login: u.login, name: u.name, avatarUrl: u.avatar_url };
-};
+const InstallationJson = Schema.Struct({
+  id: Schema.Number,
+  account: Schema.Struct({ id: Schema.Number, login: Schema.String, type: Schema.String }),
+});
 
-const installationView = (i: InstallationJson): GitHubInstallation => ({
+const InstallationsPageJson = Schema.Struct({ installations: Schema.Array(InstallationJson) });
+
+const MembershipJson = Schema.Struct({ state: Schema.String, role: Schema.String });
+
+const installationView = (i: typeof InstallationJson.Type): GitHubInstallation => ({
   id: String(i.id),
   account: {
     id: String(i.account.id),
@@ -55,47 +43,100 @@ const installationView = (i: InstallationJson): GitHubInstallation => ({
   },
 });
 
-export const fetchInstallations = async (token: string) => {
-  const out: Array<GitHubInstallation> = [];
-  for (let page = 1; page <= MAX_INSTALLATION_PAGES; page++) {
-    const path = `/user/installations?per_page=${INSTALLATIONS_PER_PAGE}&page=${page}`;
-    const body = (await getJson(token, path)) as { installations: Array<InstallationJson> };
-    out.push(...body.installations.map(installationView));
-    if (body.installations.length < INSTALLATIONS_PER_PAGE) break;
-  }
-  return out;
+const roleOf = (membership: typeof MembershipJson.Type) => {
+  if (membership.state !== "active") return undefined;
+  return membership.role === "admin" ? "admin" : "member";
 };
 
-export const appOwnsToken = async (app: OAuthApp, token: string) => {
-  const response = await fetch(
-    `${GITHUB_API}/applications/${encodeURIComponent(app.clientId)}/token`,
-    {
-      method: "POST",
-      headers: {
-        authorization: `Basic ${btoa(`${app.clientId}:${Redacted.value(app.clientSecret)}`)}`,
-        accept: "application/vnd.github+json",
-        "content-type": "application/json",
-        "user-agent": "warmbuild",
-        "x-github-api-version": "2022-11-28",
-      },
-      body: JSON.stringify({ access_token: token }),
+const appOwnsToken = (client: HttpClient.HttpClient, app: OAuthApp, token: string) =>
+  HttpClientRequest.post(`${GITHUB_API}/applications/${encodeURIComponent(app.clientId)}/token`, {
+    headers: {
+      accept: "application/vnd.github+json",
+      "user-agent": "warmbuild",
+      "x-github-api-version": "2022-11-28",
     },
+  }).pipe(
+    HttpClientRequest.basicAuth(app.clientId, app.clientSecret),
+    HttpClientRequest.bodyJsonUnsafe({ access_token: token }),
+    client.execute,
+    Effect.mapError(asGitHubError),
+    Effect.flatMap(
+      HttpClientResponse.matchStatus({
+        404: () => Effect.succeed(false),
+        422: () => Effect.succeed(false),
+        "2xx": () => Effect.succeed(true),
+        orElse: unexpectedStatus("token check"),
+      }),
+    ),
   );
-  if (response.status === 404 || response.status === 422) return false;
-  if (!response.ok) throw new Error(`token check ${response.status}`);
-  return true;
-};
 
-export const fetchOrgRole = async (
-  token: string,
-  org: string,
-): Promise<"admin" | "member" | undefined> => {
-  const response = await fetch(`${GITHUB_API}/user/memberships/orgs/${encodeURIComponent(org)}`, {
-    headers: githubHeaders(token),
-  });
-  if (response.status === 404 || response.status === 403) return undefined;
-  if (!response.ok) throw new Error(`org membership ${response.status}`);
-  const body = (await response.json()) as { state: string; role: string };
-  if (body.state !== "active") return undefined;
-  return body.role === "admin" ? "admin" : "member";
+export const gitHubUserApi = (client: HttpClient.HttpClient, app: OAuthApp) => {
+  const asUser = (token: string, path: string) =>
+    client
+      .get(`${GITHUB_API}${path}`, { headers: githubHeaders(token) })
+      .pipe(Effect.mapError(asGitHubError));
+
+  const exchangeCode = (code: string, redirectUri: string) =>
+    HttpClientRequest.post("https://github.com/login/oauth/access_token", {
+      headers: { accept: "application/json", "user-agent": "warmbuild" },
+    }).pipe(
+      HttpClientRequest.bodyJsonUnsafe({
+        client_id: app.clientId,
+        client_secret: Redacted.value(app.clientSecret),
+        code,
+        redirect_uri: redirectUri,
+      }),
+      client.execute,
+      Effect.mapError(asGitHubError),
+      Effect.flatMap((response) =>
+        Effect.flatMap(jsonBody(OAuthTokenJson)(response), (body) =>
+          body.access_token
+            ? Effect.succeed(body.access_token)
+            : Effect.fail(
+                new GitHubError({ message: `code exchange: ${body.error ?? response.status}` }),
+              ),
+        ),
+      ),
+    );
+
+  const user = (token: string) =>
+    asUser(token, "/user").pipe(
+      Effect.flatMap(okJson(UserJson, "GitHub /user")),
+      Effect.map((u): GitHubUser => ({
+        id: String(u.id),
+        login: u.login,
+        name: u.name,
+        avatarUrl: u.avatar_url,
+      })),
+    );
+
+  const installations = (token: string) =>
+    Effect.gen(function* () {
+      const out: Array<GitHubInstallation> = [];
+      for (let page = 1; page <= MAX_INSTALLATION_PAGES; page++) {
+        const path = `/user/installations?per_page=${INSTALLATIONS_PER_PAGE}&page=${page}`;
+        const body = yield* asUser(token, path).pipe(
+          Effect.flatMap(okJson(InstallationsPageJson, "GitHub /user/installations")),
+        );
+        out.push(...body.installations.map(installationView));
+        if (body.installations.length < INSTALLATIONS_PER_PAGE) break;
+      }
+      return out;
+    });
+
+  const orgRole = (token: string, org: string) =>
+    asUser(token, `/user/memberships/orgs/${encodeURIComponent(org)}`).pipe(
+      Effect.flatMap(
+        HttpClientResponse.matchStatus({
+          403: () => Effect.succeed(undefined),
+          404: () => Effect.succeed(undefined),
+          "2xx": (ok) => Effect.map(jsonBody(MembershipJson)(ok), roleOf),
+          orElse: unexpectedStatus("org membership"),
+        }),
+      ),
+    );
+
+  const ownsToken = (token: string) => appOwnsToken(client, app, token);
+
+  return { exchangeCode, user, installations, ownsToken, orgRole };
 };

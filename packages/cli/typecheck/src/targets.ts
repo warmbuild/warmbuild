@@ -1,5 +1,6 @@
 import { dirname, posix } from "node:path";
-import { parse } from "yaml";
+import { Predicate } from "effect";
+import { yamlDocument } from "@warmbuild/core/documents";
 import type { ReadFile } from "@warmbuild/core/checkout-files";
 
 export type { ReadFile } from "@warmbuild/core/checkout-files";
@@ -57,14 +58,6 @@ const packageDefault = (packageDirs: ReadonlyArray<string>, file: string): strin
   return /^(?:Sources|Tests)\/([^/]+)\//.exec(rel)?.[1] ?? null;
 };
 
-const parseYaml = (text: string): unknown => {
-  try {
-    return parse(text);
-  } catch {
-    return undefined;
-  }
-};
-
 const sourceEntries = (sources: unknown): Array<unknown> => {
   if (Array.isArray(sources)) return sources;
   return sources === undefined ? [] : [sources];
@@ -77,7 +70,8 @@ const sourcePath = (entry: unknown) => {
 };
 
 export const xcodegenRules = (manifest: string, text: string): Array<Rule> => {
-  const targets = (parseYaml(text) as { targets?: unknown } | null | undefined)?.targets;
+  const document = yamlDocument(text);
+  const targets = Predicate.isObject(document) ? document["targets"] : undefined;
   if (!targets || typeof targets !== "object") return [];
   const dir = directoryOf(manifest);
   const rules: Array<Rule> = [];

@@ -1,10 +1,12 @@
 // Only the open-source pool counts (the OIDC token said the repository is public), so a private
 // repository's badge reads exactly like an unknown one's.
+import { analyticsQuery, type AnalyticsRow } from "@warmbuild/backend/analytics-engine";
 import { Context, Effect, Layer, Option } from "effect";
+import { HttpClient } from "effect/http";
 import { type Badge, badgeSvg } from "./svg.ts";
 import { WebConfig } from "../config.ts";
 import { webRoute } from "../routes.ts";
-import { type AnalyticsOptions, analyticsQuery, usageDatasetOf } from "../usage-stats.ts";
+import { type AnalyticsOptions, usageDatasetOf } from "../usage-stats.ts";
 
 export const BADGE_DAYS = 14;
 const BADGE_MAX_AGE_SECONDS = 3600;
@@ -29,33 +31,40 @@ export interface PoolUsage {
   readonly misses: number;
 }
 
-export class RepositoryUsage extends Context.Service<
-  RepositoryUsage,
-  {
-    readonly byPool: (
-      repository: string,
-      days: number,
-    ) => Effect.Effect<ReadonlyArray<PoolUsage> | undefined>;
-  }
->()("warmbuild/RepositoryUsage") {
-  static readonly analyticsEngine = (options: AnalyticsOptions) => {
-    const dataset = options.dataset.replace(/[^a-z0-9_]/g, "");
-    const query = analyticsQuery(options);
-    const statement = (repository: string, days: number) =>
-      `SELECT blob7 AS pool, SUM(_sample_interval) AS builds,
+interface PoolReader {
+  readonly byPool: (
+    repository: string,
+    days: number,
+  ) => Effect.Effect<ReadonlyArray<PoolUsage> | undefined>;
+}
+
+const poolReader = (client: HttpClient.HttpClient, options: AnalyticsOptions): PoolReader => {
+  const dataset = options.dataset.replace(/[^a-z0-9_]/g, "");
+  const query = analyticsQuery(client, options);
+  const statement = (repository: string, days: number) =>
+    `SELECT blob7 AS pool, SUM(_sample_interval) AS builds,
         SUM(_sample_interval * double16) AS hits, SUM(_sample_interval * double17) AS misses
        FROM ${dataset}
        WHERE blob1 = 'build' AND blob7 = '${OPEN_SOURCE_POOL}' AND lower(blob3) = '${repository}'
         AND timestamp > NOW() - INTERVAL '${Math.floor(days)}' DAY
        GROUP BY pool`;
-    return Layer.succeed(RepositoryUsage, {
-      byPool: (repository, days) =>
-        Effect.tryPromise(() => query(statement(repository, days))).pipe(
-          Effect.map((rows) => rows.map(poolUsageOf)),
-          Effect.orElseSucceed(() => undefined),
-        ),
-    });
+  return {
+    byPool: (repository, days) =>
+      query(statement(repository, days)).pipe(
+        Effect.map((rows) => rows.map(poolUsageOf)),
+        Effect.orElseSucceed(() => undefined),
+      ),
   };
+};
+
+export class RepositoryUsage extends Context.Service<RepositoryUsage, PoolReader>()(
+  "warmbuild/RepositoryUsage",
+) {
+  static readonly analyticsEngine = (options: AnalyticsOptions) =>
+    Layer.effect(
+      RepositoryUsage,
+      Effect.map(HttpClient.HttpClient, (client) => poolReader(client, options)),
+    );
 
   static readonly unavailable = Layer.succeed(RepositoryUsage, {
     byPool: () => Effect.succeed(undefined),
@@ -76,7 +85,7 @@ const edgeCache = Effect.sync(() =>
   typeof caches === "undefined" ? Option.none<Cache>() : Option.some(caches.default),
 );
 
-const poolUsageOf = (row: Record<string, string | number>): PoolUsage => ({
+const poolUsageOf = (row: AnalyticsRow): PoolUsage => ({
   pool: String(row.pool),
   builds: Number(row.builds),
   hits: Number(row.hits),

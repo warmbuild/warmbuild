@@ -31,7 +31,8 @@ const STATUS_SELFTEST_MS = 2000;
 
 const sourceRootLink = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
-  return Option.getOrUndefined(yield* Effect.option(fileSystem.readLink(SOURCE_ROOT)));
+  const target = yield* Effect.option(fileSystem.readLink(SOURCE_ROOT));
+  return Option.getOrUndefined(target);
 });
 
 interface Judged {
@@ -65,13 +66,18 @@ const diagnosisFor = (
     return checks._tag === "Some" ? firstProblem(checks.value) : undefined;
   });
 
+const serverStateOptions = (options: StatusOptions) => ({
+  timeoutMs: STATUS_SELFTEST_MS,
+  ...(options.answers ? { answers: options.answers } : {}),
+  ...(options.launchdPid ? { launchdPid: options.launchdPid } : {}),
+});
+
+const diagnosisField = (diagnosis: Check | undefined) =>
+  diagnosis ? { id: diagnosis.id, detail: diagnosis.detail, fix: diagnosis.fix ?? null } : null;
+
 const statusReport = Effect.fn("statusReport")(function* (paths: DevPaths, options: StatusOptions) {
   const now = yield* Clock.currentTimeMillis;
-  const server = yield* serverState(paths, {
-    timeoutMs: STATUS_SELFTEST_MS,
-    ...(options.answers ? { answers: options.answers } : {}),
-    ...(options.launchdPid ? { launchdPid: options.launchdPid } : {}),
-  });
+  const server = yield* serverState(paths, serverStateOptions(options));
   const serving = serves(server);
   const account = yield* readAccount();
   const signedIn = account !== undefined && account.expiresAt > now;
@@ -85,6 +91,10 @@ const statusReport = Effect.fn("statusReport")(function* (paths: DevPaths, optio
   const httpFailures = summary?.httpFailures ?? 0;
   const diagnosis = yield* diagnosisFor(paths, options, server, judged, httpFailures);
   const usage = yield* readDiskUsage(paths);
+  const mode = yield* readMode(paths);
+  const sourceRoot = yield* sourceRootLink;
+  const slots = yield* readSlots(paths);
+  const localTier = yield* localTierStatus(paths, usage);
   const report: StatusReport = {
     schemaVersion: STATUS_SCHEMA_VERSION,
     generatedAt: now,
@@ -92,22 +102,20 @@ const statusReport = Effect.fn("statusReport")(function* (paths: DevPaths, optio
     server: server.kind,
     pid: pidOf(server) ?? null,
     version: VERSION,
-    mode: modeName((yield* readMode(paths)).write),
+    mode: modeName(mode.write),
     xcconfig: paths.xcconfig,
     account: signedIn ? account.tenant : null,
     tokenExpiresAt: signedIn ? account.expiresAt : null,
-    sourceRoot: (yield* sourceRootLink) ?? null,
+    sourceRoot: sourceRoot ?? null,
     checkouts: linked.worktrees.filter((worktree) => !linked.unmappable.includes(worktree)),
     repositories: linked.repositories,
     projects: Object.fromEntries(linked.projects),
     conflicts: linked.conflicts,
     unmappable: linked.unmappable,
-    worktrees: worktreeStatuses(linked.worktrees, builds, yield* readSlots(paths), usage),
+    worktrees: worktreeStatuses(linked.worktrees, builds, slots, usage),
     lastBuild: last ? lastBuildStatus(last, missCostMs) : null,
-    localTier: yield* localTierStatus(paths, usage),
-    diagnosis: diagnosis
-      ? { id: diagnosis.id, detail: diagnosis.detail, fix: diagnosis.fix ?? null }
-      : null,
+    localTier,
+    diagnosis: diagnosisField(diagnosis),
   };
   return report;
 });
@@ -121,6 +129,7 @@ export const devStatus = Effect.fn("devStatus")(function* (options: StatusOption
   }
   const report = yield* waiting("Reading the cache's state…", statusReport(paths, options));
   const { style } = yield* Output;
-  yield* printLines(formatStatus(report, (yield* home) ?? "", style));
+  const homeDirectory = yield* home;
+  yield* printLines(formatStatus(report, homeDirectory ?? "", style));
   return report.running ? EXIT_OK : EXIT_ERROR;
 });

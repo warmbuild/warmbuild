@@ -37,23 +37,24 @@ const serveCommand = (serveArgs: ReadonlyArray<string>) => {
   });
 };
 
-const runServerOnce = (serveArgs: ReadonlyArray<string>, stop: Deferred.Deferred<void>) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const server = yield* serveCommand(serveArgs);
-      const ending = server.exitCode.pipe(
-        Effect.map((code): Ending => ({ code })),
-        Effect.catch((error) => Effect.succeed<Ending>({ signal: signalIn(error) })),
-      );
-      const stopped = yield* Effect.raceFirst(
-        ending.pipe(Effect.map((result) => ({ stopped: false as const, ending: result }))),
-        Deferred.await(stop).pipe(Effect.as({ stopped: true as const })),
-      );
-      if (!stopped.stopped) return stopped;
-      yield* Effect.ignore(server.kill({ killSignal: "SIGTERM" }));
-      return { stopped: true as const, ending: yield* ending };
-    }),
+const runServerOnce = Effect.fnUntraced(function* (
+  serveArgs: ReadonlyArray<string>,
+  stop: Deferred.Deferred<void>,
+) {
+  const server = yield* serveCommand(serveArgs);
+  const ending = server.exitCode.pipe(
+    Effect.map((code): Ending => ({ code })),
+    Effect.catch((error) => Effect.succeed<Ending>({ signal: signalIn(error) })),
   );
+  const stopped = yield* Effect.raceFirst(
+    ending.pipe(Effect.map((result) => ({ stopped: false as const, ending: result }))),
+    Deferred.await(stop).pipe(Effect.as({ stopped: true as const })),
+  );
+  if (!stopped.stopped) return stopped;
+  yield* Effect.ignore(server.kill({ killSignal: "SIGTERM" }));
+  const endingAfterStop = yield* ending;
+  return { stopped: true as const, ending: endingAfterStop };
+}, Effect.scoped);
 
 const exitCodeAfterStop = (ending: Ending) => ("code" in ending ? ending.code : 0);
 
@@ -84,7 +85,8 @@ export const supervise = Effect.fn("supervise")(function* (
           `warmbuild: server exited (${ending}); restart ${restarts}/${options.maxRestarts}`,
         );
         if (restarts > options.maxRestarts) return 1;
-        if (yield* waitOrStop(backoff(restarts), stop)) return 0;
+        const stopRequestedMeanwhile = yield* waitOrStop(backoff(restarts), stop);
+        if (stopRequestedMeanwhile) return 0;
       }
     }),
   );

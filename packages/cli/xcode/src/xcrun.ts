@@ -26,33 +26,37 @@ const xcrunTool = Effect.gen(function* () {
   return tool;
 });
 
-const makeBudgeted = (tool: XcrunTool, budget: Duration.Duration) =>
-  Effect.gen(function* () {
-    const deadline = (yield* Clock.currentTimeMillis) + Duration.toMillis(budget);
-    const usedUp = yield* Ref.make(false);
-    const run = (args: ReadonlyArray<string>) =>
-      Effect.gen(function* () {
-        const left = deadline - (yield* Clock.currentTimeMillis);
-        if (left <= 0) {
-          yield* Ref.set(usedUp, true);
-          return undefined;
-        }
-        const output = yield* tool(args, Duration.millis(left));
-        const now = yield* Clock.currentTimeMillis;
-        if (output === undefined && now >= deadline) yield* Ref.set(usedUp, true);
-        return output;
-      });
-    const shape: XcrunShape = { run, budgetUsedUp: Ref.get(usedUp), budget };
-    return shape;
+const runWithin = (tool: XcrunTool, deadline: number, usedUp: Ref.Ref<boolean>) =>
+  Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
+    const startedAt = yield* Clock.currentTimeMillis;
+    const left = deadline - startedAt;
+    if (left <= 0) {
+      yield* Ref.set(usedUp, true);
+      return undefined;
+    }
+    const output = yield* tool(args, Duration.millis(left));
+    const finishedAt = yield* Clock.currentTimeMillis;
+    if (output === undefined && finishedAt >= deadline) yield* Ref.set(usedUp, true);
+    return output;
   });
+
+const makeBudgeted = Effect.fnUntraced(function* (tool: XcrunTool, budget: Duration.Duration) {
+  const now = yield* Clock.currentTimeMillis;
+  const deadline = now + Duration.toMillis(budget);
+  const usedUp = yield* Ref.make(false);
+  const run = runWithin(tool, deadline, usedUp);
+  const shape: XcrunShape = { run, budgetUsedUp: Ref.get(usedUp), budget };
+  return shape;
+});
+
+const makeReal = Effect.fnUntraced(function* (budget: Duration.Duration) {
+  const tool = yield* xcrunTool;
+  return yield* makeBudgeted(tool, budget);
+});
 
 export class Xcrun extends Context.Service<Xcrun, XcrunShape>()("warmbuild/Xcrun") {
   // The real xcrun; the budget starts when the layer is built.
-  static readonly layer = (budget: Duration.Duration) =>
-    Layer.effect(
-      Xcrun,
-      Effect.flatMap(xcrunTool, (tool) => makeBudgeted(tool, budget)),
-    );
+  static readonly layer = (budget: Duration.Duration) => Layer.effect(Xcrun, makeReal(budget));
 
   static readonly layerWith = (tool: XcrunTool, budget: Duration.Duration = DEFAULT_XCRUN_BUDGET) =>
     Layer.effect(Xcrun, makeBudgeted(tool, budget));

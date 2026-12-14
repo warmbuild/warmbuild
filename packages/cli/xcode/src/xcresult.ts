@@ -104,7 +104,7 @@ export interface Xcresult {
 const decodeOutput = <S extends Schema.Codec<unknown>>(schema: S, output: string | undefined) => {
   if (output === undefined) return undefined;
   const decoded = Schema.decodeUnknownOption(Schema.fromJsonString(schema))(output);
-  return Option.getOrUndefined(decoded) as S["Type"] | undefined;
+  return Option.getOrUndefined(decoded);
 };
 
 const xcresulttoolGet = <S extends Schema.Codec<unknown>>(
@@ -115,7 +115,8 @@ const xcresulttoolGet = <S extends Schema.Codec<unknown>>(
   Effect.gen(function* () {
     const xcrun = yield* Xcrun;
     const args = ["xcresulttool", "get", ...what, "--path", bundle, "--compact"];
-    return decodeOutput(schema, yield* xcrun.run(args));
+    const output = yield* xcrun.run(args);
+    return decodeOutput(schema, output);
   });
 
 // xcresulttool describes a build-only bundle as a test run without tests.

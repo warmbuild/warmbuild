@@ -122,18 +122,31 @@ export const hex = (value: number) => `0x${value.toString(16)}`;
 export const imageOf = (body: IpsBody, frame: IpsFrame) =>
   body.usedImages?.[frame.imageIndex ?? -1];
 
+const COMPILER_GENERATED = "<compiler-generated>";
+
+const moduleOf = (image: IpsImage | undefined) =>
+  scrub(image?.name ?? baseName(image?.path) ?? "???", FIELD_CHARS);
+
+const sourceOf = (frame: IpsFrame, found: Resolved | undefined) => ({
+  symbol: found?.symbol ?? frame.symbol ?? hex(frame.imageOffset ?? 0),
+  file: found?.file ?? baseName(frame.sourceFile),
+  line: found?.line ?? frame.sourceLine ?? null,
+});
+
+const shownFile = (file: string | null) =>
+  file && file !== COMPILER_GENERATED ? scrub(file, FIELD_CHARS) : null;
+
+const shownLine = (file: string | null, line: number | null) =>
+  file && line !== null && line > 0 ? line : null;
+
 export const frameOf = (body: IpsBody, frame: IpsFrame, lookup: Lookup): CrashFrame => {
   const image = imageOf(body, frame);
-  const module = scrub(image?.name ?? baseName(image?.path) ?? "???", FIELD_CHARS);
-  const found = lookup.get(frameKey(frame));
-  const symbol = found?.symbol ?? frame.symbol ?? hex(frame.imageOffset ?? 0);
-  const file = found?.file ?? baseName(frame.sourceFile);
-  const line = found?.line ?? frame.sourceLine ?? null;
+  const source = sourceOf(frame, lookup.get(frameKey(frame)));
   return {
-    module,
-    symbol: symbol.slice(0, SYMBOL_CHARS),
-    file: file && file !== "<compiler-generated>" ? scrub(file, FIELD_CHARS) : null,
-    line: file && line !== null && line > 0 ? line : null,
+    module: moduleOf(image),
+    symbol: source.symbol.slice(0, SYMBOL_CHARS),
+    file: shownFile(source.file),
+    line: shownLine(source.file, source.line),
     own: image ? isOwnImage(image) : false,
   };
 };

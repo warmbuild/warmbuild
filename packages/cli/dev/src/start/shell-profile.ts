@@ -37,7 +37,8 @@ const tildePath = (path: string, homeDirectory: string) =>
   path.startsWith(`${homeDirectory}/`) ? `~${path.slice(homeDirectory.length)}` : path;
 
 const currentProfile = Effect.gen(function* () {
-  const homeDirectory = (yield* home) ?? homedir();
+  const homeVariable = yield* home;
+  const homeDirectory = homeVariable ?? homedir();
   const shell = yield* loginShell;
   const profile = profileFor(shell, homeDirectory);
   return {
@@ -53,12 +54,11 @@ const fileSetsXcconfig = (path: string) =>
 const fileSettingXcconfig = (files: ReadonlyArray<string>) =>
   Effect.map(Effect.filter(files, fileSetsXcconfig), (setting) => setting[0]);
 
-const appendBlock = (profile: string, xcconfig: string) =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const before = (yield* readTextIfPresent(profile)) ?? "";
-    yield* fileSystem.writeFileString(profile, before + profileBlock(xcconfig));
-  }).pipe(Effect.orDie);
+const appendBlock = Effect.fnUntraced(function* (profile: string, xcconfig: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const before = yield* readTextIfPresent(profile);
+  yield* fileSystem.writeFileString(profile, (before ?? "") + profileBlock(xcconfig));
+}, Effect.orDie);
 
 const agreed = (choice: ProfileChoice, question: string, ask: Ask | undefined) => {
   if (choice === "add") return Effect.succeed(true);
@@ -79,7 +79,8 @@ export const ensureXcconfigInProfile = Effect.fn("ensureXcconfigInProfile")(func
   const question =
     `Add ${xcconfigExport(xcconfig)} to ${shown(profile)}, so xcodebuild in new shells uses ` +
     "the cache?";
-  if (!(yield* agreed(choice, question, ask))) {
+  const agreedToAdd = yield* agreed(choice, question, ask);
+  if (!agreedToAdd) {
     return { kind: "not-added", profile: shown(profile) } satisfies ProfileOutcome;
   }
   yield* appendBlock(profile, xcconfig);
@@ -90,7 +91,8 @@ export const profileNotices = Effect.fn("profileNotices")(function* (
   outcome: ProfileOutcome,
   xcconfig: string,
 ) {
-  const inThisShell = (yield* xcodeXcconfigFile) === xcconfig;
+  const shellXcconfig = yield* xcodeXcconfigFile;
+  const inThisShell = shellXcconfig === xcconfig;
   const command = xcconfigExport(xcconfig);
   const thisShell: ReadonlyArray<Notice> = inThisShell
     ? []

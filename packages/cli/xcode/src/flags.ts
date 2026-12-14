@@ -80,6 +80,25 @@ export const XCODES_THAT_CRASH_ON_MAPPED_SOURCES = ["2600"];
 
 const SWIFT_MAPS_KIND = "$(WARMBUILD_SWIFT_MAPS_FOR_XCODE_$(XCODE_VERSION_MAJOR):default=all)";
 
+// A build's OBJROOT is <DerivedData>/Build/Intermediates.noindex. Archive (whose tasks run as
+// `install`) moves it to …/Intermediates.noindex/ArchiveIntermediates/<scheme>/
+// IntermediateBuildFilesPath, three folders deeper; one level count for both left DerivedData's
+// own folders (SourcePackages) unmapped in every archive key. OBJROOT gets a map of its own, so
+// another project's intermediates (a package's module map) read the same in a build and an
+// archive, and a Release build fills the archive's keys.
+const UP_FROM_BUILD_OBJROOT = "/../..";
+const UP_FROM_ARCHIVE_OBJROOT = "/../../../../..";
+const ARCHIVE_ACTIONS = ["archive", "install"];
+const UP_FROM_OBJROOT = `$(WARMBUILD_UP_FROM_OBJROOT_$(ACTION):default=${UP_FROM_BUILD_OBJROOT})`;
+
+const derivedDataSettings = () => [
+  ...ARCHIVE_ACTIONS.map(
+    (action) => `WARMBUILD_UP_FROM_OBJROOT_${action}=${UP_FROM_ARCHIVE_OBJROOT}`,
+  ),
+  `WARMBUILD_DERIVED_DATA_RAW=$(OBJROOT)${UP_FROM_OBJROOT}`,
+  "WARMBUILD_DERIVED_DATA=$(WARMBUILD_DERIVED_DATA_RAW:standardizepath)",
+];
+
 export const xcodebuildSettings = (options: {
   readonly socket: string;
   readonly casPath: string;
@@ -94,11 +113,13 @@ export const xcodebuildSettings = (options: {
       ? options.workspace
       : undefined;
   const target = options.projects ? SOURCE_ROOT : sourceRoot;
-  // The compilers match prefixes as text, so OBJROOT/../.. is standardized. Each target appears
-  // once: Xcode maps paths back, and a second map to the same root sends them to the wrong place.
+  // The compilers match prefixes as text, so the DerivedData path is standardized. Each target
+  // appears once: Xcode maps paths back, and a second map to the same root sends them to the wrong
+  // place.
   const maps = [
     `$(PROJECT_TEMP_DIR)=${DERIVED_ROOT}/temp`,
     ...MAPS_WITHOUT_SOURCES,
+    `$(OBJROOT)=${DERIVED_ROOT}/objects`,
     `$(WARMBUILD_DERIVED_DATA)=${DERIVED_ROOT}/root`,
     ...(checkout && target ? [`${checkout}=${target}`] : []),
   ].join(" ");
@@ -114,8 +135,7 @@ export const xcodebuildSettings = (options: {
     // which breaks #filePath; the explicit maps below cover what it would.
     "SWIFT_ENABLE_PROJECT_PREFIX_MAPPING=NO",
     "CLANG_ENABLE_PROJECT_PREFIX_MAPPING=NO",
-    "WARMBUILD_DERIVED_DATA_RAW=$(OBJROOT)/../..",
-    "WARMBUILD_DERIVED_DATA=$(WARMBUILD_DERIVED_DATA_RAW:standardizepath)",
+    ...derivedDataSettings(),
     ...(options.projects ? checkoutSettings(options.projects) : []),
     `WARMBUILD_SWIFT_MAPS_all=${maps}`,
     `WARMBUILD_SWIFT_MAPS_withoutSources=${MAPS_WITHOUT_SOURCES.join(" ")}`,

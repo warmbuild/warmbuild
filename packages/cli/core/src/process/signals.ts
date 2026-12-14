@@ -1,26 +1,20 @@
-import { Deferred, Effect, Exit, type Scope } from "effect";
+import { Deferred, Effect, Exit, Predicate, Result, type Scope } from "effect";
 
 export type Signal = "SIGTERM" | "SIGINT" | "SIGKILL";
 
+const killResult = (pid: number, signal: Signal | 0) => Result.try(() => process.kill(pid, signal));
+
 export const sendSignal = (pid: number, signal: Signal | 0): Effect.Effect<boolean> =>
-  Effect.sync(() => {
-    try {
-      process.kill(pid, signal);
-      return true;
-    } catch {
-      return false;
-    }
-  });
+  Effect.sync(() => Result.isSuccess(killResult(pid, signal)));
 
 // EPERM means the process exists, under another user.
+const isPermissionDenied = (error: unknown) =>
+  Predicate.hasProperty(error, "code") && error.code === "EPERM";
+
 export const isAlive = (pid: number): Effect.Effect<boolean> =>
   Effect.sync(() => {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch (error) {
-      return (error as NodeJS.ErrnoException).code === "EPERM";
-    }
+    const probe = killResult(pid, 0);
+    return Result.isSuccess(probe) || isPermissionDenied(probe.failure);
   });
 
 const STOP_SIGNALS = ["SIGTERM", "SIGINT"] as const;

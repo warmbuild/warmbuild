@@ -14,7 +14,8 @@ const DevConfigFile = Schema.StructWithRest(
 export type DevConfig = typeof DevConfigFile.Type;
 
 export const readConfig = Effect.fn("readConfig")(function* (paths: DevPaths) {
-  const config: DevConfig = (yield* readJsonIfPresent(paths.config, DevConfigFile)) ?? {};
+  const stored = yield* readJsonIfPresent(paths.config, DevConfigFile);
+  const config: DevConfig = stored ?? {};
   return config;
 });
 

@@ -34,7 +34,8 @@ export const devLink = Effect.fn("devLink")(function* (dir: string) {
     yield* Console.log(`warmbuild: ${dir} is not in a git checkout`);
     return EXIT_ERROR;
   }
-  if (yield* xcconfigEnabled(paths)) {
+  const enabled = yield* xcconfigEnabled(paths);
+  if (enabled) {
     const linked = yield* scanLinked(paths);
     yield* writeLinked(paths, linked);
     const slots = yield* assignSlots(paths, linked.worktrees);

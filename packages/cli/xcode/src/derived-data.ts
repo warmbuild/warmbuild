@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { Array as Arr, Effect } from "effect";
+import { Array as Arr, Effect, Order } from "effect";
 import { findDirs } from "./catalogs.ts";
 import { home, runnerTemp } from "@warmbuild/core/environment-variables";
 import { modifiedAt, namesIn, realPathIfPresent } from "@warmbuild/core/files";
@@ -47,7 +47,10 @@ export const findDerivedData = Effect.fn("findDerivedData")(function* (
       limit: MAX_LOGS_DIRS,
     });
     for (const logs of logsDirs) {
-      if (yield* hasLogs(logs)) found.push(yield* realPath(join(logs, "..")));
+      const present = yield* hasLogs(logs);
+      if (!present) continue;
+      const derived = yield* realPath(join(logs, ".."));
+      found.push(derived);
     }
   }
   return Arr.dedupe(found);
@@ -57,6 +60,8 @@ interface Dated {
   readonly path: string;
   readonly modified: number;
 }
+
+const oldestFirst = Order.mapInput(Order.Number, (file: Dated) => file.modified);
 
 const dated = (paths: ReadonlyArray<string>) =>
   Effect.forEach(paths, (path) =>
@@ -85,8 +90,7 @@ export const recentBuildLogs = Effect.fn("recentBuildLogs")(function* (
   since: number,
 ) {
   const logs = yield* activityLogs(derived, "Build", since);
-  return logs
-    .sort((a, b) => a.modified - b.modified)
+  return Arr.sort(logs, oldestFirst)
     .slice(-MAX_BUILD_LOGS)
     .map((log) => log.path);
 });
@@ -110,11 +114,10 @@ export const recentResultBundles = Effect.fn("recentResultBundles")(function* (
     filesIn(join(dir, "Logs/Test"), ".xcresult"),
   );
   const below = yield* bundlesBelow(roots);
-  const bundles = Arr.dedupe(yield* Effect.forEach([...inLogs.flat(), ...below.flat()], realPath));
-  const withTimes = yield* dated(bundles);
-  return withTimes
-    .filter((bundle) => bundle.modified >= since)
-    .sort((a, b) => b.modified - a.modified)
+  const resolved = yield* Effect.forEach([...inLogs.flat(), ...below.flat()], realPath);
+  const withTimes = yield* dated(Arr.dedupe(resolved));
+  const recent = withTimes.filter((bundle) => bundle.modified >= since);
+  return Arr.sort(recent, Order.flip(oldestFirst))
     .slice(0, MAX_RESULT_BUNDLES)
     .map((bundle) => bundle.path);
 });

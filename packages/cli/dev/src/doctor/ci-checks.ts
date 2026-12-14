@@ -54,7 +54,8 @@ const fillDistanceCheck = (checkout: string, fill: CiFill, now: number) =>
       `${fill.sha}..origin/${branch}`,
     ]);
     const behind = Number(behindOutput ?? "0");
-    const changed = countLines(yield* git(checkout, ["diff", "--name-only", fill.sha, "HEAD"]));
+    const changedFiles = yield* git(checkout, ["diff", "--name-only", fill.sha, "HEAD"]);
+    const changed = countLines(changedFiles);
     const age = Math.round((now - fill.createdAt) / HOUR_MS);
     if (behind > 0) {
       return {
@@ -113,5 +114,6 @@ export const ciChecks = (state: CiFillState, around: Surroundings) =>
     if (state.kind !== "filled") return [];
     const xcode = xcodeCheck(state.mine, state.fill);
     if (!around.checkout) return xcode;
-    return [...xcode, yield* fillDistanceCheck(around.checkout, state.fill, around.now)];
+    const distance = yield* fillDistanceCheck(around.checkout, state.fill, around.now);
+    return [...xcode, distance];
   });

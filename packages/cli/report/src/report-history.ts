@@ -14,16 +14,18 @@ const errorMessage = (error: unknown) =>
     ? String(error.message)
     : String(error);
 
+const announceMissing = (missing: string, error: unknown) =>
+  Effect.as(Console.log(`warmbuild: ${missing} (${errorMessage(error)})`), null);
+
 const answerOrNull = <A, E, R>(missing: string, question: Effect.Effect<A, E, R>) =>
   question.pipe(
     Effect.timeout(HISTORY_TIMEOUT),
-    Effect.catch((error) =>
-      Console.log(`warmbuild: ${missing} (${errorMessage(error)})`).pipe(Effect.as(null)),
-    ),
+    Effect.catch((error) => announceMissing(missing, error)),
   );
 
 const earlierJobs = Effect.gen(function* () {
-  const insights = yield* (yield* Transport).insights(undefined, HISTORY_JOBS);
+  const transport = yield* Transport;
+  const insights = yield* transport.insights(undefined, HISTORY_JOBS);
   return {
     typecheckBaselines: insights.typecheck?.baselines ?? [],
     environment: insights.environment ?? null,
@@ -35,7 +37,8 @@ const branchFailures = (report: CiReport) =>
   Effect.gen(function* () {
     if (listedTests(report).length === 0) return null;
     const branch = yield* defaultBranchOf();
-    return yield* (yield* Transport).branchFailures(undefined, branch);
+    const transport = yield* Transport;
+    return yield* transport.branchFailures(undefined, branch);
   });
 
 const repositoryUrl = Effect.gen(function* () {
@@ -53,12 +56,13 @@ export const readHistory = Effect.fn("readHistory")(function* (report: CiReport)
     { concurrency: "unbounded" },
   );
   if (!earlier && !failures) return null;
+  const url = yield* repositoryUrl;
   const history: History = {
     typecheckBaselines: earlier?.typecheckBaselines ?? null,
     environment: earlier?.environment ?? null,
     earlierJobs: earlier?.jobs ?? null,
     branchFailures: failures,
-    repositoryUrl: yield* repositoryUrl,
+    repositoryUrl: url,
   };
   return history;
 });

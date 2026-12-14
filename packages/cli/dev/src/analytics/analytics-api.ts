@@ -31,36 +31,38 @@ const errorMessage = (error: unknown) =>
     ? String(error.message)
     : String(error);
 
-export const resolveRepo = (repo: Option.Option<string>) =>
-  Effect.gen(function* () {
-    if (Option.isSome(repo)) return repo.value;
-    const checkout = yield* gitCheckout(process.cwd());
-    const found = checkout ? yield* githubRepository(checkout) : undefined;
-    if (found) return found;
-    const message = "pass --repo owner/name (this directory has no GitHub origin)";
-    return yield* new TransportError({ message, unavailable: false });
-  });
+export const resolveRepo = Effect.fn("resolveRepo")(function* (repo: Option.Option<string>) {
+  if (Option.isSome(repo)) return repo.value;
+  const checkout = yield* gitCheckout(process.cwd());
+  const found = checkout ? yield* githubRepository(checkout) : undefined;
+  if (found) return found;
+  const message = "pass --repo owner/name (this directory has no GitHub origin)";
+  return yield* new TransportError({ message, unavailable: false });
+});
 
-const cacheUrl = (urlOption: Option.Option<string>) =>
-  Effect.gen(function* () {
-    const account = yield* readAccount();
-    const fromFlag = Option.getOrUndefined(urlOption);
-    return fromFlag || (yield* warmbuildUrl) || account?.cacheUrl || DEFAULT_URL;
-  });
+const cacheUrl = Effect.fnUntraced(function* (urlOption: Option.Option<string>) {
+  const account = yield* readAccount();
+  const fromFlag = Option.getOrUndefined(urlOption);
+  if (fromFlag) return fromFlag;
+  const fromEnvironment = yield* warmbuildUrl;
+  return fromEnvironment || account?.cacheUrl || DEFAULT_URL;
+});
 
-export const withTransport = <A, R>(
+const reportTransportFailure = (error: unknown) =>
+  Effect.as(reportFailure(errorMessage(error)), undefined);
+
+export const withTransport = Effect.fnUntraced(function* <A, R>(
   urlOption: Option.Option<string>,
   work: Effect.Effect<A, TransportError, R | Transport>,
-) =>
-  Effect.gen(function* () {
-    const base = yield* cacheUrl(urlOption);
-    const transport = httpTransport(base).pipe(Layer.provide(CredentialSource.fromEnv));
-    return yield* work.pipe(
-      Effect.provide(transport),
-      Effect.timeout(REQUEST_TIMEOUT),
-      Effect.catch((error) => reportFailure(errorMessage(error)).pipe(Effect.as(undefined))),
-    );
-  });
+) {
+  const base = yield* cacheUrl(urlOption);
+  const transport = httpTransport(base).pipe(Layer.provide(CredentialSource.fromEnv));
+  return yield* work.pipe(
+    Effect.provide(transport),
+    Effect.timeout(REQUEST_TIMEOUT),
+    Effect.catch(reportTransportFailure),
+  );
+});
 
 export const print = (asJson: boolean, data: unknown, lines: () => ReadonlyArray<string>) =>
   Console.log(asJson ? JSON.stringify(data, null, 2) : lines().join("\n"));

@@ -1,9 +1,17 @@
+import type { StoredCiReport } from "@warmbuild/api";
 import { describe, expect, it } from "vitest";
 import { cacheMissView } from "../src/cache-miss-view.ts";
 import { ciReportView, insightsView, pickReport, selectionView, testsView } from "../src/views.ts";
 import { history, selection, stored, target } from "./fixtures.ts";
 
 const rows = history();
+
+const keysNote =
+  " Cache keys are hashes, so this compares each job's recorded Xcode, runner, ref, event " +
+  "and commit, not the keys' inputs.";
+const missing = { targets: [target("App", 60_000, 10, 30)] };
+const verdictOf = (jobs: ReadonlyArray<StoredCiReport>, name = "App") =>
+  cacheMissView(jobs, name, 10).verdict;
 
 describe("latest_ci_report", () => {
   it("picks the newest job, or the newest for a branch, pull request or id", () => {
@@ -75,6 +83,57 @@ describe("why_cache_miss", () => {
     expect(cacheMissView(rows, "Nope", 10).verdict).toMatch(
       /No recent job reports the target Nope/,
     );
+  });
+
+  describe("verdicts", () => {
+    it("names a newer Xcode or runner image", () => {
+      expect(verdictOf(rows)).toBe(
+        "Xcode changed since the last job without misses; keys differ between Xcode versions, " +
+          "so the cache refills on the next default-branch build." +
+          keysNote,
+      );
+      expect(verdictOf([stored(2, { ...missing, runner: "macos-15 arm64" }), stored(1)])).toBe(
+        "The runner image changed since the last job without misses; a different SDK or " +
+          "toolchain gives different keys." +
+          keysNote,
+      );
+    });
+
+    it("blames expiry when nothing recorded changed", () => {
+      const sameCommit = { ...stored(1, missing), id: 2, createdAt: stored(2).createdAt };
+      expect(verdictOf([sameCommit, stored(1)])).toBe(
+        "Job 1 had the same Xcode, runner, ref, event and commit without misses: the cache " +
+          "entries were likely gone (expired after 14 days) or the build ran different settings." +
+          keysNote,
+      );
+    });
+
+    it("lists the other fields that changed", () => {
+      const view = cacheMissView(
+        [stored(2, { ...missing, ref: "refs/heads/feature" }), stored(1)],
+        "App",
+        10,
+      );
+      expect(view.changed).toEqual([
+        { field: "ref", from: "refs/heads/main", to: "refs/heads/feature" },
+        { field: "sha", from: "0001abcdef01", to: "0002abcdef01" },
+      ]);
+      expect(view.verdict).toBe(
+        "Since job 1 (no misses) the ref, sha changed: sources or settings that differ from " +
+          "what CI built miss until the default branch builds them." +
+          keysNote,
+      );
+    });
+
+    it("says when the newest job had no misses in the target, or never filled the cache", () => {
+      expect(verdictOf([stored(1)])).toBe("The newest job had no misses in App." + keysNote);
+      expect(verdictOf([stored(1, missing)])).toBe(
+        "No recent job built App without misses: CI may not fill the cache for it (only pushes " +
+          "to the default branch write), or one of its inputs changes on every build (a " +
+          "generated file, a build number, a timestamp)." +
+          keysNote,
+      );
+    });
   });
 });
 

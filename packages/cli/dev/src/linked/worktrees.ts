@@ -20,14 +20,28 @@ export type ProjectScans = Map<
 
 const PROJECT_SCAN_MAX_AGE_MS = 5 * 60_000;
 
-const scannedProjects = (scans: ProjectScans, worktree: string, now: number, maxAgeMs: number) =>
-  Effect.gen(function* () {
-    const cached = scans.get(worktree);
-    if (cached && now - cached.at <= maxAgeMs) return cached.projects;
-    const projects = yield* projectsOf(worktree);
-    scans.set(worktree, { at: now, projects });
-    return projects;
-  });
+const scannedProjects = Effect.fnUntraced(function* (
+  scans: ProjectScans,
+  worktree: string,
+  now: number,
+  maxAgeMs: number,
+) {
+  const cached = scans.get(worktree);
+  if (cached && now - cached.at <= maxAgeMs) return cached.projects;
+  const projects = yield* projectsOf(worktree);
+  scans.set(worktree, { at: now, projects });
+  return projects;
+});
+
+const projectPlaces = Effect.fnUntraced(function* (
+  scans: ProjectScans,
+  worktree: string,
+  now: number,
+  maxAgeMs: number,
+) {
+  const projects = yield* scannedProjects(scans, worktree, now, maxAgeMs);
+  return [...projects].map(([name, dir]): ProjectPlace => ({ name, dir }));
+});
 
 interface ProjectPlace {
   readonly name: string;
@@ -107,11 +121,10 @@ export const scanLinked = Effect.fn("scanLinked")(function* (
 ) {
   const now = yield* Clock.currentTimeMillis;
   const repos = yield* readRepos(paths);
-  const worktrees = (yield* Effect.forEach(repos, worktreesOf)).flat();
+  const worktreesByRepo = yield* Effect.forEach(repos, worktreesOf);
+  const worktrees = worktreesByRepo.flat();
   const places = yield* Effect.forEach(worktrees, (worktree) =>
-    Effect.map(scannedProjects(scans, worktree, now, maxAgeMs), (projects) =>
-      [...projects].map(([name, dir]) => ({ name, dir })),
-    ),
+    projectPlaces(scans, worktree, now, maxAgeMs),
   );
   forgetGoneWorktrees(scans, worktrees);
   const { projects, conflicts } = placeProjects(places.flat());
