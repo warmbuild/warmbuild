@@ -38,12 +38,12 @@ describe("redeeming", () => {
         "SELECT invite_link_id FROM invite_claims WHERE user_id = '40'",
       ).first(),
     ).not.toBeNull();
-    const r = await webhook({
+    const installed = await webhook({
       action: "created",
       installation: { id: 4000, account: { id: 40, login: "zed", type: "User" } },
       sender: { id: 40, login: "zed" },
     });
-    expect(r.status).toBe(204);
+    expect(installed.status).toBe(204);
     expect(await tenantRow("40")).toEqual({ status: "approved", invite_code: "iosdevweekly" });
     expect(await balance("40")).toBe(10_000);
     expect(
@@ -54,12 +54,12 @@ describe("redeeming", () => {
     const audit = await asAdmin("GET", "/api/admin/audit");
     expect(
       audit.body
-        .filter((e: { tenantId: string }) => e.tenantId === "40")
-        .map((e: { action: string }) => e.action),
+        .filter((entry: { tenantId: string }) => entry.tenantId === "40")
+        .map((entry: { action: string }) => entry.action),
     ).toContain("invite-link:redeem");
   });
 
-  it("redeems at sign-in after /setup for the installation just made, and clears the cookie", async () => {
+  it("redeems at sign-in after /setup for the new installation and clears the cookie", async () => {
     const { cookie } = await visit("iosdevweekly");
     await webhook({
       action: "created",
@@ -87,20 +87,25 @@ describe("redeeming", () => {
       ],
     });
     expect((await api(app, session)("GET", "/api/tenants/40/credits")).status).toBe(404);
+    const links = (await asAdmin("GET", "/api/admin/invite-links")).body;
+    const newsletter = links.find((created: { code: string }) => created.code === "iosdevweekly");
     const redemptions = await asAdmin(
       "GET",
-      `/api/admin/invite-links/${(await asAdmin("GET", "/api/admin/invite-links")).body.find((l: { code: string }) => l.code === "iosdevweekly").id}/redemptions`,
+      `/api/admin/invite-links/${newsletter.id}/redemptions`,
     );
     expect(
       redemptions.body
-        .map((r: { login: string; userLogin: string }) => [r.login, r.userLogin])
+        .map((redemption: { login: string; userLogin: string }) => [
+          redemption.login,
+          redemption.userLogin,
+        ])
         .sort(),
     ).toEqual([
       ["yan", "yan"],
       ["zed", "zed"],
     ]);
     const tenants = await asAdmin("GET", "/api/admin/tenants");
-    expect(tenants.body.find((t: { id: string }) => t.id === "41")).toMatchObject({
+    expect(tenants.body.find((tenant: { id: string }) => tenant.id === "41")).toMatchObject({
       creditCents: 10_000,
       inviteCode: "iosdevweekly",
     });
@@ -114,7 +119,9 @@ describe("redeeming", () => {
     expect(again.status).toBe(400);
     expect(await balance("41")).toBe(10_000);
     await testEnv.DB.prepare(
-      "INSERT INTO tenants (id, login, account_type, installation_id, status, created_at, updated_at) VALUES ('42', 'kim', 'User', '4200', 'revoked', 1, 1)",
+      "INSERT INTO tenants " +
+        "(id, login, account_type, installation_id, status, created_at, updated_at) " +
+        "VALUES ('42', 'kim', 'User', '4200', 'revoked', 1, 1)",
     ).run();
     const kim = await signIn("code-kim", { cookie });
     expect(await tenantRow("42")).toEqual({ status: "revoked", invite_code: null });
@@ -134,18 +141,20 @@ describe("redeeming", () => {
   it("a $0 link approves and attributes without a ledger row", async () => {
     await link({ code: "free" });
     await testEnv.DB.prepare(
-      "INSERT INTO tenants (id, login, account_type, status, created_at, updated_at) VALUES ('43', 'zero', 'User', 'pending', 1, 1)",
+      "INSERT INTO tenants (id, login, account_type, status, created_at, updated_at) " +
+        "VALUES ('43', 'zero', 'User', 'pending', 1, 1)",
     ).run();
     await testEnv.DB.prepare(
       "INSERT INTO users (id, login, created_at, last_login_at) VALUES ('43', 'zero', 1, 1)",
     ).run();
     await testEnv.DB.prepare(
-      "INSERT INTO memberships (user_id, tenant_id, role, created_at) VALUES ('43', '43', 'admin', 1)",
+      "INSERT INTO memberships (user_id, tenant_id, role, created_at) " +
+        "VALUES ('43', '43', 'admin', 1)",
     ).run();
     const links = await asAdmin("GET", "/api/admin/invite-links");
-    const id = links.body.find((l: { code: string }) => l.code === "free").id;
-    const r = await Effect.runPromise(
-      InviteLinks.use((l) => l.redeem("43", id, "43")).pipe(
+    const id = links.body.find((created: { code: string }) => created.code === "free").id;
+    const result = await Effect.runPromise(
+      InviteLinks.use((inviteLinks) => inviteLinks.redeem("43", id, "43")).pipe(
         Effect.provide(
           InviteLinks.layer.pipe(
             Layer.provide(D1Client.layer({ db: testEnv.DB }).pipe(Layer.orDie)),
@@ -153,7 +162,7 @@ describe("redeeming", () => {
         ),
       ),
     );
-    expect(r).toEqual({ _tag: "Redeemed", code: "free", creditCents: 0, approved: true });
+    expect(result).toEqual({ _tag: "Redeemed", code: "free", creditCents: 0, approved: true });
     expect(
       await testEnv.DB.prepare(
         "SELECT COUNT(*) AS n FROM credit_ledger WHERE tenant_id = '43'",
@@ -164,10 +173,11 @@ describe("redeeming", () => {
 
   it("holds the cap when many accounts redeem at once", async () => {
     const capped = (await link({ code: "capped", creditCents: 100, maxRedemptions: 3 })).body;
-    const ids = Array.from({ length: 12 }, (_, i) => `cap${i}`);
+    const ids = Array.from({ length: 12 }, (_, index) => `cap${index}`);
     for (const id of ids) {
       await testEnv.DB.prepare(
-        "INSERT INTO tenants (id, login, account_type, status, created_at, updated_at) VALUES (?, ?, 'User', 'pending', 1, 1)",
+        "INSERT INTO tenants (id, login, account_type, status, created_at, updated_at) " +
+          "VALUES (?, ?, 'User', 'pending', 1, 1)",
       )
         .bind(id, id)
         .run();
@@ -178,12 +188,14 @@ describe("redeeming", () => {
     const results = await Promise.all(
       ids.map((id) =>
         Effect.runPromise(
-          InviteLinks.use((l) => l.redeem(id, capped.id, id)).pipe(Effect.provide(layer)),
+          InviteLinks.use((inviteLinks) => inviteLinks.redeem(id, capped.id, id)).pipe(
+            Effect.provide(layer),
+          ),
         ),
       ),
     );
-    expect(results.filter((r) => r._tag === "Redeemed")).toHaveLength(3);
-    expect(results.filter((r) => r._tag === "Unavailable")).toHaveLength(9);
+    expect(results.filter((result) => result._tag === "Redeemed")).toHaveLength(3);
+    expect(results.filter((result) => result._tag === "Unavailable")).toHaveLength(9);
     expect(
       await testEnv.DB.prepare("SELECT COUNT(*) AS n FROM credit_ledger WHERE invite_link_id = ?")
         .bind(capped.id)
@@ -191,15 +203,15 @@ describe("redeeming", () => {
     ).toEqual({ n: 3 });
     expect(
       (await asAdmin("GET", "/api/admin/invite-links")).body.find(
-        (l: { code: string }) => l.code === "capped",
+        (created: { code: string }) => created.code === "capped",
       ),
     ).toMatchObject({ redemptions: 3, status: "exhausted" });
-    expect((await visit("capped")).r.status).toBe(410);
+    expect((await visit("capped")).response.status).toBe(410);
   });
 
   it("an expired link redeems nothing and sign-up stays pending", async () => {
     await link({ code: "old", creditCents: 100, expiresInDays: 1 });
     await testEnv.DB.prepare("UPDATE invite_links SET expires_at = 1 WHERE code = 'old'").run();
-    expect((await visit("old")).r.status).toBe(410);
+    expect((await visit("old")).response.status).toBe(410);
   });
 });

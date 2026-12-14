@@ -45,7 +45,7 @@ describe("tenants", () => {
     });
     expect(write.status).toBe(200);
     const list = await as.bob("GET", "/api/tenants/500/tokens");
-    expect(list.body.map((t: { name: string }) => t.name).sort()).toEqual(["ci", "laptop"]);
+    expect(list.body.map((token: { name: string }) => token.name).sort()).toEqual(["ci", "laptop"]);
     expect(JSON.stringify(list.body)).not.toContain("wbt_");
     expect(
       (await as.bob("DELETE", `/api/tenants/500/tokens/${write.body.apiToken.id}`)).status,
@@ -57,7 +57,9 @@ describe("tenants", () => {
       (await as.alice("DELETE", `/api/tenants/500/tokens/${write.body.apiToken.id}`)).status,
     ).toBe(404);
     expect(
-      (await as.bob("GET", "/api/tenants/500/tokens")).body.map((t: { name: string }) => t.name),
+      (await as.bob("GET", "/api/tenants/500/tokens")).body.map(
+        (token: { name: string }) => token.name,
+      ),
     ).toEqual(["laptop"]);
   });
 
@@ -91,7 +93,8 @@ describe("a member an admin revoked", () => {
   it("loses the dashboard's routes for the account, tokens included", async () => {
     expect((await as.bob("GET", "/api/tenants/500")).status).toBe(200);
     await testEnv.DB.prepare(
-      "INSERT INTO access_blocks (tenant_id, user_id, blocked_by, blocked_at) VALUES ('500', '11', '10', ?)",
+      "INSERT INTO access_blocks (tenant_id, user_id, blocked_by, blocked_at) " +
+        "VALUES ('500', '11', '10', ?)",
     )
       .bind(Date.now())
       .run();
@@ -107,7 +110,7 @@ describe("a member an admin revoked", () => {
         ).status,
       ).toBe(404);
       expect(
-        (await as.bob("GET", "/api/me")).body.tenants.map((t: { id: string }) => t.id),
+        (await as.bob("GET", "/api/me")).body.tenants.map((tenant: { id: string }) => tenant.id),
       ).not.toContain("500");
       expect((await as.alice("GET", "/api/tenants/500")).status).toBe(200);
     } finally {

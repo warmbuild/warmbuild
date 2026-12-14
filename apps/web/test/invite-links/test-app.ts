@@ -42,12 +42,12 @@ export const app = makeApp({
   ),
 });
 
-export const setCookies = (r: Response) =>
+export const setCookies = (response: Response) =>
   new Map(
-    r.headers.getSetCookie().map((c) => {
-      const [pair] = c.split(";");
-      const i = pair!.indexOf("=");
-      return [pair!.slice(0, i), { value: pair!.slice(i + 1), raw: c }] as const;
+    response.headers.getSetCookie().map((header) => {
+      const [pair] = header.split(";");
+      const equals = pair!.indexOf("=");
+      return [pair!.slice(0, equals), { value: pair!.slice(equals + 1), raw: header }] as const;
     }),
   );
 
@@ -75,11 +75,11 @@ export const signIn = async (
 };
 
 export const visit = async (code: string, cookie?: string) => {
-  const r = await app.fetch(
+  const response = await app.fetch(
     new Request(`${BASE}/r/${code}`, { headers: cookie ? { cookie } : {} }),
   );
-  const invite = setCookies(r).get("wb_invite");
-  return { r, cookie: invite ? `wb_invite=${invite.value}` : undefined, raw: invite?.raw };
+  const invite = setCookies(response).get("wb_invite");
+  return { response, cookie: invite ? `wb_invite=${invite.value}` : undefined, raw: invite?.raw };
 };
 
 export const webhook = async (payload: unknown) => {

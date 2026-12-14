@@ -34,14 +34,14 @@ describe("invite links", () => {
         })
       ).status,
     ).toBe(404);
-    const r = await mona("POST", "/api/tenants/700/invites", {
+    const response = await mona("POST", "/api/tenants/700/invites", {
       repository: "mona/App",
       note: "Contractor Erin",
       expiresInDays: 7,
     });
-    expect(r.status).toBe(200);
-    expect(r.body.url).toMatch(/^https:\/\/web\.test\/app\/#\/invite\/wbi_/);
-    expect(r.body.invite).toEqual(
+    expect(response.status).toBe(200);
+    expect(response.body.url).toMatch(/^https:\/\/web\.test\/app\/#\/invite\/wbi_/);
+    expect(response.body.invite).toEqual(
       expect.objectContaining({
         repository: "mona/app",
         note: "Contractor Erin",
@@ -50,8 +50,8 @@ describe("invite links", () => {
         revoked: false,
       }),
     );
-    url = r.body.url;
-    inviteId = r.body.invite.id;
+    url = response.body.url;
+    inviteId = response.body.invite.id;
     const stored = await testEnv.DB.prepare("SELECT hash FROM invites WHERE id = ?")
       .bind(inviteId)
       .first<{ hash: string }>();
@@ -70,11 +70,11 @@ describe("invite links", () => {
     });
     await erin("POST", "/api/invites/redeem", { code });
     expect((await mona("GET", "/api/tenants/700/invites")).body[0].uses).toBe(1);
-    const r = await cli({ githubToken: "gho_erin" });
-    expect(r.status).toBe(200);
-    expect(r.body.repositories).toEqual(["mona/app"]);
-    expect(r.body.expiresAt).toBeLessThanOrEqual(redeemed.body.expiresAt);
-    expect(r.body.expiresAt).toBeGreaterThan(Date.now() + 6 * 86_400_000);
+    const response = await cli({ githubToken: "gho_erin" });
+    expect(response.status).toBe(200);
+    expect(response.body.repositories).toEqual(["mona/app"]);
+    expect(response.body.expiresAt).toBeLessThanOrEqual(redeemed.body.expiresAt);
+    expect(response.body.expiresAt).toBeGreaterThan(Date.now() + 6 * 86_400_000);
   });
 
   it("refuses a wrong code", async () => {
@@ -82,9 +82,9 @@ describe("invite links", () => {
   });
 
   it("ends the access granted through it when revoked", async () => {
-    const r = await cli({ githubToken: "gho_erin" });
+    const response = await cli({ githubToken: "gho_erin" });
     expect((await mona("DELETE", `/api/tenants/700/invites/${inviteId}`)).status).toBe(204);
-    expect((await tokenRow(r.body.token))!.revoked_at).not.toBeNull();
+    expect((await tokenRow(response.body.token))!.revoked_at).not.toBeNull();
     expect((await cli({ githubToken: "gho_erin" })).status).toBe(403);
     expect(
       (await erin("POST", "/api/invites/redeem", { code: url.split("#/invite/")[1] })).status,
@@ -93,7 +93,7 @@ describe("invite links", () => {
 });
 
 describe("team page", () => {
-  it("lists members and collaborators with their builds, and lets an admin revoke and restore", async () => {
+  it("lists members and collaborators with builds; an admin revokes and restores", async () => {
     const carl = await cli({ githubToken: "gho_carl", repositories: ["mona/app"] });
     const id = (await testEnv.DB.prepare("SELECT id FROM api_tokens WHERE hash = ?")
       .bind(await sha256Hex(carl.body.token))

@@ -10,12 +10,12 @@ beforeAll(async () => {
 
 describe("tenants", () => {
   it("shows CI reports per repository with findings, to members only", async () => {
-    const report = (n: number, waitMs: number) => ({
+    const report = (build: number, waitMs: number) => ({
       version: 1,
       job: {
         workflow: "iOS",
         job: "app",
-        runId: String(100 + n),
+        runId: String(100 + build),
         runAttempt: 1,
         sha: "s",
         ref: "refs/heads/main",
@@ -24,8 +24,8 @@ describe("tenants", () => {
         runner: "",
         xcode: "Xcode 26.6",
       },
-      startedAt: 1_700_000_000_000 + n,
-      finishedAt: 1_700_000_600_000 + n,
+      startedAt: 1_700_000_000_000 + build,
+      finishedAt: 1_700_000_600_000 + build,
       cache: null,
       builds: [],
       tests: [
@@ -49,15 +49,22 @@ describe("tenants", () => {
       cars: [],
       problems: [],
     });
-    for (const [n, wait] of [
+    for (const [build, wait] of [
       [1, 60_000],
       [2, 70_000],
       [3, 80_000],
     ] as const) {
       await testEnv.DB.prepare(
-        "INSERT INTO ci_reports (tenant_id, repository, ref, build, job, sha, event, pr, started_at, wall_ms, data, created_at) VALUES ('500', 'acme/app', 'refs/heads/main', ?, 'app', 's', 'push', NULL, ?, 600000, ?, ?)",
+        "INSERT INTO ci_reports (tenant_id, repository, ref, build, job, sha, event, pr, " +
+          "started_at, wall_ms, data, created_at) VALUES ('500', 'acme/app', 'refs/heads/main', " +
+          "?, 'app', 's', 'push', NULL, ?, 600000, ?, ?)",
       )
-        .bind(`acme/app/${n}/1`, n, JSON.stringify(report(n, wait)), 1_700_000_000_000 + n)
+        .bind(
+          `acme/app/${build}/1`,
+          build,
+          JSON.stringify(report(build, wait)),
+          1_700_000_000_000 + build,
+        )
         .run();
     }
     const repos = await as.bob("GET", "/api/tenants/500/repositories");
@@ -110,12 +117,12 @@ describe("tenants", () => {
       symbolication: { status: "full", ms: 10, dsymutil: false, note: "" },
       text: "Thread 0 Crashed:\n0 App.debug.dylib CartStore.applyCoupon(_:) (CartStore.swift:88)",
     };
-    const report = (n: number, pr: number | null) => ({
+    const report = (build: number, pr: number | null) => ({
       version: 1,
       job: {
         workflow: "iOS",
         job: "app",
-        runId: String(200 + n),
+        runId: String(200 + build),
         runAttempt: 1,
         sha: "s",
         ref: pr ? `refs/pull/${pr}/merge` : "refs/heads/main",
@@ -124,24 +131,38 @@ describe("tenants", () => {
         runner: "",
         xcode: "Xcode 26.6",
       },
-      startedAt: 1_700_000_000_000 + n,
-      finishedAt: 1_700_000_600_000 + n,
+      startedAt: 1_700_000_000_000 + build,
+      finishedAt: 1_700_000_600_000 + build,
       cache: null,
       builds: [],
       tests: [],
       catalogs: [],
       cars: [],
       problems: [],
-      crashes: [{ ...crash, frames: frames.map((f) => (f.line ? { ...f, line: f.line + n } : f)) }],
+      crashes: [
+        {
+          ...crash,
+          frames: frames.map((frame) =>
+            frame.line ? { ...frame, line: frame.line + build } : frame,
+          ),
+        },
+      ],
     });
-    for (const [n, pr] of [
+    for (const [build, pr] of [
       [1, null],
       [2, 7],
     ] as const) {
       await testEnv.DB.prepare(
-        "INSERT INTO ci_reports (tenant_id, repository, ref, build, job, sha, event, pr, started_at, wall_ms, data, created_at) VALUES ('500', 'acme/crashy', 'r', ?, 'app', 's', 'push', NULL, ?, 600000, ?, ?)",
+        "INSERT INTO ci_reports (tenant_id, repository, ref, build, job, sha, event, pr, " +
+          "started_at, wall_ms, data, created_at) VALUES ('500', 'acme/crashy', 'r', " +
+          "?, 'app', 's', 'push', NULL, ?, 600000, ?, ?)",
       )
-        .bind(`acme/crashy/${n}/1`, n, JSON.stringify(report(n, pr)), 1_700_000_000_000 + n)
+        .bind(
+          `acme/crashy/${build}/1`,
+          build,
+          JSON.stringify(report(build, pr)),
+          1_700_000_000_000 + build,
+        )
         .run();
     }
     const insights = await as.bob("GET", "/api/tenants/500/insights?repository=acme%2Fcrashy");

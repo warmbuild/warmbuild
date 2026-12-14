@@ -45,7 +45,8 @@ export const badgeSvg = (badge: Badge) => {
     `<linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" ` +
     `stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>` +
     `<clipPath id="r"><rect width="${width}" height="${HEIGHT}" rx="3" fill="#fff"/></clipPath>` +
-    `<g clip-path="url(#r)"><rect width="${labelWidth}" height="${HEIGHT}" fill="${LABEL_COLOR}"/>` +
+    `<g clip-path="url(#r)">` +
+    `<rect width="${labelWidth}" height="${HEIGHT}" fill="${LABEL_COLOR}"/>` +
     `<rect x="${labelWidth}" width="${messageWidth}" height="${HEIGHT}" ` +
     `fill="${escapeXml(badge.color)}"/>` +
     `<rect width="${width}" height="${HEIGHT}" fill="url(#s)"/></g>` +

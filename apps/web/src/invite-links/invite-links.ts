@@ -55,6 +55,44 @@ export type RedeemResult =
   | { readonly _tag: "Unavailable" }
   | { readonly _tag: "Revoked" };
 
+type NewLink = Parameters<InviteLinks["Service"]["create"]>[1];
+
+const selectLinks = (sql: SqlClient.SqlClient) => sql`SELECT l.*,
+    (SELECT COUNT(*) FROM invite_redemptions r WHERE r.invite_link_id = l.id) AS redemptions
+  FROM invite_links l`;
+
+const insertLink = Effect.fnUntraced(function* (
+  sql: SqlClient.SqlClient,
+  adminId: string,
+  link: NewLink,
+) {
+  const id = randomToken("inl_", 9);
+  const code = link.code || generateCode();
+  const rows = yield* sql<{ id: string }>`INSERT INTO invite_links
+      (id, code, label, credit_cents, max_redemptions, created_by, created_at, expires_at)
+    VALUES (${id}, ${code}, ${link.label}, ${link.creditCents}, ${link.maxRedemptions},
+      ${adminId}, ${Date.now()}, ${link.expiresAt})
+    ON CONFLICT (code) DO NOTHING RETURNING id`;
+  return rows.length === 0 ? Option.none<string>() : Option.some(id);
+});
+
+const findRedemptions = (sql: SqlClient.SqlClient) =>
+  SqlSchema.findAll({
+    Request: Schema.String,
+    Result: RedemptionRow,
+    execute: (linkId) => sql`SELECT r.tenant_id, t.login, t.status, r.user_id,
+        u.login AS user_login, r.credit_cents, r.created_at
+      FROM invite_redemptions r JOIN tenants t ON t.id = r.tenant_id
+        LEFT JOIN users u ON u.id = r.user_id
+      WHERE r.invite_link_id = ${linkId} ORDER BY r.created_at DESC`,
+  });
+
+const redemptionCodeOf = Effect.fnUntraced(function* (sql: SqlClient.SqlClient, tenantId: string) {
+  const rows = yield* sql<{ code: string }>`SELECT l.code FROM invite_redemptions r
+    JOIN invite_links l ON l.id = r.invite_link_id WHERE r.tenant_id = ${tenantId}`;
+  return Option.fromNullishOr(rows[0]);
+});
+
 export class InviteLinks extends Context.Service<
   InviteLinks,
   {
@@ -104,7 +142,7 @@ export class InviteLinks extends Context.Service<
     InviteLinks,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const select = sql`SELECT l.*, (SELECT COUNT(*) FROM invite_redemptions r WHERE r.invite_link_id = l.id) AS redemptions FROM invite_links l`;
+      const select = selectLinks(sql);
       const findBy = (where: "id" | "code") =>
         SqlSchema.findOneOption({
           Request: Schema.String,
@@ -116,29 +154,24 @@ export class InviteLinks extends Context.Service<
         });
       const byId = findBy("id");
       const byCode = findBy("code");
+      const findAllLinks = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: LinkRowSchema,
+        execute: () => sql`${select} ORDER BY l.created_at DESC`,
+      });
+      const redemptionsOf = findRedemptions(sql);
 
       return {
         ...inviteLinkRedemptionQueries(sql, wrapStoreError),
         create: (adminId, link) =>
           wrapStoreError(
             Effect.gen(function* () {
-              const id = randomToken("inl_", 9);
-              const code = link.code || generateCode();
-              const rows = yield* sql<{
-                id: string;
-              }>`INSERT INTO invite_links (id, code, label, credit_cents, max_redemptions, created_by, created_at, expires_at)
-                VALUES (${id}, ${code}, ${link.label}, ${link.creditCents}, ${link.maxRedemptions}, ${adminId}, ${Date.now()}, ${link.expiresAt})
-                ON CONFLICT (code) DO NOTHING RETURNING id`;
-              return rows.length === 0 ? Option.none() : yield* byId(id);
+              const id = yield* insertLink(sql, adminId, link);
+              if (Option.isNone(id)) return Option.none();
+              return yield* byId(id.value);
             }),
           ),
-        list: wrapStoreError(
-          SqlSchema.findAll({
-            Request: Schema.Void,
-            Result: LinkRowSchema,
-            execute: () => sql`${select} ORDER BY l.created_at DESC`,
-          })(undefined),
-        ),
+        list: wrapStoreError(findAllLinks(undefined)),
         get: (id) => wrapStoreError(byId(id)),
         byCode: (code) => wrapStoreError(byCode(normalizeCode(code))),
         setActive: (id, active) =>
@@ -149,25 +182,8 @@ export class InviteLinks extends Context.Service<
               return yield* byId(id);
             }),
           ),
-        redemptions: (id) =>
-          wrapStoreError(
-            SqlSchema.findAll({
-              Request: Schema.String,
-              Result: RedemptionRow,
-              execute: (linkId) =>
-                sql`SELECT r.tenant_id, t.login, t.status, r.user_id, u.login AS user_login, r.credit_cents, r.created_at
-                    FROM invite_redemptions r JOIN tenants t ON t.id = r.tenant_id LEFT JOIN users u ON u.id = r.user_id
-                    WHERE r.invite_link_id = ${linkId} ORDER BY r.created_at DESC`,
-            })(id),
-          ),
-        redemptionOf: (tenantId) =>
-          wrapStoreError(
-            sql<{
-              code: string;
-            }>`SELECT l.code FROM invite_redemptions r JOIN invite_links l ON l.id = r.invite_link_id WHERE r.tenant_id = ${tenantId}`.pipe(
-              Effect.map((rows) => Option.fromNullishOr(rows[0])),
-            ),
-          ),
+        redemptions: (id) => wrapStoreError(redemptionsOf(id)),
+        redemptionOf: (tenantId) => wrapStoreError(redemptionCodeOf(sql, tenantId)),
       };
     }),
   );

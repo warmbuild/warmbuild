@@ -49,21 +49,21 @@ describe("invite links in the admin panel", () => {
       ).status,
     ).toBe(403);
     const list = await asAdmin("GET", "/api/admin/invite-links");
-    expect(list.body.map((l: { code: string }) => l.code)).toEqual(
+    expect(list.body.map((created: { code: string }) => created.code)).toEqual(
       expect.arrayContaining(["iosdevweekly", generated.body.code]),
     );
   });
 
   it("disables and enables a link", async () => {
-    const l = (await link({ code: "jane-acme" })).body;
+    const janeLink = (await link({ code: "jane-acme" })).body;
     expect(
-      (await asAdmin("POST", `/api/admin/invite-links/${l.id}/active`, { active: false })).body
-        .status,
+      (await asAdmin("POST", `/api/admin/invite-links/${janeLink.id}/active`, { active: false }))
+        .body.status,
     ).toBe("disabled");
-    expect((await visit("jane-acme")).r.status).toBe(410);
+    expect((await visit("jane-acme")).response.status).toBe(410);
     expect(
-      (await asAdmin("POST", `/api/admin/invite-links/${l.id}/active`, { active: true })).body
-        .status,
+      (await asAdmin("POST", `/api/admin/invite-links/${janeLink.id}/active`, { active: true }))
+        .body.status,
     ).toBe("active");
     expect(
       (await asAdmin("POST", "/api/admin/invite-links/nope/active", { active: true })).status,
@@ -72,22 +72,27 @@ describe("invite links in the admin panel", () => {
 });
 
 describe("visiting a link", () => {
-  it("sets a signed, HttpOnly cookie and goes on to the landing page, or the dashboard when signed in", async () => {
-    const { r, raw } = await visit("IOSDEVWEEKLY");
-    expect(r.status).toBe(302);
-    expect(r.headers.get("location")).toBe("/?invite=iosdevweekly");
-    expect(raw).toMatch(
-      /^wb_invite=[\w-]+\.[\w-]+; Path=\/; Max-Age=604800; HttpOnly; SameSite=Lax; Secure$/,
-    );
-    expect((await visit("iosdevweekly", "wb_signed_in=1")).r.headers.get("location")).toBe("/app/");
-  });
+  it(
+    "sets a signed, HttpOnly cookie and goes on to the landing page, " +
+      "or the dashboard when signed in",
+    async () => {
+      const { response, raw } = await visit("IOSDEVWEEKLY");
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toBe("/?invite=iosdevweekly");
+      expect(raw).toMatch(
+        /^wb_invite=[\w-]+\.[\w-]+; Path=\/; Max-Age=604800; HttpOnly; SameSite=Lax; Secure$/,
+      );
+      const signedIn = await visit("iosdevweekly", "wb_signed_in=1");
+      expect(signedIn.response.headers.get("location")).toBe("/app/");
+    },
+  );
 
   it("explains a link it cannot use and still offers sign-up", async () => {
-    const r = (await visit("no-such-link")).r;
-    expect(r.status).toBe(404);
-    expect(r.headers.getSetCookie()).toEqual([]);
-    expect(await r.text()).toContain("Sign up with GitHub");
-    expect((await visit("%ZZ")).r.status).toBe(404);
+    const { response } = await visit("no-such-link");
+    expect(response.status).toBe(404);
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(await response.text()).toContain("Sign up with GitHub");
+    expect((await visit("%ZZ")).response.status).toBe(404);
   });
 
   it("shows the invite in /api/me while the cookie is there", async () => {
@@ -124,11 +129,11 @@ describe("auto-approve", () => {
     const audit = (await asAdmin("GET", "/api/admin/audit")).body;
     expect(
       audit.filter(
-        (e: { tenantId: string; action: string }) =>
-          e.tenantId === "44" && e.action === "status:approved",
+        (entry: { tenantId: string; action: string }) =>
+          entry.tenantId === "44" && entry.action === "status:approved",
       ),
     ).toHaveLength(1);
-    expect(audit.some((e: { action: string }) => e.action === "settings")).toBe(true);
+    expect(audit.some((entry: { action: string }) => entry.action === "settings")).toBe(true);
     const alice = api(app, (await signIn("code-alice")).session);
     expect((await alice("PUT", "/api/admin/settings", { autoApprove: false })).status).toBe(403);
     await asAdmin("PUT", "/api/admin/settings", { autoApprove: false });
