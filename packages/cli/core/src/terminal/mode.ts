@@ -50,6 +50,7 @@ export const environmentFacts = Effect.all({
 // A stream that is no terminal (a file, a pipe) has neither isTTY nor getColorDepth at run time,
 // whatever its type says.
 export const streamFacts = (stream: NodeJS.WriteStream) => {
-  const isTTY = Boolean(stream.isTTY);
+  const ttyFlag: boolean | undefined = stream.isTTY;
+  const isTTY = ttyFlag ?? false;
   return { isTTY, colorDepth: isTTY ? stream.getColorDepth() : 1 };
 };

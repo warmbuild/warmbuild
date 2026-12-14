@@ -47,12 +47,14 @@ type CredentialsFile = typeof CredentialsFile.Type;
 export const credentialsPath: Effect.Effect<string> = Effect.gen(function* () {
   const explicit = yield* credentialsFile;
   if (explicit) return explicit;
-  const configHome = (yield* xdgConfigHome) ?? join(homedir(), ".config");
+  const xdgHome = yield* xdgConfigHome;
+  const configHome = xdgHome ?? join(homedir(), ".config");
   return join(configHome, "warmbuild", "credentials.json");
 });
 
 const readCredentialsFile = Effect.gen(function* () {
-  return yield* readJsonIfPresent(yield* credentialsPath, CredentialsFile);
+  const path = yield* credentialsPath;
+  return yield* readJsonIfPresent(path, CredentialsFile);
 });
 
 const writeCredentialsFile = (contents: CredentialsFile) =>
@@ -80,6 +82,13 @@ const addTokenCommand = (token: string) =>
   `add-generic-password -U -s ${KEYCHAIN_SERVICE} -a ${KEYCHAIN_ACCOUNT} -l warmbuild ` +
   `-w ${token}\n`;
 
+const checkTokenFormat = (token: string) =>
+  TOKEN_FORMAT.test(token)
+    ? Effect.void
+    : Effect.fail(
+        new CredentialsError({ message: "the server sent a token in an unexpected format" }),
+      );
+
 const keychainFailure = (exitCode: number | null) =>
   new CredentialsError({
     message: `could not store the token in the Keychain (security exited ${exitCode})`,
@@ -99,22 +108,20 @@ const makeKeychainStore = Effect.fnUntraced(function* (security: string | undefi
     Effect.orElseSucceed(() => undefined),
   );
 
-  const save = (token: string) =>
-    Effect.gen(function* () {
-      if (!TOKEN_FORMAT.test(token)) {
-        return yield* new CredentialsError({
-          message: "the server sent a token in an unexpected format",
-        });
-      }
-      const result = yield* run(["-i"], addTokenCommand(token)).pipe(
-        Effect.mapError(() => keychainFailure(null)),
-      );
-      // `security -i` does not always pass a failed command's status on, so read the item back.
-      const stored = yield* read;
-      if (result.exitCode !== 0 || stored !== token) {
-        return yield* keychainFailure(result.exitCode);
-      }
-    });
+  // `security -i` does not always pass a failed command's status on, so the item is read back.
+  const checkStored = Effect.fnUntraced(function* (token: string, exitCode: number) {
+    const stored = yield* read;
+    const savedIntact = exitCode === 0 && stored === token;
+    if (!savedIntact) yield* keychainFailure(exitCode);
+  });
+
+  const save = Effect.fnUntraced(function* (token: string) {
+    yield* checkTokenFormat(token);
+    const result = yield* run(["-i"], addTokenCommand(token)).pipe(
+      Effect.mapError(() => keychainFailure(null)),
+    );
+    yield* checkStored(token, result.exitCode);
+  });
 
   const remove = run(["delete-generic-password", ...keychainItem]).pipe(Effect.ignore);
 
@@ -237,5 +244,6 @@ export const readAccount = Effect.fn("readAccount")(function* () {
 export const forgetCredentials = Effect.fn("forgetCredentials")(function* () {
   const store = yield* SecretStore;
   yield* store.remove;
-  yield* removeIfPresent(yield* credentialsPath);
+  const path = yield* credentialsPath;
+  yield* removeIfPresent(path);
 });
