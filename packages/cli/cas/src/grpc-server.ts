@@ -105,13 +105,15 @@ const makeServer = (socket: string, tagged: ReadonlyMap<string, string>) =>
         const blob = yield* bytesOf(fileSystem, call.request.data?.blob);
         const references: ReadonlyArray<{ id: Uint8Array }> = call.request.data?.references ?? [];
         const refs = references.map((reference) => new Uint8Array(reference.id));
-        return { casId: { id: yield* cas.put(refs, blob) } };
+        const id = yield* cas.put(refs, blob);
+        return { casId: { id } };
       });
 
     const save = (call: Call) =>
       Effect.gen(function* () {
         const blob = yield* bytesOf(fileSystem, call.request.data?.blob);
-        return { casId: { id: yield* cas.put([], blob) } };
+        const id = yield* cas.put([], blob);
+        return { casId: { id } };
       });
 
     const get = (call: Call) =>
