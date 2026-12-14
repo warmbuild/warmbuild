@@ -82,7 +82,7 @@ describe("batch", () => {
     expect(r.results[0]!.status).toBe(Status.Invalid);
   });
 
-  it("keeps a packed object as its writer packed it, and refuses bytes that are not one", async () => {
+  it("keeps a packed object as its writer packed it; refuses bytes that are not one", async () => {
     const { app } = makeTestApp();
     const { token } = await session(app);
     const key = new Uint8Array(32).fill(7);

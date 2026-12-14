@@ -37,7 +37,9 @@ export class Sessions extends Context.Service<
     Effect.gen(function* () {
       const { sessionSecret } = yield* CacheConfig;
       if (Redacted.value(sessionSecret).length < MIN_SECRET_LENGTH)
-        return yield* Effect.die(new Error("SESSION_SECRET must be at least 32 characters"));
+        return yield* Effect.die(
+          new Error(`SESSION_SECRET must be at least ${MIN_SECRET_LENGTH} characters`),
+        );
       return {
         sign: (claims) =>
           Effect.promise(() => signJson(Redacted.value(sessionSecret), claims)).pipe(
