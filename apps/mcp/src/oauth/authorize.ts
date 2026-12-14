@@ -7,7 +7,7 @@ import { webRequest } from "../http.ts";
 import { MCP_PATH } from "../server.ts";
 import type { McpUser } from "../user.ts";
 import { consentPage, expiredPage, failedPage, homePage, redirect } from "./pages.ts";
-import { type SignInFailed, signInFailed, withOAuth } from "./request.ts";
+import { READ_SCOPE, type SignInFailed, signInFailed, withOAuth } from "./request.ts";
 
 // After consent the browser signs in on the dashboard's /auth/mcp, which comes back with a
 // short-lived grant signed with the shared secret (packages/backend/src/mcp-grant.ts). The OAuth
@@ -44,7 +44,7 @@ const approve = (request: Request, handle: string) =>
   Effect.gen(function* () {
     const config = yield* McpConfig;
     const approved = yield* withOAuth((helpers) =>
-      helpers.approveConsent(request, handle, { scope: ["read"] }),
+      helpers.approveConsent(request, handle, { scope: [READ_SCOPE] }),
     );
     const upstream = yield* withOAuth((helpers) =>
       helpers.beginUpstream(approved.request, { headers: approved.headers }),
@@ -82,18 +82,18 @@ const completeSignIn = (resumed: ResumedUpstream) =>
         request: resumed.request,
         userId: user.userId,
         metadata: { login: user.login },
-        scope: ["read"],
+        scope: [READ_SCOPE],
         props: user,
       }),
     ).pipe(Effect.orDie);
     return redirect(redirectTo, resumed.headers);
   });
 
-export const finishSignIn = webRequest.pipe(
-  Effect.flatMap((request) => withOAuth((helpers) => helpers.finishUpstream(request))),
-  Effect.flatMap(completeSignIn),
-  Effect.catchTag("SignInFailed", showFailure),
-);
+export const finishSignIn = Effect.gen(function* () {
+  const request = yield* webRequest;
+  const resumed = yield* withOAuth((helpers) => helpers.finishUpstream(request));
+  return yield* completeSignIn(resumed);
+}).pipe(Effect.catchTag("SignInFailed", showFailure));
 
 export const home = McpConfig.use((config) =>
   Effect.succeed(homePage(config.publicUrl + MCP_PATH, config.webUrl)),
