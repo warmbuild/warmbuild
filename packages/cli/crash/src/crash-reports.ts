@@ -15,13 +15,17 @@ const ipsFilesIn = (dir: string) =>
 const readIps = (path: string) =>
   Effect.map(readTextIfPresent(path), (text) => (text === undefined ? null : parseIps(text)));
 
-export const recentReports = (dirs: ReadonlyArray<string>, since: number) =>
-  Effect.gen(function* () {
-    const files = (yield* Effect.forEach(dirs, ipsFilesIn)).flat();
-    return yield* Effect.filter(files, (file) =>
-      Effect.map(modifiedAt(file), (modified) => modified >= since),
-    );
-  });
+const isModifiedSince = (file: string, since: number) =>
+  Effect.map(modifiedAt(file), (modified) => modified >= since);
+
+export const recentReports = Effect.fn("recentReports")(function* (
+  dirs: ReadonlyArray<string>,
+  since: number,
+) {
+  const perDirectory = yield* Effect.forEach(dirs, ipsFilesIn);
+  const files = perDirectory.flat();
+  return yield* Effect.filter(files, (file) => isModifiedSince(file, since));
+});
 
 export const defaultReportDirs = Effect.map(home, (homeDir) => [
   join(homeDir ?? "", "Library/Logs/DiagnosticReports"),
@@ -31,9 +35,9 @@ const fromJob = (ips: Ips) => {
   const path = ips.body.procPath ?? "";
   const name = ips.body.procName ?? "";
   return (
-    /\/CoreSimulator\/Devices\//.test(path) ||
-    /\/Build\/Products\//.test(path) ||
-    /\/DerivedData\//.test(path) ||
+    path.includes("/CoreSimulator/Devices/") ||
+    path.includes("/Build/Products/") ||
+    path.includes("/DerivedData/") ||
     name.startsWith("xctest")
   );
 };
@@ -85,7 +89,8 @@ const exportAttachments = (test: CrashedTest & { readonly bundle: string }, out:
     ];
     const forTest = yield* xcrun.run([...exportArgs, "--test-id", test.nodeIdentifier]);
     if (forTest !== undefined) return true;
-    return (yield* xcrun.run([...exportArgs, "--only-failures"])) !== undefined;
+    const failuresOnly = yield* xcrun.run([...exportArgs, "--only-failures"]);
+    return failuresOnly !== undefined;
   });
 
 export interface FoundCrash {
@@ -97,30 +102,37 @@ export interface FoundCrash {
 // The result bundle's copy, tied to a test, is found first and wins over the same report on disk.
 const crashKey = (ips: Ips, file: string) => ips.header.incident_id ?? file;
 
-export const fromResultBundles = (
+const keepExportedReports = Effect.fnUntraced(function* (
+  out: string,
+  testId: string,
+  found: Map<string, FoundCrash>,
+) {
+  const files = yield* exportedReports(out);
+  for (const file of files) {
+    const ips = yield* readIps(file);
+    if (ips) found.set(crashKey(ips, file), { ips, test: testId, source: "result bundle" });
+  }
+});
+
+export const fromResultBundles = Effect.fn("fromResultBundles")(function* (
   crashed: ReadonlyArray<CrashedTest & { readonly bundle: string }>,
   tmp: string,
   found: Map<string, FoundCrash>,
   problems: Array<string>,
-) =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-    yield* Effect.ignore(fileSystem.makeDirectory(tmp, { recursive: true }));
-    let exported = 0;
-    for (const test of crashed.slice(0, MAX_CRASHES)) {
-      const out = join(tmp, `attachments-${exported}`);
-      exported++;
-      yield* Effect.ignore(fileSystem.makeDirectory(out, { recursive: true }));
-      if (!(yield* exportAttachments(test, out))) {
-        problems.push(`crash reports of ${test.id}: xcresulttool could not export them`);
-        continue;
-      }
-      for (const file of yield* exportedReports(out)) {
-        const ips = yield* readIps(file);
-        if (ips) found.set(crashKey(ips, file), { ips, test: test.id, source: "result bundle" });
-      }
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  yield* Effect.ignore(fileSystem.makeDirectory(tmp, { recursive: true }));
+  for (const [index, test] of crashed.slice(0, MAX_CRASHES).entries()) {
+    const out = join(tmp, `attachments-${index}`);
+    yield* Effect.ignore(fileSystem.makeDirectory(out, { recursive: true }));
+    const exported = yield* exportAttachments(test, out);
+    if (!exported) {
+      problems.push(`crash reports of ${test.id}: xcresulttool could not export them`);
+      continue;
     }
-  });
+    yield* keepExportedReports(out, test.id, found);
+  }
+});
 
 const testOf = (ips: Ips, crashed: ReadonlyArray<CrashedTest>) => {
   const names = [

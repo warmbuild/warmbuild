@@ -89,7 +89,8 @@ export const buildLogCounts = Effect.fn("buildLogCounts")(function* (
   cwd: string,
   since: number,
 ) {
-  const root = derivedDataRoot(args, cwd, (yield* home) ?? "");
+  const homeDirectory = (yield* home) ?? "";
+  const root = derivedDataRoot(args, cwd, homeDirectory);
   if (root === undefined) return undefined;
   const derived = yield* findDerivedData([root]);
   const logs = yield* activityLogs(derived, "Build", since);

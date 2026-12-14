@@ -1,18 +1,10 @@
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import type { BuildLog, CiReport, TestRun } from "@warmbuild/api/ci-report/ci-report";
-import { Clock, Duration, Effect, Result } from "effect";
-import { parseActivityLog } from "@warmbuild/xcode/activity-log";
-import { summarizeBuild } from "./build/summary.ts";
-import { activityLogFromXcresult } from "./build/xcresult-activity-log.ts";
+import { Clock, Effect, Option } from "effect";
 import { findCars, scanCatalogs } from "@warmbuild/xcode/catalogs";
 import { type BundleTests, collectCrashes } from "@warmbuild/crash/collect";
-import {
-  findDerivedData,
-  productsDirs,
-  recentBuildLogs,
-  recentResultBundles,
-} from "@warmbuild/xcode/derived-data";
+import { findDerivedData, productsDirs } from "@warmbuild/xcode/derived-data";
 import {
   githubEventName,
   imageOs,
@@ -23,7 +15,6 @@ import {
   testCachePlanFile,
   typecheckPlanFile,
 } from "@warmbuild/core/environment-variables";
-import { readBytesIfPresent } from "@warmbuild/core/files";
 import { readModuleStructure } from "@warmbuild/typecheck/module-structure";
 import { fit } from "./report-fit.ts";
 import {
@@ -35,12 +26,11 @@ import {
   testCacheOf,
   withSteps,
 } from "./report-inputs.ts";
+import { readRuns } from "./report-runs.ts";
 import { commandOutput } from "@warmbuild/core/process/run-command";
 import { packagesOf } from "@warmbuild/xcode/swift-packages";
-import { summarizeTests } from "./test-summary.ts";
 import { finishTypecheck } from "@warmbuild/typecheck/collect";
 import { xcodeFromPlist } from "@warmbuild/xcode/xcode-version";
-import { readXcresult } from "@warmbuild/xcode/xcresult";
 import { Xcrun } from "@warmbuild/xcode/xcrun";
 
 export interface CollectOptions {
@@ -51,90 +41,27 @@ export interface CollectOptions {
   readonly diagnosticReports?: ReadonlyArray<string>;
 }
 
-const PROBLEM_CHARS = 200;
 const MAX_PROBLEMS = 20;
 const MAX_RUNTIMES = 10;
 const FIELD_CHARS = 300;
-const SAME_BUILD_MS = 5_000;
 const LS_FILES_TIMEOUT = "30 seconds";
-
-const buildFromLog = (file: string, problems: Array<string>) =>
-  Effect.gen(function* () {
-    const bytes = (yield* readBytesIfPresent(file)) ?? new Uint8Array(0);
-    const parsed = parseActivityLog(bytes);
-    if (Result.isSuccess(parsed)) return [summarizeBuild(parsed.success)];
-    problems.push(`build log ${basename(file)}: ${parsed.failure.message.slice(0, PROBLEM_CHARS)}`);
-    return [];
-  });
-
-const buildsFromLogs = (logs: ReadonlyArray<string>, problems: Array<string>) =>
-  Effect.map(
-    Effect.forEach(logs, (file) => buildFromLog(file, problems)),
-    (builds) => builds.flat(),
-  );
-
-interface BundleReading {
-  readonly builds: Array<BuildLog>;
-  readonly tests: Array<TestRun>;
-  readonly bundleTests: Array<BundleTests>;
-  readonly problems: Array<string>;
-}
-
-const isSameBuild = (a: BuildLog, b: BuildLog) =>
-  a.title === b.title && Math.abs(a.startedAt - b.startedAt) < SAME_BUILD_MS;
-
-const unreadable = (name: string) =>
-  Effect.gen(function* () {
-    const xcrun = yield* Xcrun;
-    if (!(yield* xcrun.budgetUsedUp)) {
-      return `result bundle ${name}: xcresulttool could not read it`;
-    }
-    const budget = Math.round(Duration.toSeconds(xcrun.budget));
-    return (
-      `result bundle ${name}: test results skipped: xcresulttool slow (budget ${budget} s; ` +
-      "raise it with report-budget)"
-    );
-  });
-
-// A test action's build is also in Logs/Build; a build-only bundle's is not.
-const readBundle = (bundle: string, reading: BundleReading) =>
-  Effect.gen(function* () {
-    const name = basename(bundle);
-    const data = yield* readXcresult(bundle);
-    if (data.tests) reading.bundleTests.push({ path: bundle, tests: data.tests.tests });
-    if (!data.tests && !data.buildLog) {
-      reading.problems.push(yield* unreadable(name));
-      return;
-    }
-    if (data.buildLog?.subsections?.length) {
-      const build = summarizeBuild(activityLogFromXcresult(data.buildLog));
-      if (!reading.builds.some((known) => isSameBuild(known, build))) reading.builds.push(build);
-    }
-    if (data.tests) reading.tests.push(summarizeTests(data.tests));
-  });
-
-const readBundles = (bundles: ReadonlyArray<string>, builds: Array<BuildLog>) =>
-  Effect.gen(function* () {
-    const reading: BundleReading = { builds, tests: [], bundleTests: [], problems: [] };
-    for (const bundle of bundles) yield* readBundle(bundle, reading);
-    return reading;
-  });
 
 const xcodeVersion = Effect.gen(function* () {
   const fromPlist = yield* xcodeFromPlist();
   if (fromPlist) return fromPlist;
   const xcrun = yield* Xcrun;
-  const printed = (yield* xcrun.run(["xcodebuild", "-version"])) ?? "";
-  return printed.trim().split("\n").join(" ");
+  const printed = yield* xcrun.run(["xcodebuild", "-version"]);
+  return (printed ?? "").trim().split("\n").join(" ");
 });
 
 const modulesOf = (workspace: string) =>
   Effect.gen(function* () {
-    if ((yield* githubEventName) !== "push") return null;
+    const eventName = yield* githubEventName;
+    if (eventName !== "push") return null;
     const listed = yield* Effect.option(
       commandOutput("git", ["-C", workspace, "ls-files", "-z"], { timeout: LS_FILES_TIMEOUT }),
     );
-    if (listed._tag === "None") return null;
+    if (Option.isNone(listed)) return null;
     return yield* readModuleStructure(workspace, listed.value.split("\0").filter(Boolean));
   });
 
@@ -144,9 +71,11 @@ const crashesTmp = Effect.map(runnerTemp, (temporary) =>
 
 const environmentOf = (tests: ReadonlyArray<TestRun>) =>
   Effect.gen(function* () {
+    const image = yield* imageVersion;
+    const os = yield* imageOs;
     const environment: CiReport["environment"] = {
-      image: (yield* imageVersion)?.slice(0, FIELD_CHARS) || null,
-      imageOs: (yield* imageOs)?.slice(0, FIELD_CHARS) || null,
+      image: image?.slice(0, FIELD_CHARS) || null,
+      imageOs: os?.slice(0, FIELD_CHARS) || null,
       runtimes: [...new Set(tests.flatMap((run) => (run.runtime ? [run.runtime] : [])))].slice(
         0,
         MAX_RUNTIMES,
@@ -166,34 +95,49 @@ const startOf = (
   return Math.round(Math.min(...starts, now));
 };
 
-const byStart = <T extends { readonly startedAt: number }>(a: T, b: T) => a.startedAt - b.startedAt;
+const crashesOf = (
+  options: CollectOptions,
+  derived: ReadonlyArray<string>,
+  bundleTests: Array<BundleTests>,
+  problems: Array<string>,
+) =>
+  Effect.gen(function* () {
+    const xcrun = yield* Xcrun;
+    const tmp = yield* crashesTmp;
+    const crash = yield* collectCrashes({
+      since: options.since,
+      bundles: bundleTests,
+      products: productsDirs(derived),
+      tmp,
+      ...(options.diagnosticReports ? { diagnosticReports: options.diagnosticReports } : {}),
+    });
+    problems.push(...crash.problems);
+    if (crash.crashes.length === 0) return crash.crashes;
+    const usedUp = yield* xcrun.budgetUsedUp;
+    if (usedUp) {
+      problems.push(
+        "crash reports: symbolication cut short: report budget used up (raise report-budget)",
+      );
+    }
+    return crash.crashes;
+  });
+
+const testCacheWithSteps = (tests: ReadonlyArray<TestRun>) =>
+  Effect.gen(function* () {
+    const planFile = yield* testCachePlanFile;
+    const testTargets = yield* testCacheOf(planFile, tests);
+    const stepDirectory = yield* stepCacheDirectory;
+    const steps = yield* stepCacheOf(stepDirectory);
+    return withSteps(testTargets, steps);
+  });
 
 export const collect = Effect.fn("collect")(function* (options: CollectOptions) {
-  const xcrun = yield* Xcrun;
   const problems: Array<string> = [];
   const derived = yield* findDerivedData(options.roots);
-
-  const logBuilds = yield* buildsFromLogs(yield* recentBuildLogs(derived, options.since), problems);
-  const bundles = yield* recentResultBundles(derived, options.roots, options.since);
-  const fromBundles = yield* readBundles(bundles, logBuilds);
-  problems.push(...fromBundles.problems);
-  const builds = fromBundles.builds.sort(byStart);
-  const typecheck = yield* finishTypecheck(builds, options.workspace, yield* typecheckPlanFile);
-  const tests = fromBundles.tests.sort(byStart);
-
-  const crash = yield* collectCrashes({
-    since: options.since,
-    bundles: fromBundles.bundleTests,
-    products: productsDirs(derived),
-    tmp: yield* crashesTmp,
-    ...(options.diagnosticReports ? { diagnosticReports: options.diagnosticReports } : {}),
-  });
-  problems.push(...crash.problems);
-  if (crash.crashes.length > 0 && (yield* xcrun.budgetUsedUp)) {
-    problems.push(
-      "crash reports: symbolication cut short: report budget used up (raise report-budget)",
-    );
-  }
+  const { builds, tests, bundleTests } = yield* readRuns(derived, options, problems);
+  const typecheckPlan = yield* typecheckPlanFile;
+  const typecheck = yield* finishTypecheck(builds, options.workspace, typecheckPlan);
+  const crashes = yield* crashesOf(options, derived, bundleTests, problems);
 
   const xcode = yield* xcodeVersion;
   const now = yield* Clock.currentTimeMillis;
@@ -201,13 +145,14 @@ export const collect = Effect.fn("collect")(function* (options: CollectOptions) 
   const cache = yield* cacheOf(options.statsFile);
   const catalogs = yield* scanCatalogs(options.workspace);
   const cars = yield* findCars(productsDirs(derived));
-  const selection = yield* selectionOf(yield* selectionFile);
+  const selectionPath = yield* selectionFile;
+  const selection = yield* selectionOf(selectionPath);
   const merged = yield* mergedOf();
-  const testTargets = yield* testCacheOf(yield* testCachePlanFile, tests);
-  const testCache = withSteps(testTargets, yield* stepCacheOf(yield* stepCacheDirectory));
+  const testCache = yield* testCacheWithSteps(tests);
   const modules = yield* modulesOf(options.workspace);
   const packages = yield* packagesOf(derived, options.since, options.workspace);
   problems.push(...packages.problems);
+  const environment = yield* environmentOf(tests);
 
   const report: CiReport = {
     version: 1,
@@ -222,12 +167,12 @@ export const collect = Effect.fn("collect")(function* (options: CollectOptions) 
     selection,
     merged,
     testCache,
-    ...(crash.crashes.length > 0 ? { crashes: crash.crashes } : {}),
+    ...(crashes.length > 0 ? { crashes } : {}),
     typecheck: typecheck.run,
     changes: typecheck.changed ? { swift: typecheck.changed } : null,
     modules,
     packages: packages.packages,
-    environment: yield* environmentOf(tests),
+    environment,
     problems: problems.slice(0, MAX_PROBLEMS),
   };
   return fit(report);

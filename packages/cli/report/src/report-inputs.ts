@@ -35,24 +35,34 @@ const pullRequestOf = (ref: string | undefined) => {
   return number ? Number(number) : null;
 };
 
+const runnerDescription = Effect.gen(function* () {
+  const environment = yield* runnerEnvironment;
+  const os = yield* runnerOs;
+  const arch = yield* runnerArch;
+  const image = yield* imageVersion;
+  const parts = [environment, os, arch, image];
+  return parts.filter(Boolean).join(" ").slice(0, FIELD_CHARS);
+});
+
 export const jobOf = Effect.fn("jobOf")(function* (xcode: string) {
   const ref = yield* githubRef;
-  const runner = [
-    yield* runnerEnvironment,
-    yield* runnerOs,
-    yield* runnerArch,
-    yield* imageVersion,
-  ];
+  const runner = yield* runnerDescription;
+  const workflow = yield* githubWorkflow;
+  const jobName = yield* githubJob;
+  const runId = yield* githubRunId;
+  const runAttempt = yield* githubRunAttempt;
+  const sha = yield* githubSha;
+  const event = yield* githubEventName;
   const job: CiReport["job"] = {
-    workflow: field(yield* githubWorkflow),
-    job: field(yield* githubJob),
-    runId: (yield* githubRunId) ?? "",
-    runAttempt: Number((yield* githubRunAttempt) ?? 1) || 1,
-    sha: (yield* githubSha) ?? "",
+    workflow: field(workflow),
+    job: field(jobName),
+    runId: runId ?? "",
+    runAttempt: Number(runAttempt ?? 1) || 1,
+    sha: sha ?? "",
     ref: ref ?? "",
-    event: (yield* githubEventName) ?? "",
+    event: event ?? "",
     pr: pullRequestOf(ref),
-    runner: runner.filter(Boolean).join(" ").slice(0, FIELD_CHARS),
+    runner,
     xcode: xcode.slice(0, FIELD_CHARS),
   };
   return job;
@@ -179,7 +189,8 @@ const stepPlansIn = (directory: string) =>
 
 export const stepCacheOf = Effect.fn("stepCacheOf")(function* (directory: string | undefined) {
   if (!directory) return [];
-  return (yield* stepPlansIn(directory)).map(stepCacheTarget);
+  const plans = yield* stepPlansIn(directory);
+  return plans.map(stepCacheTarget);
 });
 
 export const withSteps = (
@@ -205,7 +216,8 @@ const mergedPullRequest = (message: string | undefined) => {
 
 export const mergedOf = Effect.fn("mergedOf")(function* () {
   const eventPath = yield* githubEventPath;
-  if ((yield* githubEventName) !== "push" || !eventPath) return [];
+  const eventName = yield* githubEventName;
+  if (eventName !== "push" || !eventPath) return [];
   const event = yield* readJsonIfPresent(eventPath, PushEvent);
   const numbers = (event?.commits ?? []).flatMap((commit) => mergedPullRequest(commit.message));
   return [...new Set(numbers)].slice(0, MAX_MERGED);

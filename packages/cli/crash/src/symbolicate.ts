@@ -4,6 +4,7 @@ import { home } from "@warmbuild/core/environment-variables";
 import { symbolicateImage, type WantedImage } from "./atos.ts";
 import { debugFilesByUuid, findCandidates } from "./debug-files.ts";
 import { crashingFrames, frameKey, isOwnImage, type Ips, type Resolved } from "./ips.ts";
+import type { IpsFrame } from "./ips-schema.ts";
 
 export interface SymbolicateOptions {
   readonly products: ReadonlyArray<string>;
@@ -51,23 +52,31 @@ const installedCopies = (wanted: ReadonlyArray<WantedImage>, homeDir: string) =>
     .map((entry) => (entry.image.path ?? "").replace(/^\/Users\/USER\//, `${homeDir}/`))
     .filter((path) => path.startsWith("/"));
 
-const statusOf = (ips: Ips, lookup: ReadonlyMap<string, Resolved>): SymbolicationStatus => {
-  let own = 0;
-  let lines = 0;
-  let named = 0;
+type FrameDetail = "line" | "name" | "address";
+
+const ownCrashingFrames = (ips: Ips) => {
   const images = ips.body.usedImages ?? [];
-  for (const frame of crashingFrames(ips.body)) {
+  return crashingFrames(ips.body).filter((frame) => {
     const image = images[frame.imageIndex ?? -1];
-    if (!image || !isOwnImage(image)) continue;
-    own++;
-    const found = lookup.get(frameKey(frame));
-    if (found?.file || frame.sourceLine) lines++;
-    else if (found?.symbol || frame.symbol) named++;
-  }
-  if (own === 0) return "none";
-  if (lines === own) return "full";
+    return image !== undefined && isOwnImage(image);
+  });
+};
+
+const detailOf = (frame: IpsFrame, found: Resolved | undefined): FrameDetail => {
+  if (found?.file || frame.sourceLine) return "line";
+  if (found?.symbol || frame.symbol) return "name";
+  return "address";
+};
+
+const statusOf = (ips: Ips, lookup: ReadonlyMap<string, Resolved>): SymbolicationStatus => {
+  const details = ownCrashingFrames(ips).map((frame) =>
+    detailOf(frame, lookup.get(frameKey(frame))),
+  );
+  const lines = details.filter((detail) => detail === "line").length;
+  if (details.length === 0) return "none";
+  if (lines === details.length) return "full";
   if (lines > 0) return "partial";
-  return named > 0 ? "names" : "none";
+  return details.includes("name") ? "names" : "none";
 };
 
 const MAX_MISSING_NAMED = 3;
@@ -108,7 +117,8 @@ export const symbolicate = Effect.fn("symbolicate")(function* (
 
   const names = new Set(wanted.map((entry) => entry.image.name ?? ""));
   const found = yield* findCandidates(options.products, names);
-  const homeDir = (yield* home) ?? "";
+  const configuredHome = yield* home;
+  const homeDir = configuredHome ?? "";
   const binaries = [...found.binaries, ...installedCopies(wanted, homeDir)];
   const byUuid = yield* debugFilesByUuid(found.dsyms, binaries);
 
