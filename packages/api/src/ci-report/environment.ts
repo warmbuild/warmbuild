@@ -60,13 +60,22 @@ interface ReportLike {
   readonly builds: ReadonlyArray<{ readonly cacheHits: number; readonly cacheMisses: number }>;
 }
 
-export const environmentOf = (r: ReportLike): EnvironmentFacts => ({
-  image: r.environment
-    ? r.environment.image
-    : (/(?:^|\s)(\d{8}\.\d+(?:\.\d+)*)$/.exec(r.job.runner)?.[1] ?? null),
-  imageOs: r.environment?.imageOs ?? null,
-  xcode: r.job.xcode.trim() || null,
-  runtimes: r.environment && r.environment.runtimes.length > 0 ? r.environment.runtimes : null,
+const MAX_SEEN = 50;
+const MAX_SHIFTS = 20;
+const BASELINE_JOBS = 5;
+// Hit rates within ten points of each other count as the same: one job's rate is noisy.
+const HIT_RATE_MARGIN = 0.1;
+
+export const environmentOf = (report: ReportLike): EnvironmentFacts => ({
+  image: report.environment
+    ? report.environment.image
+    : (/(?:^|\s)(\d{8}\.\d+(?:\.\d+)*)$/.exec(report.job.runner)?.[1] ?? null),
+  imageOs: report.environment?.imageOs ?? null,
+  xcode: report.job.xcode.trim() || null,
+  runtimes:
+    report.environment && report.environment.runtimes.length > 0
+      ? report.environment.runtimes
+      : null,
 });
 
 export const xcodeLabel = (xcode: string) =>
@@ -75,22 +84,48 @@ export const imageLabel = (image: string, os: string | null) => (os ? `${os} ${i
 
 const platformOf = (runtime: string) => runtime.replace(/\s*\d.*$/, "");
 
+const distinctNames = (names: ReadonlyArray<string | null>) =>
+  [...new Set(names.filter((name): name is string => !!name))].slice(0, MAX_SEEN);
+
 export const seenOf = (previous: ReadonlyArray<EnvironmentFacts>): EnvironmentSeen => {
+  const withImage = previous.find((facts) => facts.image);
   const latest: EnvironmentFacts = {
-    image: previous.find((e) => e.image)?.image ?? null,
-    imageOs: previous.find((e) => e.image)?.imageOs ?? null,
-    xcode: previous.find((e) => e.xcode)?.xcode ?? null,
-    runtimes: previous.find((e) => e.runtimes)?.runtimes ?? null,
+    image: withImage?.image ?? null,
+    imageOs: withImage?.imageOs ?? null,
+    xcode: previous.find((facts) => facts.xcode)?.xcode ?? null,
+    runtimes: previous.find((facts) => facts.runtimes)?.runtimes ?? null,
   };
-  const uniq = (xs: ReadonlyArray<string | null>) =>
-    [...new Set(xs.filter((x): x is string => !!x))].slice(0, 50);
   return {
     jobs: previous.length,
-    images: uniq(previous.map((e) => e.image)),
-    xcodes: uniq(previous.map((e) => e.xcode)),
-    runtimes: uniq(previous.flatMap((e) => e.runtimes ?? [])),
+    images: distinctNames(previous.map((facts) => facts.image)),
+    xcodes: distinctNames(previous.map((facts) => facts.xcode)),
+    runtimes: distinctNames(previous.flatMap((facts) => facts.runtimes ?? [])),
     latest,
   };
+};
+
+const xcodeChange = (seen: EnvironmentSeen, current: EnvironmentFacts) => {
+  const { xcode } = current;
+  if (!xcode || !seen.xcodes.length || seen.xcodes.includes(xcode)) return [];
+  const from = xcodeLabel(seen.latest.xcode ?? seen.xcodes[0]!);
+  return [{ what: "xcode" as const, from, to: xcodeLabel(xcode) }];
+};
+
+const imageChange = (seen: EnvironmentSeen, current: EnvironmentFacts) => {
+  const { image } = current;
+  if (!image || !seen.images.length || seen.images.includes(image)) return [];
+  const from = imageLabel(seen.latest.image ?? seen.images[0]!, seen.latest.imageOs);
+  return [{ what: "image" as const, from, to: imageLabel(image, current.imageOs) }];
+};
+
+const runtimeChanges = (seen: EnvironmentSeen, current: EnvironmentFacts) => {
+  if (!current.runtimes || !seen.runtimes.length) return [];
+  const previous = seen.latest.runtimes ?? seen.runtimes;
+  const added = current.runtimes.filter((runtime) => !seen.runtimes.includes(runtime));
+  return added.map((runtime) => {
+    const before = previous.find((earlier) => platformOf(earlier) === platformOf(runtime));
+    return { what: "runtime" as const, from: before ?? "none", to: runtime };
+  });
 };
 
 export const environmentChanges = (
@@ -98,115 +133,145 @@ export const environmentChanges = (
   current: EnvironmentFacts,
 ): Array<EnvironmentChange> => {
   if (seen.jobs === 0) return [];
-  const out: Array<EnvironmentChange> = [];
-  if (current.xcode && seen.xcodes.length && !seen.xcodes.includes(current.xcode))
-    out.push({
-      what: "xcode",
-      from: xcodeLabel(seen.latest.xcode ?? seen.xcodes[0]!),
-      to: xcodeLabel(current.xcode),
-    });
-  if (current.image && seen.images.length && !seen.images.includes(current.image))
-    out.push({
-      what: "image",
-      from: imageLabel(seen.latest.image ?? seen.images[0]!, seen.latest.imageOs),
-      to: imageLabel(current.image, current.imageOs),
-    });
-  if (current.runtimes && seen.runtimes.length)
-    for (const r of current.runtimes.filter((x) => !seen.runtimes.includes(x))) {
-      const before = (seen.latest.runtimes ?? seen.runtimes).find(
-        (x) => platformOf(x) === platformOf(r),
-      );
-      out.push({ what: "runtime", from: before ?? "none", to: r });
-    }
-  return out;
+  return [
+    ...xcodeChange(seen, current),
+    ...imageChange(seen, current),
+    ...runtimeChanges(seen, current),
+  ];
 };
 
-export const hitRateOf = (r: ReportLike): number | null => {
-  const hits = r.builds.reduce((a, b) => a + b.cacheHits, 0);
-  const misses = r.builds.reduce((a, b) => a + b.cacheMisses, 0);
+export const hitRateOf = (report: ReportLike): number | null => {
+  const hits = report.builds.reduce((sum, build) => sum + build.cacheHits, 0);
+  const misses = report.builds.reduce((sum, build) => sum + build.cacheMisses, 0);
   return hits + misses > 0 ? hits / (hits + misses) : null;
 };
 
-const median = (xs: ReadonlyArray<number>) => {
-  const s = [...xs].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+const median = (values: ReadonlyArray<number>) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 };
 
-export const environmentView = (
-  rows: ReadonlyArray<{
-    readonly id: number;
-    readonly createdAt: number;
-    readonly report: ReportLike;
-  }>,
-): EnvironmentView | null => {
-  if (rows.length === 0) return null;
-  const facts = rows.map((r) => environmentOf(r.report));
-  const rates = rows.map((r) => hitRateOf(r.report));
-  const shifts: Array<EnvironmentShift> = [];
-  for (let i = rows.length - 2; i >= 0; i--) {
-    const changes = environmentChanges(seenOf(facts.slice(i + 1, i + 1 + WINDOW)), facts[i]!);
-    if (changes.length === 0) continue;
-    const before = rates.slice(i + 1, i + 6).filter((x): x is number => x !== null);
-    const base = before.length ? median(before) : null;
-    let recoveredAfter: number | null = null;
-    if (base !== null)
-      for (let j = i; j >= 0; j--)
-        if (rates[j] !== null && rates[j]! >= base - 0.1) {
-          recoveredAfter = i - j;
-          break;
-        }
-    shifts.push({
-      jobId: rows[i]!.id,
-      createdAt: rows[i]!.createdAt,
-      ref: rows[i]!.report.job.ref,
-      changes,
-      hitRate: rates[i] ?? null,
-      before: base,
-      recoveredAfter,
-    });
+const medianRate = (rates: ReadonlyArray<number | null>) => {
+  const known = rates.filter((rate): rate is number => rate !== null);
+  return known.length ? median(known) : null;
+};
+
+type HitRates = ReadonlyArray<number | null>;
+
+const jobsUntilRecovered = (rates: HitRates, index: number, base: number | null) => {
+  if (base === null) return null;
+  for (let later = index; later >= 0; later--) {
+    const rate = rates[later];
+    const recovered = rate !== null && rate! >= base - HIT_RATE_MARGIN;
+    if (recovered) return index - later;
   }
-  const recent = rates.slice(0, 5).filter((x): x is number => x !== null);
+  return null;
+};
+
+interface EnvironmentRow {
+  readonly id: number;
+  readonly createdAt: number;
+  readonly report: ReportLike;
+}
+
+const shiftAt = (
+  rows: ReadonlyArray<EnvironmentRow>,
+  facts: ReadonlyArray<EnvironmentFacts>,
+  rates: HitRates,
+  index: number,
+): EnvironmentShift | null => {
+  const seen = seenOf(facts.slice(index + 1, index + 1 + WINDOW));
+  const changes = environmentChanges(seen, facts[index]!);
+  if (changes.length === 0) return null;
+  const before = medianRate(rates.slice(index + 1, index + 1 + BASELINE_JOBS));
+  const row = rows[index]!;
   return {
-    current: facts[0]!,
-    seen: seenOf(facts.slice(0, WINDOW)),
-    recentHitRate: recent.length ? median(recent) : null,
-    shifts: shifts.reverse().slice(0, 20),
+    jobId: row.id,
+    createdAt: row.createdAt,
+    ref: row.report.job.ref,
+    changes,
+    hitRate: rates[index] ?? null,
+    before,
+    recoveredAfter: jobsUntilRecovered(rates, index, before),
   };
 };
 
-export const changeText = (
-  changes: ReadonlyArray<EnvironmentChange>,
-  o: {
-    readonly xcode: string | null;
-    readonly hitRate: number | null;
-    readonly before: number | null;
-    readonly testCache: boolean;
-  },
-): string => {
-  const { hitRate, before } = o;
-  const pct = (x: number) => `${Math.round(x * 100)}%`;
-  const parts: Array<string> = [];
-  const xcode = changes.find((c) => c.what === "xcode");
-  const image = changes.find((c) => c.what === "image");
-  const runtimes = changes.filter((c) => c.what === "runtime");
-  const rate =
-    hitRate !== null
-      ? ` The compilation cache hit ${pct(hitRate)} in this job${before !== null ? ` (${pct(before)} before)` : ""}.`
-      : "";
-  if (xcode) {
-    parts.push(
-      `${image ? `The runner image changed (${image.from} → ${image.to}) and with it Xcode` : "Xcode changed"} (${xcode.from} → ${xcode.to}). Every compilation cache key includes the compiler, so this run fills the cache again: expect a slow build this time; the next runs reuse what it stores.${rate}`,
-    );
-  } else if (image) {
-    const fell = hitRate !== null && before !== null && hitRate < before - 0.1;
-    parts.push(
-      `The runner image changed (${image.from} → ${image.to}). Xcode is the same${o.xcode ? ` (${xcodeLabel(o.xcode)})` : ""}, so compiled results still apply${fell ? `, yet the hit rate fell to ${pct(hitRate)} (${pct(before)} before): something else that keys the cache came with the image` : ""}.${fell ? "" : rate}`,
-    );
+export const environmentView = (rows: ReadonlyArray<EnvironmentRow>): EnvironmentView | null => {
+  if (rows.length === 0) return null;
+  const facts = rows.map((row) => environmentOf(row.report));
+  const rates = rows.map((row) => hitRateOf(row.report));
+  const shifts: Array<EnvironmentShift> = [];
+  for (let index = rows.length - 2; index >= 0; index--) {
+    const shift = shiftAt(rows, facts, rates, index);
+    if (shift) shifts.push(shift);
   }
-  for (const r of runtimes)
-    parts.push(
-      `The tests ran on a new Simulator runtime (${r.from === "none" ? r.to : `${r.from} → ${r.to}`}).${o.testCache ? " Cached test results are keyed by the runtime, so every test target runs in full this time." : " Test times may shift with it."}`,
-    );
+  return {
+    current: facts[0]!,
+    seen: seenOf(facts.slice(0, WINDOW)),
+    recentHitRate: medianRate(rates.slice(0, BASELINE_JOBS)),
+    shifts: shifts.reverse().slice(0, MAX_SHIFTS),
+  };
+};
+
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+
+interface ChangeJob {
+  readonly xcode: string | null;
+  readonly hitRate: number | null;
+  readonly before: number | null;
+  readonly testCache: boolean;
+}
+
+const rateText = ({ hitRate, before }: ChangeJob) => {
+  if (hitRate === null) return "";
+  const earlier = before !== null ? ` (${percent(before)} before)` : "";
+  return ` The compilation cache hit ${percent(hitRate)} in this job${earlier}.`;
+};
+
+const xcodeText = (
+  xcode: EnvironmentChange,
+  image: EnvironmentChange | undefined,
+  job: ChangeJob,
+) => {
+  const what = image
+    ? `The runner image changed (${image.from} → ${image.to}) and with it Xcode`
+    : "Xcode changed";
+  return `${what} (${xcode.from} → ${xcode.to}). Every compilation cache key includes the compiler, so this run fills the cache again: expect a slow build this time; the next runs reuse what it stores.${rateText(job)}`;
+};
+
+const imageText = (image: EnvironmentChange, job: ChangeJob) => {
+  const { hitRate, before } = job;
+  const sameXcode = job.xcode ? ` (${xcodeLabel(job.xcode)})` : "";
+  const fell = hitRate !== null && before !== null && hitRate < before - HIT_RATE_MARGIN;
+  const fallText = fell
+    ? `, yet the hit rate fell to ${percent(hitRate)} (${percent(before)} before): something else that keys the cache came with the image`
+    : "";
+  const tail = fell ? "" : rateText(job);
+  return `The runner image changed (${image.from} → ${image.to}). Xcode is the same${sameXcode}, so compiled results still apply${fallText}.${tail}`;
+};
+
+const runtimeText = (runtime: EnvironmentChange, job: ChangeJob) => {
+  const change = runtime.from === "none" ? runtime.to : `${runtime.from} → ${runtime.to}`;
+  const effect = job.testCache
+    ? " Cached test results are keyed by the runtime, so every test target runs in full this time."
+    : " Test times may shift with it.";
+  return `The tests ran on a new Simulator runtime (${change}).${effect}`;
+};
+
+const toolchainText = (changes: ReadonlyArray<EnvironmentChange>, job: ChangeJob) => {
+  const xcode = changes.find((change) => change.what === "xcode");
+  const image = changes.find((change) => change.what === "image");
+  if (xcode) return [xcodeText(xcode, image, job)];
+  if (image) return [imageText(image, job)];
+  return [];
+};
+
+export const changeText = (changes: ReadonlyArray<EnvironmentChange>, job: ChangeJob): string => {
+  const runtimes = changes.filter((change) => change.what === "runtime");
+  const parts = [
+    ...toolchainText(changes, job),
+    ...runtimes.map((runtime) => runtimeText(runtime, job)),
+  ];
   return parts.join(" ");
 };

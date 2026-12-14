@@ -22,43 +22,61 @@ interface TargetMisses {
   readonly missedBuilds: number;
 }
 
-const targetMissStats = (warmReports: ReadonlyArray<CiReport>): Array<TargetMisses> => {
-  const byTarget = new Map<
-    string,
-    { perBuild: Array<number>; misses: number; tasks: number; missedBuilds: number }
-  >();
-  for (const r of warmReports) {
-    const factor = compileParallelism(r);
-    const cost = new Map<string, number>();
-    const missed = new Set<string>();
-    for (const b of r.builds) {
-      for (const t of b.targets) {
-        const entry = byTarget.get(t.name) ?? {
-          perBuild: [],
-          misses: 0,
-          tasks: 0,
-          missedBuilds: 0,
-        };
-        entry.misses += t.cacheMisses;
-        entry.tasks += t.cacheHits + t.cacheMisses;
-        byTarget.set(t.name, entry);
-        const cached = t.cacheHits + t.cacheMisses;
-        if (cached === 0) continue;
-        const targetCost = t.compileMs * (t.cacheMisses / cached) * factor;
-        cost.set(t.name, (cost.get(t.name) ?? 0) + targetCost);
-        if (t.cacheMisses > 0) missed.add(t.name);
-      }
-    }
-    for (const [name, entry] of byTarget) {
-      entry.perBuild.push(cost.get(name) ?? 0);
-      if (missed.has(name)) entry.missedBuilds++;
-    }
+interface TargetTally {
+  perBuild: Array<number>;
+  misses: number;
+  tasks: number;
+  missedBuilds: number;
+}
+
+type TargetTime = CiReport["builds"][number]["targets"][number];
+
+interface BuildMisses {
+  readonly cost: Map<string, number>;
+  readonly missed: Set<string>;
+}
+
+const countLookups = (byTarget: Map<string, TargetTally>, target: TargetTime) => {
+  const tally = byTarget.get(target.name) ?? { perBuild: [], misses: 0, tasks: 0, missedBuilds: 0 };
+  tally.misses += target.cacheMisses;
+  tally.tasks += target.cacheHits + target.cacheMisses;
+  byTarget.set(target.name, tally);
+};
+
+const addMissCost = (build: BuildMisses, target: TargetTime, factor: number) => {
+  const cached = target.cacheHits + target.cacheMisses;
+  if (cached === 0) return;
+  const targetCost = target.compileMs * (target.cacheMisses / cached) * factor;
+  build.cost.set(target.name, (build.cost.get(target.name) ?? 0) + targetCost);
+  if (target.cacheMisses > 0) build.missed.add(target.name);
+};
+
+const closeBuild = (byTarget: Map<string, TargetTally>, build: BuildMisses) => {
+  for (const [name, tally] of byTarget) {
+    tally.perBuild.push(build.cost.get(name) ?? 0);
+    if (build.missed.has(name)) tally.missedBuilds++;
   }
-  return [...byTarget].map(([name, entry]) => ({
+};
+
+const tallyReport = (byTarget: Map<string, TargetTally>, report: CiReport) => {
+  const factor = compileParallelism(report);
+  const build: BuildMisses = { cost: new Map(), missed: new Set() };
+  const targets = report.builds.flatMap((each) => each.targets);
+  for (const target of targets) {
+    countLookups(byTarget, target);
+    addMissCost(build, target, factor);
+  }
+  closeBuild(byTarget, build);
+};
+
+const targetMissStats = (warmReports: ReadonlyArray<CiReport>): Array<TargetMisses> => {
+  const byTarget = new Map<string, TargetTally>();
+  for (const report of warmReports) tallyReport(byTarget, report);
+  return [...byTarget].map(([name, tally]) => ({
     name,
-    save: median(entry.perBuild),
-    rate: entry.tasks > 0 ? entry.misses / entry.tasks : 0,
-    missedBuilds: entry.missedBuilds,
+    save: median(tally.perBuild),
+    rate: tally.tasks > 0 ? tally.misses / tally.tasks : 0,
+    missedBuilds: tally.missedBuilds,
   }));
 };
 

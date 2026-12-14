@@ -73,11 +73,15 @@ export const TypecheckView = Schema.Struct({
 });
 export type TypecheckView = typeof TypecheckView.Type;
 
-const median = (xs: ReadonlyArray<number>) => {
-  if (xs.length === 0) return 0;
-  const s = [...xs].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+const MAX_ERRORS = 20;
+const MAX_SLOWEST = 30;
+const MAX_BASELINES = 500;
+
+const median = (values: ReadonlyArray<number>) => {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 };
 
 interface ReportLike {
@@ -88,100 +92,119 @@ interface ReportLike {
   }>;
 }
 
-const key = (e: {
+const key = (entry: {
   readonly file: string;
   readonly name: string;
   readonly nth?: number | undefined;
-}) => `${e.file}\u0000${e.name}\u0000${e.nth ?? 0}`;
+}) => `${entry.file}\u0000${entry.name}\u0000${entry.nth ?? 0}`;
 
-export const entriesOf = (r: ReportLike): Array<TypecheckEntry> => {
+export const entriesOf = (report: ReportLike): Array<TypecheckEntry> => {
   const seen = new Map<string, TypecheckEntry>();
-  for (const b of r.builds)
-    for (const e of b.typecheck ?? []) {
-      const k = `${e.file}:${e.line}:${e.column}:${e.kind}`;
-      const had = seen.get(k);
-      if (!had || e.ms > had.ms) seen.set(k, e);
-    }
+  const entries = report.builds.flatMap((build) => build.typecheck ?? []);
+  for (const entry of entries) {
+    const place = `${entry.file}:${entry.line}:${entry.column}:${entry.kind}`;
+    const had = seen.get(place);
+    if (!had || entry.ms > had.ms) seen.set(place, entry);
+  }
   return [...seen.values()];
 };
 
+interface FunctionTimes {
+  file: string;
+  line: number;
+  name: string;
+  nth: number;
+  target: string;
+  times: Array<number>;
+  unchanged: Array<number>;
+}
+
+type ErrorRow = TypecheckView["errors"][number];
+
+interface TypecheckTally {
+  readonly functions: Map<string, FunctionTimes>;
+  readonly errors: Array<ErrorRow>;
+  measuredJobs: number;
+  errorJobs: number;
+}
+
+const errorRow = (report: ReportLike, entry: TypecheckEntry): ErrorRow => ({
+  file: entry.file,
+  line: entry.line,
+  target: entry.target,
+  runId: report.job.runId,
+  pr: report.job.pr,
+  at: report.finishedAt,
+});
+
+const emptyFunctionTimes = (entry: TypecheckEntry): FunctionTimes => ({
+  file: entry.file,
+  line: entry.line,
+  name: entry.name,
+  nth: entry.nth ?? 0,
+  target: entry.target,
+  times: [],
+  unchanged: [],
+});
+
+const recordFunction = (functions: Map<string, FunctionTimes>, entry: TypecheckEntry) => {
+  const functionKey = key(entry);
+  const times = functions.get(functionKey) ?? emptyFunctionTimes(entry);
+  times.times.push(entry.ms);
+  if (!entry.changed) times.unchanged.push(entry.ms);
+  functions.set(functionKey, times);
+};
+
+const tallyReport = (tally: TypecheckTally, report: ReportLike) => {
+  const entries = entriesOf(report);
+  const errors = entries.filter((entry) => entry.kind === "error");
+  if (entries.some((entry) => entry.kind !== "error")) tally.measuredJobs++;
+  if (errors.length) tally.errorJobs++;
+  const room = MAX_ERRORS - tally.errors.length;
+  const rows = errors.slice(0, room).map((entry) => errorRow(report, entry));
+  tally.errors.push(...rows);
+  const functions = entries.filter((entry) => entry.kind === "function");
+  for (const entry of functions) recordFunction(tally.functions, entry);
+};
+
+const slowestFunctions = (all: ReadonlyArray<FunctionTimes>) =>
+  all
+    .map((times) => ({
+      file: times.file,
+      line: times.line,
+      name: times.name,
+      target: times.target,
+      ms: Math.round(median(times.times)),
+      maxMs: Math.max(...times.times),
+      jobs: times.times.length,
+    }))
+    .sort((a, b) => b.ms - a.ms)
+    .slice(0, MAX_SLOWEST);
+
+const functionBaselines = (all: ReadonlyArray<FunctionTimes>) =>
+  all
+    .filter((times) => times.unchanged.length > 0)
+    .map((times) => ({
+      file: times.file,
+      name: times.name,
+      nth: times.nth,
+      ms: Math.round(median(times.unchanged)),
+      jobs: times.unchanged.length,
+    }))
+    .sort((a, b) => b.ms - a.ms)
+    .slice(0, MAX_BASELINES);
+
 export const typecheckView = (reports: ReadonlyArray<ReportLike>): TypecheckView | null => {
-  const functions = new Map<
-    string,
-    {
-      file: string;
-      line: number;
-      name: string;
-      nth: number;
-      target: string;
-      times: Array<number>;
-      unchanged: Array<number>;
-    }
-  >();
-  const errors: Array<TypecheckView["errors"][number]> = [];
-  let measuredJobs = 0;
-  let errorJobs = 0;
-  for (const r of reports) {
-    const entries = entriesOf(r);
-    if (entries.some((e) => e.kind !== "error")) measuredJobs++;
-    const errs = entries.filter((e) => e.kind === "error");
-    if (errs.length) errorJobs++;
-    for (const e of errs)
-      if (errors.length < 20)
-        errors.push({
-          file: e.file,
-          line: e.line,
-          target: e.target,
-          runId: r.job.runId,
-          pr: r.job.pr,
-          at: r.finishedAt,
-        });
-    for (const e of entries) {
-      if (e.kind !== "function") continue;
-      const k = key(e);
-      const f = functions.get(k) ?? {
-        file: e.file,
-        line: e.line,
-        name: e.name,
-        nth: e.nth ?? 0,
-        target: e.target,
-        times: [],
-        unchanged: [],
-      };
-      f.times.push(e.ms);
-      if (!e.changed) f.unchanged.push(e.ms);
-      functions.set(k, f);
-    }
-  }
-  if (measuredJobs === 0 && errorJobs === 0) return null;
-  const all = [...functions.values()];
+  const tally: TypecheckTally = { functions: new Map(), errors: [], measuredJobs: 0, errorJobs: 0 };
+  for (const report of reports) tallyReport(tally, report);
+  if (tally.measuredJobs === 0 && tally.errorJobs === 0) return null;
+  const all = [...tally.functions.values()];
   return {
-    measuredJobs,
-    errorJobs,
-    slowest: all
-      .map((f) => ({
-        file: f.file,
-        line: f.line,
-        name: f.name,
-        target: f.target,
-        ms: Math.round(median(f.times)),
-        maxMs: Math.max(...f.times),
-        jobs: f.times.length,
-      }))
-      .sort((a, b) => b.ms - a.ms)
-      .slice(0, 30),
-    errors,
-    baselines: all
-      .filter((f) => f.unchanged.length > 0)
-      .map((f) => ({
-        file: f.file,
-        name: f.name,
-        nth: f.nth,
-        ms: Math.round(median(f.unchanged)),
-        jobs: f.unchanged.length,
-      }))
-      .sort((a, b) => b.ms - a.ms)
-      .slice(0, 500),
+    measuredJobs: tally.measuredJobs,
+    errorJobs: tally.errorJobs,
+    slowest: slowestFunctions(all),
+    errors: tally.errors,
+    baselines: functionBaselines(all),
   };
 };
 
