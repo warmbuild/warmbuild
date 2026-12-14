@@ -35,7 +35,8 @@ export interface XcodeApp {
 export const xcodeApp = Effect.gen(function* () {
   const pid = yield* runningXcode;
   if (pid === undefined) return undefined;
-  const app: XcodeApp = { pid, hasVariable: yield* xcconfigEnvOf(pid) };
+  const hasVariable = yield* xcconfigEnvOf(pid);
+  const app: XcodeApp = { pid, hasVariable };
   return app;
 });
 

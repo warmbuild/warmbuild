@@ -1,3 +1,4 @@
+// Thrown deep in the recursive SLF parse and turned into ActivityLogError by parseActivityLog.
 export class Malformed extends Error {}
 export class Truncated extends Error {
   constructor() {

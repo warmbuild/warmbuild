@@ -1,3 +1,5 @@
+import { Result } from "effect";
+
 // No cookies, IP addresses or user ids; a tenant id only on events about a tenant. Layout and
 // event names: docs/analytics.md.
 
@@ -52,8 +54,9 @@ export const EventColumns = {
 
 const clip = (s: string | undefined, n = 96) => (s ?? "").slice(0, n);
 
+// Product analytics are best effort: a write Analytics Engine refuses never fails the request.
 export const recordEvent = (dataset: AnalyticsEngineDataset | undefined, e: ProductEvent) => {
-  try {
+  Result.try(() =>
     dataset?.writeDataPoint({
       indexes: [e.name],
       blobs: [
@@ -70,8 +73,8 @@ export const recordEvent = (dataset: AnalyticsEngineDataset | undefined, e: Prod
         clip(e.detail, 48),
       ],
       doubles: [1],
-    });
-  } catch {}
+    }),
+  );
 };
 
 export const MILESTONES = [
@@ -83,6 +86,12 @@ export const MILESTONES = [
 ] as const;
 export type Milestone = (typeof MILESTONES)[number];
 
+// RETURNING answers a row only when the milestone is new, so each is recorded once.
+const INSERT_MILESTONE = [
+  "INSERT INTO tenant_milestones (tenant_id, name, at) VALUES (?, ?, ?)",
+  "ON CONFLICT DO NOTHING RETURNING at",
+].join(" ");
+
 export const markMilestone = async (
   db: D1Database,
   events: AnalyticsEngineDataset | undefined,
@@ -90,18 +99,14 @@ export const markMilestone = async (
   name: Milestone,
   detail = "",
 ) => {
-  const row = await db
-    .prepare(
-      "INSERT INTO tenant_milestones (tenant_id, name, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING at",
-    )
-    .bind(tenantId, name, Date.now())
-    .first();
-  if (row)
+  const row = await db.prepare(INSERT_MILESTONE).bind(tenantId, name, Date.now()).first();
+  if (row) {
     recordEvent(events, {
       name: name === "approved" ? "tenant_approved" : "milestone",
       tenantId,
       detail: name === "approved" ? detail : name,
     });
+  }
   return row !== null;
 };
 
@@ -124,12 +129,10 @@ export const deviceClass = (userAgent: string | null): Device => {
 
 export const referrerHost = (referrer: string | null, ownHost: string) => {
   if (!referrer) return "";
-  try {
-    const host = new URL(referrer).hostname.replace(/^www\./, "");
-    return host === ownHost.replace(/^www\./, "") ? "" : host;
-  } catch {
-    return "";
-  }
+  const url = URL.parse(referrer);
+  if (url === null) return "";
+  const host = url.hostname.replace(/^www\./, "");
+  return host === ownHost.replace(/^www\./, "") ? "" : host;
 };
 
 export const visitOf = (request: Request): Omit<ProductEvent, "name"> => {

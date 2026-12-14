@@ -1,15 +1,20 @@
 import { CurrentUser, Invalid, type NewToken, NotFound, type WriteRules } from "@warmbuild/api";
 import { Effect } from "effect";
 import type { AccountDeps } from "./deps.ts";
-import { DAY_MS, requireTenantAdmin, storeDown, tenantFor } from "../api-access.ts";
+import { requireTenantAdmin, storeDown, tenantFor } from "../api-access.ts";
+import { DAY_MS } from "../sessions.ts";
 
 interface TenantParams {
   readonly params: { readonly tenantId: string };
 }
 
+const RULE_REPOSITORY = /^[A-Za-z0-9_.*-]+\/[A-Za-z0-9_.*-]+$|^\*$/;
+const RULE_REF = /^refs\/[A-Za-z0-9_./*-]+$/;
+const DEFAULT_BRANCH_REF = "@default";
+
 const validRule = (rule: { repository: string; ref: string }) =>
-  /^[A-Za-z0-9_.*-]+\/[A-Za-z0-9_.*-]+$|^\*$/.test(rule.repository) &&
-  (rule.ref === "@default" || /^refs\/[A-Za-z0-9_./*-]+$/.test(rule.ref));
+  RULE_REPOSITORY.test(rule.repository) &&
+  (rule.ref === DEFAULT_BRANCH_REF || RULE_REF.test(rule.ref));
 
 export const tokenHandlers = ({ store }: AccountDeps) => {
   const tokens = ({ params }: TenantParams) =>
@@ -68,7 +73,9 @@ export const tokenHandlers = ({ store }: AccountDeps) => {
       const bad = payload.rules.find((rule) => !validRule(rule));
       if (bad)
         return yield* new Invalid({
-          message: `bad rule ${bad.repository} ${bad.ref}: use owner/repo globs and refs/… or @default`,
+          message:
+            `bad rule ${bad.repository} ${bad.ref}: ` +
+            "use owner/repo globs and refs/… or @default",
         });
       yield* store.setRules(params.tenantId, payload.rules).pipe(Effect.catch(storeDown));
       if (user.isAdmin) {

@@ -106,53 +106,88 @@ const TEST_ATTRIBUTE = /@Test\b/;
 const FUNC = /\bfunc\s+(\w+)\s*[(<]/;
 const XCTEST_METHOD = /\bfunc\s+(test\w*)\s*\(\s*\)/;
 
+interface ScanState {
+  readonly usesXCTest: boolean;
+  readonly declares: Set<string>;
+  readonly extended: Set<string>;
+  readonly suites: Set<string>;
+  tests: number;
+  depth: number;
+  top: string | null;
+  pendingTest: boolean;
+}
+
+const startScan = (text: string): ScanState => ({
+  usesXCTest: /\bimport\s+XCTest\b/.test(text),
+  declares: new Set(),
+  extended: new Set(),
+  suites: new Set(),
+  tests: 0,
+  depth: 0,
+  top: null,
+  pendingTest: false,
+});
+
+const isTopLevelCode = (line: string) => {
+  const trimmed = line.trim();
+  return trimmed !== "" && !trimmed.startsWith("@") && !trimmed.startsWith("import");
+};
+
+const trackTopLevelDeclaration = (state: ScanState, line: string) => {
+  if (state.depth !== 0) return;
+  const declaration = DECL.exec(line);
+  if (!declaration) {
+    if (isTopLevelCode(line)) state.top = null;
+    return;
+  }
+  const name = declaration[2]!;
+  state.top = name;
+  if (declaration[1] === "extension") state.extended.add(name);
+  else state.declares.add(name);
+};
+
+const isXCTestMethod = (state: ScanState, line: string) =>
+  state.usesXCTest && state.depth >= 1 && XCTEST_METHOD.test(line);
+
+const recordTest = (state: ScanState, functionName: string) => {
+  state.tests += 1;
+  if (state.depth === 0) state.suites.add(`${functionName}()`);
+  else if (state.top) state.suites.add(state.top);
+};
+
+const trackTests = (state: ScanState, line: string) => {
+  if (TEST_ATTRIBUTE.test(line)) state.pendingTest = true;
+  const func = FUNC.exec(line);
+  if (!func) return;
+  if (state.pendingTest || isXCTestMethod(state, line)) recordTest(state, func[1]!);
+  state.pendingTest = false;
+};
+
+const trackBraces = (state: ScanState, line: string) => {
+  for (const character of line) {
+    if (character === "{") state.depth += 1;
+    else if (character === "}") state.depth = Math.max(0, state.depth - 1);
+  }
+  if (state.depth === 0 && line.includes("}")) state.top = null;
+};
+
+const typeMentions = (text: string) =>
+  new Set(Array.from(text.matchAll(/\b[A-Z]\w*\b/g), (match) => match[0]));
+
 export const scanSwift = (source: string): SwiftFacts => {
   const text = stripSwift(source);
-  const declares = new Set<string>();
-  const extended = new Set<string>();
-  const suites = new Set<string>();
-  const usesXCTest = /\bimport\s+XCTest\b/.test(text);
-  let tests = 0;
-  let depth = 0;
-  let top: string | null = null;
-  let pendingTest = false;
+  const state = startScan(text);
   for (const line of text.split("\n")) {
-    if (depth === 0) {
-      const decl = DECL.exec(line);
-      if (decl) {
-        top = decl[2]!;
-        if (decl[1] === "extension") extended.add(top);
-        else declares.add(top);
-      } else if (line.trim() && !line.trim().startsWith("@") && !line.trim().startsWith("import")) {
-        top = null;
-      }
-    }
-    if (TEST_ATTRIBUTE.test(line)) pendingTest = true;
-    const fn = FUNC.exec(line);
-    if (fn) {
-      const swiftTesting = pendingTest;
-      const xctest = usesXCTest && depth >= 1 && XCTEST_METHOD.test(line);
-      if (swiftTesting || xctest) {
-        tests++;
-        if (depth === 0) suites.add(`${fn[1]}()`);
-        else if (top) suites.add(top);
-      }
-      pendingTest = false;
-    }
-    for (const ch of line) {
-      if (ch === "{") depth++;
-      else if (ch === "}") depth = Math.max(0, depth - 1);
-    }
-    if (depth === 0 && line.includes("}")) top = null;
+    trackTopLevelDeclaration(state, line);
+    trackTests(state, line);
+    trackBraces(state, line);
   }
-  const mentions = new Set<string>();
-  for (const m of text.matchAll(/\b[A-Z]\w*\b/g)) mentions.add(m[0]);
   return {
-    declares: [...declares],
-    extends: [...extended],
-    mentions: [...mentions],
-    suites: [...suites],
-    tests,
+    declares: [...state.declares],
+    extends: [...state.extended],
+    mentions: [...typeMentions(text)],
+    suites: [...state.suites],
+    tests: state.tests,
     ui: /\bXCUIApplication\b/.test(text),
   };
 };

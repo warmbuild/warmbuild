@@ -90,9 +90,8 @@ export const trackSlots = (
 };
 
 export const readWorktreeBuilds = Effect.fn("readWorktreeBuilds")(function* (paths: DevPaths) {
-  const builds: Record<string, WorktreeBuild> = {
-    ...(yield* readJsonIfPresent(paths.worktreeBuilds, WorktreeBuildsFile)),
-  };
+  const stored = yield* readJsonIfPresent(paths.worktreeBuilds, WorktreeBuildsFile);
+  const builds: Record<string, WorktreeBuild> = { ...stored };
   return builds;
 });
 

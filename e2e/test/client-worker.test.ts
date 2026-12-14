@@ -147,7 +147,7 @@ describe("client against the cache API Worker", () => {
       "SWIFT_OTHER_PREFIX_MAPPINGS = $(WARMBUILD_SWIFT_MAPS_$(WARMBUILD_SWIFT_MAPS_KIND))",
     );
     expect(xcconfig).toContain(
-      `CLANG_OTHER_PREFIX_MAPPINGS = $(PROJECT_TEMP_DIR)=/tmp/warmbuild/derived/temp $(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products $(MODULE_CACHE_DIR)=/tmp/warmbuild/derived/root/ModuleCache.noindex $(WARMBUILD_DERIVED_DATA)=/tmp/warmbuild/derived/root ${temp}=/tmp/warmbuild/src`,
+      `CLANG_OTHER_PREFIX_MAPPINGS = $(PROJECT_TEMP_DIR)=/tmp/warmbuild/derived/temp $(BUILT_PRODUCTS_DIR)=/tmp/warmbuild/derived/products $(MODULE_CACHE_DIR)=/tmp/warmbuild/derived/root/ModuleCache.noindex $(OBJROOT)=/tmp/warmbuild/derived/objects $(WARMBUILD_DERIVED_DATA)=/tmp/warmbuild/derived/root ${temp}=/tmp/warmbuild/src`,
     );
     expect(xcconfig).toContain(
       "WARMBUILD_DERIVED_DATA = $(WARMBUILD_DERIVED_DATA_RAW:standardizepath)",

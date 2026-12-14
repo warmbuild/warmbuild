@@ -3,7 +3,7 @@ import type { Region } from "@warmbuild/backend/tenants";
 import { Context, Layer, Option } from "effect";
 
 export type WorkerBindings = Cloudflare.Env;
-export type RegionBuckets = Readonly<Record<Region, R2Bucket | undefined>>;
+type RegionBuckets = Readonly<Record<Region, R2Bucket | undefined>>;
 
 export class Database extends Context.Service<Database, D1Database>()("warmbuild/Database") {}
 

@@ -1,8 +1,7 @@
 import { posix } from "node:path";
-import { Array as Arr, Effect, Order } from "effect";
-import { parse as parseYaml } from "yaml";
+import { Array as Arr, Effect, Order, Predicate } from "effect";
+import { yamlDocument } from "@warmbuild/core/documents";
 import { PROJECT_PATTERNS, readIn, tracked } from "./project-files.ts";
-import { isMapping } from "./xcodegen-spec.ts";
 
 const NAMED_PACKAGES = 6;
 
@@ -14,12 +13,9 @@ const PACKAGE_REFERENCE = new RegExp(
 const PACKAGE_NAME = /Package\s*\(\s*name\s*:\s*"([^"]+)"/;
 
 const specPackages = (text: string) => {
-  try {
-    const spec = parseYaml(text) as { packages?: unknown } | null;
-    return spec && isMapping(spec.packages) ? Object.keys(spec.packages) : [];
-  } catch {
-    return [];
-  }
+  const spec = yamlDocument(text);
+  if (!Predicate.isObject(spec) || !Predicate.isObject(spec["packages"])) return [];
+  return Object.keys(spec["packages"]);
 };
 
 const referencedPackages = (text: string) =>

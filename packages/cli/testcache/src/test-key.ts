@@ -41,7 +41,8 @@ const productHash = (
     const relative = product.startsWith(`${root}/`)
       ? product.slice(root.length + 1)
       : basename(product);
-    if (!(yield* exists(product))) return [relative, "missing"] as const;
+    const present = yield* exists(product);
+    if (!present) return [relative, "missing"] as const;
     const tree = yield* treeHash(product, {
       skip: testBundlesOfOtherTargets(target.bundle),
       ...(memo ? { memo } : {}),

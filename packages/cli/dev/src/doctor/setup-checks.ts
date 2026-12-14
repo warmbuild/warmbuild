@@ -2,12 +2,11 @@ import { Effect } from "effect";
 import { VERSION } from "@warmbuild/core/version";
 import { readLastBuild, summarize } from "../builds/tracking.ts";
 import { messageOf } from "../ci-fill/ci-fill.ts";
-import { readRunningHash } from "../daemon/state.ts";
+import { runsInstalledBundle } from "../daemon/state.ts";
 import type { DevPaths } from "../dev.ts";
 import { xcconfigEnabled } from "../dev-xcconfig.ts";
 import type { AccountSummary, Check, DoctorInput } from "./doctor.ts";
 import { launchdXcconfig } from "../daemon/launchd-environment.ts";
-import { programHash } from "../program-install.ts";
 import { type ServerState, serverState } from "../daemon/server-state.ts";
 import { compareVersions, latestVersion, releases } from "../update/update.ts";
 import { type XcodeApp, xcodeApp } from "../xcode-restart.ts";
@@ -47,21 +46,20 @@ const serverStateOf = (input: DoctorInput) =>
         ...(input.launchdPid ? { launchdPid: input.launchdPid } : {}),
       });
 
-export const serverCheck = (input: DoctorInput) =>
-  Effect.gen(function* () {
-    const { paths } = input;
-    const state = yield* serverStateOf(input);
-    if (state.kind === "off" || state.kind === "starting") return notServingCheck(state);
-    if ((yield* readRunningHash(paths)) !== (yield* programHash(paths))) {
-      return {
-        id: "server",
-        ok: false,
-        detail: "The cache server runs an older version than the one installed.",
-        fix: "warmbuild start   (or wait: it restarts on the new version between builds)",
-      } satisfies Check;
-    }
-    return { id: "server", ok: true, detail: runningDetail(state) } satisfies Check;
-  });
+export const serverCheck = Effect.fn("serverCheck")(function* (input: DoctorInput) {
+  const state = yield* serverStateOf(input);
+  if (state.kind === "off" || state.kind === "starting") return notServingCheck(state);
+  const current = yield* runsInstalledBundle(input.paths);
+  if (!current) {
+    return {
+      id: "server",
+      ok: false,
+      detail: "The cache server runs an older version than the one installed.",
+      fix: "warmbuild start   (or wait: it restarts on the new version between builds)",
+    } satisfies Check;
+  }
+  return { id: "server", ok: true, detail: runningDetail(state) } satisfies Check;
+});
 
 const xcodeAppDetail = (app: XcodeApp | undefined) =>
   app === undefined
@@ -89,17 +87,17 @@ const xcodeWithoutVariableCheck = (app: XcodeApp): Check => ({
   fix: "Quit and reopen Xcode.",
 });
 
-export const xcodeAppChecks = (input: DoctorInput) =>
-  Effect.gen(function* () {
-    const seams = input.launchdXcconfig !== undefined && input.xcodeApp !== undefined;
-    if (process.platform !== "darwin" && !seams) return [];
-    if (!(yield* xcconfigEnabled(input.paths))) return [];
-    const given = yield* input.launchdXcconfig ?? launchdXcconfig;
-    if (given !== input.paths.xcconfig) return [launchdMissingCheck(given)];
-    const app = yield* input.xcodeApp ?? xcodeApp;
-    if (app !== undefined && app.hasVariable === false) return [xcodeWithoutVariableCheck(app)];
-    return [{ id: "xcode-app", ok: true, detail: xcodeAppDetail(app) } satisfies Check];
-  });
+export const xcodeAppChecks = Effect.fn("xcodeAppChecks")(function* (input: DoctorInput) {
+  const seams = input.launchdXcconfig !== undefined && input.xcodeApp !== undefined;
+  if (process.platform !== "darwin" && !seams) return [];
+  const enabled = yield* xcconfigEnabled(input.paths);
+  if (!enabled) return [];
+  const given = yield* input.launchdXcconfig ?? launchdXcconfig;
+  if (given !== input.paths.xcconfig) return [launchdMissingCheck(given)];
+  const app = yield* input.xcodeApp ?? xcodeApp;
+  if (app !== undefined && app.hasVariable === false) return [xcodeWithoutVariableCheck(app)];
+  return [{ id: "xcode-app", ok: true, detail: xcodeAppDetail(app) } satisfies Check];
+});
 
 const latestRelease = Effect.flatMap(releases, latestVersion);
 

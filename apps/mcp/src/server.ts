@@ -1,14 +1,20 @@
 import { Effect, Layer } from "effect";
 import { McpProtocol, McpServer } from "effect/ai";
 import { HttpServer } from "effect/http";
-import { ToolsLive, WarmbuildTools } from "./tools.ts";
+import { WarmbuildTools } from "./tools/definitions.ts";
+import { ToolsLive } from "./tools/live.ts";
 import { CurrentUser, type McpUser } from "./user.ts";
 
-export const VERSION = "1.0.0";
+const VERSION = "1.0.0";
 export const MCP_PATH = "/mcp";
 
 const INSTRUCTIONS =
-  "Warmbuild reads the CI reports its GitHub Action uploads for Xcode builds: where each job's minutes went, compilation cache hits and misses, slow, flaky and failing tests, and test selection on pull requests. Start with list_repositories; every other tool takes owner/name. ci_checkup works on any public repository, with or without Warmbuild: where its macOS minutes on GitHub Actions go. Results are names, durations and counts, never source or logs. All tools read; none changes anything.";
+  "Warmbuild reads the CI reports its GitHub Action uploads for Xcode builds: where each job's " +
+  "minutes went, compilation cache hits and misses, slow, flaky and failing tests, and test " +
+  "selection on pull requests. Start with list_repositories; every other tool takes owner/name. " +
+  "ci_checkup works on any public repository, with or without Warmbuild: where its macOS " +
+  "minutes on GitHub Actions go. Results are names, durations and counts, never source or " +
+  "logs. All tools read; none changes anything.";
 
 // 2026-07-28 is sessionless. The 2025 revisions keep a session, which lives in one server's memory;
 // see session.ts for how it survives Workers' many isolates.
@@ -24,7 +30,7 @@ const signedInAs = (user: McpUser) =>
     Effect.provideService(effect, CurrentUser, user),
   );
 
-export interface McpServerOptions {
+interface McpServerOptions {
   readonly user: McpUser;
   readonly websiteUrl: string | undefined;
 }

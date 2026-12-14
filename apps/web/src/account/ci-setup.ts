@@ -12,10 +12,10 @@ import { Effect } from "effect";
 import {
   GitHubApp,
   type AppRepository,
-  type GitHubError,
   type PullRequestDraft,
   type WorkflowFile,
 } from "../github/github.ts";
+import type { GitHubError } from "../github/github-error.ts";
 import type { Role } from "../store/store.ts";
 
 // What the App needs to commit to `.github/workflows` and open a pull request: GitHub asks for

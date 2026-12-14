@@ -70,10 +70,12 @@ export const restoreArchive = (workspace: string) =>
     if (key === undefined) return "no Package.resolved in the checkout; packages are not cached";
     const archive = yield* savedArchive(key);
     if (!archive) return "no Swift packages saved for these pins yet";
-    if (!(yield* allowedPath(archive.path, workspace))) {
+    const fillable = yield* allowedPath(archive.path, workspace);
+    if (!fillable) {
       return `the saved Swift packages name ${archive.path}, which is not this job's to fill`;
     }
-    if (yield* exists(archive.path)) return "this machine has its Swift packages already";
+    const present = yield* exists(archive.path);
+    if (present) return "this machine has its Swift packages already";
     const pieces = yield* fileSystem.makeTempDirectoryScoped({ prefix: "warmbuild-packages-" });
     const sizes = yield* Effect.forEach(
       archive.pieces,
@@ -93,7 +95,8 @@ const resolvedDuringJob = (modified: number, since: number, now: number) =>
 
 const resolvedPackages = (workspace: string, since: number) =>
   Effect.gen(function* () {
-    const derived = yield* findDerivedData(yield* defaultRoots(workspace));
+    const roots = yield* defaultRoots(workspace);
+    const derived = yield* findDerivedData(roots);
     const candidates = derived.map((directory) => join(directory, PACKAGES_DIRECTORY));
     const dated = yield* Effect.forEach(candidates, (path) =>
       Effect.map(modifiedAt(join(path, RESOLVED_STATE)), (modified) => ({ path, modified })),
@@ -111,7 +114,8 @@ const cutIntoPieces = (packages: string, pieces: string) =>
     const prefix = join(pieces, "piece-");
     const args = [...BASH_PIPE, script, "bash", dirname(packages), prefix, PACKAGES_DIRECTORY];
     yield* commandOutput("/bin/bash", args, { timeout: TAR_TIMEOUT });
-    return [...(yield* namesIn(pieces))].sort().map((name) => join(pieces, name));
+    const names = yield* namesIn(pieces);
+    return [...names].sort().map((name) => join(pieces, name));
   });
 
 const storePiece = (file: string) =>
@@ -120,7 +124,8 @@ const storePiece = (file: string) =>
     const remote = yield* Remote;
     const bytes = yield* fileSystem.readFile(file);
     const id = sha256(bytes);
-    const result = yield* remote.run({ op: Op.PutPacked, key: id, body: yield* pack(bytes) });
+    const packed = yield* pack(bytes);
+    const result = yield* remote.run({ op: Op.PutPacked, key: id, body: packed });
     if (result.status !== Status.Ok) return yield* new PieceLost();
     return { id, bytes: bytes.length };
   });
@@ -140,11 +145,14 @@ export const saveArchive = (workspace: string, since: number) =>
     const started = Date.now();
     const key = yield* archiveKey(workspace);
     if (key === undefined) return "no Package.resolved in the checkout";
-    if (!(yield* transport.canWrite)) return "this job may not write; Swift packages not saved";
-    if (yield* savedArchive(key)) return "Swift packages are saved already";
+    const canWrite = yield* transport.canWrite;
+    if (!canWrite) return "this job may not write; Swift packages not saved";
+    const saved = yield* savedArchive(key);
+    if (saved) return "Swift packages are saved already";
     const packages = yield* resolvedPackages(workspace, since);
     if (packages === undefined) return "this job resolved no Swift packages to save";
-    if (!(yield* allowedPath(packages, workspace))) return `${packages} is not saved`;
+    const savable = yield* allowedPath(packages, workspace);
+    if (!savable) return `${packages} is not saved`;
     const pieces = yield* fileSystem.makeTempDirectoryScoped({ prefix: "warmbuild-packages-" });
     const files = yield* cutIntoPieces(packages, pieces);
     const bytes = yield* totalSize(files);
@@ -163,13 +171,19 @@ const remoteLayer = (url: string) => {
   return Remote.layer(defaultRemoteOptions).pipe(Layer.provideMerge(base));
 };
 
-const reported = <R>(work: Effect.Effect<string, unknown, R>, url: string) =>
-  work.pipe(
+const skipped = (cause: unknown) => Effect.succeed(`Swift packages skipped: ${String(cause)}`);
+
+const reported = Effect.fnUntraced(function* <R>(
+  work: Effect.Effect<string, unknown, R>,
+  url: string,
+) {
+  const message = yield* work.pipe(
     Effect.scoped,
     Effect.provide(remoteLayer(url)),
-    Effect.catchCause((cause) => Effect.succeed(`Swift packages skipped: ${String(cause)}`)),
-    Effect.flatMap((message) => Console.log(`warmbuild: ${message}`)),
+    Effect.catchCause(skipped),
   );
+  yield* Console.log(`warmbuild: ${message}`);
+});
 
 export const restorePackages = Effect.fn("restorePackages")(function* (
   workspace: string,

@@ -13,24 +13,26 @@ export class SelectionError extends Schema.TaggedError<SelectionError>()("Select
   message: Schema.String,
 }) {}
 
-const alwaysEntries = (values: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const lists = yield* Effect.forEach(values, (value) => {
-      if (!value.startsWith("@")) return Effect.succeed([value]);
-      const file = value.slice(1);
-      return fileSystem.readFileString(file).pipe(
-        Effect.map((text) => text.split("\n")),
-        Effect.mapError(
-          (error) => new SelectionError({ message: `--always ${value}: ${error.message}` }),
-        ),
-      );
-    });
-    return lists
-      .flat()
-      .map((entry) => entry.trim())
-      .filter(Boolean);
-  });
+const unreadableAlwaysFile = (value: string, error: { readonly message: string }) =>
+  new SelectionError({ message: `--always ${value}: ${error.message}` });
+
+const alwaysListFile = Effect.fnUntraced(function* (value: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const read = fileSystem.readFileString(value.slice(1));
+  const text = yield* read.pipe(Effect.mapError((error) => unreadableAlwaysFile(value, error)));
+  return text.split("\n");
+});
+
+const alwaysEntry = (value: string) =>
+  value.startsWith("@") ? alwaysListFile(value) : Effect.succeed([value]);
+
+const alwaysEntries = Effect.fnUntraced(function* (values: ReadonlyArray<string>) {
+  const lists = yield* Effect.forEach(values, alwaysEntry);
+  return lists
+    .flat()
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+});
 
 const ignorePatterns = (patterns: ReadonlyArray<string>) =>
   Effect.forEach(patterns, (pattern) =>
@@ -47,27 +49,29 @@ const targetOverride = (value: string) => {
   return [dir, value.slice(separator + 1)] as const;
 };
 
-export const selectAgainst = (
+export const selectAgainst = Effect.fn("selectAgainst")(function* (
   repo: string,
   base: Base,
   head: Tree,
   always: ReadonlyArray<string>,
   flags: SelectFlags,
-) =>
-  Effect.gen(function* () {
-    const changed = yield* changedPaths(repo, base.rev, flags.changed);
-    const baseTree = yield* commitTree(repo, base.rev);
-    return select(baseTree, head, changed, {
-      depth: flags.depth,
-      maxFiles: flags.maxFiles,
-      ignore: yield* ignorePatterns(flags.ignore),
-      targets: new Map(flags.target.map(targetOverride)),
-      sample: flags.sample,
-      seed: yield* headSha(repo),
-      always,
-      testWorkflows: yield* testWorkflows(repo, head),
-    });
+) {
+  const changed = yield* changedPaths(repo, base.rev, flags.changed);
+  const baseTree = yield* commitTree(repo, base.rev);
+  const ignore = yield* ignorePatterns(flags.ignore);
+  const seed = yield* headSha(repo);
+  const workflows = yield* testWorkflows(repo, head);
+  return select(baseTree, head, changed, {
+    depth: flags.depth,
+    maxFiles: flags.maxFiles,
+    ignore,
+    targets: new Map(flags.target.map(targetOverride)),
+    sample: flags.sample,
+    seed,
+    always,
+    testWorkflows: workflows,
   });
+});
 
 export const schemeOf = (repo: string, head: Tree, scheme: string | undefined) =>
   withCheckoutFiles(

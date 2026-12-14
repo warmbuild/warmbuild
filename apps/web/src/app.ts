@@ -2,8 +2,14 @@ import { D1Client } from "@effect/sql-d1";
 import { CiReports } from "@warmbuild/backend/ci-reports";
 import { UsageSource } from "@warmbuild/backend/quota-sweep";
 import { TestResults } from "@warmbuild/backend/test-results";
-import { Context, Effect, Layer, Option, Redacted, type Scope } from "effect";
-import { HttpEffect, type HttpServerRequest, type HttpServerResponse } from "effect/http";
+import { Context, Effect, Layer, Option, type Scope } from "effect";
+import {
+  FetchHttpClient,
+  HttpClient,
+  HttpEffect,
+  type HttpServerRequest,
+  type HttpServerResponse,
+} from "effect/http";
 import { RepositoryUsage } from "./badge/badge.ts";
 import { DatabaseBinding } from "./bindings.ts";
 import { WebConfig } from "./config.ts";
@@ -48,11 +54,17 @@ const UsageSourceLive = Layer.unwrap(
       onSome: (config) =>
         UsageSource.analyticsEngine({
           accountId: config.accountId,
-          token: Redacted.value(config.token),
+          token: config.token,
           dataset: config.usageDataset,
         }),
     }),
   ),
+);
+
+// GitHub and Cloudflare get no `traceparent` or `b3` headers: nothing on their side reads them.
+const OutboundHttpLive = Layer.merge(
+  FetchHttpClient.layer,
+  Layer.succeed(HttpClient.TracerPropagationEnabled, false),
 );
 
 const integrationsLive = (overrides: AppOverrides) =>
@@ -65,7 +77,7 @@ const integrationsLive = (overrides: AppOverrides) =>
     overrides.usage ?? UsageSourceLive,
     ProductEvents.layer,
     TeamRequestNotifier.layer,
-  );
+  ).pipe(Layer.provideMerge(OutboundHttpLive));
 
 type ServedBy<R> = Exclude<R, Scope.Scope | HttpServerRequest.HttpServerRequest>;
 

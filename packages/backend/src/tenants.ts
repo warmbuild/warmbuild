@@ -99,6 +99,12 @@ export class TenantStoreError extends Schema.TaggedError<TenantStoreError>()("Te
   cause: Schema.Defect(),
 }) {}
 
+// A Worker isolate lives for many requests: the cache is dropped whole before it grows past this.
+const MAX_CACHED_TENANTS = 10_000;
+
+const toStoreError = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  effect.pipe(Effect.mapError((cause) => new TenantStoreError({ cause })));
+
 export class TenantDirectory extends Context.Service<
   TenantDirectory,
   {
@@ -125,9 +131,6 @@ export class TenantDirectory extends Context.Service<
       TenantDirectory,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        const wrap = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-          effect.pipe(Effect.mapError((cause) => new TenantStoreError({ cause })));
-
         const findTenant = SqlSchema.findOneOption({
           Request: Schema.String,
           Result: TenantRow,
@@ -161,41 +164,47 @@ export class TenantDirectory extends Context.Service<
             return Option.some({ tenant: tenant.value, rules });
           });
 
+        const touchToken = Effect.fnUntraced(function* (id: string) {
+          yield* sql`UPDATE api_tokens SET last_used_at = ${Date.now()} WHERE id = ${id}`;
+        }, toStoreError);
+
+        // An admin of the tenant is never blocked from it.
+        const isBlocked = Effect.fnUntraced(function* (tenantId: string, userId: string) {
+          const rows = yield* sql<{ n: number }>`SELECT COUNT(*) AS n FROM access_blocks b
+              WHERE b.tenant_id = ${tenantId} AND b.user_id = ${userId}
+                AND NOT EXISTS (SELECT 1 FROM memberships m
+                  WHERE m.tenant_id = b.tenant_id AND m.user_id = b.user_id
+                    AND m.role = 'admin')`;
+          return (rows[0]?.n ?? 0) > 0;
+        }, toStoreError);
+
+        const repositoriesOf = Effect.fnUntraced(function* (tenantId: string, userId: string) {
+          const rows = yield* sql<{ repository: string }>`SELECT DISTINCT a.repository
+              FROM repo_access a
+              WHERE a.tenant_id = ${tenantId} AND a.user_id = ${userId}
+                AND a.revoked_at IS NULL
+                AND (a.expires_at IS NULL OR a.expires_at > ${Date.now()})
+                AND NOT EXISTS (SELECT 1 FROM access_blocks b
+                  WHERE b.tenant_id = a.tenant_id AND b.user_id = a.user_id)
+              ORDER BY a.repository`;
+          return rows.map((row) => row.repository);
+        }, toStoreError);
+
         return {
           get: (tenantId) =>
             Effect.gen(function* () {
               const now = Date.now();
               const hit = cache.get(tenantId);
               if (hit && now - hit.at < options.ttlMillis) return hit.value;
-              const value = yield* wrap(load(tenantId));
-              if (cache.size > 10_000) cache.clear();
+              const value = yield* toStoreError(load(tenantId));
+              if (cache.size > MAX_CACHED_TENANTS) cache.clear();
               cache.set(tenantId, { at: now, value });
               return value;
             }),
-          tokenByHash: (hash) => wrap(findToken(hash)),
-          touchToken: (id) =>
-            wrap(
-              sql`UPDATE api_tokens SET last_used_at = ${Date.now()} WHERE id = ${id}`.pipe(
-                Effect.asVoid,
-              ),
-            ),
-          isBlocked: (tenantId, userId) =>
-            wrap(
-              sql<{
-                n: number;
-              }>`SELECT COUNT(*) AS n FROM access_blocks b WHERE b.tenant_id = ${tenantId} AND b.user_id = ${userId}
-                AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.tenant_id = b.tenant_id AND m.user_id = b.user_id AND m.role = 'admin')`.pipe(
-                Effect.map((rows) => (rows[0]?.n ?? 0) > 0),
-              ),
-            ),
-          repositoriesOf: (tenantId, userId) =>
-            wrap(
-              sql<{ repository: string }>`SELECT DISTINCT a.repository FROM repo_access a
-                WHERE a.tenant_id = ${tenantId} AND a.user_id = ${userId} AND a.revoked_at IS NULL
-                  AND (a.expires_at IS NULL OR a.expires_at > ${Date.now()})
-                  AND NOT EXISTS (SELECT 1 FROM access_blocks b WHERE b.tenant_id = a.tenant_id AND b.user_id = a.user_id)
-                ORDER BY a.repository`.pipe(Effect.map((rows) => rows.map((r) => r.repository))),
-            ),
+          tokenByHash: (hash) => toStoreError(findToken(hash)),
+          touchToken,
+          isBlocked,
+          repositoriesOf,
         };
       }),
     );

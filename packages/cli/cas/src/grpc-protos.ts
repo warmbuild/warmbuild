@@ -33,7 +33,8 @@ export const protoPath = Effect.fn("protoPath")(function* (file: string) {
   if (embedded === undefined) return fileURLToPath(new URL(`./protos/${file}`, import.meta.url));
   const paths = yield* Path.Path;
   const path = paths.join(tmpdir(), protoDirectory(embedded), file);
-  if (!(yield* exists(path))) yield* writeAtomic(path, embedded);
+  const present = yield* exists(path);
+  if (!present) yield* writeAtomic(path, embedded);
   return path;
 }, Effect.orDie);
 

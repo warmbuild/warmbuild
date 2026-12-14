@@ -4,7 +4,9 @@ import {
   importAppKey,
   installationToken,
 } from "@warmbuild/backend/github-app";
-import { Redacted } from "effect";
+import { Clock, Effect, Redacted } from "effect";
+import { type HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { asGitHubError, type GitHubError, unexpectedStatus } from "./github-error.ts";
 import { GITHUB_API } from "./requests.ts";
 
 export interface GitHubAppCredentials {
@@ -15,56 +17,85 @@ export interface GitHubAppCredentials {
 // GitHub's installation tokens last an hour.
 const INSTALLATION_TOKEN_REUSE_MS = 50 * 60_000;
 
-export type InstallationHttp = ReturnType<typeof installationHttp>;
+const RAW_CONTENTS = "application/vnd.github.raw+json";
 
-export const installationHttp = (options: GitHubAppCredentials) => {
-  let key: Promise<CryptoKey> | undefined;
-  const tokens = new Map<string, { readonly token: string; readonly until: number }>();
+type Reply = Effect.Effect<HttpClientResponse.HttpClientResponse, GitHubError>;
 
-  const tokenFor = async (installationId: string) => {
-    const hit = tokens.get(installationId);
-    if (hit && hit.until > Date.now()) return hit.token;
-    key ??= importAppKey(Redacted.value(options.privateKey));
-    const token = await installationToken(options.appId, await key, installationId);
-    tokens.set(installationId, { token, until: Date.now() + INSTALLATION_TOKEN_REUSE_MS });
-    return token;
-  };
-
-  const appToken = async () => {
-    key ??= importAppKey(Redacted.value(options.privateKey));
-    return appJwt(options.appId, await key);
-  };
-
-  const request = async (installationId: string, path: string) =>
-    fetch(`${GITHUB_API}${path}`, {
-      headers: githubHeaders(await tokenFor(installationId)),
-    });
-
-  const send = async (
+export interface InstallationHttp {
+  readonly get: (installationId: string, path: string) => Reply;
+  readonly send: (
     installationId: string,
     method: "PUT" | "POST",
     path: string,
     body: unknown,
-  ) =>
-    fetch(`${GITHUB_API}${path}`, {
-      method,
-      headers: {
-        ...githubHeaders(await tokenFor(installationId)),
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
+  ) => Reply;
+  readonly readRaw: (installationId: string, path: string) => Effect.Effect<string, GitHubError>;
+  readonly asApp: (path: string) => Reply;
+}
 
-  const readRaw = async (installationId: string, path: string) => {
-    const token = await tokenFor(installationId);
-    const headers = { ...githubHeaders(token), accept: "application/vnd.github.raw+json" };
-    const response = await fetch(`${GITHUB_API}${path}`, { headers });
-    if (!response.ok) throw new Error(`GitHub contents ${response.status}`);
-    return response.text();
-  };
+export const installationHttp = (client: HttpClient.HttpClient, options: GitHubAppCredentials) =>
+  Effect.gen(function* () {
+    const key = yield* Effect.cached(
+      Effect.tryPromise(() => importAppKey(Redacted.value(options.privateKey))),
+    );
+    const tokens = new Map<string, { readonly token: string; readonly until: number }>();
 
-  const asApp = async (path: string) =>
-    fetch(`${GITHUB_API}${path}`, { headers: githubHeaders(await appToken()) });
+    const tokenFor = (installationId: string) =>
+      Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis;
+        const hit = tokens.get(installationId);
+        if (hit && hit.until > now) return hit.token;
+        const token = yield* installationToken(client, options.appId, yield* key, installationId);
+        tokens.set(installationId, { token, until: now + INSTALLATION_TOKEN_REUSE_MS });
+        return token;
+      });
 
-  return { request, send, readRaw, asApp };
-};
+    const appToken = Effect.flatMap(key, (appKey) =>
+      Effect.tryPromise(() => appJwt(options.appId, appKey)),
+    );
+
+    const asInstallation = (
+      installationId: string,
+      request: (headers: Record<string, string>) => HttpClientRequest.HttpClientRequest,
+    ): Reply =>
+      tokenFor(installationId).pipe(
+        Effect.flatMap((token) => client.execute(request(githubHeaders(token)))),
+        Effect.mapError(asGitHubError),
+      );
+
+    const http: InstallationHttp = {
+      get: (installationId, path) =>
+        asInstallation(installationId, (headers) =>
+          HttpClientRequest.get(`${GITHUB_API}${path}`, { headers }),
+        ),
+      send: (installationId, method, path, body) =>
+        asInstallation(installationId, (headers) =>
+          HttpClientRequest.make(method)(`${GITHUB_API}${path}`, { headers }).pipe(
+            HttpClientRequest.bodyJsonUnsafe(body),
+          ),
+        ),
+      readRaw: (installationId, path) =>
+        asInstallation(installationId, (headers) =>
+          HttpClientRequest.get(`${GITHUB_API}${path}`, {
+            headers: { ...headers, accept: RAW_CONTENTS },
+          }),
+        ).pipe(
+          Effect.flatMap(
+            HttpClientResponse.matchStatus({
+              "2xx": (ok) => Effect.mapError(ok.text, asGitHubError),
+              orElse: unexpectedStatus("GitHub contents"),
+            }),
+          ),
+        ),
+      asApp: (path) =>
+        appToken.pipe(
+          Effect.flatMap((jwt) =>
+            client.execute(
+              HttpClientRequest.get(`${GITHUB_API}${path}`, { headers: githubHeaders(jwt) }),
+            ),
+          ),
+          Effect.mapError(asGitHubError),
+        ),
+    };
+    return http;
+  });
