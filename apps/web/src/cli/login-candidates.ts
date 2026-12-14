@@ -78,18 +78,28 @@ export const chosenCandidate = (all: ReadonlyArray<Candidate>, tenant: string | 
   return all.length === 1 ? all[0] : undefined;
 };
 
+const loginsOf = (all: ReadonlyArray<Candidate>) => all.map((candidate) => candidate.login);
+
+const notCollaboratorText = (repositories: ReadonlyArray<string> | undefined) => {
+  if (!repositories?.length) return "";
+  return (
+    ` GitHub does not list you as a collaborator on ${repositories.join(", ")}` +
+    " of an approved account with the App installed."
+  );
+};
+
 export const noCandidateError = (payload: typeof CliLogin.Type, all: ReadonlyArray<Candidate>) => {
   if (all.length === 0) {
-    const repos = payload.repositories?.length
-      ? ` GitHub does not list you as a collaborator on ${payload.repositories.join(", ")} of an approved account with the App installed.`
-      : "";
     return new Forbidden({
-      message: `no Warmbuild account for you yet.${repos} Ask an admin of the account for an invite link, or install the Warmbuild GitHub App on your own account.`,
+      message:
+        `no Warmbuild account for you yet.${notCollaboratorText(payload.repositories)}` +
+        " Ask an admin of the account for an invite link," +
+        " or install the Warmbuild GitHub App on your own account.",
     });
   }
   if (payload.tenant)
     return new Forbidden({
-      message: `no access to ${payload.tenant}; you can use: ${all.map((candidate) => candidate.login).join(", ")}`,
+      message: `no access to ${payload.tenant}; you can use: ${loginsOf(all).join(", ")}`,
     });
-  return new ChooseTenant({ tenants: all.map((candidate) => candidate.login) });
+  return new ChooseTenant({ tenants: loginsOf(all) });
 };

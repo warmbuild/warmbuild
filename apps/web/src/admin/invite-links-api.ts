@@ -1,6 +1,7 @@
 import { Invalid, type NewInviteLink, NotFound } from "@warmbuild/api";
 import { Effect, Option } from "effect";
-import { DAY_MS, requireAdmin, storeDown } from "../api-access.ts";
+import { requireAdmin, storeDown } from "../api-access.ts";
+import { DAY_MS } from "../sessions.ts";
 import { CODE, type InviteLinks, linkView, normalizeCode } from "../invite-links/invite-links.ts";
 import type { Store } from "../store/store.ts";
 
@@ -16,10 +17,11 @@ export const adminInviteLinkHandlers = (
   const view = (link: Parameters<typeof linkView>[0]) => linkView(link, publicUrl);
 
   const list = () =>
-    requireAdmin.pipe(
-      Effect.andThen(links.list.pipe(Effect.catch(storeDown))),
-      Effect.map((rows) => rows.map(view)),
-    );
+    Effect.gen(function* () {
+      yield* requireAdmin;
+      const rows = yield* links.list.pipe(Effect.catch(storeDown));
+      return rows.map(view);
+    });
 
   const create = ({ payload }: { readonly payload: typeof NewInviteLink.Type }) =>
     Effect.gen(function* () {
