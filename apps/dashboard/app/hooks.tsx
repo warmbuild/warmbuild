@@ -20,7 +20,7 @@ export const useHash = () => {
 export const useLoad = <A,>(
   load: () => Promise<A>,
   deps: ReadonlyArray<unknown>,
-  opening?: OpeningLoad | undefined,
+  opening?: OpeningLoad,
 ) => {
   const [state, setState] = useState<{ data?: A; error?: ApiError }>({});
   const reload = useCallback(() => {

@@ -1,6 +1,8 @@
 import { call } from "./api.ts";
 
-const DEFAULT_GROWTH_DAYS = "30";
+export type GrowthDays = "7" | "30" | "90";
+
+const DEFAULT_GROWTH_DAYS: GrowthDays = "30";
 
 /** The requests the screens read when they open, in one place so the page can start them before
  * it knows who is signed in. */
@@ -11,7 +13,7 @@ export const loaders = {
   audit: () => call((c) => c.admin.audit()),
   inviteLinks: () => call((c) => c.admin.inviteLinks()),
   teamRequests: () => call((c) => c.admin.teamRequests()),
-  growth: (days: string) => call((c) => c.admin.growth({ query: { days } })),
+  growth: (days: GrowthDays) => call((c) => c.admin.growth({ query: { days } })),
 };
 
 type LoaderName = keyof typeof loaders;
