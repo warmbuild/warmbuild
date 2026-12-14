@@ -9,6 +9,10 @@ export class TestResultStoreError extends Schema.TaggedError<TestResultStoreErro
 ) {}
 
 export const TEST_RESULT_RETENTION_DAYS = 30;
+const DAY_MS = 86_400_000;
+
+const toStoreError = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  effect.pipe(Effect.mapError((cause) => new TestResultStoreError({ cause })));
 
 const Row = Schema.Struct({
   key: Schema.String,
@@ -21,6 +25,30 @@ const Row = Schema.Struct({
   duration_ms: Schema.Number,
   created_at: Schema.Number,
 });
+
+type ResultRow = typeof Row.Type;
+type PassedTarget = NonNullable<CiReport["testCache"]>["targets"][number];
+
+const toTestResult = (row: ResultRow): TestResult => ({
+  key: row.key,
+  target: row.target,
+  runId: row.run_id,
+  runAttempt: row.run_attempt,
+  sha: row.sha,
+  ref: row.ref,
+  at: row.created_at,
+  tests: row.tests,
+  durationMs: row.duration_ms,
+});
+
+// Rows come newest first: the first row of a key is its newest pass.
+const newestPerKey = (rows: ReadonlyArray<ResultRow>): ReadonlyArray<TestResult> => {
+  const newest = new Map<string, TestResult>();
+  for (const row of rows) {
+    if (!newest.has(row.key)) newest.set(row.key, toTestResult(row));
+  }
+  return [...newest.values()];
+};
 
 export interface Recorder {
   readonly tenantId: string;
@@ -55,8 +83,6 @@ export class TestResults extends Context.Service<
     TestResults,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const wrap = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-        effect.pipe(Effect.mapError((cause) => new TestResultStoreError({ cause })));
       const find = SqlSchema.findAll({
         Request: Schema.Struct({
           tenantId: Schema.String,
@@ -67,57 +93,53 @@ export class TestResults extends Context.Service<
         }),
         Result: Row,
         execute: (r) =>
-          sql`SELECT key, target, run_id, run_attempt, sha, ref, tests, duration_ms, created_at FROM test_results
-              WHERE tenant_id = ${r.tenantId} AND repository = ${r.repository} AND ${sql.in("key", r.keys)}
+          sql`SELECT key, target, run_id, run_attempt, sha, ref, tests, duration_ms, created_at
+              FROM test_results
+              WHERE tenant_id = ${r.tenantId} AND repository = ${r.repository}
+                AND ${sql.in("key", r.keys)}
                 AND (trusted = 1 OR (${r.trusted ? 1 : 0} = 0 AND ref = ${r.ref}))
               ORDER BY created_at DESC`,
       });
+      const recordPass = Effect.fnUntraced(function* (
+        by: Recorder,
+        report: CiReport,
+        target: PassedTarget,
+      ) {
+        const { job } = report;
+        const trusted = by.trusted ? 1 : 0;
+        const durationMs = Math.round(target.durationMs);
+        yield* sql`INSERT INTO test_results (tenant_id, repository, key, ref, trusted, target,
+                run_id, run_attempt, sha, tests, duration_ms, created_at)
+            VALUES (${by.tenantId}, ${by.repository}, ${target.key}, ${by.ref}, ${trusted},
+                ${target.target}, ${job.runId}, ${job.runAttempt}, ${job.sha}, ${target.tests},
+                ${durationMs}, ${Date.now()})
+            ON CONFLICT (tenant_id, repository, key, ref) DO UPDATE SET
+              trusted = MAX(trusted, excluded.trusted), target = excluded.target,
+              run_id = excluded.run_id, run_attempt = excluded.run_attempt, sha = excluded.sha,
+              tests = excluded.tests, duration_ms = excluded.duration_ms,
+              created_at = excluded.created_at`;
+      }, toStoreError);
+      const record = Effect.fnUntraced(function* (by: Recorder, report: CiReport) {
+        const targets = report.testCache?.targets ?? [];
+        const passed = targets.filter((target) => target.status === "passed");
+        for (const target of passed) {
+          yield* recordPass(by, report, target);
+        }
+        return passed.length;
+      });
+      const prune = Effect.fnUntraced(function* (now: number) {
+        const before = now - TEST_RESULT_RETENTION_DAYS * DAY_MS;
+        yield* sql`DELETE FROM test_results WHERE created_at < ${before}`;
+      }, toStoreError);
       return {
-        record: (by, report) =>
-          Effect.gen(function* () {
-            const passed = (report.testCache?.targets ?? []).filter((t) => t.status === "passed");
-            for (const t of passed) {
-              yield* wrap(
-                sql`INSERT INTO test_results (tenant_id, repository, key, ref, trusted, target, run_id, run_attempt, sha, tests, duration_ms, created_at)
-                    VALUES (${by.tenantId}, ${by.repository}, ${t.key}, ${by.ref}, ${by.trusted ? 1 : 0}, ${t.target}, ${report.job.runId},
-                            ${report.job.runAttempt}, ${report.job.sha}, ${t.tests}, ${Math.round(t.durationMs)}, ${Date.now()})
-                    ON CONFLICT (tenant_id, repository, key, ref) DO UPDATE SET
-                      trusted = MAX(trusted, excluded.trusted), target = excluded.target, run_id = excluded.run_id,
-                      run_attempt = excluded.run_attempt, sha = excluded.sha, tests = excluded.tests,
-                      duration_ms = excluded.duration_ms, created_at = excluded.created_at`,
-              );
-            }
-            return passed.length;
-          }),
+        record,
         lookup: (by, keys) =>
           keys.length === 0
             ? Effect.succeed([])
-            : wrap(find({ ...by, keys: [...new Set(keys)] })).pipe(
-                Effect.map((rows) => {
-                  const newest = new Map<string, TestResult>();
-                  for (const r of rows) {
-                    if (newest.has(r.key)) continue;
-                    newest.set(r.key, {
-                      key: r.key,
-                      target: r.target,
-                      runId: r.run_id,
-                      runAttempt: r.run_attempt,
-                      sha: r.sha,
-                      ref: r.ref,
-                      at: r.created_at,
-                      tests: r.tests,
-                      durationMs: r.duration_ms,
-                    });
-                  }
-                  return [...newest.values()];
-                }),
+            : toStoreError(find({ ...by, keys: [...new Set(keys)] })).pipe(
+                Effect.map(newestPerKey),
               ),
-        prune: (now) =>
-          wrap(
-            sql`DELETE FROM test_results WHERE created_at < ${now - TEST_RESULT_RETENTION_DAYS * 86_400_000}`.pipe(
-              Effect.asVoid,
-            ),
-          ),
+        prune,
       };
     }),
   );
