@@ -1,12 +1,11 @@
 import { Clock, Console, Effect, FileSystem, Option, Result } from "effect";
 import { Command, Flag } from "effect/cli";
 import { reportFailure } from "@warmbuild/core/process/command-failure";
-import { githubRepository, warmbuildUrl } from "@warmbuild/core/environment-variables";
+import { githubRepository } from "@warmbuild/core/environment-variables";
 import { readJsonIfPresent } from "@warmbuild/core/files";
 import { resolveDestination } from "../destination.ts";
-import { DEFAULT_URL, earlierPasses } from "../earlier-passes.ts";
+import { cacheUrl, earlierPasses } from "../earlier-passes.ts";
 import { workspaceOf, xcodeVersion } from "../keyed-targets.ts";
-import { forcedOff } from "../plan.ts";
 import { type StepKeyRequest, stepKeyOf, swiftDumpPackage } from "./key.ts";
 import {
   noKeyMarkdown,
@@ -18,7 +17,7 @@ import {
   stepPlan,
 } from "./plan.ts";
 import { toolOutput } from "../tool-output.ts";
-import { workflowEvent } from "../workflow-event.ts";
+import { whyCachingIsOff } from "../workflow-event.ts";
 
 const trimmedToolOutput = (command: string, args: ReadonlyArray<string>) =>
   toolOutput(command, args).pipe(Effect.map((output) => output?.trim() ?? ""));
@@ -36,11 +35,11 @@ const hostDestination = Effect.gen(function* () {
   return `host:${system}:${arch}`;
 });
 
-const destinationKey = (destination: string) =>
-  Effect.gen(function* () {
-    if (!destination) return yield* hostDestination;
-    return (yield* resolveDestination(destination)).key;
-  });
+const destinationKey = Effect.fnUntraced(function* (destination: string) {
+  if (!destination) return yield* hostDestination;
+  const resolved = yield* resolveDestination(destination);
+  return resolved.key;
+});
 
 const writeFailuresLetTheStepRun = {
   PlatformError: (error: { readonly message: string }) => reportFailure(error.message),
@@ -62,20 +61,22 @@ interface StepFlags {
   readonly summary: Option.Option<string>;
 }
 
-const keyRequest = (options: StepFlags) =>
-  Effect.gen(function* () {
-    const request: StepKeyRequest = {
-      name: options.name,
-      command: options.command,
-      toolchain: yield* toolchainOf,
-      destination: yield* destinationKey(options.destination),
-      extra: options.extra,
-      workspace: yield* workspaceOf(options.workspace),
-      packagePath: Option.getOrUndefined(options.packagePath),
-      paths: splitPaths(options.paths),
-    };
-    return request;
-  });
+const keyRequest = Effect.fnUntraced(function* (options: StepFlags) {
+  const toolchain = yield* toolchainOf;
+  const destination = yield* destinationKey(options.destination);
+  const workspace = yield* workspaceOf(options.workspace);
+  const request: StepKeyRequest = {
+    name: options.name,
+    command: options.command,
+    toolchain,
+    destination,
+    extra: options.extra,
+    workspace,
+    packagePath: Option.getOrUndefined(options.packagePath),
+    paths: splitPaths(options.paths),
+  };
+  return request;
+});
 
 const appendSummary = (options: StepFlags, text: string) =>
   Effect.gen(function* () {
@@ -98,25 +99,28 @@ const writePlan = (options: StepFlags, plan: StepPlan) =>
     yield* fileSystem.writeFileString(options.out.value, JSON.stringify(plan));
   });
 
-const planWithKey = (options: StepFlags, key: string) =>
-  Effect.gen(function* () {
-    const off = options.off ? "cache-steps is false" : forcedOff(yield* workflowEvent);
-    const url = Option.getOrUndefined(options.url) || (yield* warmbuildUrl) || DEFAULT_URL;
-    const found = off ? [] : yield* earlierPasses([key], url);
-    const now = yield* Clock.currentTimeMillis;
-    const plan = stepPlan({ name: options.name, key, found, off, now });
-    yield* writePlan(options, plan);
-    yield* appendSummary(options, stepMarkdown(plan, (yield* githubRepository) ?? ""));
-    const note = stepNote(plan);
-    yield* Console.error(`warmbuild: ${note}`);
-    yield* Console.log(JSON.stringify({ run: plan.reused === null, key, why: note }));
-  });
+const planWithKey = Effect.fnUntraced(function* (options: StepFlags, key: string) {
+  const off = yield* whyCachingIsOff(options.off, "cache-steps is false");
+  const url = yield* cacheUrl(options.url);
+  const found = off ? [] : yield* earlierPasses([key], url);
+  const now = yield* Clock.currentTimeMillis;
+  const plan = stepPlan({ name: options.name, key, found, off, now });
+  yield* writePlan(options, plan);
+  const repository = yield* githubRepository;
+  yield* appendSummary(options, stepMarkdown(plan, repository ?? ""));
+  const note = stepNote(plan);
+  yield* Console.error(`warmbuild: ${note}`);
+  yield* Console.log(JSON.stringify({ run: plan.reused === null, key, why: note }));
+});
 
 const runStepPlan = (options: StepFlags) =>
   Effect.gen(function* () {
     const request = yield* keyRequest(options);
     const key = yield* Effect.result(stepKeyOf(request, swiftDumpPackage));
-    if (Result.isFailure(key)) return yield* runWithoutKey(options, key.failure.message);
+    if (Result.isFailure(key)) {
+      yield* runWithoutKey(options, key.failure.message);
+      return;
+    }
     yield* planWithKey(options, key.success.key);
   }).pipe(Effect.catchTags(writeFailuresLetTheStepRun));
 
@@ -180,7 +184,10 @@ interface RecordFlags {
 const runStepRecord = (options: RecordFlags) =>
   Effect.gen(function* () {
     const plan = yield* readJsonIfPresent(options.plan, StepPlanSchema);
-    if (!plan) return yield* reportFailure(`no step plan in ${options.plan}`);
+    if (!plan) {
+      yield* reportFailure(`no step plan in ${options.plan}`);
+      return;
+    }
     const done = recorded(plan, options.exitCode, options.durationMs);
     const fileSystem = yield* FileSystem.FileSystem;
     yield* fileSystem.writeFileString(options.plan, JSON.stringify(done));
