@@ -26,17 +26,18 @@ export const errorMessage = (error: unknown) =>
 const transportLayer = (url: string) =>
   httpTransport(url).pipe(Layer.provide(CredentialSource.fromEnv));
 
-export const cacheUrl = (flagUrl: string | undefined) =>
-  Effect.gen(function* () {
-    const stored = yield* readCredentials();
-    return flagUrl || (yield* warmbuildUrl) || stored?.cacheUrl;
-  });
+export const cacheUrl = Effect.fn("cacheUrl")(function* (flagUrl: string | undefined) {
+  const stored = yield* readCredentials();
+  if (flagUrl) return flagUrl;
+  const environmentUrl = yield* warmbuildUrl;
+  return environmentUrl || stored?.cacheUrl;
+});
 
-const askedRepository = (repo: string) =>
-  Effect.gen(function* () {
-    if (yield* githubActionsSet) return undefined;
-    return yield* githubRepository(repo);
-  });
+const askedRepository = Effect.fnUntraced(function* (repo: string) {
+  const inCi = yield* githubActionsSet;
+  if (inCi) return undefined;
+  return yield* githubRepository(repo);
+});
 
 const notACheckout = () =>
   new TransportError({
@@ -54,46 +55,62 @@ const statsRepository = (repoFlag: string) =>
     return yield* askedRepository(checkout);
   });
 
-const printTestStats = (repoFlag: string, kind: TestKind, limit: number, asJson: boolean) =>
-  Effect.gen(function* () {
-    const repository = yield* statsRepository(repoFlag);
-    const inCi = yield* githubActionsSet;
-    if (!inCi && !repository) {
-      const message = "this checkout has no GitHub origin";
-      return yield* new TransportError({ message, unavailable: false });
-    }
-    const tests = yield* (yield* Transport).tests(repository, kind, limit);
-    if (asJson) return yield* Console.log(JSON.stringify(tests, null, 2));
-    const name = repository ?? (yield* githubRepositoryVariable) ?? "";
-    yield* Console.log(formatTestStats(name, kind, tests).join("\n"));
-  });
+const repositoryFromEnvironment = Effect.fnUntraced(function* () {
+  const repository = yield* githubRepositoryVariable;
+  return repository ?? "";
+});
 
-export const testStatsOf = (
-  repo: string,
+const printTestStats = Effect.fnUntraced(function* (
+  repoFlag: string,
   kind: TestKind,
   limit: number,
   asJson: boolean,
-  flagUrl: string | undefined,
-) =>
-  Effect.gen(function* () {
-    const url = (yield* cacheUrl(flagUrl)) || DEFAULT_URL;
+) {
+  const repository = yield* statsRepository(repoFlag);
+  const inCi = yield* githubActionsSet;
+  if (!inCi && !repository) {
+    const message = "this checkout has no GitHub origin";
+    return yield* new TransportError({ message, unavailable: false });
+  }
+  const transport = yield* Transport;
+  const tests = yield* transport.tests(repository, kind, limit);
+  if (asJson) return yield* Console.log(JSON.stringify(tests, null, 2));
+  const name = repository ?? (yield* repositoryFromEnvironment());
+  return yield* Console.log(formatTestStats(name, kind, tests).join("\n"));
+});
+
+export const testStatsOf = Effect.fn("testStatsOf")(
+  function* (
+    repo: string,
+    kind: TestKind,
+    limit: number,
+    asJson: boolean,
+    flagUrl: string | undefined,
+  ) {
+    const configuredUrl = yield* cacheUrl(flagUrl);
+    const url = configuredUrl || DEFAULT_URL;
     const work = printTestStats(repo, kind, limit, asJson);
     return yield* work.pipe(Effect.provide(transportLayer(url)));
-  }).pipe(
-    Effect.timeout(STATS_TIMEOUT),
-    Effect.catch((error) => reportFailure(errorMessage(error))),
+  },
+  Effect.timeout(STATS_TIMEOUT),
+  Effect.catch((error) => reportFailure(errorMessage(error))),
+);
+
+const noHints = (error: unknown) =>
+  Console.error(`warmbuild: no hints from the default branch (${errorMessage(error)})`).pipe(
+    Effect.as(null),
   );
 
-export const defaultBranchHints = (repo: string, url: string) =>
-  Effect.gen(function* () {
-    const repository = yield* askedRepository(repo);
-    return yield* (yield* Transport).testHints(repository);
-  }).pipe(
-    Effect.provide(transportLayer(url)),
-    Effect.timeout(HINTS_TIMEOUT),
-    Effect.catch((error) =>
-      Console.error(`warmbuild: no hints from the default branch (${errorMessage(error)})`).pipe(
-        Effect.as(null),
-      ),
-    ),
-  );
+const testHints = Effect.fnUntraced(function* (repo: string) {
+  const repository = yield* askedRepository(repo);
+  const transport = yield* Transport;
+  return yield* transport.testHints(repository);
+});
+
+export const defaultBranchHints = Effect.fn("defaultBranchHints")(
+  function* (repo: string, url: string) {
+    return yield* testHints(repo).pipe(Effect.provide(transportLayer(url)));
+  },
+  Effect.timeout(HINTS_TIMEOUT),
+  Effect.catch(noHints),
+);

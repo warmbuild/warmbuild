@@ -18,7 +18,8 @@ const nulSeparated = (text: string | null) => (text ?? "").split("\0").filter(Bo
 
 export const readCheckout = (repo: string) =>
   Effect.gen(function* () {
-    const paths = nulSeparated(yield* gitIfSucceeds(repo, ["ls-files", "-z"]));
+    const listed = yield* gitIfSucceeds(repo, ["ls-files", "-z"]);
+    const paths = nulSeparated(listed);
     const settingsFiles = paths.filter((path) => BUILD_SETTINGS_FILE.test(path));
     return yield* withCheckoutFiles(repo, settingsFiles, (read): Checkout => {
       const warningsAsErrorsFiles = settingsFiles.filter((path) =>
