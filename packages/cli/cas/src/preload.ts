@@ -61,11 +61,13 @@ const defaultBranchRef = Effect.gen(function* () {
 const buildAndRefs = Effect.gen(function* () {
   const repository = yield* githubRepository;
   const workflow = yield* githubWorkflow;
-  const name = (yield* buildName) ?? (yield* githubJob);
+  const named = yield* buildName;
+  const name = named ?? (yield* githubJob);
   const ref = yield* githubRef;
   if (!repository || !workflow || !name || !ref) return undefined;
   const base = yield* githubBaseRef;
-  const candidates = [ref, base ? `refs/heads/${base}` : undefined, yield* defaultBranchRef];
+  const defaultRef = yield* defaultBranchRef;
+  const candidates = [ref, base ? `refs/heads/${base}` : undefined, defaultRef];
   const refs = [...new Set(candidates.filter((candidate) => candidate !== undefined))];
   return { build: { repository, workflow, name }, ref, refs };
 });
@@ -98,7 +100,8 @@ export const preloadListedKeys = Effect.gen(function* () {
   const cas = yield* Cas;
   const path = yield* preloadKeysFile;
   if (path === undefined) return;
-  const lines = (yield* fileSystem.readFileString(path)).split("\n");
+  const text = yield* fileSystem.readFileString(path);
+  const lines = text.split("\n");
   const keys = lines.filter((line) => HEX_KEY.test(line)).map(Protocol.fromHex);
   yield* Effect.logInfo(`warmbuild: preloading ${keys.length} listed entries`);
   yield* cas.preload(keys);
