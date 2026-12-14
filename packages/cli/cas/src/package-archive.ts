@@ -9,6 +9,7 @@ import {
   home,
   runnerTemp,
 } from "@warmbuild/core/environment-variables";
+import { realPathIfPresent } from "@warmbuild/core/files";
 import { resolvedFilesIn } from "@warmbuild/xcode/swift-packages";
 import { sha256 } from "./cas-keys.ts";
 import { Remote } from "./remote.ts";
@@ -79,9 +80,26 @@ export const savedArchive = (key: Uint8Array) =>
     );
   });
 
+const isSet = (root: string | undefined): root is string => !!root;
+
+// A runner directory may be reached through a symlink (macOS's /var -> /private/var, a
+// self-hosted runner's RUNNER_TEMP or HOME), so a path may arrive in either spelling of its root.
+const spellingsOf = (root: string) =>
+  Effect.gen(function* () {
+    const real = yield* realPathIfPresent(root);
+    return real ? [root, real] : [root];
+  });
+
+const allowedRoots = (workspace: string) =>
+  Effect.gen(function* () {
+    const given = [yield* runnerTemp, yield* home, workspace].filter(isSet);
+    const spellings = yield* Effect.forEach(given, spellingsOf);
+    return spellings.flat();
+  });
+
 export const allowedPath = (path: string, workspace: string) =>
   Effect.gen(function* () {
-    const roots = [yield* runnerTemp, yield* home, workspace].filter((root) => !!root);
+    const roots = yield* allowedRoots(workspace);
     const inside = roots.some((root) => path.startsWith(`${root}/`));
     const plain = !path.split("/").includes("..");
     return inside && plain && path.endsWith(`/${PACKAGES_DIRECTORY}`);

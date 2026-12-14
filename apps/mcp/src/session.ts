@@ -45,6 +45,20 @@ const jsonRpc = (method: string, params?: unknown, id?: number | string) =>
     ...(params === undefined ? {} : { params }),
   });
 
+const rpcHeaders = (extra: Record<string, string> = {}) =>
+  new Headers({
+    "content-type": "application/json",
+    accept: "application/json, text/event-stream",
+    ...extra,
+  });
+
+// The inner server's session id; missing or empty when it started none.
+const innerSessionId = (response: Response) => {
+  const sessionId = response.headers.get(SESSION_HEADER);
+  if (sessionId === null || sessionId === "") return undefined;
+  return sessionId;
+};
+
 // The server goes away with the request's scope, so its response is read in full first.
 const readWhole = (response: Response) =>
   response.body === null
@@ -53,11 +67,19 @@ const readWhole = (response: Response) =>
         Effect.map((body) => new Response(body, response)),
       );
 
+const innerRequest = (request: Request, headers: Headers, body: string | undefined) =>
+  new Request(request.url, {
+    method: request.method === "POST" || body !== undefined ? "POST" : request.method,
+    headers,
+    ...(body === undefined ? {} : { body }),
+  });
+
 const openServer = (request: Request, user: McpUser) =>
   Effect.gen(function* () {
     const config = yield* McpConfig;
     // Only these: the whole context would hand the server this Worker's router to register on.
-    const services = Context.pick(Access, CiReports)(yield* Effect.context<Access | CiReports>());
+    const context = yield* Effect.context<Access | CiReports>();
+    const services = Context.pick(Access, CiReports)(context);
     const layer = mcpServerLayer({
       user,
       websiteUrl: config.webUrl === "" ? undefined : config.webUrl,
@@ -67,15 +89,11 @@ const openServer = (request: Request, user: McpUser) =>
       (server) => Effect.promise(() => server.dispose()),
     );
     const send: Send = (headers, body) =>
-      Effect.promise(() =>
-        app.handler(
-          new Request(request.url, {
-            method: request.method === "POST" || body !== undefined ? "POST" : request.method,
-            headers,
-            ...(body === undefined ? {} : { body }),
-          }),
-        ),
-      ).pipe(Effect.flatMap(readWhole));
+      Effect.gen(function* () {
+        const inner = innerRequest(request, headers, body);
+        const response = yield* Effect.promise(() => app.handler(inner));
+        return yield* readWhole(response);
+      });
     return send;
   });
 
@@ -100,21 +118,10 @@ const readToken = (outer: string) =>
 const replayInitialize = (send: Send, token: SessionToken) =>
   Effect.gen(function* () {
     const params = { protocolVersion: token.v, capabilities: token.c, clientInfo: token.i };
-    const initialized = yield* send(
-      new Headers({
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-      }),
-      jsonRpc("initialize", params, REPLAY_ID),
-    );
-    const inner = initialized.headers.get(SESSION_HEADER);
-    if (inner === null || inner === "") return Option.none<string>();
-    const headers = new Headers({
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      [SESSION_HEADER]: inner,
-      [PROTOCOL_HEADER]: token.v,
-    });
+    const initialized = yield* send(rpcHeaders(), jsonRpc("initialize", params, REPLAY_ID));
+    const inner = innerSessionId(initialized);
+    if (inner === undefined) return Option.none<string>();
+    const headers = rpcHeaders({ [SESSION_HEADER]: inner, [PROTOCOL_HEADER]: token.v });
     yield* send(headers, jsonRpc("notifications/initialized"));
     return Option.some(inner);
   });
@@ -152,12 +159,13 @@ const signSession = (user: McpUser, protocol: string, body: string) =>
   Effect.gen(function* () {
     const config = yield* McpConfig;
     const params = initializeParams(body);
+    const nonce = yield* Effect.sync(() => crypto.randomUUID());
     const token: SessionToken = {
       u: user.userId,
       v: protocol,
       c: params.capabilities ?? {},
       i: params.clientInfo ?? { name: "unknown", version: "0" },
-      n: yield* Effect.sync(() => crypto.randomUUID()),
+      n: nonce,
     };
     return yield* Effect.promise(() => signJson(sessionKey(config.sessionSecret), token));
   });
@@ -165,8 +173,8 @@ const signSession = (user: McpUser, protocol: string, body: string) =>
 const startSession = (send: Send, incoming: Incoming, user: McpUser) =>
   Effect.gen(function* () {
     const response = yield* send(incoming.headers, incoming.body);
-    const inner = response.headers.get(SESSION_HEADER);
-    if (inner === null || inner === "" || incoming.body === undefined) return response;
+    const started = innerSessionId(response) !== undefined;
+    if (!started || incoming.body === undefined) return response;
     const protocol = response.headers.get(PROTOCOL_HEADER) ?? DEFAULT_PROTOCOL;
     const sessionId = yield* signSession(user, protocol, incoming.body);
     return withSessionId(response, sessionId);
@@ -178,7 +186,8 @@ export const mcpResponse = (request: Request, user: McpUser) =>
     const outer = request.headers.get(SESSION_HEADER);
     const headers = new Headers(request.headers);
     headers.delete(SESSION_HEADER);
-    const incoming = { method: request.method, headers, body: yield* readBody(request) };
+    const body = yield* readBody(request);
+    const incoming = { method: request.method, headers, body };
     if (outer === null) return yield* startSession(send, incoming, user);
     return yield* resumeSession(send, incoming, outer, user);
   }).pipe(Effect.scoped);

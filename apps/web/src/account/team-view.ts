@@ -76,7 +76,7 @@ export const teamView = (
   for (const token of rows.tokens) addToken(entries, token, bySubject);
   for (const blocked of rows.blocked)
     entryOf(entries, blocked.userId, blocked.login, blocked.avatarUrl).revoked = true;
-  return [...entries.values()].sort(
+  return [...entries.values()].toSorted(
     (a, b) => (b.lastBuildAt ?? 0) - (a.lastBuildAt ?? 0) || a.login.localeCompare(b.login),
   );
 };

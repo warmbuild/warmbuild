@@ -1,17 +1,26 @@
-import { Array as Arr } from "effect";
+import { Array as Arr, Effect } from "effect";
+import { FetchHttpClient } from "effect/http";
 import type { GitHubJob, GitHubRun } from "./checkup.ts";
 import { isMacJob } from "./checkup.ts";
-import { inBatches } from "./batches.ts";
-import { defaultBranchWorkflows, GITHUB_API, workflowStepsOfRuns } from "./files.ts";
+import {
+  type DefaultBranchWorkflows,
+  defaultBranchWorkflows,
+  workflowStepsOfRuns,
+} from "./files.ts";
+import {
+  CheckupError,
+  CONCURRENT_REQUESTS,
+  type GitHubApi,
+  makeGitHubApi,
+} from "./github-client.ts";
+import { JobsPage, Repository, RunsPage } from "./github-schemas.ts";
 import type { WorkflowStep } from "./step-category.ts";
-import type { WorkflowFile } from "../workflow/setup.ts";
+
+export { CheckupError, type CheckupFailure } from "./github-client.ts";
+export type { DefaultBranchWorkflows } from "./files.ts";
 
 const MAX_PER_PAGE = 100;
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
-// GitHub's API answers a large jobs page with a 502 now and then; one more try usually works.
-const SERVER_ERROR = 500;
-const SERVER_RETRIES = 1;
-const RETRY_DELAY_MS = 1000;
 const RUN_CONCLUSIONS_WITHOUT_JOBS = new Set([
   "action_required",
   "skipped",
@@ -27,21 +36,6 @@ export interface FetchOptions {
   readonly fetch?: typeof fetch;
 }
 
-export type CheckupFailure =
-  | { readonly reason: "invalid" }
-  | { readonly reason: "not-found" }
-  | { readonly reason: "rate-limited"; readonly resetAt?: string }
-  | { readonly reason: "no-macos" }
-  | { readonly reason: "github"; readonly status: number };
-
-export class CheckupError extends Error {
-  readonly failure: CheckupFailure;
-  constructor(failure: CheckupFailure) {
-    super(`ci checkup: ${failure.reason}`);
-    this.failure = failure;
-  }
-}
-
 export interface CheckupData {
   readonly repository: string;
   readonly isPrivate: boolean;
@@ -53,13 +47,6 @@ export interface CheckupData {
   readonly rateRemaining?: number;
 }
 
-export interface DefaultBranchWorkflows {
-  readonly branch: string;
-  readonly workflows: ReadonlyArray<WorkflowFile>;
-  readonly missing: ReadonlyArray<string>;
-  readonly callees: ReadonlyArray<WorkflowFile>;
-  readonly actions: ReadonlyArray<WorkflowFile>;
-}
 export const parseRepository = (input: string) => {
   const trimmed = input
     .trim()
@@ -71,78 +58,39 @@ export const parseRepository = (input: string) => {
   return REPOSITORY.test(trimmed) ? trimmed : undefined;
 };
 
-interface Client {
-  readonly get: <T>(path: string) => Promise<T>;
-  readonly remaining: () => number | undefined;
-}
+const inParallel = { concurrency: CONCURRENT_REQUESTS } as const;
 
-const rateLimited = (response: Response) =>
-  (response.status === 403 || response.status === 429) &&
-  response.headers.get("x-ratelimit-remaining") === "0";
+const hasJobs = (run: GitHubRun) => !RUN_CONCLUSIONS_WITHOUT_JOBS.has(run.conclusion ?? "");
 
-const resetTime = (response: Response) => {
-  const reset = Number(response.headers.get("x-ratelimit-reset"));
-  return Number.isFinite(reset) && reset > 0 ? new Date(reset * 1000).toISOString() : undefined;
-};
-
-const failureOf = (response: Response): CheckupFailure => {
-  if (rateLimited(response)) {
-    const resetAt = resetTime(response);
-    return resetAt === undefined ? { reason: "rate-limited" } : { reason: "rate-limited", resetAt };
-  }
-  if (response.status === 404) return { reason: "not-found" };
-  return { reason: "github", status: response.status };
-};
-
-const headers = (token: string | undefined) => ({
-  accept: "application/vnd.github+json",
-  "x-github-api-version": "2022-11-28",
-  ...(token ? { authorization: `Bearer ${token}` } : {}),
-});
-
-const client = (options: FetchOptions): Client => {
-  const fetcher = options.fetch ?? fetch;
-  let remaining: number | undefined;
-  const request = async (path: string, retries: number): Promise<Response> => {
-    const response = await fetcher(`${GITHUB_API}${path}`, { headers: headers(options.token) });
-    if (response.status < SERVER_ERROR || retries === 0) return response;
-    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-    return request(path, retries - 1);
-  };
-  const get = async <T>(path: string): Promise<T> => {
-    const response = await request(path, SERVER_RETRIES);
-    const header = response.headers.get("x-ratelimit-remaining");
-    if (header !== null) remaining = Number(header);
-    if (!response.ok) throw new CheckupError(failureOf(response));
-    return (await response.json()) as T;
-  };
-  return { get, remaining: () => remaining };
-};
-
-interface RunsPage {
-  readonly workflow_runs: ReadonlyArray<GitHubRun>;
-}
-interface JobsPage {
-  readonly jobs: ReadonlyArray<GitHubJob>;
-}
-
-const completedRuns = async (github: Client, repository: string, pages: number) => {
+const completedRuns = Effect.fnUntraced(function* (
+  github: GitHubApi,
+  repository: string,
+  pages: number,
+) {
   const runs: Array<GitHubRun> = [];
   for (let page = 1; page <= pages; page += 1) {
     const query = `status=completed&per_page=${MAX_PER_PAGE}&page=${page}`;
     const path = `/repos/${repository}/actions/runs?${query}`;
-    const batch = (await github.get<RunsPage>(path)).workflow_runs;
-    runs.push(...batch.filter((run) => !RUN_CONCLUSIONS_WITHOUT_JOBS.has(run.conclusion ?? "")));
-    if (batch.length < MAX_PER_PAGE) return runs;
+    const batch = yield* github.getJson(path, RunsPage);
+    runs.push(...batch.workflow_runs.filter(hasJobs));
+    if (batch.workflow_runs.length < MAX_PER_PAGE) return runs;
   }
   return runs;
-};
-const runJobs = (github: Client, repository: string, run: GitHubRun) =>
-  github
-    .get<JobsPage>(
-      `/repos/${repository}/actions/runs/${run.id}/jobs?filter=all&per_page=${MAX_PER_PAGE}`,
-    )
-    .then((page) => page.jobs);
+});
+
+const runJobs = Effect.fnUntraced(function* (
+  github: GitHubApi,
+  repository: string,
+  run: GitHubRun,
+) {
+  const query = `filter=all&per_page=${MAX_PER_PAGE}`;
+  const page = yield* github.getJson(
+    `/repos/${repository}/actions/runs/${run.id}/jobs?${query}`,
+    JobsPage,
+  );
+  return page.jobs;
+});
+
 const workflowsByActivity = (runs: ReadonlyArray<GitHubRun>) =>
   Object.values(Arr.groupBy(runs, (run) => String(run.workflow_id)))
     .toSorted((left, right) => right.length - left.length)
@@ -150,53 +98,87 @@ const workflowsByActivity = (runs: ReadonlyArray<GitHubRun>) =>
 
 const newestRunOf = (runs: ReadonlyArray<GitHubRun>, workflowId: number) =>
   runs.find((run) => run.workflow_id === workflowId);
-const probeWorkflows = async (
-  github: Client,
+
+// The newest run of each of the busiest workflows tells which workflows run on macOS.
+const probeWorkflows = Effect.fnUntraced(function* (
+  github: GitHubApi,
   repository: string,
   runs: ReadonlyArray<GitHubRun>,
   limit: number,
-) => {
+) {
   const probes = workflowsByActivity(runs)
     .slice(0, limit)
     .flatMap((id) => newestRunOf(runs, id) ?? []);
-  const jobs = await inBatches(probes, (run) => runJobs(github, repository, run));
+  const jobs = yield* Effect.forEach(probes, (run) => runJobs(github, repository, run), inParallel);
   const macWorkflows = new Set(
     probes.filter((_, index) => jobs[index]?.some(isMacJob)).map((run) => run.workflow_id),
   );
   const known = new Map(probes.map((run, index) => [run.id, jobs[index] ?? []]));
   return { macWorkflows, known };
-};
-export const fetchCheckupData = async (
-  input: string,
-  options: FetchOptions,
-): Promise<CheckupData> => {
-  const repository = parseRepository(input);
-  if (repository === undefined) throw new CheckupError({ reason: "invalid" });
-  const github = client(options);
-  const repo = await github.get<{ full_name: string; private: boolean; default_branch: string }>(
-    `/repos/${repository}`,
+});
+
+const jobsOfRuns = Effect.fnUntraced(function* (
+  github: GitHubApi,
+  repository: string,
+  runs: ReadonlyArray<GitHubRun>,
+  known: ReadonlyMap<number, ReadonlyArray<GitHubJob>>,
+) {
+  const missing = runs.filter((run) => !known.has(run.id));
+  const fetched = yield* Effect.forEach(
+    missing,
+    (run) => runJobs(github, repository, run),
+    inParallel,
   );
-  const name = repo.full_name;
-  const runs = await completedRuns(github, name, options.runPages);
-  const { macWorkflows, known } = await probeWorkflows(github, name, runs, options.workflows);
-  const history = runs.filter((run) => macWorkflows.has(run.workflow_id));
-  const macRuns = history.slice(0, options.runs);
-  if (macRuns.length === 0) throw new CheckupError({ reason: "no-macos" });
-  const missing = macRuns.filter((run) => !known.has(run.id));
-  const fetched = await inBatches(missing, (run) => runJobs(github, name, run));
   const jobsByRun = new Map([
     ...known,
     ...missing.map((run, index) => [run.id, fetched[index] ?? []] as const),
   ]);
-  const remaining = github.remaining();
-  return {
+  return runs.flatMap((run) => jobsByRun.get(run.id) ?? []);
+});
+
+export const checkupData = Effect.fn("checkupData")(function* (
+  input: string,
+  options: FetchOptions,
+) {
+  const repository = parseRepository(input);
+  if (repository === undefined) return yield* new CheckupError({ failure: { reason: "invalid" } });
+  const access = options.token ? { token: options.token } : {};
+  const github = yield* makeGitHubApi(access);
+  const repo = yield* github.getJson(`/repos/${repository}`, Repository);
+  const name = repo.full_name;
+  const runs = yield* completedRuns(github, name, options.runPages);
+  const { macWorkflows, known } = yield* probeWorkflows(github, name, runs, options.workflows);
+  const history = runs.filter((run) => macWorkflows.has(run.workflow_id));
+  const macRuns = history.slice(0, options.runs);
+  if (macRuns.length === 0) return yield* new CheckupError({ failure: { reason: "no-macos" } });
+  const jobs = yield* jobsOfRuns(github, name, macRuns, known);
+  const remaining = yield* github.remaining;
+  const source = { access, repository: name };
+  const workflowSteps = yield* workflowStepsOfRuns(source, macRuns);
+  const onDefaultBranch = yield* defaultBranchWorkflows(source, repo.default_branch, macRuns);
+  const data: CheckupData = {
     repository: name,
     isPrivate: repo.private,
     runs: macRuns,
-    jobs: macRuns.flatMap((run) => jobsByRun.get(run.id) ?? []),
-    workflowSteps: await workflowStepsOfRuns(options, name, macRuns),
+    jobs,
+    workflowSteps,
     history,
-    onDefaultBranch: await defaultBranchWorkflows(options, name, repo.default_branch, macRuns),
+    onDefaultBranch,
     ...(remaining === undefined ? {} : { rateRemaining: remaining }),
   };
-};
+  return data;
+});
+
+const withFetch =
+  (fetch: typeof globalThis.fetch | undefined) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    fetch === undefined ? effect : Effect.provideService(effect, FetchHttpClient.Fetch, fetch);
+
+// The site's checkup page and the MCP tool call this from plain async code and tell a
+// CheckupError apart with instanceof; the promise rejects with the error itself.
+export const fetchCheckupData = (input: string, options: FetchOptions): Promise<CheckupData> =>
+  checkupData(input, options).pipe(
+    Effect.provide(FetchHttpClient.layer),
+    withFetch(options.fetch),
+    Effect.runPromise,
+  );

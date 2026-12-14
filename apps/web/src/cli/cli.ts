@@ -1,7 +1,8 @@
 import { type CliLogin, SignedOut, WebApi } from "@warmbuild/api";
 import { Effect, Option } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
-import { DAY_MS, requireTenantAdmin, storeDown } from "../api-access.ts";
+import { requireTenantAdmin, storeDown } from "../api-access.ts";
+import { DAY_MS } from "../sessions.ts";
 import {
   type Candidate,
   chosenCandidate,
@@ -32,6 +33,15 @@ const defaultTokenName = (
   return `warmbuild login (${user.login})${write}${repositories}`.slice(0, TOKEN_NAME_LENGTH);
 };
 
+const roleOf = (chosen: Candidate) => (chosen.role === "admin" ? "admin" : "member");
+
+// A repository-scoped token ends with the access it was granted, never later than the CLI limit.
+const tokenExpiry = (chosen: Candidate, scoped: boolean) => {
+  const maxAt = Date.now() + CLI_TOKEN_DAYS * DAY_MS;
+  if (!scoped || chosen.until === null) return maxAt;
+  return Math.min(maxAt, chosen.until);
+};
+
 export const CliLive = HttpApiBuilder.group(
   WebApi,
   "cli",
@@ -59,6 +69,15 @@ export const CliLive = HttpApiBuilder.group(
         return { user, memberships };
       });
 
+    const checkNamedRepositories = (user: GitHubUser, repositories: ReadonlyArray<string>) => {
+      if (repositories.length === 0) return Effect.void;
+      return checkRepositories(user, repositories).pipe(
+        Effect.provideService(TeamStore, team),
+        Effect.provideService(GitHubApp, app),
+        Effect.catch(storeDown),
+      );
+    };
+
     const login = ({ payload }: { readonly payload: LoginPayload }) =>
       Effect.gen(function* () {
         const { user, memberships } = yield* signedInUser(payload.githubToken);
@@ -67,25 +86,14 @@ export const CliLive = HttpApiBuilder.group(
           name: "cli_login",
           detail: signedIn.newUser ? "new" : "returning",
         });
-        if (payload.repositories && payload.repositories.length > 0) {
-          yield* checkRepositories(user, payload.repositories).pipe(
-            Effect.provideService(TeamStore, team),
-            Effect.provideService(GitHubApp, app),
-            Effect.catch(storeDown),
-          );
-        }
+        yield* checkNamedRepositories(user, payload.repositories ?? []);
         const access = yield* team.accessOf(user.id).pipe(Effect.catch(storeDown));
         const all = yield* loginCandidates(team, memberships, access, user.id);
         const chosen = chosenCandidate(all, payload.tenant);
         if (!chosen) return yield* noCandidateError(payload, all);
-        if (payload.write)
-          yield* requireTenantAdmin(
-            chosen.role === "admin" ? "admin" : "member",
-            "create write tokens",
-          );
-        const maxAt = Date.now() + CLI_TOKEN_DAYS * DAY_MS;
+        if (payload.write) yield* requireTenantAdmin(roleOf(chosen), "create write tokens");
         const scoped = chosen.role === undefined;
-        const expiresAt = scoped && chosen.until !== null ? Math.min(maxAt, chosen.until) : maxAt;
+        const expiresAt = tokenExpiry(chosen, scoped);
         const created = yield* store
           .createToken(chosen.id, user.id, {
             name: payload.name ?? defaultTokenName(payload, user, chosen, scoped),

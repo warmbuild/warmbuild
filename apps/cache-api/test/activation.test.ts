@@ -56,7 +56,7 @@ beforeAll(async () => {
 });
 
 describe("activation milestones", () => {
-  it("records a tenant's first CI session, write, hit and warm pull-request build, once each", async () => {
+  it("records a tenant's first CI session, write, hit and warm PR build, once each", async () => {
     const { app } = makeTestApp();
     const main = await session(app, claims);
     expect(await milestones(1)).toEqual(["first_ci_session"]);

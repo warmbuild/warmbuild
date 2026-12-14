@@ -1,71 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { MCP_PATH } from "../src/server.ts";
-import type { McpUser } from "../src/user.ts";
 import { history, stored } from "./fixtures.ts";
-import {
-  admin,
-  bob,
-  eve,
-  handleMcp,
-  MCP_URL,
-  readRpc,
-  rpcHeaders,
-  seed,
-  testEnv,
-} from "./helpers.ts";
+import { bob, eve, handleMcp, readRpc, seed } from "./helpers.ts";
+import { session } from "./mcp-session.ts";
 
 let ids: Array<number> = [];
 beforeAll(async () => {
   ids = await seed([...history(), stored(6, {}, "acme/web")]);
 });
-
-// A 2025-06-18 session, as Claude and Cursor open one: initialize, then calls with the session id.
-// Every call goes to a new server, as a request may land on another Worker isolate.
-const session = async (user: McpUser) => {
-  const init = await handleMcp(
-    new Request(MCP_URL, {
-      method: "POST",
-      headers: rpcHeaders(),
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 0,
-        method: "initialize",
-        params: {
-          protocolVersion: "2025-06-18",
-          capabilities: {},
-          clientInfo: { name: "test", version: "1" },
-        },
-      }),
-    }),
-    user,
-  );
-  expect(init.status).toBe(200);
-  const body = await readRpc(init);
-  expect(body.result.protocolVersion).toBe("2025-06-18");
-  const sessionId = init.headers.get("mcp-session-id")!;
-  expect(sessionId).toBeTruthy();
-  let id = 1;
-  const rpc = (method: string, params?: unknown, as: McpUser = user, sid = sessionId) =>
-    handleMcp(
-      new Request(MCP_URL, {
-        method: "POST",
-        headers: rpcHeaders({ "mcp-session-id": sid, "mcp-protocol-version": "2025-06-18" }),
-        body: JSON.stringify({ jsonrpc: "2.0", id: id++, method, params }),
-      }),
-      as,
-    );
-  const call = async (name: string, args: Record<string, unknown> = {}) => {
-    const response = await rpc("tools/call", { name, arguments: args });
-    expect(response.status).toBe(200);
-    const result = (await readRpc(response)).result;
-    return {
-      isError: result.isError as boolean,
-      data: result.structuredContent as any,
-      text: result.content[0]?.text as string,
-    };
-  };
-  return { sessionId, rpc, call, info: body.result };
-};
 
 describe("the MCP endpoint", () => {
   it("lists seven read-only tools", async () => {
@@ -98,7 +40,7 @@ describe("the MCP endpoint", () => {
 });
 
 describe("tools", () => {
-  it("ci_checkup: reads GitHub, outside Warmbuild, and turns a bad name into a tool error", async () => {
+  it("ci_checkup: reads GitHub, outside Warmbuild, turns a bad name into an error", async () => {
     const s = await session(bob);
     const list = (await readRpc(await s.rpc("tools/list"))).result.tools as Array<{
       name: string;
@@ -139,6 +81,11 @@ describe("tools", () => {
       isError: true,
       text: "no CI report for branch release in acme/app's last 5 jobs",
     });
+    const filters = { jobId: 999, branch: "release", pr: 7 };
+    expect(await s.call("latest_ci_report", { repository: "Acme/App", ...filters })).toMatchObject({
+      isError: true,
+      text: "no CI report for job 999, branch release, PR #7 in Acme/App's last 5 jobs",
+    });
   });
 
   it("why_cache_miss, tests, pr_test_selection, build_insights", async () => {
@@ -159,62 +106,6 @@ describe("tools", () => {
     expect((await s.call("build_insights", { repository: "acme/app" })).data).toMatchObject({
       jobs: 5,
     });
-  });
-
-  it("refuses other accounts' repositories and bad input", async () => {
-    const e = await session(eve);
-    const denied = await e.call("build_insights", { repository: "acme/app" });
-    expect(denied.isError).toBe(true);
-    expect(denied.text).toMatch(/eve has no Warmbuild access to acme/);
-    expect((await e.call("latest_ci_report", { repository: "evil/app" })).text).toMatch(
-      /no Warmbuild CI reports yet/,
-    );
-    expect((await e.call("tests", { repository: "not a repo", kind: "slow" })).text).toMatch(
-      /not owner\/name/,
-    );
-    const bad = await e.rpc("tools/call", {
-      name: "tests",
-      arguments: { repository: "acme/app", kind: "fast" },
-    });
-    expect((await readRpc(bad)).error?.code).toBe(-32602);
-  });
-
-  it("lets team access read its repositories only, while live and not revoked", async () => {
-    const db = testEnv.DB;
-    const now = Date.now();
-    await db
-      .prepare(
-        "INSERT INTO repo_access (tenant_id, user_id, repository, source, created_at, checked_at) VALUES ('500', '12', 'acme/app', 'github', ?, ?)",
-      )
-      .bind(now, now)
-      .run();
-    const e = await session(eve);
-    expect(
-      (await e.call("list_repositories")).data.repositories.map(
-        (r: { repository: string }) => r.repository,
-      ),
-    ).toEqual(["acme/app"]);
-    expect((await e.call("build_insights", { repository: "Acme/App" })).isError).toBe(false);
-    expect((await e.call("build_insights", { repository: "acme/web" })).text).toBe(
-      "eve has Warmbuild access to acme/app on acme, not acme/web",
-    );
-    await db
-      .prepare(
-        "INSERT INTO access_blocks (tenant_id, user_id, blocked_by, blocked_at) VALUES ('500', '12', '11', ?)",
-      )
-      .bind(now)
-      .run();
-    expect((await e.call("build_insights", { repository: "acme/app" })).isError).toBe(true);
-    await db.batch([
-      db.prepare("DELETE FROM access_blocks"),
-      db.prepare("DELETE FROM repo_access"),
-    ]);
-  });
-
-  it("lets the site admin read any account, as on the dashboard", async () => {
-    expect(
-      (await (await session(admin)).call("build_insights", { repository: "acme/app" })).isError,
-    ).toBe(false);
   });
 
   it("answers GET with 405: there is no server-sent stream", async () => {

@@ -1,7 +1,14 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { oauthKvNamespace } from "../../src/oauth/kv-namespace.ts";
-import { TestServices } from "../helpers.ts";
+import { TestServices, testEnv } from "../helpers.ts";
+
+const purgeTestKeys = async () => {
+  const rows = await testEnv.DB.prepare(
+    "SELECT key FROM mcp_oauth WHERE key LIKE 'purge:%' ORDER BY key",
+  ).all<{ key: string }>();
+  return rows.results.map((row) => row.key);
+};
 
 describe("the OAuth provider's store in D1", () => {
   const kv = oauthKvNamespace((effect) =>
@@ -34,5 +41,12 @@ describe("the OAuth provider's store in D1", () => {
     expect(rest.keys).toEqual([{ name: "grant:1:c", metadata: { k: "grant:1:c" } }]);
     expect(rest.list_complete).toBe(true);
     expect((await kv.list({ prefix: "grant:" })).keys).toHaveLength(4);
+  });
+
+  it("deletes expired rows on the next write", async () => {
+    await kv.put("purge:old", "x", { expiration: Math.floor(Date.now() / 1000) - 1 });
+    expect(await purgeTestKeys()).toEqual(["purge:old"]);
+    await kv.put("purge:new", "y");
+    expect(await purgeTestKeys()).toEqual(["purge:new"]);
   });
 });
