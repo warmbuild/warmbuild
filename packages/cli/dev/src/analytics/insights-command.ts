@@ -25,14 +25,16 @@ interface InsightsFlags {
   readonly url: Option.Option<string>;
 }
 
+const fetchInsights = Effect.fnUntraced(function* (repo: Option.Option<string>) {
+  const repository = yield* resolveRepo(repo);
+  const transport = yield* Transport;
+  return yield* transport.insights(repository, MAX_JOBS_PER_INSIGHTS_REQUEST);
+});
+
 const remoteInsights = (options: InsightsFlags) =>
-  withTransport(
-    options.url,
-    Effect.gen(function* () {
-      const repository = yield* resolveRepo(options.repo);
-      return yield* (yield* Transport).insights(repository, MAX_JOBS_PER_INSIGHTS_REQUEST);
-    }),
-  ).pipe(Effect.map((insights) => insights ?? null));
+  withTransport(options.url, fetchInsights(options.repo)).pipe(
+    Effect.map((insights) => insights ?? null),
+  );
 
 type RemoteInsights = Effect.Success<ReturnType<typeof remoteInsights>>;
 
@@ -42,32 +44,46 @@ const printRemoteModules = (remote: NonNullable<RemoteInsights>, asJson: boolean
   return print(asJson, data, () => formatModules(remote.repository, view, null, "pull requests"));
 };
 
-const printLocalModules = (checkout: string, remote: RemoteInsights, options: InsightsFlags) =>
-  Effect.gen(function* () {
-    // The checkout answers even when the server did not: this is no failure.
-    yield* setExitCode(EXIT_OK);
-    const modules = remote?.modules ?? null;
-    const compileMs = new Map(
-      (modules?.modules ?? []).map((stat) => [stat.target, stat.compileMs] as const),
-    );
-    const repo = yield* repoRoot(checkout);
-    const advice = yield* localAdvice(repo, Math.max(1, options.commits), compileMs);
-    const name = remote?.repository ?? (yield* githubRepository(checkout)) ?? checkout;
-    const data = { repository: name, modules, local: advice };
-    yield* print(options.json, data, () => formatModules(name, modules, advice, "commits"));
-  });
+const repositoryName = Effect.fnUntraced(function* (checkout: string, remote: RemoteInsights) {
+  if (remote) return remote.repository;
+  const fromOrigin = yield* githubRepository(checkout);
+  return fromOrigin ?? checkout;
+});
 
-const runInsights = (options: InsightsFlags) =>
-  Effect.gen(function* () {
+const printLocalModules = Effect.fnUntraced(function* (
+  checkout: string,
+  remote: RemoteInsights,
+  options: InsightsFlags,
+) {
+  // The checkout answers even when the server did not: this is no failure.
+  yield* setExitCode(EXIT_OK);
+  const modules = remote?.modules ?? null;
+  const compileMs = new Map(
+    (modules?.modules ?? []).map((stat) => [stat.target, stat.compileMs] as const),
+  );
+  const repo = yield* repoRoot(checkout);
+  const advice = yield* localAdvice(repo, Math.max(1, options.commits), compileMs);
+  const name = yield* repositoryName(checkout, remote);
+  const data = { repository: name, modules, local: advice };
+  yield* print(options.json, data, () => formatModules(name, modules, advice, "commits"));
+});
+
+const runInsights = Effect.fn("runInsights")(
+  function* (options: InsightsFlags) {
     const checkout = yield* gitCheckout(process.cwd());
     const remote = yield* remoteInsights(options);
     if (!options.local) {
-      if (!remote) return;
-      return yield* printRemoteModules(remote, options.json);
+      if (remote) yield* printRemoteModules(remote, options.json);
+      return;
     }
-    if (!checkout) return yield* reportFailure("--local needs a git checkout");
+    if (!checkout) {
+      yield* reportFailure("--local needs a git checkout");
+      return;
+    }
     yield* printLocalModules(checkout, remote, options);
-  }).pipe(Effect.catchTag("GitError", (error) => reportFailure(error.message)));
+  },
+  Effect.catchTag("GitError", (error) => reportFailure(error.message)),
+);
 
 export const insightsCommand = Command.make(
   "insights",

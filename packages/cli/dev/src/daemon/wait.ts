@@ -50,66 +50,87 @@ export const stillStartingLabel = (starting: Starting) =>
 const noLaunchdPid: LaunchdPid = () => Effect.succeed(undefined);
 
 // launchd's process can take minutes to boot and write the pid file on a loaded Mac.
-const daemonAlive = (paths: DevPaths, launchdPid: LaunchdPid) =>
-  Effect.gen(function* () {
-    const daemon = yield* runningPid(paths);
-    const launchd = yield* launchdPid();
-    const launchdAlive = launchd !== undefined && (yield* isAlive(launchd));
-    return { daemon, launchd: launchdAlive ? launchd : undefined };
-  });
+const daemonAlive = Effect.fnUntraced(function* (paths: DevPaths, launchdPid: LaunchdPid) {
+  const daemon = yield* runningPid(paths);
+  const launchd = yield* launchdPid();
+  if (launchd === undefined) return { daemon, launchd: undefined };
+  const launchdAlive = yield* isAlive(launchd);
+  return { daemon, launchd: launchdAlive ? launchd : undefined };
+});
+
+const waitSettings = (options: WaitOptions) => ({
+  maxMs: options.maxMs ?? WAIT_MAX_MS,
+  deadMs: options.deadMs ?? WAIT_DEAD_MS,
+  noticeMs: options.noticeMs ?? WAIT_NOTICE_MS,
+  pollMs: options.pollMs ?? WAIT_POLL_MS,
+  answers: options.answers ?? selftestFor(SELFTEST_MS),
+  launchdPid: options.launchdPid ?? (isMac ? launchdAgentPid : noLaunchdPid),
+  slowStart: options.slowStart,
+});
+
+type WaitSettings = ReturnType<typeof waitSettings>;
+
+const readyAndAnswering = Effect.fnUntraced(function* (
+  paths: DevPaths,
+  bundle: string,
+  answers: WaitSettings["answers"],
+) {
+  const ready = yield* daemonReady(paths, bundle);
+  if (!ready) return false;
+  return yield* answers(paths.socket);
+});
 
 export const waitForDaemon = Effect.fn("waitForDaemon")(function* (
   paths: DevPaths,
   options: WaitOptions = {},
 ) {
-  const maxMs = options.maxMs ?? WAIT_MAX_MS;
-  const deadMs = options.deadMs ?? WAIT_DEAD_MS;
-  const noticeMs = options.noticeMs ?? WAIT_NOTICE_MS;
-  const pollMs = options.pollMs ?? WAIT_POLL_MS;
-  const answers = options.answers ?? selftestFor(SELFTEST_MS);
-  const launchdPid = options.launchdPid ?? (isMac ? launchdAgentPid : noLaunchdPid);
+  const settings = waitSettings(options);
   const bundle = yield* programHash(paths);
   const started = yield* Clock.currentTimeMillis;
   let seenAt = started;
   let noticed = false;
   while (true) {
     const now = yield* Clock.currentTimeMillis;
-    const alive = yield* daemonAlive(paths, launchdPid);
+    const alive = yield* daemonAlive(paths, settings.launchdPid);
     if (alive.daemon !== undefined || alive.launchd !== undefined) seenAt = now;
-    const ready = (yield* daemonReady(paths, bundle)) && (yield* answers(paths.socket));
+    const ready = yield* readyAndAnswering(paths, bundle, settings.answers);
     if (ready) return "ready" as const;
-    if (now - seenAt > deadMs) return "dead" as const;
-    if (now - started > maxMs) return "starting" as const;
-    const slow = now - started > noticeMs;
+    if (now - seenAt > settings.deadMs) return "dead" as const;
+    if (now - started > settings.maxMs) return "starting" as const;
+    const slow = now - started > settings.noticeMs;
     const starting = startingOf(alive.launchd, alive.daemon);
-    if (slow && options.slowStart) yield* options.slowStart(starting);
-    if (slow && !options.slowStart && !noticed) {
+    if (slow && settings.slowStart) yield* settings.slowStart(starting);
+    if (slow && !settings.slowStart && !noticed) {
       noticed = true;
       yield* Console.log(stillStarting(starting));
     }
-    yield* Effect.sleep(pollMs);
+    yield* Effect.sleep(settings.pollMs);
   }
 });
 
-const turnedOff = (paths: DevPaths) =>
-  Effect.gen(function* () {
-    if ((yield* runningPid(paths)) !== undefined) return false;
-    return !(yield* exists(yield* agentPlistPath));
-  });
+const turnedOff = Effect.fnUntraced(function* (paths: DevPaths) {
+  const pid = yield* runningPid(paths);
+  if (pid !== undefined) return false;
+  const plist = yield* agentPlistPath;
+  const installed = yield* exists(plist);
+  return !installed;
+});
 
 export const devWait = Effect.fn("devWait")(function* (
   timeoutMs: number,
   options: WaitOptions = {},
 ) {
   const paths = yield* currentDevPaths;
-  if (yield* turnedOff(paths)) {
+  const off = yield* turnedOff(paths);
+  if (off) {
     yield* Console.error("warmbuild: the cache is off (warmbuild start turns it on)");
     return EXIT_ERROR;
   }
   const waitOptions = { noticeMs: Number.POSITIVE_INFINITY, ...options, maxMs: timeoutMs };
   const ready = yield* waitForDaemon(paths, waitOptions);
   if (ready === "ready") {
-    yield* Console.log(`Warmbuild: on (${modeName((yield* readMode(paths)).write)})`);
+    const mode = yield* readMode(paths);
+    yield* Console.log(`Warmbuild: on (${modeName(mode.write)})`);
     return EXIT_OK;
   }
   if (ready === "starting") {

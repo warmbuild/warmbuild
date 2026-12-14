@@ -21,6 +21,7 @@ export const nixStoreProgram = Effect.fn("nixStoreProgram")(function* (
   program: string = runningProgram(),
 ) {
   const store = yield* storeDirectory;
-  const real = (yield* realPathIfPresent(program)) ?? program;
+  const resolved = yield* realPathIfPresent(program);
+  const real = resolved ?? program;
   return real.startsWith(`${store}/`) ? real : undefined;
 });

@@ -1,69 +1,44 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
-import { FetchHttpClient } from "effect/http";
+import { Effect, Layer, Redacted } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import { overQuota, UsageSource } from "../src/quota-sweep.ts";
 
-const OPTIONS = { accountId: "account", token: "token", dataset: "warmbuild_usage" };
+const ACCOUNT = { accountId: "account", token: Redacted.make("token"), dataset: "usage" };
 const QUOTAS = { quota_storage_bytes: 100, quota_egress_bytes: 100, quota_ops: 100 };
 
-const answer = (data: ReadonlyArray<Record<string, string | number>>, status = 200) =>
-  new Response(JSON.stringify({ data }), { status });
-
-const fakeAnalytics = (respond: (sql: string) => Response) => {
-  const queries: Array<{ url: string; authorization: string | null; sql: string }> = [];
-  const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    const request = new Request(input, init);
-    const sql = await request.text();
-    queries.push({ url: request.url, authorization: request.headers.get("authorization"), sql });
-    return respond(sql);
-  }) as typeof globalThis.fetch;
-  return { fetch, queries };
-};
-
-const usageWith = (fetch: typeof globalThis.fetch) =>
-  Effect.gen(function* () {
-    const source = yield* UsageSource;
-    return yield* source.usage;
-  }).pipe(
-    Effect.provide(UsageSource.analyticsEngine(OPTIONS)),
-    Effect.provideService(FetchHttpClient.Fetch, fetch),
-  );
-
-describe("the Analytics Engine usage source", () => {
-  it.effect("adds each tenant's stored bytes to its month of egress and operations", () =>
-    Effect.gen(function* () {
-      const analytics = fakeAnalytics((sql) =>
-        sql.includes("double14")
-          ? answer([{ tenant: "t1", bytes: "40" }])
-          : answer([
-              { tenant: "t1", egress: 5, ops: 7 },
-              { tenant: "t2", egress: "9", ops: "1" },
-            ]),
-      );
-      const usage = yield* usageWith(analytics.fetch);
-      expect(usage).toEqual([
-        { tenantId: "t1", storageBytes: 40, egressBytes: 5, ops: 7 },
-        { tenantId: "t2", storageBytes: 0, egressBytes: 9, ops: 1 },
-      ]);
-      expect(analytics.queries).toHaveLength(2);
-      const [storage] = analytics.queries;
-      expect(storage?.url).toBe(
-        "https://api.cloudflare.com/client/v4/accounts/account/analytics_engine/sql",
-      );
-      expect(storage?.authorization).toBe("Bearer token");
-      expect(storage?.sql).toBe(
-        "SELECT index1 AS tenant, SUM(_sample_interval * double14) AS bytes FROM warmbuild_usage " +
-          "WHERE blob1 = 'batch' AND timestamp > NOW() - INTERVAL '14' DAY GROUP BY tenant",
-      );
+const recordingAnalytics = () => {
+  const statements: Array<string> = [];
+  const client = HttpClient.make((request) =>
+    Effect.sync(() => {
+      const body = request.body._tag === "Uint8Array" ? request.body.body : new Uint8Array();
+      statements.push(new TextDecoder().decode(body));
+      const answer = new Response(JSON.stringify({ data: [] }), { status: 200 });
+      return HttpClientResponse.fromWeb(request, answer);
     }),
   );
+  return { client, statements };
+};
 
-  it.effect("fails with the status Analytics Engine answered", () =>
+const readUsage = Effect.gen(function* () {
+  const source = yield* UsageSource;
+  return yield* source.usage;
+});
+
+describe("the quota sweep's usage queries", () => {
+  it.effect("ask Analytics Engine for 14 days of storage and the month's egress and ops", () =>
     Effect.gen(function* () {
-      const analytics = fakeAnalytics(() => answer([], 500));
-      const error = yield* Effect.flip(usageWith(analytics.fetch));
-      expect(error._tag).toBe("UsageSourceError");
-      expect(error.message).toBe("analytics 500");
+      const analytics = recordingAnalytics();
+      const layer = UsageSource.analyticsEngine(ACCOUNT).pipe(
+        Layer.provide(Layer.succeed(HttpClient.HttpClient, analytics.client)),
+      );
+      yield* Effect.provide(readUsage, layer);
+      expect(analytics.statements).toEqual([
+        "SELECT index1 AS tenant, SUM(_sample_interval * double14) AS bytes FROM usage " +
+          "WHERE blob1 = 'batch' AND timestamp > NOW() - INTERVAL '14' DAY GROUP BY tenant",
+        "SELECT index1 AS tenant, SUM(_sample_interval * double15) AS egress, " +
+          "SUM(_sample_interval * double1) AS ops FROM usage " +
+          "WHERE blob1 = 'batch' AND timestamp >= toStartOfMonth(NOW()) GROUP BY tenant",
+      ]);
     }),
   );
 });

@@ -44,28 +44,34 @@ export const seed = async (rows: ReadonlyArray<StoredCiReport>) => {
     ),
     db
       .prepare(
-        "INSERT INTO tenants (id, login, account_type, status, created_at, updated_at) VALUES ('500', 'acme', 'Organization', 'approved', ?, ?)",
+        "INSERT INTO tenants (id, login, account_type, status, created_at, updated_at) " +
+          "VALUES ('500', 'acme', 'Organization', 'approved', ?, ?)",
       )
       .bind(now, now),
     db
       .prepare(
-        "INSERT INTO tenants (id, login, account_type, status, created_at, updated_at) VALUES ('600', 'evil', 'Organization', 'approved', ?, ?)",
+        "INSERT INTO tenants (id, login, account_type, status, created_at, updated_at) " +
+          "VALUES ('600', 'evil', 'Organization', 'approved', ?, ?)",
       )
       .bind(now, now),
     db
       .prepare(
-        "INSERT INTO memberships (user_id, tenant_id, role, created_at) VALUES ('11', '500', 'member', ?)",
+        "INSERT INTO memberships (user_id, tenant_id, role, created_at) " +
+          "VALUES ('11', '500', 'member', ?)",
       )
       .bind(now),
     db
       .prepare(
-        "INSERT INTO memberships (user_id, tenant_id, role, created_at) VALUES ('12', '600', 'admin', ?)",
+        "INSERT INTO memberships (user_id, tenant_id, role, created_at) " +
+          "VALUES ('12', '600', 'admin', ?)",
       )
       .bind(now),
     ...rows.map((r) =>
       db
         .prepare(
-          "INSERT INTO ci_reports (tenant_id, repository, ref, build, job, sha, event, pr, started_at, wall_ms, data, created_at) VALUES ('500', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO ci_reports (tenant_id, repository, ref, build, job, sha, event, pr, " +
+            "started_at, wall_ms, data, created_at) " +
+            "VALUES ('500', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(
           r.repository,

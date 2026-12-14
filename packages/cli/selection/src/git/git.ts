@@ -53,7 +53,8 @@ const existingPaths = (repo: string, paths: ReadonlyArray<string>) =>
 
 export const worktree = Effect.fn("worktree")(function* (repo: string) {
   const listed = yield* git(repo, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
-  const paths = Arr.dedupe(yield* existingPaths(repo, nulSeparated(listed)));
+  const present = yield* existingPaths(repo, nulSeparated(listed));
+  const paths = Arr.dedupe(present);
   const swiftTexts = yield* readTexts(repo, swiftPaths(paths));
   const manifests = yield* readTexts(repo, paths.filter(isManifest));
   const swift = new Map(swiftTexts.map(([path, text]) => [path, scanSwift(text)] as const));
@@ -104,7 +105,8 @@ const readAtCommit = (repo: string, rev: string, paths: ReadonlyArray<string>) =
   });
 
 export const commitTree = Effect.fn("commitTree")(function* (repo: string, rev: string) {
-  const paths = nulSeparated(yield* git(repo, ["ls-tree", "-r", "-z", "--name-only", rev]));
+  const listed = yield* git(repo, ["ls-tree", "-r", "-z", "--name-only", rev]);
+  const paths = nulSeparated(listed);
   const wanted = [...swiftPaths(paths), ...paths.filter(isManifest)];
   const entries = yield* readAtCommit(repo, rev, wanted);
   const swift = new Map<string, SwiftFacts>();
@@ -125,8 +127,8 @@ export const resolveBase = Effect.fn("resolveBase")(function* (
   explicit: string | null,
 ) {
   if (explicit) return yield* explicitBase(repo, explicit);
-  const event = (yield* githubEventName) ?? "";
-  if (PULL_REQUEST_EVENTS.has(event)) return yield* pullRequestBase(repo);
+  const event = yield* githubEventName;
+  if (PULL_REQUEST_EVENTS.has(event ?? "")) return yield* pullRequestBase(repo);
   const base: Base | null = yield* defaultBranchBase(repo);
   return base;
 });
@@ -137,11 +139,14 @@ export const changedPaths = Effect.fn("changedPaths")(function* (
   withWorktree: boolean,
 ) {
   const diff = ["diff", "-z", "--name-only", "--no-renames"];
-  const committed = nulSeparated(yield* git(repo, [...diff, base, "HEAD"]));
+  const committedOutput = yield* git(repo, [...diff, base, "HEAD"]);
+  const committed = nulSeparated(committedOutput);
   if (!withWorktree) return committed;
-  const uncommitted = nulSeparated(yield* git(repo, [...diff, "HEAD"]));
+  const uncommittedOutput = yield* git(repo, [...diff, "HEAD"]);
   const untrackedArgs = ["ls-files", "-z", "--others", "--exclude-standard"];
-  const untracked = nulSeparated(yield* git(repo, untrackedArgs));
+  const untrackedOutput = yield* git(repo, untrackedArgs);
+  const uncommitted = nulSeparated(uncommittedOutput);
+  const untracked = nulSeparated(untrackedOutput);
   return Arr.dedupe([...committed, ...uncommitted, ...untracked]).sort();
 });
 
@@ -165,6 +170,7 @@ export const headSha = Effect.fn("headSha")(function* (repo: string) {
 const GITHUB_REMOTE = /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/;
 
 export const githubRepository = Effect.fn("githubRepository")(function* (repo: string) {
-  const remote = (yield* gitIfSucceeds(repo, ["remote", "get-url", "origin"]))?.trim() ?? "";
+  const output = yield* gitIfSucceeds(repo, ["remote", "get-url", "origin"]);
+  const remote = output?.trim() ?? "";
   return GITHUB_REMOTE.exec(remote)?.[1];
 });

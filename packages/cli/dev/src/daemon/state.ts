@@ -9,7 +9,8 @@ import { writeState } from "../state-file.ts";
 const RunningFile = Schema.Struct({ bundle: Schema.optional(Schema.String) });
 
 export const readRunningHash = Effect.fn("readRunningHash")(function* (paths: DevPaths) {
-  return (yield* readJsonIfPresent(paths.running, RunningFile))?.bundle ?? "";
+  const running = yield* readJsonIfPresent(paths.running, RunningFile);
+  return running?.bundle ?? "";
 });
 
 export const writeRunningHash = (paths: DevPaths, hash: string) =>
@@ -18,7 +19,8 @@ export const writeRunningHash = (paths: DevPaths, hash: string) =>
 const ModeFile = Schema.Struct({ write: Schema.Boolean });
 
 export const readMode = Effect.fn("readMode")(function* (paths: DevPaths) {
-  return (yield* readJsonIfPresent(paths.mode, ModeFile)) ?? { write: false };
+  const mode = yield* readJsonIfPresent(paths.mode, ModeFile);
+  return mode ?? { write: false };
 });
 
 export const writeMode = (paths: DevPaths, write: boolean) =>
@@ -43,20 +45,30 @@ export const ownsPidFile = Effect.fn("ownsPidFile")(function* (
   paths: DevPaths,
   pid: number = process.pid,
 ) {
-  return (yield* readPidFile(paths)) === pid;
+  const owner = yield* readPidFile(paths);
+  return owner === pid;
 });
 
 export const daemonReady = Effect.fn("daemonReady")(function* (paths: DevPaths, bundle?: string) {
   const expected = bundle ?? (yield* programHash(paths));
   const ready = yield* readReady(paths);
   if (ready === undefined || ready.bundle !== expected) return false;
-  if (!(yield* isAlive(ready.pid))) return false;
-  if (!(yield* ownsPidFile(paths, ready.pid))) return false;
+  const alive = yield* isAlive(ready.pid);
+  if (!alive) return false;
+  const owns = yield* ownsPidFile(paths, ready.pid);
+  if (!owns) return false;
   return yield* xcconfigEnabled(paths);
+});
+
+export const runsInstalledBundle = Effect.fn("runsInstalledBundle")(function* (paths: DevPaths) {
+  const running = yield* readRunningHash(paths);
+  const installed = yield* programHash(paths);
+  return running === installed;
 });
 
 export const runningPid = Effect.fn("runningPid")(function* (paths: DevPaths) {
   const pid = yield* readPidFile(paths);
   if (pid === undefined || !Number.isInteger(pid) || pid <= 0) return undefined;
-  return (yield* isAlive(pid)) ? pid : undefined;
+  const alive = yield* isAlive(pid);
+  return alive ? pid : undefined;
 });

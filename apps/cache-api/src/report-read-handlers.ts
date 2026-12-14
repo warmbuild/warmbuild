@@ -12,6 +12,7 @@ import { DefaultBranch } from "./github.ts";
 const INSIGHT_JOBS = 60;
 const HINT_JOBS = 40;
 const DEFAULT_TEST_STATS = 30;
+const TEST_STATS_JOBS = 60;
 const BRANCH_FAILURE_JOBS = 30;
 
 const readFailed = () => new BadBatch({ message: "could not read the reports, try again" });
@@ -102,7 +103,7 @@ export const makeReportReadHandlers = Effect.gen(function* () {
       const repository = yield* repositoryOf(named);
       const session = yield* CurrentSession;
       const rows = yield* reports
-        .recent(session.tenantId, repository, INSIGHT_JOBS)
+        .recent(session.tenantId, repository, TEST_STATS_JOBS)
         .pipe(Effect.mapError(readFailed));
       return testStats(rows, kind, limit ?? DEFAULT_TEST_STATS);
     });

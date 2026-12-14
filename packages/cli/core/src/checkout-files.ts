@@ -39,10 +39,12 @@ export const withCheckoutFiles = <A>(
   plan: (read: ReadFile) => A,
 ) =>
   Effect.gen(function* () {
-    const known = new Map<string, string | null>(yield* readAll(root, likely));
+    const likelyTexts = yield* readAll(root, likely);
+    const known = new Map<string, string | null>(likelyTexts);
     for (;;) {
       const outcome = attempt(plan, known);
       if (outcome.missing.length === 0) return outcome.result;
-      for (const [path, text] of yield* readAll(root, outcome.missing)) known.set(path, text);
+      const missingTexts = yield* readAll(root, outcome.missing);
+      for (const [path, text] of missingTexts) known.set(path, text);
     }
   });

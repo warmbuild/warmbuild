@@ -20,7 +20,8 @@ const SlotTableFile = Schema.Record(Schema.String, Schema.Number);
 export type SlotTable = Record<string, number>;
 
 export const readSlots = Effect.fn("readSlots")(function* (paths: DevPaths) {
-  const table: SlotTable = { ...(yield* readJsonIfPresent(paths.slotTable, SlotTableFile)) };
+  const stored = yield* readJsonIfPresent(paths.slotTable, SlotTableFile);
+  const table: SlotTable = { ...stored };
   return table;
 });
 

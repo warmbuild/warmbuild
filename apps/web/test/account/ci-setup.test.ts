@@ -1,11 +1,7 @@
 import { Effect, Layer } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
-import {
-  type AppRepository,
-  GitHubApp,
-  GitHubError,
-  type PullRequestDraft,
-} from "../../src/github/github.ts";
+import { type AppRepository, GitHubApp, type PullRequestDraft } from "../../src/github/github.ts";
+import { GitHubError } from "../../src/github/github-error.ts";
 import { UsageStats } from "../../src/usage-stats.ts";
 import { accounts, api, codes, fakeGitHub, makeApp, signIn } from "../helpers.ts";
 

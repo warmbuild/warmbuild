@@ -1,4 +1,4 @@
-import { Console, Effect } from "effect";
+import { Console, Effect, type Fiber } from "effect";
 import { assignSlots } from "../linked/worktree-slots.ts";
 import { currentDevPaths, type DevPaths } from "../dev.ts";
 import { install } from "../program-install.ts";
@@ -11,6 +11,7 @@ import {
   type Field,
   fieldLines,
   headerLine,
+  type Notice,
   noticesLines,
   Output,
   printLines,
@@ -22,6 +23,7 @@ import { modeName } from "../cache-mode.ts";
 import { type Starting, stillStartingLabel, waitForDaemon } from "../daemon/wait.ts";
 import { linkHere } from "../linked/link.ts";
 import { makePrivateDirectory } from "../private-directory.ts";
+import type { CiFillState } from "../ci-fill/ci-fill.ts";
 import { ciFillOf, lookUpCiFill } from "./ci-fill.ts";
 import { NO_INCLUDE, projectInclude } from "./include.ts";
 import { startDaemon } from "./launch.ts";
@@ -37,17 +39,17 @@ import type { StartOptions } from "./options.ts";
 
 const STARTING_LABEL = "Starting the cache server…";
 
-const startAndWait = (
+const startAndWait = Effect.fnUntraced(function* (
   paths: DevPaths,
   options: StartOptions,
   start: ReadonlyArray<string>,
   wait: Wait,
-) =>
-  Effect.gen(function* () {
-    if (!(yield* startDaemon(paths, options, start))) return "refused" as const;
-    const slowStart = (starting: Starting) => wait.relabel(stillStartingLabel(starting));
-    return yield* waitForDaemon(paths, wait.animates ? { slowStart } : {});
-  });
+) {
+  const started = yield* startDaemon(paths, options, start);
+  if (!started) return "refused" as const;
+  const slowStart = (starting: Starting) => wait.relabel(stillStartingLabel(starting));
+  return yield* waitForDaemon(paths, wait.animates ? { slowStart } : {});
+});
 
 const onHeader = (write: boolean) =>
   ({ state: "on", title: "Warmbuild is", rest: ` (${modeName(write)}).` }) as const;
@@ -64,6 +66,37 @@ const rescanNow = (paths: DevPaths) =>
     return linked;
   });
 
+const sayNoCheckout = Effect.fnUntraced(function* (paths: DevPaths) {
+  const repos = yield* readRepos(paths);
+  yield* Console.log(noCheckoutLine(repos.length));
+});
+
+interface StartedCheckout {
+  readonly paths: DevPaths;
+  readonly options: StartOptions;
+  readonly checkout: string | undefined;
+  readonly repo: LinkedRepo | undefined;
+  readonly ciFill: Fiber.Fiber<CiFillState | undefined> | undefined;
+}
+
+type LinkedRepo = NonNullable<Effect.Success<ReturnType<typeof linkHere>>>;
+
+const startNotices = Effect.fnUntraced(function* (
+  started: StartedCheckout,
+  accountNotices: ReadonlyArray<Notice>,
+) {
+  const { paths, options, checkout, repo, ciFill } = started;
+  const choice = options.include ?? "suggest";
+  const include =
+    checkout && repo
+      ? yield* projectInclude(paths, checkout, repo.root, choice, options.ask)
+      : NO_INCLUDE;
+  const advice = yield* xcconfigAdvice(paths, include, options);
+  const onPath = yield* pathNotices(paths);
+  const ciNotices = ciFill ? yield* ciFillOf(ciFill) : [];
+  return [...accountNotices, ...include.notices, ...advice, ...onPath, ...ciNotices];
+});
+
 const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
   const { style } = yield* Output;
   const paths = yield* currentDevPaths;
@@ -71,7 +104,7 @@ const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
   const installed = yield* install(paths);
   const repo = yield* linkHere(paths, process.cwd());
   const checkout = repo?.checkout;
-  if (!checkout) yield* Console.log(noCheckoutLine((yield* readRepos(paths)).length));
+  if (!checkout) yield* sayNoCheckout(paths);
   const ciFill = options.quiet ? undefined : yield* Effect.forkChild(lookUpCiFill(checkout));
 
   const ready = yield* waitingWith(STARTING_LABEL, (wait) =>
@@ -90,18 +123,7 @@ const turnOn = Effect.fn("turnOn")(function* (options: StartOptions) {
     ...fieldLines(style, [...account.fields, ...repository, xcconfig]),
   ]);
   yield* syncLinkedIncludes(linked.worktrees, paths.xcconfig, new Map());
-  const choice = options.include ?? "suggest";
-  const include =
-    checkout && repo
-      ? yield* projectInclude(paths, checkout, repo.root, choice, options.ask)
-      : NO_INCLUDE;
-  const notices = [
-    ...account.notices,
-    ...include.notices,
-    ...(yield* xcconfigAdvice(paths, include, options)),
-    ...(yield* pathNotices(paths)),
-    ...(ciFill ? yield* ciFillOf(ciFill) : []),
-  ];
+  const notices = yield* startNotices({ paths, options, checkout, repo, ciFill }, account.notices);
   if (notices.length) yield* printLines(["", ...noticesLines(style, notices)]);
   return EXIT_OK;
 });

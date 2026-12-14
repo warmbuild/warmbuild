@@ -177,7 +177,8 @@ const writing = (output: OutputShape, text: string) => Effect.sync(() => output.
 
 const drawFrame = (output: OutputShape, label: Ref.Ref<string>, startedAt: number) =>
   Effect.gen(function* () {
-    const elapsedMs = (yield* Clock.currentTimeMillis) - startedAt;
+    const now = yield* Clock.currentTimeMillis;
+    const elapsedMs = now - startedAt;
     const text = yield* Ref.get(label);
     yield* writing(output, spinnerFrame(output.style, text, elapsedMs, output.columns()));
   });

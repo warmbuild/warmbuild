@@ -21,12 +21,12 @@ export const gitCheckout = Effect.fn("gitCheckout")(function* (dir: string) {
 
 const ReposFile = Schema.Struct({ repos: Schema.optional(Schema.Array(Schema.Unknown)) });
 
-const rootOfEntry = (entry: unknown) =>
-  Effect.gen(function* () {
-    if (typeof entry !== "string") return undefined;
-    if (!(yield* exists(entry))) return undefined;
-    return yield* repoRoot(entry);
-  });
+const rootOfEntry = Effect.fnUntraced(function* (entry: unknown) {
+  if (typeof entry !== "string") return undefined;
+  const present = yield* exists(entry);
+  if (!present) return undefined;
+  return yield* repoRoot(entry);
+});
 
 // Entries naming a shared git directory (as 1.9.0 wrote them) or a worktree count as their
 // repository.

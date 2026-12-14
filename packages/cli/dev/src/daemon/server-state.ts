@@ -46,7 +46,8 @@ const daemonPid = (paths: DevPaths, launchdPid: LaunchdPid) =>
     if (fromFile !== undefined) return fromFile;
     const fromLaunchd = yield* launchdPid();
     if (fromLaunchd === undefined) return undefined;
-    return (yield* isAlive(fromLaunchd)) ? fromLaunchd : undefined;
+    const alive = yield* isAlive(fromLaunchd);
+    return alive ? fromLaunchd : undefined;
   });
 
 const selftestWithin = (timeoutMs: number) => (socket: string) =>
@@ -55,8 +56,10 @@ const selftestWithin = (timeoutMs: number) => (socket: string) =>
 const servingState = (paths: DevPaths, pid: number, options: ServerStateOptions) =>
   Effect.gen(function* () {
     const answers = options.answers ?? selftestWithin(options.timeoutMs);
-    if (yield* answers(paths.socket)) return { kind: "answers", pid } satisfies ServerState;
-    if (yield* exists(paths.socket)) return { kind: "slow", pid } satisfies ServerState;
+    const answering = yield* answers(paths.socket);
+    if (answering) return { kind: "answers", pid } satisfies ServerState;
+    const socketExists = yield* exists(paths.socket);
+    if (socketExists) return { kind: "slow", pid } satisfies ServerState;
     return { kind: "starting", pid } satisfies ServerState;
   });
 
@@ -67,7 +70,8 @@ export const serverState = Effect.fn("serverState")(function* (
   const launchdPid = options.launchdPid ?? (isMac ? launchdAgentPid : noLaunchdPid);
   const pid = yield* daemonPid(paths, launchdPid);
   if (pid === undefined) return OFF;
-  if (!(yield* xcconfigEnabled(paths))) return starting(pid);
+  const enabled = yield* xcconfigEnabled(paths);
+  if (!enabled) return starting(pid);
   const state: ServerState = yield* servingState(paths, pid, options);
   return state;
 });

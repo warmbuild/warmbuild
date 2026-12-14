@@ -1,6 +1,6 @@
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { Array as Arr, Effect, FileSystem, Order } from "effect";
-import { parse as parseYaml } from "yaml";
+import { Array as Arr, Effect, FileSystem, Option, Order, Predicate } from "effect";
+import { yamlDocument } from "@warmbuild/core/documents";
 import { exists, readTextIfPresent, realPathIfPresent } from "@warmbuild/core/files";
 import { outputIfSucceeds } from "@warmbuild/core/process/run-command";
 
@@ -38,7 +38,8 @@ const rootOf = (commonDir: string) =>
     const output = yield* git(commonDir, ["worktree", "list", "--porcelain"]);
     const first = parseWorktreeList(output ?? "")[0];
     if (!first || first.bare) return commonDir;
-    return (yield* realPathIfPresent(first.path)) ?? commonDir;
+    const real = yield* realPathIfPresent(first.path);
+    return real ?? commonDir;
   });
 
 export const repoOf = Effect.fn("repoOf")(function* (dir: string) {
@@ -53,7 +54,8 @@ export const repoOf = Effect.fn("repoOf")(function* (dir: string) {
   const checkout = yield* realPathIfPresent(lines[0]!);
   const commonDir = yield* realPathIfPresent(lines[1]!);
   if (!checkout || !commonDir) return undefined;
-  const repo: Repo = { checkout, commonDir, root: yield* rootOf(commonDir) };
+  const root = yield* rootOf(commonDir);
+  const repo: Repo = { checkout, commonDir, root };
   return repo;
 });
 
@@ -93,12 +95,9 @@ const PROJECT_FILES = ["*Package.swift", "*project.yml", "*.xcodeproj/project.pb
 const packageName = (text: string) => /Package\s*\(\s*name\s*:\s*"([^"]+)"/.exec(text)?.[1];
 
 const xcodegenName = (text: string) => {
-  try {
-    const document = parseYaml(text) as { name?: unknown } | null;
-    return typeof document?.name === "string" ? document.name : undefined;
-  } catch {
-    return undefined;
-  }
+  const document = yamlDocument(text);
+  if (!Predicate.isObject(document)) return undefined;
+  return Predicate.isString(document["name"]) ? document["name"] : undefined;
 };
 
 interface FoundProject {
@@ -136,7 +135,7 @@ const isDirectory = (path: string) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const info = yield* Effect.option(fileSystem.stat(path));
-    return info._tag === "Some" && info.value.type === "Directory";
+    return Option.isSome(info) && info.value.type === "Directory";
   });
 
 const generatedProjectFiles = (
@@ -160,20 +159,21 @@ const projectFilesUnder = (checkout: string, relativePath: string, depth: number
   Effect.gen(function* () {
     if (relativePath.endsWith(".xcodeproj")) {
       const pbxproj = `${relativePath}/project.pbxproj`;
-      return (yield* exists(join(checkout, pbxproj))) ? [pbxproj] : [];
+      const present = yield* exists(join(checkout, pbxproj));
+      return present ? [pbxproj] : [];
     }
     const hidden = basename(relativePath).startsWith(".");
     if (depth >= MAX_WALK_DEPTH || hidden) return [];
-    if (!(yield* isDirectory(join(checkout, relativePath)))) return [];
+    const directory = yield* isDirectory(join(checkout, relativePath));
+    if (!directory) return [];
     return yield* generatedProjectFiles(checkout, relativePath, depth + 1);
   });
 
 const projectOfFile = (checkout: string, relativePath: string) =>
   Effect.gen(function* () {
-    const text = needsText(relativePath)
-      ? ((yield* readTextIfPresent(join(checkout, relativePath))) ?? "")
-      : "";
-    return projectIn(relativePath, text);
+    if (!needsText(relativePath)) return projectIn(relativePath, "");
+    const text = yield* readTextIfPresent(join(checkout, relativePath));
+    return projectIn(relativePath, text ?? "");
   });
 
 const uniquePlaces = (found: ReadonlyArray<FoundProject>) => {

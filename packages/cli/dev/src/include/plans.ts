@@ -28,32 +28,33 @@ const missingInclude = (checkout: string, files: ReadonlyArray<string>) =>
     return files.filter((_, index) => !includesWarmbuild(texts[index]));
   });
 
-const xcodegenPlan = (checkout: string, specPath: string) =>
-  Effect.gen(function* () {
-    const parsed = parseSpec((yield* readIn(checkout, specPath)) ?? "");
-    if ("reason" in parsed) {
-      const manual: Plan = { kind: "manual", project: specPath, reason: parsed.reason };
-      return manual;
-    }
-    const files = specConfigFiles(parsed.spec, specPath);
-    if (files.length) {
-      const missing = yield* missingInclude(checkout, files);
-      const plan: Plan = { kind: "xcconfigs", project: specPath, files, missing };
-      return plan;
-    }
-    const created = besideSpec(specPath, CREATED_NAME);
-    if (includesWarmbuild(yield* readIn(checkout, created))) {
-      const done: Plan = { kind: "xcconfigs", project: specPath, files: [created], missing: [] };
-      return done;
-    }
-    const create: Plan = {
-      kind: "xcodegen-create",
-      project: specPath,
-      file: created,
-      configs: configNames(parsed.spec),
-    };
-    return create;
-  });
+const xcodegenPlan = Effect.fnUntraced(function* (checkout: string, specPath: string) {
+  const specText = yield* readIn(checkout, specPath);
+  const parsed = parseSpec(specText ?? "");
+  if ("reason" in parsed) {
+    const manual: Plan = { kind: "manual", project: specPath, reason: parsed.reason };
+    return manual;
+  }
+  const files = specConfigFiles(parsed.spec, specPath);
+  if (files.length) {
+    const missing = yield* missingInclude(checkout, files);
+    const plan: Plan = { kind: "xcconfigs", project: specPath, files, missing };
+    return plan;
+  }
+  const created = besideSpec(specPath, CREATED_NAME);
+  const createdText = yield* readIn(checkout, created);
+  if (includesWarmbuild(createdText)) {
+    const done: Plan = { kind: "xcconfigs", project: specPath, files: [created], missing: [] };
+    return done;
+  }
+  const create: Plan = {
+    kind: "xcodegen-create",
+    project: specPath,
+    file: created,
+    configs: configNames(parsed.spec),
+  };
+  return create;
+});
 
 const objectBody = (text: string, id: string) => pbxObject(text, id)?.body;
 
@@ -96,27 +97,31 @@ const baseXcconfig = (
   return found.length === 1 ? found[0] : undefined;
 };
 
-const pbxprojPlan = (checkout: string, projectPath: string, xcconfigs: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    const text = (yield* readIn(checkout, projectPath)) ?? "";
-    const projectDir = posix.dirname(posix.dirname(projectPath));
-    const bases = projectConfigurations(text).map((id) =>
-      baseXcconfig(text, id, projectDir, xcconfigs),
-    );
-    const files = Arr.dedupe(bases.filter((base) => base !== undefined));
-    const unbased = bases.some((base) => base === undefined);
-    if (files.length === 0 || unbased) {
-      const reason =
-        files.length === 0
-          ? "its configurations have no base xcconfig"
-          : "some of its configurations have no base xcconfig this could find";
-      const manual: Plan = { kind: "manual", project: projectPath, reason };
-      return manual;
-    }
-    const missing = yield* missingInclude(checkout, files);
-    const plan: Plan = { kind: "xcconfigs", project: projectPath, files, missing };
-    return plan;
-  });
+const pbxprojPlan = Effect.fnUntraced(function* (
+  checkout: string,
+  projectPath: string,
+  xcconfigs: ReadonlyArray<string>,
+) {
+  const projectText = yield* readIn(checkout, projectPath);
+  const text = projectText ?? "";
+  const projectDir = posix.dirname(posix.dirname(projectPath));
+  const bases = projectConfigurations(text).map((id) =>
+    baseXcconfig(text, id, projectDir, xcconfigs),
+  );
+  const files = Arr.dedupe(bases.filter((base) => base !== undefined));
+  const unbased = bases.some((base) => base === undefined);
+  if (files.length === 0 || unbased) {
+    const reason =
+      files.length === 0
+        ? "its configurations have no base xcconfig"
+        : "some of its configurations have no base xcconfig this could find";
+    const manual: Plan = { kind: "manual", project: projectPath, reason };
+    return manual;
+  }
+  const missing = yield* missingInclude(checkout, files);
+  const plan: Plan = { kind: "xcconfigs", project: projectPath, files, missing };
+  return plan;
+});
 
 const isSpec = (path: string) => posix.basename(path) === "project.yml";
 

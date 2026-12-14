@@ -1,6 +1,7 @@
 import { Clock, Console, Effect, Schema } from "effect";
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http";
 import { credentialsPath, saveCredentials, SecretStore } from "./credentials.ts";
+import { tenantOwningCheckouts } from "./tenant-owner.ts";
 import { markGlyph, Output, type Style, waiting } from "@warmbuild/core/terminal/output";
 
 export class LoginError extends Schema.TaggedError<LoginError>()("LoginError", {
@@ -82,8 +83,14 @@ const postForm = <S extends Schema.Top & { readonly DecodingServices: never }>(
       HttpClientRequest.setHeader("user-agent", "warmbuild-cli"),
       HttpClientRequest.bodyUrlParams(values),
     );
-    return yield* decodeJson(yield* client.execute(request), schema);
+    const response = yield* client.execute(request);
+    return yield* decodeJson(response, schema);
   });
+
+const githubClientIdOf = (config: typeof CliConfig.Type) =>
+  config.githubClientId
+    ? Effect.succeed(config.githubClientId)
+    : fail("this Warmbuild stage has no GitHub App configured yet");
 
 const fetchCliConfig = (web: string) =>
   Effect.gen(function* () {
@@ -114,10 +121,12 @@ const waitForGithubToken = Effect.fnUntraced(function* (
   const requestedMs = (device.interval ?? DEFAULT_POLL_INTERVAL_S) * 1000;
   let intervalMs = Math.max(minIntervalMs, requestedMs);
   const lifetimeMs = (device.expires_in ?? DEFAULT_CODE_LIFETIME_S) * 1000;
-  const deadline = (yield* Clock.currentTimeMillis) + lifetimeMs;
+  const startedAt = yield* Clock.currentTimeMillis;
+  const deadline = startedAt + lifetimeMs;
   const form = { client_id: clientId, device_code: device.device_code, grant_type: DEVICE_GRANT };
   while (true) {
-    if ((yield* Clock.currentTimeMillis) > deadline) {
+    const now = yield* Clock.currentTimeMillis;
+    if (now > deadline) {
       return yield* fail("the code expired; run warmbuild login again");
     }
     yield* Effect.sleep(intervalMs);
@@ -161,31 +170,6 @@ const postLogin = (web: string, githubToken: string, options: LoginOptions) =>
 const severalAccounts = (tenants: ReadonlyArray<string>) =>
   fail(`you have access to several accounts; pass --tenant with one of: ${tenants.join(", ")}`);
 
-interface OwnedCheckout {
-  readonly tenant: string;
-  readonly repository: string;
-}
-
-const ownerOf = (repository: string) => repository.split("/")[0]?.toLowerCase();
-
-const ownedCheckouts = (tenant: string, repositories: ReadonlyArray<string>) =>
-  repositories
-    .filter((repository) => ownerOf(repository) === tenant.toLowerCase())
-    .map((repository) => ({ tenant, repository }));
-
-// Several accounts are told apart by the checkouts being signed in for: when exactly one offered
-// account owns them, it is the one meant. Two owners, or none, stay a question.
-export const tenantOwningCheckouts = (
-  tenants: ReadonlyArray<string>,
-  repositories: ReadonlyArray<string>,
-): OwnedCheckout | undefined => {
-  const [owner, ...otherOwners] = tenants.filter(
-    (tenant) => ownedCheckouts(tenant, repositories).length > 0,
-  );
-  if (owner === undefined || otherOwners.length > 0) return undefined;
-  return ownedCheckouts(owner, repositories)[0];
-};
-
 const pickTenant = (tenants: ReadonlyArray<string>, options: LoginOptions) =>
   Effect.gen(function* () {
     const owned = tenantOwningCheckouts(tenants, options.repositories ?? []);
@@ -201,21 +185,34 @@ const pickTenant = (tenants: ReadonlyArray<string>, options: LoginOptions) =>
 
 const SIGNING_IN = "Signing in to Warmbuild…";
 
+const signInAsChosenTenant = Effect.fnUntraced(function* (
+  web: string,
+  githubToken: string,
+  options: LoginOptions,
+  tenants: ReadonlyArray<string>,
+) {
+  const tenant = yield* pickTenant(tenants, options);
+  const chosen = { ...options, tenant };
+  return yield* waiting(SIGNING_IN, postLogin(web, githubToken, chosen));
+});
+
 // The spinner runs only while the server answers: the account question is asked between.
-const requestApiToken = (web: string, githubToken: string, options: LoginOptions) =>
-  Effect.gen(function* () {
-    let { answer, status } = yield* waiting(SIGNING_IN, postLogin(web, githubToken, options));
-    if (answer._tag === "ChooseTenant") {
-      const tenant = yield* pickTenant(answer.tenants ?? [], options);
-      const chosen = { ...options, tenant };
-      ({ answer, status } = yield* waiting(SIGNING_IN, postLogin(web, githubToken, chosen)));
-    }
-    const ok = status >= 200 && status < 300;
-    if (!ok || !answer.token) {
-      return yield* fail(answer.message ?? `login failed (${status})`);
-    }
-    return answer as IssuedToken;
-  });
+const requestApiToken = Effect.fnUntraced(function* (
+  web: string,
+  githubToken: string,
+  options: LoginOptions,
+) {
+  const first = yield* waiting(SIGNING_IN, postLogin(web, githubToken, options));
+  const { answer, status } =
+    first.answer._tag === "ChooseTenant"
+      ? yield* signInAsChosenTenant(web, githubToken, options, first.answer.tenants ?? [])
+      : first;
+  const ok = status >= 200 && status < 300;
+  if (!ok || !answer.token) {
+    return yield* fail(answer.message ?? `login failed (${status})`);
+  }
+  return answer as IssuedToken;
+});
 
 const scopeOf = (issued: IssuedToken) => {
   if (!issued.repositories) return "";
@@ -254,8 +251,7 @@ export const login = Effect.fn("login")(function* (options: LoginOptions) {
   const { style } = yield* Output;
   const github = options.github ?? GITHUB;
   const config = yield* fetchCliConfig(options.web);
-  const clientId = config.githubClientId;
-  if (!clientId) return yield* fail("this Warmbuild stage has no GitHub App configured yet");
+  const clientId = yield* githubClientIdOf(config);
   const device = yield* requestDeviceCode(github, clientId);
   yield* Console.log(deviceCodeLine(device, style));
   const minIntervalMs = options.minIntervalMs ?? MIN_POLL_INTERVAL_MS;

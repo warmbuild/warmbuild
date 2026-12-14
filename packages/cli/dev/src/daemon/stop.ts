@@ -21,40 +21,39 @@ const allGone = (pids: ReadonlyArray<number>) =>
 const signalAll = (pids: ReadonlyArray<number>, signal: "SIGTERM" | "SIGKILL") =>
   Effect.forEach(pids, (pid) => sendSignal(pid, signal), { discard: true });
 
-const strayServers = (paths: DevPaths) =>
-  Effect.gen(function* () {
-    const output = yield* outputIfSucceeds("pgrep", ["-f", `serve --socket ${paths.socket}`], {
-      timeout: PGREP_TIMEOUT,
-    });
-    return (output ?? "")
-      .split("\n")
-      .map(Number)
-      .filter((pid) => Number.isInteger(pid) && pid > 0 && pid !== process.pid);
+const strayServers = Effect.fnUntraced(function* (paths: DevPaths) {
+  const output = yield* outputIfSucceeds("pgrep", ["-f", `serve --socket ${paths.socket}`], {
+    timeout: PGREP_TIMEOUT,
   });
+  return (output ?? "")
+    .split("\n")
+    .map(Number)
+    .filter((pid) => Number.isInteger(pid) && pid > 0 && pid !== process.pid);
+});
 
-const stopDaemon = (pid: number) =>
-  Effect.gen(function* () {
-    yield* sendSignal(pid, "SIGTERM");
-    if (yield* pollUntil(DAEMON_EXIT_MS, gone(pid))) return;
-    // Its process group holds its server too.
-    yield* sendSignal(-pid, "SIGKILL");
-    yield* sendSignal(pid, "SIGKILL");
-    yield* pollUntil(KILLED_EXIT_MS, gone(pid));
-  });
+const stopDaemon = Effect.fnUntraced(function* (pid: number) {
+  yield* sendSignal(pid, "SIGTERM");
+  const exited = yield* pollUntil(DAEMON_EXIT_MS, gone(pid));
+  if (exited) return;
+  // Its process group holds its server too.
+  yield* sendSignal(-pid, "SIGKILL");
+  yield* sendSignal(pid, "SIGKILL");
+  yield* pollUntil(KILLED_EXIT_MS, gone(pid));
+});
 
-const stopStrayServers = (paths: DevPaths) =>
-  Effect.gen(function* () {
-    const stray = yield* strayServers(paths);
-    yield* signalAll(stray, "SIGTERM");
-    if (!(yield* pollUntil(STRAY_EXIT_MS, allGone(stray)))) yield* signalAll(stray, "SIGKILL");
-  });
+const stopStrayServers = Effect.fnUntraced(function* (paths: DevPaths) {
+  const stray = yield* strayServers(paths);
+  yield* signalAll(stray, "SIGTERM");
+  const exited = yield* pollUntil(STRAY_EXIT_MS, allGone(stray));
+  if (!exited) yield* signalAll(stray, "SIGKILL");
+});
 
-export const stopRunningDaemon = (paths: DevPaths) =>
-  Effect.gen(function* () {
-    const pid = yield* runningPid(paths);
-    if (isMac) yield* launchctl(["bootout", `${guiDomain()}/${AGENT_LABEL}`]);
-    if (pid) yield* stopDaemon(pid);
-    yield* stopStrayServers(paths);
-    yield* removeIfPresent(paths.ready);
-    if ((yield* runningPid(paths)) === undefined) yield* removeIfPresent(paths.pid);
-  });
+export const stopRunningDaemon = Effect.fn("stopRunningDaemon")(function* (paths: DevPaths) {
+  const pid = yield* runningPid(paths);
+  if (isMac) yield* launchctl(["bootout", `${guiDomain()}/${AGENT_LABEL}`]);
+  if (pid) yield* stopDaemon(pid);
+  yield* stopStrayServers(paths);
+  yield* removeIfPresent(paths.ready);
+  const stillRunning = yield* runningPid(paths);
+  if (stillRunning === undefined) yield* removeIfPresent(paths.pid);
+});

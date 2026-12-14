@@ -1,7 +1,8 @@
 import { CurrentUser, Forbidden, Invalid, type NewInvite, NotFound } from "@warmbuild/api";
 import { Effect, Option } from "effect";
 import type { AccountDeps } from "./deps.ts";
-import { DAY_MS, requireTenantAdmin, storeDown, tenantFor } from "../api-access.ts";
+import { requireTenantAdmin, storeDown, tenantFor } from "../api-access.ts";
+import { DAY_MS } from "../sessions.ts";
 import { teamView } from "./team-view.ts";
 
 const TEAM_STATS_DAYS = 30;
@@ -13,10 +14,13 @@ interface DeveloperParams {
   readonly params: { readonly tenantId: string; readonly userId: string };
 }
 
+const INVITE_REPOSITORY = /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/;
+const EVERY_REPOSITORY = "*";
+
 const invalidInviteRepository = (repository: string, login: string) => {
   const [owner] = repository.split("/");
-  if (repository === "*") return false;
-  return !/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/.test(repository) || owner !== login.toLowerCase();
+  if (repository === EVERY_REPOSITORY) return false;
+  return !INVITE_REPOSITORY.test(repository) || owner !== login.toLowerCase();
 };
 
 export const teamHandlers = (deps: AccountDeps) => {
@@ -86,7 +90,9 @@ export const teamHandlers = (deps: AccountDeps) => {
       const repository = payload.repository.trim().toLowerCase();
       if (invalidInviteRepository(repository, tenant.login)) {
         return yield* new Invalid({
-          message: `name one of ${tenant.login}'s repositories as ${tenant.login}/name, or * for all of them`,
+          message:
+            `name one of ${tenant.login}'s repositories as ${tenant.login}/name, ` +
+            "or * for all of them",
         });
       }
       const created = yield* team

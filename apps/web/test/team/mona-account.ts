@@ -1,6 +1,7 @@
 import { sha256Hex } from "@warmbuild/backend/crypto";
 import { Effect, Layer } from "effect";
-import { GitHubApp, GitHubError, type GitHubInstallation } from "../../src/github/github.ts";
+import { GitHubApp, type GitHubInstallation } from "../../src/github/github.ts";
+import { GitHubError } from "../../src/github/github-error.ts";
 import { type SubjectStats, UsageStats } from "../../src/usage-stats.ts";
 import { api, fakeGitHub, makeApp, signIn, testEnv, type FakeAccount } from "../helpers.ts";
 
