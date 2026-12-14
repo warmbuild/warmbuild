@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
-import { parse } from "yaml";
+import { Predicate } from "effect";
+import { yamlDocument } from "@warmbuild/core/documents";
 
 export type ProjectChange =
   | { readonly all: true; readonly reason: string }
@@ -21,22 +22,11 @@ interface Spec {
   readonly targets: Record<string, Target>;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
-
-const parseYaml = (text: string): unknown => {
-  try {
-    return parse(text);
-  } catch {
-    return undefined;
-  }
-};
-
 const asSpec = (text: string): Spec | null => {
-  const document = parseYaml(text);
-  if (!isRecord(document)) return null;
+  const document = yamlDocument(text);
+  if (!Predicate.isObject(document)) return null;
   const { targets = {}, ...rest } = document;
-  if (!isRecord(targets)) return null;
+  if (!Predicate.isObject(targets)) return null;
   return { rest, targets: targets as Record<string, Target> };
 };
 
