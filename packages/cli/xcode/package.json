@@ -13,8 +13,7 @@
   "dependencies": {
     "@warmbuild/api": "workspace:*",
     "@warmbuild/core": "workspace:*",
-    "effect": "catalog:",
-    "yaml": "catalog:"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",

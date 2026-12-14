@@ -1,3 +1,6 @@
+import { Predicate } from "effect";
+import { jsonDocument } from "@warmbuild/core/documents";
+
 // appintentsmetadataprocessor writes the same metadata with sets in any order. The metadata comes
 // from the compiled Swift code, so order carries nothing the binary does not.
 
@@ -10,24 +13,15 @@ const compareJson = (a: unknown, b: unknown) => {
 
 const canonical = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(canonical).sort(compareJson);
-  if (value && typeof value === "object") {
-    const record = value as Record<string, unknown>;
-    const keys = Object.keys(record).sort();
-    return Object.fromEntries(keys.map((key) => [key, canonical(record[key])]));
+  if (Predicate.isObject(value)) {
+    const keys = Object.keys(value).sort();
+    return Object.fromEntries(keys.map((key) => [key, canonical(value[key])]));
   }
   return value;
 };
 
-const parseJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-};
-
 export const appIntentsMetadata = (data: Buffer): Buffer => {
-  const json = parseJson(data.toString("utf8"));
+  const json = jsonDocument(data.toString("utf8"));
   if (json === undefined) return data;
   return Buffer.from(JSON.stringify(canonical(json)));
 };
