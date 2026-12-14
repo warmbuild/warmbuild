@@ -47,7 +47,7 @@ export const appLayer = (overrides: AppOverrides = {}) =>
     Layer.provideMerge(Layer.mergeAll(CacheConfig.layer, FetchHttpClient.layer)),
   );
 
-export type AppServices = Layer.Success<ReturnType<typeof appLayer>>;
+type AppServices = Layer.Success<ReturnType<typeof appLayer>>;
 
 export const makeFetch = <E>(runtime: ManagedRuntime.ManagedRuntime<AppServices, E>) => {
   const web = HttpRouter.toWebHandler(

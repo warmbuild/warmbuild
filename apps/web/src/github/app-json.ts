@@ -36,6 +36,8 @@ export const ActionsWorkflowsJson = Schema.Struct({
 
 export const RefJson = Schema.Struct({ object: Schema.Struct({ sha: Schema.String }) });
 
+export const LoginJson = Schema.Struct({ login: Schema.String });
+
 export const PullJson = Schema.Struct({ number: Schema.Number, html_url: Schema.String });
 
 export const repositoryView = (json: typeof RepositoryJson.Type): AppRepository => ({

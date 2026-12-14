@@ -1,6 +1,12 @@
 import type { DayStats, Stats } from "@warmbuild/api";
 import { COLD_MISSES_PER_HIT, msPerMiss, timeSavedMs } from "@warmbuild/api/time-saved";
-import { Context, Effect, Layer, Option, Redacted } from "effect";
+import {
+  type AnalyticsAccount,
+  analyticsQuery,
+  type AnalyticsRow,
+} from "@warmbuild/backend/analytics-engine";
+import { Context, Effect, Layer, Option } from "effect";
+import { HttpClient } from "effect/http";
 import { type AnalyticsConfig, WebConfig } from "./config.ts";
 
 export interface SubjectStats {
@@ -11,9 +17,7 @@ export interface SubjectStats {
   readonly lastAt: number;
 }
 
-export interface AnalyticsOptions {
-  readonly accountId: string;
-  readonly token: Redacted.Redacted;
+export interface AnalyticsOptions extends AnalyticsAccount {
   readonly dataset: string;
 }
 
@@ -23,20 +27,43 @@ export const usageDatasetOf = (analytics: AnalyticsConfig): AnalyticsOptions => 
   dataset: analytics.usageDataset,
 });
 
-type AnalyticsRow = Record<string, string | number>;
+const whereFor = (tenantId: string, days: number) => {
+  const tenant = tenantId.replace(/[^A-Za-z0-9_-]/g, "");
+  const n = Math.max(1, Math.min(90, Math.floor(days)));
+  return `blob1 = 'build' AND index1 = '${tenant}' AND timestamp > NOW() - INTERVAL '${n}' DAY`;
+};
 
-export const analyticsQuery =
-  (options: Omit<AnalyticsOptions, "dataset">) =>
-  async (sql: string): Promise<Array<AnalyticsRow>> => {
-    const account = `https://api.cloudflare.com/client/v4/accounts/${options.accountId}`;
-    const response = await fetch(`${account}/analytics_engine/sql`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${Redacted.value(options.token)}` },
-      body: sql,
-    });
-    if (!response.ok) throw new Error(`analytics ${response.status}`);
-    return ((await response.json()) as { data: Array<AnalyticsRow> }).data;
+const NO_STATS: Stats = { available: false, days: [], timeSavedMs: 0 };
+
+const subjectOf = (r: AnalyticsRow): SubjectStats => ({
+  subject: String(r.subject),
+  builds: Number(r.builds),
+  hits: Number(r.hits),
+  misses: Number(r.misses),
+  lastAt: Number(r.lastAt) * 1000,
+});
+
+const dayOf = (r: AnalyticsRow): DayStats => ({
+  day: String(r.day),
+  builds: Number(r.builds),
+  hits: Number(r.hits),
+  misses: Number(r.misses),
+  bytesDown: Number(r.bytesDown),
+  bytesUp: Number(r.bytesUp),
+  durationMs: Number(r.durationMs),
+});
+
+const statsOf = (rows: ReadonlyArray<AnalyticsRow>, cold: ReadonlyArray<AnalyticsRow>): Stats => {
+  const days = rows.map(dayOf);
+  // A cold build is what time-saved.ts's isColdBuild says, asked in SQL.
+  const coldTotals = {
+    durationMs: Number(cold[0]?.ms ?? 0),
+    misses: Number(cold[0]?.misses ?? 0),
   };
+  const missCostMs = msPerMiss(coldTotals);
+  const hits = days.reduce((s, d) => s + d.hits, 0);
+  return { available: true, days, timeSavedMs: timeSavedMs(hits, missCostMs) };
+};
 
 export class UsageStats extends Context.Service<
   UsageStats,
@@ -48,67 +75,43 @@ export class UsageStats extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<SubjectStats> | undefined>;
   }
 >()("warmbuild/UsageStats") {
-  static readonly analyticsEngine = (options: AnalyticsOptions) => {
-    const ds = options.dataset.replace(/[^a-z0-9_]/g, "");
-    const whereFor = (tenantId: string, days: number) => {
-      const tenant = tenantId.replace(/[^A-Za-z0-9_-]/g, "");
-      const n = Math.max(1, Math.min(90, Math.floor(days)));
-      return `blob1 = 'build' AND index1 = '${tenant}' AND timestamp > NOW() - INTERVAL '${n}' DAY`;
-    };
-    const query = analyticsQuery(options);
-    return Layer.succeed(UsageStats, {
-      bySubject: (tenantId, days) =>
-        Effect.tryPromise(async () => {
-          const rows = await query(
-            `SELECT blob6 AS subject, SUM(_sample_interval) AS builds, SUM(_sample_interval * double16) AS hits,
+  static readonly analyticsEngine = (options: AnalyticsOptions) =>
+    Layer.effect(
+      UsageStats,
+      Effect.gen(function* () {
+        const query = analyticsQuery(yield* HttpClient.HttpClient, options);
+        const ds = options.dataset.replace(/[^a-z0-9_]/g, "");
+        return {
+          bySubject: (tenantId, days) =>
+            query(
+              `SELECT blob6 AS subject, SUM(_sample_interval) AS builds, SUM(_sample_interval * double16) AS hits,
               SUM(_sample_interval * double17) AS misses, toUnixTimestamp(MAX(timestamp)) AS lastAt
              FROM ${ds} WHERE ${whereFor(tenantId, days)} AND blob6 LIKE 'token:%' GROUP BY subject`,
-          );
-          return rows.map((r) => ({
-            subject: String(r.subject),
-            builds: Number(r.builds),
-            hits: Number(r.hits),
-            misses: Number(r.misses),
-            lastAt: Number(r.lastAt) * 1000,
-          }));
-        }).pipe(Effect.orElseSucceed(() => undefined)),
-      forTenant: (tenantId, days) =>
-        Effect.tryPromise(async () => {
-          const where = whereFor(tenantId, days);
-          const rows = await query(
-            `SELECT formatDateTime(toStartOfDay(timestamp), '%Y-%m-%d') AS day, SUM(_sample_interval) AS builds,
+            ).pipe(
+              Effect.map((rows) => rows.map(subjectOf)),
+              Effect.orElseSucceed(() => undefined),
+            ),
+          forTenant: (tenantId, days) => {
+            const where = whereFor(tenantId, days);
+            const rows = query(
+              `SELECT formatDateTime(toStartOfDay(timestamp), '%Y-%m-%d') AS day, SUM(_sample_interval) AS builds,
               SUM(_sample_interval * double16) AS hits, SUM(_sample_interval * double17) AS misses,
               SUM(_sample_interval * double15) AS bytesDown, SUM(_sample_interval * double14) AS bytesUp,
               SUM(_sample_interval * double18) AS durationMs
              FROM ${ds} WHERE ${where} GROUP BY day ORDER BY day`,
-          );
-          const cold = await query(
-            `SELECT SUM(_sample_interval * double18) AS ms, SUM(_sample_interval * double17) AS misses FROM ${ds}
+            );
+            const cold = query(
+              `SELECT SUM(_sample_interval * double18) AS ms, SUM(_sample_interval * double17) AS misses FROM ${ds}
              WHERE ${where} AND double17 > 0 AND double17 > ${COLD_MISSES_PER_HIT} * double16`,
-          );
-          const daysOut: Array<DayStats> = rows.map((r) => ({
-            day: String(r.day),
-            builds: Number(r.builds),
-            hits: Number(r.hits),
-            misses: Number(r.misses),
-            bytesDown: Number(r.bytesDown),
-            bytesUp: Number(r.bytesUp),
-            durationMs: Number(r.durationMs),
-          }));
-          // A cold build is what time-saved.ts's isColdBuild says, asked in SQL above.
-          const coldTotals = {
-            durationMs: Number(cold[0]?.ms ?? 0),
-            misses: Number(cold[0]?.misses ?? 0),
-          };
-          const missCostMs = msPerMiss(coldTotals);
-          const hits = daysOut.reduce((s, d) => s + d.hits, 0);
-          return { available: true, days: daysOut, timeSavedMs: timeSavedMs(hits, missCostMs) };
-        }).pipe(Effect.orElseSucceed(() => ({ available: false, days: [], timeSavedMs: 0 }))),
-    });
-  };
+            );
+            return Effect.zipWith(rows, cold, statsOf).pipe(Effect.orElseSucceed(() => NO_STATS));
+          },
+        };
+      }),
+    );
 
   static readonly unavailable = Layer.succeed(UsageStats, {
-    forTenant: () => Effect.succeed({ available: false, days: [], timeSavedMs: 0 }),
+    forTenant: () => Effect.succeed(NO_STATS),
     bySubject: () => Effect.succeed(undefined),
   });
 

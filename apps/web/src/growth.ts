@@ -1,56 +1,50 @@
 import type { Growth } from "@warmbuild/api";
 import { EventColumns as C } from "@warmbuild/backend/events";
-import { Context, Effect, Layer, Option, Redacted } from "effect";
+import {
+  type AnalyticsAccount,
+  analyticsQuery,
+  type AnalyticsRow,
+} from "@warmbuild/backend/analytics-engine";
+import { Context, Effect, Layer, Option } from "effect";
+import { HttpClient } from "effect/http";
 import { SqlClient } from "effect/sql";
 import { type AnalyticsConfig, WebConfig } from "./config.ts";
 import { linkStatus, type LinkRow } from "./invite-links/invite-links.ts";
 
 const DAY = 86_400_000;
 
-type Row = Record<string, string | number>;
-
 export interface GrowthRows {
-  readonly counts?: ReadonlyArray<Row> | undefined;
-  readonly daily?: ReadonlyArray<Row> | undefined;
-  readonly referrers?: ReadonlyArray<Row> | undefined;
-  readonly campaigns?: ReadonlyArray<Row> | undefined;
-  readonly inviteVisits?: ReadonlyArray<Row> | undefined;
-  readonly activity?: ReadonlyArray<Row> | undefined;
-  readonly warm?: ReadonlyArray<Row> | undefined;
+  readonly counts?: ReadonlyArray<AnalyticsRow> | undefined;
+  readonly daily?: ReadonlyArray<AnalyticsRow> | undefined;
+  readonly referrers?: ReadonlyArray<AnalyticsRow> | undefined;
+  readonly campaigns?: ReadonlyArray<AnalyticsRow> | undefined;
+  readonly inviteVisits?: ReadonlyArray<AnalyticsRow> | undefined;
+  readonly activity?: ReadonlyArray<AnalyticsRow> | undefined;
+  readonly warm?: ReadonlyArray<AnalyticsRow> | undefined;
 }
 
-export class GrowthSource extends Context.Service<
-  GrowthSource,
-  { readonly read: (days: number) => Effect.Effect<GrowthRows> }
->()("warmbuild/GrowthSource") {
-  static readonly analyticsEngine = (options: {
-    readonly accountId: string;
-    readonly token: Redacted.Redacted;
-    readonly events: string;
-    readonly usage: string;
-  }) => {
+interface GrowthReader {
+  readonly read: (days: number) => Effect.Effect<GrowthRows>;
+}
+
+interface GrowthDatasets extends AnalyticsAccount {
+  readonly events: string;
+  readonly usage: string;
+}
+
+const growthReader =
+  (options: GrowthDatasets) =>
+  (client: HttpClient.HttpClient): GrowthReader => {
     const ev = options.events.replace(/[^a-z0-9_]/g, "");
     const us = options.usage.replace(/[^a-z0-9_]/g, "");
-    const query = async (sql: string) => {
-      const response = await fetch(
-        `https://api.cloudflare.com/client/v4/accounts/${options.accountId}/analytics_engine/sql`,
-        {
-          method: "POST",
-          headers: { authorization: `Bearer ${Redacted.value(options.token)}` },
-          body: sql,
-        },
-      );
-      if (!response.ok)
-        throw new Error(`analytics ${response.status}: ${(await response.text()).slice(0, 200)}`);
-      return ((await response.json()) as { data: Array<Row> }).data;
-    };
+    const query = analyticsQuery(client, options);
     const safe = (sql: string) =>
-      Effect.tryPromise(() => query(sql)).pipe(
+      query(sql).pipe(
         Effect.catch((error) =>
           Effect.logWarning("growth query failed", error).pipe(Effect.as(undefined)),
         ),
       );
-    return Layer.succeed(GrowthSource, {
+    return {
       read: (days) => {
         const n = Math.max(1, Math.min(90, Math.floor(days)));
         const since = `timestamp > NOW() - INTERVAL '${n}' DAY`;
@@ -86,8 +80,14 @@ export class GrowthSource extends Context.Service<
           { concurrency: "unbounded" },
         );
       },
-    });
+    };
   };
+
+export class GrowthSource extends Context.Service<GrowthSource, GrowthReader>()(
+  "warmbuild/GrowthSource",
+) {
+  static readonly analyticsEngine = (options: GrowthDatasets) =>
+    Layer.effect(GrowthSource, Effect.map(HttpClient.HttpClient, growthReader(options)));
 
   static readonly unavailable = Layer.succeed(GrowthSource, { read: () => Effect.succeed({}) });
 

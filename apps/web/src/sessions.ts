@@ -3,7 +3,8 @@ import type { UserClaims } from "@warmbuild/api";
 import { Effect, Option, Redacted, Schema } from "effect";
 
 export const SESSION_DAYS = 7;
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
+export const DAY_SECONDS = 86_400;
 const STATE_MS = 10 * 60_000;
 
 type Secret = Redacted.Redacted;
@@ -77,8 +78,8 @@ export const readCookie = (request: Request, name: string) =>
 
 export const cookieOf = (header: string | undefined, name: string) => {
   for (const part of (header ?? "").split(";")) {
-    const [k, ...v] = part.trim().split("=");
-    if (k === name) return v.join("=");
+    const [key, ...valueParts] = part.trim().split("=");
+    if (key === name) return valueParts.join("=");
   }
   return undefined;
 };

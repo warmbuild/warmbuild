@@ -39,7 +39,7 @@ describe("CI reports", () => {
     expect((await post(app, body.token, report())).status).toBe(400);
   });
 
-  it("stores the test selection and answers with suites that failed or flaked on the default branch", async () => {
+  it("stores selection; answers suites that failed or flaked on the default branch", async () => {
     const { app } = makeTestApp();
     const pr = await session(app, {
       repository_owner_id: "2001",

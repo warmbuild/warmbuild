@@ -1,6 +1,9 @@
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { Context, Effect, Schema } from "effect";
 
+// The only scope the server offers: every tool reads.
+export const READ_SCOPE = "read";
+
 // What the OAuth provider hands the request it passes on (worker.ts): its helpers, and on the
 // MCP route the props of the access token it validated.
 export class OAuthRequest extends Context.Service<

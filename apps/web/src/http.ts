@@ -25,13 +25,13 @@ const ApiLive = HttpApiBuilder.layer(WebApi).pipe(
 );
 
 // What no route takes: an /api path is the API's 404, anything else a static file.
-const notRouted = webRequest.pipe(
-  Effect.flatMap((request) =>
-    new URL(request.url).pathname.startsWith(API_PREFIX)
-      ? Effect.succeed(HttpServerResponse.empty({ status: 404 }))
-      : assetsFallback,
-  ),
-);
+const notRouted = Effect.gen(function* () {
+  const request = yield* webRequest;
+  if (new URL(request.url).pathname.startsWith(API_PREFIX)) {
+    return HttpServerResponse.empty({ status: 404 });
+  }
+  return yield* assetsFallback;
+});
 
 type Method = "*" | "GET" | "POST";
 
@@ -81,6 +81,8 @@ const RoutesLive = Layer.mergeAll(ApiLive, PageRoutes).pipe(
 const orNotRouted = (error: HttpServerError.HttpServerError) =>
   error.reason._tag === "RouteNotFound" ? notRouted : Effect.fail(error);
 
-export const webHttp = HttpRouter.toHttpEffect(RoutesLive).pipe(
-  Effect.map((http) => http.pipe(Effect.catchTag("HttpServerError", orNotRouted))),
-);
+const withNotRoutedFallback = <R>(
+  http: Effect.Effect<HttpServerResponse.HttpServerResponse, HttpServerError.HttpServerError, R>,
+) => http.pipe(Effect.catchTag("HttpServerError", orNotRouted));
+
+export const webHttp = HttpRouter.toHttpEffect(RoutesLive).pipe(Effect.map(withNotRoutedFallback));

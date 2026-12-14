@@ -1,9 +1,13 @@
 import { Limits, Protocol, type SessionClaims } from "@warmbuild/api";
-import { Effect, Option } from "effect";
+import { type Context, Effect, Option } from "effect";
 import { type Kind, ObjectStore, type Scope } from "./object-store.ts";
 import type { Counter } from "./usage.ts";
 
 const { Op, Status } = Protocol;
+
+// How many of a batch's operations run at once, and so how many R2 and edge-cache requests one
+// batch keeps in flight.
+const BATCH_OP_CONCURRENCY = 16;
 
 const sha256 = (bytes: Uint8Array) =>
   Effect.map(
@@ -14,6 +18,15 @@ const sha256 = (bytes: Uint8Array) =>
 export interface BatchOutcome {
   readonly results: ReadonlyArray<Protocol.BatchResult>;
   readonly counters: Record<Counter, number>;
+}
+
+interface BatchState {
+  readonly session: SessionClaims;
+  readonly scope: Scope;
+  readonly store: Context.Service.Shape<typeof ObjectStore>;
+  readonly storageFull: boolean;
+  readonly counters: Record<Counter, number>;
+  readonly response: { bytes: number };
 }
 
 const WRITES: ReadonlySet<Protocol.Op> = new Set([
@@ -34,12 +47,25 @@ const listHex = (repository: string, key: Uint8Array) =>
     Protocol.toHex,
   );
 
+const listKey = (session: SessionClaims, key: Uint8Array) =>
+  Effect.map(listHex(session.repository, key), Protocol.fromHex);
+
 const plainMatchesId = (key: Uint8Array, body: Uint8Array) =>
   Effect.gen(function* () {
     if (body[0] !== Protocol.Packing.Plain) return true;
     return Protocol.equalBytes(yield* sha256(body.subarray(1)), key);
   });
-const isWrite = (op: Protocol.Op) => WRITES.has(op);
+
+const decodes = (decode: (body: Uint8Array) => unknown, body: Uint8Array) =>
+  Effect.try(() => decode(body)).pipe(
+    Effect.as(true),
+    Effect.orElseSucceed(() => false),
+  );
+
+const isDenied = (state: BatchState, op: Protocol.Op) => {
+  if (LISTS.has(op) && !state.session.repository) return true;
+  return WRITES.has(op) && (!state.session.canWrite || state.storageFull);
+};
 
 const emptyCounters = (): Record<Counter, number> => ({
   ops: 0,
@@ -64,6 +90,152 @@ const emptyCounters = (): Record<Counter, number> => ({
   invalid: 0,
 });
 
+const countHit = (counters: Record<Counter, number>, kind: Kind) => {
+  if (kind === "o" || kind === "z") counters.objectHits++;
+  else if (kind === "k" || kind === "l") counters.kvHits++;
+  else counters.bundleHits++;
+};
+
+// Only writes that reached R2 count toward a batch's bytesIn: the storage quota sums it.
+const stored = (counters: Record<Counter, number>, body: Uint8Array) => {
+  counters.r2Writes++;
+  counters.bytesIn += body.length;
+};
+
+const invalid = (counters: Record<Counter, number>) => {
+  counters.invalid++;
+  return Protocol.result(Status.Invalid);
+};
+
+const overflowsResponse = (state: BatchState, bytes: Uint8Array) =>
+  state.response.bytes > 0 && state.response.bytes + bytes.length > Limits.maxResponseBytes;
+
+const read = (state: BatchState, kind: Kind, key: Uint8Array) =>
+  Effect.gen(function* () {
+    const { counters, response } = state;
+    if (response.bytes >= Limits.maxResponseBytes) return Protocol.result(Status.Deferred);
+    const { found, reads } = yield* state.store.get(state.scope, kind, Protocol.toHex(key));
+    counters.r2Reads += reads;
+    if (Option.isNone(found)) return Protocol.result(Status.NotFound);
+    if (found.value.source === "edge") counters.edgeHits++;
+    if (overflowsResponse(state, found.value.bytes)) return Protocol.result(Status.Deferred);
+    response.bytes += found.value.bytes.length;
+    counters.bytesOut += found.value.bytes.length;
+    countHit(counters, kind);
+    return Protocol.result(Status.Ok, found.value.bytes);
+  });
+
+const getObject = (state: BatchState, kind: "o" | "z", key: Uint8Array) => {
+  state.counters.objectGets++;
+  return read(state, kind, key);
+};
+
+const getKv = (state: BatchState, key: Uint8Array) => {
+  state.counters.kvGets++;
+  return read(state, "k", key);
+};
+
+const getList = (state: BatchState, key: Uint8Array) =>
+  Effect.gen(function* () {
+    state.counters.kvGets++;
+    return yield* read(state, "l", yield* listKey(state.session, key));
+  });
+
+const getBundle = (state: BatchState, key: Uint8Array) =>
+  Effect.gen(function* () {
+    state.counters.bundleGets++;
+    const bundle = yield* read(state, "b", key);
+    if (bundle.status !== Status.NotFound) return bundle;
+    const kv = yield* read(state, "k", key);
+    if (kv.status !== Status.Ok) return kv;
+    return Protocol.result(Status.Ok, Protocol.encodeBundle({ kv: kv.body, objects: [] }));
+  });
+
+const putImmutable = (state: BatchState, kind: "o" | "z", key: Uint8Array, body: Uint8Array) =>
+  Effect.gen(function* () {
+    state.counters.r2Reads++;
+    const written = yield* state.store.putObject(state.scope, kind, Protocol.toHex(key), body);
+    if (written) stored(state.counters, body);
+    return Protocol.result(Status.Ok);
+  });
+
+const putObject = (state: BatchState, key: Uint8Array, body: Uint8Array) =>
+  Effect.gen(function* () {
+    state.counters.objectPuts++;
+    const matches = Protocol.equalBytes(yield* sha256(body), key);
+    if (!matches) return invalid(state.counters);
+    return yield* putImmutable(state, "o", key, body);
+  });
+
+const putPacked = (state: BatchState, key: Uint8Array, body: Uint8Array) =>
+  Effect.gen(function* () {
+    state.counters.objectPuts++;
+    if (!Protocol.isPacked(body)) return invalid(state.counters);
+    const matches = yield* plainMatchesId(key, body);
+    if (!matches) return invalid(state.counters);
+    return yield* putImmutable(state, "z", key, body);
+  });
+
+const putList = (state: BatchState, key: Uint8Array, body: Uint8Array) =>
+  Effect.gen(function* () {
+    const valid = yield* decodes(Protocol.decodeKv, body);
+    if (!valid) return invalid(state.counters);
+    state.counters.kvPuts++;
+    stored(state.counters, body);
+    const hex = Protocol.toHex(yield* listKey(state.session, key));
+    yield* state.store.put(state.scope, "l", hex, body);
+    return Protocol.result(Status.Ok);
+  });
+
+const putKvOrBundle = (state: BatchState, kind: "k" | "b", key: Uint8Array, body: Uint8Array) =>
+  Effect.gen(function* () {
+    const decode = kind === "k" ? Protocol.decodeKv : Protocol.decodeBundle;
+    const valid = yield* decodes(decode, body);
+    if (!valid) return invalid(state.counters);
+    if (kind === "k") state.counters.kvPuts++;
+    else state.counters.bundlePuts++;
+    stored(state.counters, body);
+    yield* state.store.put(state.scope, kind, Protocol.toHex(key), body);
+    return Protocol.result(Status.Ok);
+  });
+
+const dispatch = (state: BatchState, { op, key, body }: Protocol.BatchOp) => {
+  switch (op) {
+    case Op.GetObject:
+      return getObject(state, "o", key);
+    case Op.GetPacked:
+      return getObject(state, "z", key);
+    case Op.PutPacked:
+      return putPacked(state, key, body);
+    case Op.GetKv:
+      return getKv(state, key);
+    case Op.GetList:
+      return getList(state, key);
+    case Op.PutList:
+      return putList(state, key, body);
+    case Op.GetBundle:
+      return getBundle(state, key);
+    case Op.PutObject:
+      return putObject(state, key, body);
+    case Op.PutKv:
+      return putKvOrBundle(state, "k", key, body);
+    case Op.PutBundle:
+      return putKvOrBundle(state, "b", key, body);
+  }
+};
+
+const storeFailed = (error: { readonly cause: unknown }) =>
+  Effect.logWarning("store error", error.cause).pipe(Effect.as(Protocol.result(Status.Error)));
+
+const runOp = (state: BatchState, batchOp: Protocol.BatchOp) =>
+  Effect.gen(function* () {
+    if (isDenied(state, batchOp.op)) {
+      state.counters.denied++;
+      return Protocol.result(Status.Denied);
+    }
+    return yield* dispatch(state, batchOp);
+  }).pipe(Effect.catchTag("StoreError", storeFailed));
+
 export const runBatch = (
   session: SessionClaims,
   scope: Scope,
@@ -74,131 +246,16 @@ export const runBatch = (
     const store = yield* ObjectStore;
     const counters = emptyCounters();
     counters.ops = ops.length;
-    let responseBytes = 0;
-
-    const read = (kind: Kind, key: Uint8Array) =>
-      Effect.gen(function* () {
-        if (responseBytes >= Limits.maxResponseBytes) return Protocol.result(Status.Deferred);
-        const { found, reads } = yield* store.get(scope, kind, Protocol.toHex(key));
-        counters.r2Reads += reads;
-        if (Option.isNone(found)) return Protocol.result(Status.NotFound);
-        if (found.value.source === "edge") counters.edgeHits++;
-        if (
-          responseBytes > 0 &&
-          responseBytes + found.value.bytes.length > Limits.maxResponseBytes
-        ) {
-          return Protocol.result(Status.Deferred);
-        }
-        responseBytes += found.value.bytes.length;
-        counters.bytesOut += found.value.bytes.length;
-        if (kind === "o" || kind === "z") counters.objectHits++;
-        else if (kind === "k" || kind === "l") counters.kvHits++;
-        else counters.bundleHits++;
-        return Protocol.result(Status.Ok, found.value.bytes);
-      });
-
-    const listKey = (key: Uint8Array) =>
-      Effect.map(listHex(session.repository, key), Protocol.fromHex);
-
-    // Only writes that reached R2 count toward a batch's bytesIn: the storage quota sums it.
-    const stored = (body: Uint8Array) => {
-      counters.r2Writes++;
-      counters.bytesIn += body.length;
+    const state: BatchState = {
+      session,
+      scope,
+      store,
+      storageFull: options.storageFull,
+      counters,
+      response: { bytes: 0 },
     };
-
-    const one = ({ op, key, body }: Protocol.BatchOp) =>
-      Effect.gen(function* () {
-        if (LISTS.has(op) && !session.repository) {
-          counters.denied++;
-          return Protocol.result(Status.Denied);
-        }
-        if (isWrite(op)) {
-          if (!session.canWrite || options.storageFull) {
-            counters.denied++;
-            return Protocol.result(Status.Denied);
-          }
-        }
-        switch (op) {
-          case Op.GetObject:
-            counters.objectGets++;
-            return yield* read("o", key);
-          case Op.GetPacked:
-            counters.objectGets++;
-            return yield* read("z", key);
-          case Op.PutPacked: {
-            counters.objectPuts++;
-            if (!Protocol.isPacked(body) || !(yield* plainMatchesId(key, body))) {
-              counters.invalid++;
-              return Protocol.result(Status.Invalid);
-            }
-            counters.r2Reads++;
-            if (yield* store.putObject(scope, "z", Protocol.toHex(key), body)) stored(body);
-            return Protocol.result(Status.Ok);
-          }
-          case Op.GetKv:
-            counters.kvGets++;
-            return yield* read("k", key);
-          case Op.GetList:
-            counters.kvGets++;
-            return yield* read("l", yield* listKey(key));
-          case Op.PutList: {
-            const valid = yield* Effect.try(() => Protocol.decodeKv(body)).pipe(
-              Effect.as(true),
-              Effect.orElseSucceed(() => false),
-            );
-            if (!valid) {
-              counters.invalid++;
-              return Protocol.result(Status.Invalid);
-            }
-            counters.kvPuts++;
-            stored(body);
-            yield* store.put(scope, "l", Protocol.toHex(yield* listKey(key)), body);
-            return Protocol.result(Status.Ok);
-          }
-          case Op.GetBundle: {
-            counters.bundleGets++;
-            const bundle = yield* read("b", key);
-            if (bundle.status !== Status.NotFound) return bundle;
-            const kv = yield* read("k", key);
-            if (kv.status !== Status.Ok) return kv;
-            return Protocol.result(Status.Ok, Protocol.encodeBundle({ kv: kv.body, objects: [] }));
-          }
-          case Op.PutObject: {
-            counters.objectPuts++;
-            if (!Protocol.equalBytes(yield* sha256(body), key)) {
-              counters.invalid++;
-              return Protocol.result(Status.Invalid);
-            }
-            counters.r2Reads++;
-            if (yield* store.putObject(scope, "o", Protocol.toHex(key), body)) stored(body);
-            return Protocol.result(Status.Ok);
-          }
-          case Op.PutKv:
-          case Op.PutBundle: {
-            const kind = op === Op.PutKv ? "k" : "b";
-            const valid = yield* Effect.try(() =>
-              kind === "k" ? Protocol.decodeKv(body) : Protocol.decodeBundle(body),
-            ).pipe(
-              Effect.as(true),
-              Effect.orElseSucceed(() => false),
-            );
-            if (!valid) {
-              counters.invalid++;
-              return Protocol.result(Status.Invalid);
-            }
-            if (kind === "k") counters.kvPuts++;
-            else counters.bundlePuts++;
-            stored(body);
-            yield* store.put(scope, kind, Protocol.toHex(key), body);
-            return Protocol.result(Status.Ok);
-          }
-        }
-      }).pipe(
-        Effect.catchTag("StoreError", (e) =>
-          Effect.logWarning("store error", e.cause).pipe(Effect.as(Protocol.result(Status.Error))),
-        ),
-      );
-
-    const results = yield* Effect.forEach(ops, one, { concurrency: 16 });
+    const results = yield* Effect.forEach(ops, (batchOp) => runOp(state, batchOp), {
+      concurrency: BATCH_OP_CONCURRENCY,
+    });
     return { results, counters } satisfies BatchOutcome;
   });
