@@ -26,18 +26,22 @@ export const reminderPlans = Effect.fn("reminderPlans")(function* (checkout: str
   return [...specPlans, ...projectPlans];
 });
 
-const applyReminder = (checkout: string, plan: ReminderPlan, web: string) =>
-  Effect.gen(function* () {
-    if (plan.kind !== "add") return false;
-    const path = join(checkout, plan.project);
-    const text = (yield* readTextIfPresent(path)) ?? "";
-    const next = plan.project.endsWith("project.yml")
-      ? yamlWithStep(text, plan.target, web)
-      : pbxWithStep(text, plan.project, plan.target, web);
-    if (next === undefined) return false;
-    yield* writeAtomic(path, next).pipe(Effect.orDie);
-    return true;
-  });
+const applyReminder = Effect.fnUntraced(function* (
+  checkout: string,
+  plan: ReminderPlan,
+  web: string,
+) {
+  if (plan.kind !== "add") return false;
+  const path = join(checkout, plan.project);
+  const current = yield* readTextIfPresent(path);
+  const text = current ?? "";
+  const next = plan.project.endsWith("project.yml")
+    ? yamlWithStep(text, plan.target, web)
+    : pbxWithStep(text, plan.project, plan.target, web);
+  if (next === undefined) return false;
+  yield* writeAtomic(path, next).pipe(Effect.orDie);
+  return true;
+});
 
 export const applyReminders = Effect.fn("applyReminders")(function* (
   checkout: string,

@@ -130,7 +130,8 @@ export const accountParts = Effect.gen(function* () {
 
 export const pathNotices = (paths: DevPaths) =>
   Effect.gen(function* () {
-    const onPath = ((yield* searchPath) ?? "").split(":").includes(paths.bin);
+    const path = yield* searchPath;
+    const onPath = (path ?? "").split(":").includes(paths.bin);
     if (onPath) return [];
     const text = `The warmbuild command: add ${paths.bin} to PATH, or call ${paths.command}`;
     return [{ mark: "warn", text } satisfies Notice];

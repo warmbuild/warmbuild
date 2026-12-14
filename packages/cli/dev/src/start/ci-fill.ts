@@ -25,5 +25,6 @@ export const ciFillOf = (fiber: Fiber.Fiber<CiFillState | undefined>) =>
       Fiber.join(fiber),
     );
     if (!state) return [];
-    return ciFillNotices(state, yield* Clock.currentTimeMillis);
+    const now = yield* Clock.currentTimeMillis;
+    return ciFillNotices(state, now);
   });

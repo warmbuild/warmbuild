@@ -4,7 +4,7 @@ import { MARKER, type ReminderPlan, reminderScript, STEP_NAME } from "./step.ts"
 
 const NATIVE_TARGET = /\n\s*([0-9A-F]{24})(?: \/\*[^*]*\*\/)? = \{\s*isa = PBXNativeTarget;/g;
 const NAME_FIELD = /\bname = ("(?:[^"\\]|\\.)*"|[^;]+);/;
-const APP_PRODUCT = /productType = "com\.apple\.product-type\.application"/;
+const APP_PRODUCT = 'productType = "com.apple.product-type.application"';
 
 interface NativeTarget {
   readonly id: string;
@@ -15,7 +15,7 @@ interface NativeTarget {
 const nativeTarget = (text: string, id: string): NativeTarget => {
   const body = pbxObject(text, id)?.body ?? "";
   const name = NAME_FIELD.exec(body)?.[1]?.replace(/^"|"$/g, "") ?? id;
-  return { id, name, app: APP_PRODUCT.test(body) };
+  return { id, name, app: body.includes(APP_PRODUCT) };
 };
 
 const nativeTargets = (text: string) =>

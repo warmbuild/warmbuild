@@ -40,7 +40,8 @@ const lastFillOf = (repository: string) =>
 
 export const ciFill = Effect.fn("ciFill")(function* (repository: string) {
   const account = yield* readAccount();
-  const base = (yield* warmbuildUrl) || account?.cacheUrl || DEFAULT_URL;
+  const configured = yield* warmbuildUrl;
+  const base = configured || account?.cacheUrl || DEFAULT_URL;
   return yield* lastFillOf(repository).pipe(Effect.provide(environmentTransport(base)));
 });
 

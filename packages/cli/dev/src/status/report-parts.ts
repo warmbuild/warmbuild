@@ -34,20 +34,23 @@ export const worktreeStatuses = (
     };
   });
 
-export const localTierStatus = (paths: DevPaths, usage: DiskUsage | undefined) =>
-  Effect.gen(function* () {
-    const sweep = yield* readSweepSummary(paths.store);
-    const freeBytes = (yield* freeDiskBytes(paths.store)) ?? null;
-    return {
-      path: paths.store,
-      bytes: usage?.localTierBytes ?? null,
-      measuredAt: usage?.measuredAt ?? null,
-      lastGcAt: sweep?.sweptAt ?? null,
-      maxBytes: sweep?.maxBytes ?? null,
-      freeBytes,
-      lowDisk: isDiskLow(freeBytes),
-    };
-  });
+export const localTierStatus = Effect.fn("localTierStatus")(function* (
+  paths: DevPaths,
+  usage: DiskUsage | undefined,
+) {
+  const sweep = yield* readSweepSummary(paths.store);
+  const free = yield* freeDiskBytes(paths.store);
+  const freeBytes = free ?? null;
+  return {
+    path: paths.store,
+    bytes: usage?.localTierBytes ?? null,
+    measuredAt: usage?.measuredAt ?? null,
+    lastGcAt: sweep?.sweptAt ?? null,
+    maxBytes: sweep?.maxBytes ?? null,
+    freeBytes,
+    lowDisk: isDiskLow(freeBytes),
+  };
+});
 
 export const lastBuildStatus = (last: LastBuild, missCostMs: number) => {
   const summary = summarize(last.counters);

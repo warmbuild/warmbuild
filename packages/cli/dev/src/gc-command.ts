@@ -15,17 +15,19 @@ import {
   sweepLine,
 } from "@warmbuild/cas/local-tier/gc";
 
-const printSummary = (summary: SweepSummary, json: boolean) =>
-  Effect.gen(function* () {
-    if (json) return yield* Console.log(JSON.stringify(summary, null, 2));
-    yield* Console.log(`warmbuild: ${sweepLine(summary)}`);
-    if (summary.freeBytes !== null) {
-      yield* Console.log(`  disk: ${formatBytes(summary.freeBytes)} free`);
-    }
-    if (isDiskLow(summary.freeBytes)) {
-      yield* Console.error(`warmbuild: ${lowDiskWarning(summary.freeBytes!)}`);
-    }
-  });
+const printSummary = Effect.fnUntraced(function* (summary: SweepSummary, json: boolean) {
+  if (json) {
+    yield* Console.log(JSON.stringify(summary, null, 2));
+    return;
+  }
+  yield* Console.log(`warmbuild: ${sweepLine(summary)}`);
+  if (summary.freeBytes !== null) {
+    yield* Console.log(`  disk: ${formatBytes(summary.freeBytes)} free`);
+  }
+  if (isDiskLow(summary.freeBytes)) {
+    yield* Console.error(`warmbuild: ${lowDiskWarning(summary.freeBytes!)}`);
+  }
+});
 
 interface GcFlags {
   readonly dir: Option.Option<string>;
@@ -36,15 +38,19 @@ interface GcFlags {
 export const runGc = Effect.fn("runGc")(function* (flags: GcFlags) {
   const paths = yield* currentDevPaths;
   const config = yield* readConfig(paths);
+  const environmentMaxSize = yield* localTierMaxSize;
   const maxBytes = yield* maxBytesFrom([
     Option.getOrUndefined(flags.maxSize),
     config.maxSize,
-    yield* localTierMaxSize,
+    environmentMaxSize,
   ]);
   const dir = Option.getOrElse(flags.dir, () => paths.store);
   const summary = yield* collectGarbage(dir, { maxBytes });
   yield* printSummary(summary, flags.json);
 });
+
+const runGcReportingBadSize = (flags: GcFlags) =>
+  runGc(flags).pipe(Effect.catchTag("InvalidSize", (error) => reportFailure(error.message)));
 
 export const gcCommand = Command.make(
   "gc",
@@ -62,8 +68,7 @@ export const gcCommand = Command.make(
     ),
     json: Flag.Boolean("json").pipe(Flag.withDefault(false), Flag.withDescription("Print JSON")),
   },
-  (flags) =>
-    runGc(flags).pipe(Effect.catchTag("InvalidSize", (error) => reportFailure(error.message))),
+  runGcReportingBadSize,
 ).pipe(
   Command.withDescription(
     "Shrink Warmbuild's local tier to its size cap now, least recently used files first " +
