@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -30,6 +31,13 @@ const checkout = (pins: string) => {
 };
 
 const runnerTemp = () => mkdtempSync(join(tmpdir(), "warmbuild-runner-"));
+
+const linkedRunnerTemp = () => {
+  const target = runnerTemp();
+  const link = join(mkdtempSync(join(tmpdir(), "warmbuild-link-")), "temp");
+  symlinkSync(target, link);
+  return link;
+};
 
 const build = (temp: string, derivedData = "dd") => {
   const packages = join(temp, derivedData, "SourcePackages");
@@ -172,5 +180,19 @@ describe("the Swift package cache", () => {
     await on(machine(store, temp, false), restoreArchive(workspace));
     expect(existsSync(join(temp, PACKAGES, "workspace-state.json"))).toBe(true);
     expect(existsSync(join(temp, "planted"))).toBe(false);
+  });
+
+  it("is saved and restored where the runner's temp is reached through a symlink", async () => {
+    const store = new FakeStore();
+    const workspace = checkout("pins 1");
+    const temp = linkedRunnerTemp();
+    build(temp);
+    expect(await on(machine(store, temp, true), saveArchive(workspace, JOB_STARTED))).toMatch(
+      /saved \(/,
+    );
+
+    forget(temp);
+    expect(await on(machine(store, temp, false), restoreArchive(workspace))).toMatch(/restored \(/);
+    expect(existsSync(join(temp, PACKAGES, CHECKOUT_FILE))).toBe(true);
   });
 });
