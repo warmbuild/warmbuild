@@ -9,7 +9,7 @@ describe("CI reports", () => {
     await seedToken("2001", "wbt_reporter");
   });
 
-  it("serves repositories, insights, one report and test stats to a token, and only its own repository to CI", async () => {
+  it("serves repos, insights, reports, test stats; CI reads only its own repository", async () => {
     const { app } = makeTestApp();
     const ci = await session(app, {
       repository_owner_id: "2001",

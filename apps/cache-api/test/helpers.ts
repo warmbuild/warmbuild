@@ -103,7 +103,9 @@ export const seedTenant = async (
 ) => {
   const now = Date.now();
   await testEnv.DB.prepare(
-    "INSERT OR REPLACE INTO tenants (id, login, account_type, status, over_quota, created_at, updated_at) VALUES (?, ?, 'Organization', ?, ?, ?, ?)",
+    "INSERT OR REPLACE INTO tenants (id, login, account_type, status, " +
+      "over_quota, created_at, updated_at) VALUES (?, ?, 'Organization', ?, " +
+      "?, ?, ?)",
   )
     .bind(id, login, options.status ?? "approved", options.overQuota ?? null, now, now)
     .run();
@@ -124,12 +126,15 @@ export const seedToken = async (
 ) => {
   const now = Date.now();
   await testEnv.DB.prepare(
-    "INSERT OR IGNORE INTO users (id, login, created_at, last_login_at) VALUES ('u1', 'alice', ?, ?)",
+    "INSERT OR IGNORE INTO users (id, login, created_at, last_login_at) " +
+      "VALUES ('u1', 'alice', ?, ?)",
   )
     .bind(now, now)
     .run();
   await testEnv.DB.prepare(
-    "INSERT INTO api_tokens (id, tenant_id, user_id, name, hash, can_write, created_at, expires_at, revoked_at) VALUES (?, ?, 'u1', 'test', ?, ?, ?, ?, ?)",
+    "INSERT INTO api_tokens (id, tenant_id, user_id, name, hash, can_write, " +
+      "created_at, expires_at, revoked_at) VALUES (?, ?, 'u1', 'test', ?, ?, " +
+      "?, ?, ?)",
   )
     .bind(
       crypto.randomUUID(),
