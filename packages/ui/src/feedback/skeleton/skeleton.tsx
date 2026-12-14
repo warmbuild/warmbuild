@@ -1,6 +1,6 @@
 import "./skeleton.css";
-import { Stat, Stats } from "../data-display/stat.tsx";
-import { Stack } from "../layout/stack.tsx";
+import { Stat, Stats } from "../../data-display/stat.tsx";
+import { Stack } from "../../layout/stack.tsx";
 import { DESCRIPTION_WIDTH, FIRST_LINE_WIDTH_PERCENT, TITLE_WIDTH } from "./skeleton-sizes.ts";
 
 const DEFAULT_STAT_COUNT = 4;
