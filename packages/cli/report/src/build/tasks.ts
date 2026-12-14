@@ -1,3 +1,4 @@
+import { Option, Schema } from "effect";
 import type { Category } from "@warmbuild/api/ci-report/ci-report";
 import type { ActivityLog } from "@warmbuild/xcode/activity-log";
 import type { LogSection } from "@warmbuild/xcode/activity-log-section";
@@ -89,24 +90,17 @@ export interface Task {
 
 const TASK_METRICS = "com.apple.dt.ActivityLogSectionAttachment.TaskMetrics";
 
-interface TaskMetrics {
-  readonly wcStartTime?: number;
-  readonly wcDuration?: number;
-}
-
-const parseMetrics = (raw: string | undefined): TaskMetrics | undefined => {
-  if (!raw) return undefined;
-  try {
-    return JSON.parse(raw) as TaskMetrics;
-  } catch {
-    return undefined;
-  }
-};
+// Wall-clock microseconds; the start counts from the Apple epoch.
+const TaskMetrics = Schema.fromJsonString(
+  Schema.Struct({ wcStartTime: Schema.Number, wcDuration: Schema.Number }),
+);
+const decodeMetrics = Schema.decodeUnknownOption(TaskMetrics);
 
 const timingOf = (section: LogSection): { start: number; ms: number } => {
-  const metrics = parseMetrics(section.attachments[TASK_METRICS]);
-  if (typeof metrics?.wcStartTime === "number" && typeof metrics.wcDuration === "number") {
-    return { start: appleToUnixMs(metrics.wcStartTime / 1e6), ms: metrics.wcDuration / 1000 };
+  const metrics = decodeMetrics(section.attachments[TASK_METRICS]);
+  if (Option.isSome(metrics)) {
+    const { wcStartTime, wcDuration } = metrics.value;
+    return { start: appleToUnixMs(wcStartTime / 1e6), ms: wcDuration / 1000 };
   }
   const ms = Math.max(0, (section.end - section.start) * 1000);
   return { start: appleToUnixMs(section.start), ms };
