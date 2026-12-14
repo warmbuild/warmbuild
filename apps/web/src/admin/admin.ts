@@ -1,27 +1,20 @@
-import { Invalid, NotFound, type Quotas, type TenantStatus, WebApi } from "@warmbuild/api";
-import { Effect, Option } from "effect";
+import { WebApi } from "@warmbuild/api";
+import { Effect } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 import { SqlClient } from "effect/sql";
 import { adminInviteLinkHandlers } from "./invite-links-api.ts";
+import { adminTenantHandlers } from "./tenant-admin-api.ts";
 import { requireAdmin, storeDown } from "../api-access.ts";
 import { WebConfig } from "../config.ts";
 import { growth, GrowthSource } from "../growth.ts";
 import { InviteLinks } from "../invite-links/invite-links.ts";
 import { ProductEvents } from "../product-events.ts";
-import { Store, tenantView } from "../store/store.ts";
+import { Store } from "../store/store.ts";
 import { TeamRequests, teamRequestView } from "../team-requests/team-requests.ts";
 
-const GiB = 1024 ** 3;
-const MAX_QUOTA = 1e6 * GiB;
 const DEFAULT_GROWTH_DAYS = "30";
 const TEAM_REQUESTS_SHOWN = 50;
 const AUDIT_ENTRIES = 200;
-
-interface TenantParams {
-  readonly params: { readonly tenantId: string };
-}
-
-const invalidQuota = (value: number) => !Number.isFinite(value) || value < 0 || value > MAX_QUOTA;
 
 const auditEntryView = (row: Effect.Success<ReturnType<Store["Service"]["auditLog"]>>[number]) => ({
   id: row.id,
@@ -45,6 +38,7 @@ export const AdminLive = HttpApiBuilder.group(
     const growthSource = yield* GrowthSource;
     const teamRequests = yield* TeamRequests;
     const inviteLinks = adminInviteLinkHandlers(config.publicUrl, store, links);
+    const tenants = adminTenantHandlers(store, events);
 
     const growthOf = ({ query }: { readonly query: { readonly days?: string | undefined } }) =>
       Effect.gen(function* () {
@@ -69,79 +63,39 @@ export const AdminLive = HttpApiBuilder.group(
         return { autoApprove: payload.autoApprove };
       });
 
-    const setStatus = ({
-      params,
-      payload,
-    }: TenantParams & { readonly payload: { readonly status: typeof TenantStatus.Type } }) =>
+    const settings = () =>
       Effect.gen(function* () {
-        const admin = yield* requireAdmin;
-        const tenant = yield* store
-          .setStatus(params.tenantId, payload.status)
-          .pipe(Effect.catch(storeDown));
-        if (Option.isNone(tenant)) return yield* new NotFound({ message: "no such tenant" });
-        yield* store
-          .audit({
-            adminId: admin.userId,
-            action: `status:${payload.status}`,
-            tenantId: params.tenantId,
-            detail: { login: tenant.value.login },
-          })
-          .pipe(Effect.catch(storeDown));
-        if (payload.status === "approved")
-          yield* events.milestone(params.tenantId, "approved", "admin");
-        return tenantView(tenant.value);
+        yield* requireAdmin;
+        const autoApprove = yield* store.autoApprove.pipe(Effect.catch(storeDown));
+        return { autoApprove };
       });
 
-    const setQuotas = ({ params, payload }: TenantParams & { readonly payload: Quotas }) =>
+    const latestTeamRequests = () =>
       Effect.gen(function* () {
-        const admin = yield* requireAdmin;
-        const values = [payload.storageBytes, payload.egressBytes, payload.ops];
-        if (values.some(invalidQuota))
-          return yield* new Invalid({ message: "quotas must be between 0 and 1 PiB" });
-        const tenant = yield* store
-          .setQuotas(params.tenantId, payload)
-          .pipe(Effect.catch(storeDown));
-        if (Option.isNone(tenant)) return yield* new NotFound({ message: "no such tenant" });
-        yield* store
-          .audit({
-            adminId: admin.userId,
-            action: "set-quotas",
-            tenantId: params.tenantId,
-            detail: payload,
-          })
-          .pipe(Effect.catch(storeDown));
-        return tenantView(tenant.value);
+        yield* requireAdmin;
+        const rows = yield* teamRequests.latest(TEAM_REQUESTS_SHOWN).pipe(Effect.catch(storeDown));
+        return rows.map(teamRequestView);
+      });
+
+    const auditLog = () =>
+      Effect.gen(function* () {
+        yield* requireAdmin;
+        const rows = yield* store.auditLog(AUDIT_ENTRIES).pipe(Effect.catch(storeDown));
+        return rows.map(auditEntryView);
       });
 
     return handlers
       .handle("growth", growthOf)
-      .handle("settings", () =>
-        requireAdmin.pipe(
-          Effect.andThen(store.autoApprove.pipe(Effect.catch(storeDown))),
-          Effect.map((autoApprove) => ({ autoApprove })),
-        ),
-      )
+      .handle("settings", settings)
       .handle("setSettings", setSettings)
       .handle("inviteLinks", inviteLinks.list)
       .handle("createInviteLink", inviteLinks.create)
       .handle("setInviteLinkActive", inviteLinks.setActive)
       .handle("inviteLinkRedemptions", inviteLinks.redemptions)
-      .handle("tenants", () =>
-        requireAdmin.pipe(Effect.andThen(store.allTenants.pipe(Effect.catch(storeDown)))),
-      )
-      .handle("setStatus", setStatus)
-      .handle("setQuotas", setQuotas)
-      .handle("teamRequests", () =>
-        requireAdmin.pipe(
-          Effect.andThen(teamRequests.latest(TEAM_REQUESTS_SHOWN).pipe(Effect.catch(storeDown))),
-          Effect.map((rows) => rows.map(teamRequestView)),
-        ),
-      )
-      .handle("audit", () =>
-        requireAdmin.pipe(
-          Effect.andThen(store.auditLog(AUDIT_ENTRIES).pipe(Effect.catch(storeDown))),
-          Effect.map((rows) => rows.map(auditEntryView)),
-        ),
-      );
+      .handle("tenants", tenants.list)
+      .handle("setStatus", tenants.setStatus)
+      .handle("setQuotas", tenants.setQuotas)
+      .handle("teamRequests", latestTeamRequests)
+      .handle("audit", auditLog);
   }),
 );

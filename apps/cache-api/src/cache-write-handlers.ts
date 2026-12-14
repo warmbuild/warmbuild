@@ -10,36 +10,63 @@ import {
 import { MAX_REPORT_BYTES } from "@warmbuild/api/ci-report/ci-report";
 import { CiReports } from "@warmbuild/backend/ci-reports";
 import { TestResults } from "@warmbuild/backend/test-results";
-import { defaultRegions, TenantDirectory } from "@warmbuild/backend/tenants";
+import { defaultRegions, TenantDirectory, type TenantRecord } from "@warmbuild/backend/tenants";
 import { Effect, Option } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { Activation } from "./activation.ts";
 import { runBatch } from "./batch.ts";
-import { ObjectStore, orderRegions } from "./object-store.ts";
-import { Usage } from "./usage.ts";
+import { ObjectStore, orderRegions, type Scope } from "./object-store.ts";
+import { type Counter, Usage } from "./usage.ts";
 
 const isWarmPullRequestBuild = (session: SessionClaims, payload: BuildReport) =>
   session.ref.startsWith("refs/pull/") && payload.hits > 0 && payload.hits >= payload.misses;
 
 // The run and the event are what GitHub signed, not what the job says: a pull request's job
 // cannot pass for a push, which the selection hints and summaries read.
-const withSignedRun = (payload: CiReport, session: SessionClaims): CiReport => {
+const signedRun = (session: SessionClaims, job: CiReport["job"]) => {
   const [runId, runAttempt] = session.build.split("/").slice(-2);
-  return {
-    ...payload,
-    job: {
-      ...payload.job,
-      ...(runId && /^\d+$/.test(runId)
-        ? { runId, runAttempt: Number(runAttempt) || payload.job.runAttempt }
-        : {}),
-      ...(session.event ? { event: session.event } : {}),
-    },
-  };
+  if (!runId || !/^\d+$/.test(runId)) return {};
+  return { runId, runAttempt: Number(runAttempt) || job.runAttempt };
 };
+
+const signedEvent = (session: SessionClaims) => (session.event ? { event: session.event } : {});
+
+const withSignedRun = (payload: CiReport, session: SessionClaims): CiReport => ({
+  ...payload,
+  job: { ...payload.job, ...signedRun(session, payload.job), ...signedEvent(session) },
+});
 
 const continentOf = (source: object) => {
   const continent = source instanceof Request ? source.cf?.continent : undefined;
   return typeof continent === "string" ? continent : undefined;
+};
+
+const decodeOps = (payload: Uint8Array) =>
+  Effect.gen(function* () {
+    if (payload.length > Limits.maxRequestBytes)
+      return yield* new BadBatch({ message: "batch too large" });
+    const ops = yield* Effect.try({
+      try: () => Protocol.decodeBatch(payload),
+      catch: (e) => new BadBatch({ message: String(e instanceof Error ? e.message : e) }),
+    });
+    if (ops.length > Limits.maxOpsPerBatch)
+      return yield* new BadBatch({ message: "too many operations" });
+    return ops;
+  });
+
+const isStorageFull = (record: Option.Option<TenantRecord>) =>
+  Option.isSome(record) && record.value.tenant.over_quota === "storage";
+
+const scopeFor = (
+  session: SessionClaims,
+  record: Option.Option<TenantRecord>,
+  request: HttpServerRequest.HttpServerRequest,
+): Scope => {
+  const regions = Option.isSome(record) ? record.value.tenant.regions : defaultRegions;
+  return {
+    tenantId: session.tenantId,
+    regions: orderRegions(regions, continentOf(request.source)),
+  };
 };
 
 const sessionRecorder = (session: SessionClaims) => ({
@@ -73,37 +100,31 @@ export const makeCacheWriteHandlers = Effect.gen(function* () {
       counters,
     });
 
+  const tenantRecord = (tenantId: string) =>
+    tenants.get(tenantId).pipe(Effect.orElseSucceed(() => Option.none()));
+
+  const markBatchMilestones = (session: SessionClaims, counters: Record<Counter, number>) =>
+    Effect.gen(function* () {
+      if (counters.kvPuts + counters.bundlePuts > counters.invalid)
+        yield* activation.mark(session.tenantId, "first_write");
+      if (counters.kvHits + counters.bundleHits > 0)
+        yield* activation.mark(session.tenantId, "first_hit");
+    });
+
   const batch = (payload: Uint8Array) =>
     Effect.gen(function* () {
       const session = yield* CurrentSession;
-      if (payload.length > Limits.maxRequestBytes)
-        return yield* new BadBatch({ message: "batch too large" });
-      const ops = yield* Effect.try({
-        try: () => Protocol.decodeBatch(payload),
-        catch: (e) => new BadBatch({ message: String(e instanceof Error ? e.message : e) }),
-      });
-      if (ops.length > Limits.maxOpsPerBatch)
-        return yield* new BadBatch({ message: "too many operations" });
-      const record = yield* tenants
-        .get(session.tenantId)
-        .pipe(Effect.orElseSucceed(() => Option.none()));
-      const storageFull = Option.isSome(record) && record.value.tenant.over_quota === "storage";
+      const ops = yield* decodeOps(payload);
+      const record = yield* tenantRecord(session.tenantId);
+      const storageFull = isStorageFull(record);
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const regions = Option.isSome(record) ? record.value.tenant.regions : defaultRegions;
-      const scope = {
-        tenantId: session.tenantId,
-        regions: orderRegions(regions, continentOf(request.source)),
-      };
+      const scope = scopeFor(session, record, request);
       const started = Date.now();
       const outcome = yield* runBatch(session, scope, ops, { storageFull }).pipe(
         Effect.provideService(ObjectStore, store),
       );
       yield* event(session, "batch", { ...outcome.counters, durationMs: Date.now() - started });
-      const counters = outcome.counters;
-      if (counters.kvPuts + counters.bundlePuts > counters.invalid)
-        yield* activation.mark(session.tenantId, "first_write");
-      if (counters.kvHits + counters.bundleHits > 0)
-        yield* activation.mark(session.tenantId, "first_hit");
+      yield* markBatchMilestones(session, outcome.counters);
       return Protocol.encodeResults(outcome.results);
     });
 

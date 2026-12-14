@@ -4,7 +4,7 @@ import { type ListOptions, OAuthStore, type PutOptions, type ValueType } from ".
 // The part of the KV namespace API the OAuth provider calls, as Promises: worker.ts passes the
 // Worker's runtime as `run`.
 
-export type RunStore = <A>(effect: Effect.Effect<A, never, OAuthStore>) => Promise<A>;
+type RunStore = <A>(effect: Effect.Effect<A, never, OAuthStore>) => Promise<A>;
 
 type GetOptions = ValueType | { readonly type?: ValueType | undefined } | undefined;
 

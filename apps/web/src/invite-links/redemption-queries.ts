@@ -2,12 +2,12 @@ import { Effect, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 import type { InviteLinks } from "./invite-links.ts";
 import { LedgerRow } from "./rows.ts";
+import { DAY_MS } from "../sessions.ts";
 import type { StoreWrap } from "../store/store.ts";
 
 type RedemptionQueries = Pick<InviteLinks["Service"], "claim" | "claimOf" | "redeem" | "credits">;
 
 const CLAIM_DAYS = 14;
-const DAY_MS = 86_400_000;
 
 interface Redemption {
   readonly sql: SqlClient.SqlClient;

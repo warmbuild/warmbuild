@@ -1,19 +1,10 @@
-import { Context, Effect, Layer, Option, Schema } from "effect";
+import { Context, Effect, Layer, Option } from "effect";
+import { HttpClient } from "effect/http";
 import { WebConfig } from "../config.ts";
 import { gitHubAppApi } from "./app-api.ts";
+import { GitHubError } from "./github-error.ts";
 import type { GitHubAppCredentials } from "./installation-http.ts";
-import {
-  appOwnsToken,
-  exchangeCode,
-  fetchInstallations,
-  fetchOrgRole,
-  fetchUser,
-  type OAuthApp,
-} from "./user-api.ts";
-
-export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError", {
-  message: Schema.String,
-}) {}
+import { gitHubUserApi, type OAuthApp } from "./user-api.ts";
 
 export interface GitHubUser {
   readonly id: string;
@@ -30,12 +21,6 @@ export interface GitHubInstallation {
     readonly type: "Organization" | "User";
   };
 }
-
-const call = <A>(f: () => Promise<A>) =>
-  Effect.tryPromise({
-    try: f,
-    catch: (e) => new GitHubError({ message: String(e instanceof Error ? e.message : e) }),
-  });
 
 export class GitHub extends Context.Service<
   GitHub,
@@ -57,13 +42,10 @@ export class GitHub extends Context.Service<
   }
 >()("warmbuild/GitHub") {
   static readonly live = (options: OAuthApp) =>
-    Layer.succeed(GitHub, {
-      exchangeCode: (code, redirectUri) => call(() => exchangeCode(options, code, redirectUri)),
-      user: (token) => call(() => fetchUser(token)),
-      installations: (token) => call(() => fetchInstallations(token)),
-      ownsToken: (token) => call(() => appOwnsToken(options, token)),
-      orgRole: (token, org) => call(() => fetchOrgRole(token, org)),
-    });
+    Layer.effect(
+      GitHub,
+      Effect.map(HttpClient.HttpClient, (client) => gitHubUserApi(client, options)),
+    );
 
   static readonly unconfigured = Layer.succeed(GitHub, {
     exchangeCode: () =>
@@ -165,26 +147,11 @@ export class GitHubApp extends Context.Service<
     ) => Effect.Effect<DispatchOutcome, GitHubError>;
   }
 >()("warmbuild/GitHubApp") {
-  static readonly live = (options: GitHubAppCredentials) => {
-    const api = gitHubAppApi(options);
-    return Layer.succeed(GitHubApp, {
-      repository: (installationId, repository) =>
-        call(() => api.repository(installationId, repository)),
-      isCollaborator: (installationId, repository, login) =>
-        call(() => api.isCollaborator(installationId, repository, login)),
-      loginOf: (installationId, userId) => call(() => api.loginOf(installationId, userId)),
-      repositories: (installationId) => call(() => api.repositories(installationId)),
-      workflowFiles: (installationId, repository, ref) =>
-        call(() => api.workflowFiles(installationId, repository, ref)),
-      permissions: (installationId) => call(() => api.permissions(installationId)),
-      actionsWorkflows: (installationId, repository) =>
-        call(() => api.actionsWorkflows(installationId, repository)),
-      openPullRequest: (installationId, repository, draft) =>
-        call(() => api.openPullRequest(installationId, repository, draft)),
-      dispatchWorkflow: (installationId, repository, path, ref) =>
-        call(() => api.dispatchWorkflow(installationId, repository, path, ref)),
-    });
-  };
+  static readonly live = (options: GitHubAppCredentials) =>
+    Layer.effect(
+      GitHubApp,
+      Effect.flatMap(HttpClient.HttpClient, (client) => gitHubAppApi(client, options)),
+    );
 
   static readonly unconfigured = Layer.succeed(GitHubApp, {
     repository: appKeyMissing,

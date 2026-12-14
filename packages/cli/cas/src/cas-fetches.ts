@@ -15,8 +15,10 @@ export interface CasTiers {
   readonly stats: Stats["Service"];
 }
 
+type InflightFetch = Deferred.Deferred<Protocol.CasObject | undefined>;
+
 export const makeFetches = ({ local, remote, stats }: CasTiers) => {
-  const fetching = new Map<string, Deferred.Deferred<Protocol.CasObject | undefined>>();
+  const fetching = new Map<string, InflightFetch>();
   const fetchingInBulk = new Set<string>();
 
   const countRead = (result: Protocol.BatchResult) =>
@@ -46,33 +48,39 @@ export const makeFetches = ({ local, remote, stats }: CasTiers) => {
     });
 
   // The read runs detached, so a request that gives up does not fail the others waiting on it.
-  const fetchShared = (id: Uint8Array, hex: string, bulk = false) =>
-    Effect.suspend(() => {
-      const inflight = fetching.get(hex);
-      // A compile that needs an object the preload has only queued reads it itself.
-      if (inflight && !bulk && fetchingInBulk.has(hex)) {
-        return Effect.raceFirst(Deferred.await(inflight), fetchObject(id, hex, false));
-      }
-      if (inflight) return Deferred.await(inflight);
-      const done = Deferred.makeUnsafe<Protocol.CasObject | undefined>();
-      fetching.set(hex, done);
-      if (bulk) fetchingInBulk.add(hex);
-      const forget = Effect.sync(() => {
-        fetching.delete(hex);
-        fetchingInBulk.delete(hex);
-      });
-      const settle = fetchObject(id, hex, bulk).pipe(
-        Effect.exit,
-        Effect.flatMap((exit) => Deferred.done(done, exit)),
-        Effect.ensuring(forget),
-      );
-      return Effect.forkDetach(settle).pipe(Effect.andThen(Deferred.await(done)));
+  const forget = (hex: string) =>
+    Effect.sync(() => {
+      fetching.delete(hex);
+      fetchingInBulk.delete(hex);
     });
+
+  const settle = Effect.fnUntraced(
+    function* (id: Uint8Array, hex: string, bulk: boolean, done: InflightFetch) {
+      const exit = yield* Effect.exit(fetchObject(id, hex, bulk));
+      yield* Deferred.done(done, exit);
+    },
+    (settling, _id, hex) => Effect.ensuring(settling, forget(hex)),
+  );
+
+  const fetchShared = Effect.fnUntraced(function* (id: Uint8Array, hex: string, bulk = false) {
+    const inflight = fetching.get(hex);
+    // A compile that needs an object the preload has only queued reads it itself.
+    if (inflight && !bulk && fetchingInBulk.has(hex)) {
+      return yield* Effect.raceFirst(Deferred.await(inflight), fetchObject(id, hex, false));
+    }
+    if (inflight) return yield* Deferred.await(inflight);
+    const done: InflightFetch = Deferred.makeUnsafe();
+    fetching.set(hex, done);
+    if (bulk) fetchingInBulk.add(hex);
+    yield* Effect.forkDetach(settle(id, hex, bulk, done));
+    return yield* Deferred.await(done);
+  });
 
   const fetchTree = (id: Uint8Array, bulk: boolean): Effect.Effect<void> =>
     Effect.gen(function* () {
       const hex = toHex(id);
-      if (yield* local.hasObject(hex)) return;
+      const stored = yield* local.hasObject(hex);
+      if (stored) return;
       const object = yield* fetchShared(id, hex, bulk);
       if (!object) return;
       const refs = object.refs.filter(isObjectId);

@@ -15,8 +15,7 @@
     "@warmbuild/auth": "workspace:*",
     "@warmbuild/cas": "workspace:*",
     "@warmbuild/core": "workspace:*",
-    "effect": "catalog:",
-    "yaml": "catalog:"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "typescript": "catalog:",

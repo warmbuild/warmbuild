@@ -12,35 +12,36 @@ export const normalizeCode = (code: string) => code.trim().toLowerCase();
 export const AUTO_REDEEM_SLACK_MS = 86_400_000;
 
 const ALPHABET_WITHOUT_LOOK_ALIKES = "abcdefghjkmnpqrstuvwxyz23456789";
+const GENERATED_CODE_LENGTH = 8;
+
+const letterOf = (byte: number) =>
+  ALPHABET_WITHOUT_LOOK_ALIKES[byte % ALPHABET_WITHOUT_LOOK_ALIKES.length];
+
 export const generateCode = () =>
-  [...crypto.getRandomValues(new Uint8Array(8))]
-    .map((b) => ALPHABET_WITHOUT_LOOK_ALIKES[b % ALPHABET_WITHOUT_LOOK_ALIKES.length])
-    .join("");
+  [...crypto.getRandomValues(new Uint8Array(GENERATED_CODE_LENGTH))].map(letterOf).join("");
 
 export type LinkRow = typeof LinkRowSchema.Type;
 
-export const linkStatus = (l: LinkRow, now = Date.now()): InviteLink["status"] =>
-  l.disabled_at !== null
-    ? "disabled"
-    : l.expires_at !== null && l.expires_at <= now
-      ? "expired"
-      : l.redemptions >= l.max_redemptions
-        ? "exhausted"
-        : "active";
+export const linkStatus = (link: LinkRow, now = Date.now()): InviteLink["status"] => {
+  if (link.disabled_at !== null) return "disabled";
+  if (link.expires_at !== null && link.expires_at <= now) return "expired";
+  if (link.redemptions >= link.max_redemptions) return "exhausted";
+  return "active";
+};
 
-export const linkView = (l: LinkRow, publicUrl: string): InviteLink => ({
-  id: l.id,
-  code: l.code,
-  url: `${publicUrl}/r/${l.code}`,
-  label: l.label,
-  creditCents: l.credit_cents,
-  maxRedemptions: l.max_redemptions,
-  redemptions: l.redemptions,
-  createdBy: l.created_by,
-  createdAt: l.created_at,
-  expiresAt: l.expires_at,
-  disabledAt: l.disabled_at,
-  status: linkStatus(l),
+export const linkView = (link: LinkRow, publicUrl: string): InviteLink => ({
+  id: link.id,
+  code: link.code,
+  url: `${publicUrl}/r/${link.code}`,
+  label: link.label,
+  creditCents: link.credit_cents,
+  maxRedemptions: link.max_redemptions,
+  redemptions: link.redemptions,
+  createdBy: link.created_by,
+  createdAt: link.created_at,
+  expiresAt: link.expires_at,
+  disabledAt: link.disabled_at,
+  status: linkStatus(link),
 });
 
 export type RedeemResult =
@@ -108,8 +109,10 @@ export class InviteLinks extends Context.Service<
         SqlSchema.findOneOption({
           Request: Schema.String,
           Result: LinkRowSchema,
-          execute: (v) =>
-            where === "id" ? sql`${select} WHERE l.id = ${v}` : sql`${select} WHERE l.code = ${v}`,
+          execute: (value) =>
+            where === "id"
+              ? sql`${select} WHERE l.id = ${value}`
+              : sql`${select} WHERE l.code = ${value}`,
         });
       const byId = findBy("id");
       const byCode = findBy("code");
@@ -140,9 +143,11 @@ export class InviteLinks extends Context.Service<
         byCode: (code) => wrapStoreError(byCode(normalizeCode(code))),
         setActive: (id, active) =>
           wrapStoreError(
-            sql`UPDATE invite_links SET disabled_at = ${active ? null : Date.now()} WHERE id = ${id}`.pipe(
-              Effect.andThen(byId(id)),
-            ),
+            Effect.gen(function* () {
+              const disabledAt = active ? null : Date.now();
+              yield* sql`UPDATE invite_links SET disabled_at = ${disabledAt} WHERE id = ${id}`;
+              return yield* byId(id);
+            }),
           ),
         redemptions: (id) =>
           wrapStoreError(

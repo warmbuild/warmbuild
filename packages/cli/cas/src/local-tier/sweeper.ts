@@ -47,7 +47,8 @@ const sweeperTick = (maxBytes: number, state: Ref.Ref<SweeperState>) =>
   Effect.gen(function* () {
     const local = yield* LocalStore;
     const now = yield* Clock.currentTimeMillis;
-    yield* markUsed(yield* local.takeAccessed, now);
+    const accessed = yield* local.takeAccessed;
+    yield* markUsed(accessed, now);
     const written = yield* local.writtenBytes;
     const freeBytes = yield* freeDiskBytes(local.dir);
     const last = yield* Ref.get(state);

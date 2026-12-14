@@ -22,34 +22,44 @@ export const makeUploads = ({ local, remote, stats }: CasTiers) => {
   const uploads = new Map<string, Deferred.Deferred<boolean>>();
   const background = new Set<Deferred.Deferred<boolean>>();
 
-  const inBackground = (work: Effect.Effect<boolean>) =>
-    Effect.gen(function* () {
-      const done = yield* Deferred.make<boolean>();
-      background.add(done);
-      const settle = work.pipe(
-        Effect.catchCause(() => Effect.succeed(false)),
-        Effect.flatMap((ok) => Deferred.succeed(done, ok)),
-        Effect.ensuring(Effect.sync(() => background.delete(done))),
-      );
-      yield* Effect.forkDetach(settle);
-      return done;
-    });
+  const settleInBackground = Effect.fnUntraced(
+    function* (work: Effect.Effect<boolean>, done: Deferred.Deferred<boolean>) {
+      const ok = yield* Effect.catchCause(work, () => Effect.succeed(false));
+      yield* Deferred.succeed(done, ok);
+    },
+    (settling, _work, done) =>
+      Effect.ensuring(
+        settling,
+        Effect.sync(() => background.delete(done)),
+      ),
+  );
 
-  const write = (op: Protocol.Op, key: Uint8Array, body: Uint8Array) =>
-    remote
-      .run({ op, key, body })
-      .pipe(Effect.flatMap((r) => countWrite(stats, r.status, body.length)));
+  const inBackground = Effect.fnUntraced(function* (work: Effect.Effect<boolean>) {
+    const done = yield* Deferred.make<boolean>();
+    background.add(done);
+    yield* Effect.forkDetach(settleInBackground(work, done));
+    return done;
+  });
 
-  const uploadObject = (id: Uint8Array, bytes: Uint8Array) =>
-    pack(bytes).pipe(Effect.flatMap((packed) => write(Op.PutPacked, id, packed)));
+  const write = Effect.fnUntraced(function* (op: Protocol.Op, key: Uint8Array, body: Uint8Array) {
+    const result = yield* remote.run({ op, key, body });
+    return yield* countWrite(stats, result.status, body.length);
+  });
 
-  const startObjectUpload = (id: Uint8Array, hex: string, bytes: Uint8Array) => {
-    if (uploads.has(hex)) return Effect.void;
-    const remember = (done: Deferred.Deferred<boolean>) => {
-      uploads.set(hex, done);
-    };
-    return inBackground(uploadObject(id, bytes)).pipe(Effect.map(remember));
-  };
+  const uploadObject = Effect.fnUntraced(function* (id: Uint8Array, bytes: Uint8Array) {
+    const packed = yield* pack(bytes);
+    return yield* write(Op.PutPacked, id, packed);
+  });
+
+  const startObjectUpload = Effect.fnUntraced(function* (
+    id: Uint8Array,
+    hex: string,
+    bytes: Uint8Array,
+  ) {
+    if (uploads.has(hex)) return;
+    const done = yield* inBackground(uploadObject(id, bytes));
+    uploads.set(hex, done);
+  });
 
   const namedLocally = (value: Protocol.KvValue) =>
     Effect.gen(function* () {
@@ -70,7 +80,9 @@ export const makeUploads = ({ local, remote, stats }: CasTiers) => {
     Effect.gen(function* () {
       for (const hex of named) {
         const upload = uploads.get(hex);
-        if (upload && !(yield* Deferred.await(upload))) return false;
+        if (!upload) continue;
+        const uploaded = yield* Deferred.await(upload);
+        if (!uploaded) return false;
       }
       return true;
     });
@@ -80,7 +92,8 @@ export const makeUploads = ({ local, remote, stats }: CasTiers) => {
   const uploadEntry = (hashedKey: Uint8Array, kv: Uint8Array, value: Protocol.KvValue) =>
     Effect.gen(function* () {
       const named = yield* namedLocally(value);
-      if (!(yield* objectsUploaded(named))) {
+      const objectsUp = yield* objectsUploaded(named);
+      if (!objectsUp) {
         stats.add("lostWrites");
         return false;
       }
