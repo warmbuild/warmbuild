@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, Callout, Stack } from "@warmbuild/ui";
 import { type ApiError, errorMessage } from "./api.ts";
+import { type OpeningLoad, takeStarted } from "./first-screen.ts";
+
+export const routeOf = (hash: string) => hash.replace(/^#\/?/, "").split("/").filter(Boolean);
 
 export const useHash = () => {
   const [hash, setHash] = useState(window.location.hash);
@@ -9,13 +12,20 @@ export const useHash = () => {
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
-  return hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  return routeOf(hash);
 };
 
-export const useLoad = <A,>(load: () => Promise<A>, deps: ReadonlyArray<unknown>) => {
+/** `opening` names a request the page started before this screen mounted: the first load reads
+ * it, and every later load asks the server again. */
+export const useLoad = <A,>(
+  load: () => Promise<A>,
+  deps: ReadonlyArray<unknown>,
+  opening?: OpeningLoad,
+) => {
   const [state, setState] = useState<{ data?: A; error?: ApiError }>({});
   const reload = useCallback(() => {
-    load().then(
+    const started = opening === undefined ? undefined : takeStarted<A>(opening);
+    (started ?? load()).then(
       (data) => setState({ data }),
       (error: ApiError) => setState({ error }),
     );

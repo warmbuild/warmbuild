@@ -16,6 +16,7 @@ import {
 } from "@warmbuild/ui";
 import { AdminTenantTable } from "./tenant-table.tsx";
 import { call } from "../api.ts";
+import { loaders } from "../first-screen.ts";
 import { count } from "../format.ts";
 import { Problem, useLoad } from "../hooks.tsx";
 import { AutoApprove } from "../invites/invites.tsx";
@@ -47,7 +48,7 @@ const decisionPrompt = (tenant: AdminTenant, status: TenantDecision) =>
       };
 
 export function AdminTenants() {
-  const tenants = useLoad(() => call((c) => c.admin.tenants()), []);
+  const tenants = useLoad(loaders.tenants, [], "tenants");
   const [filter, setFilter] = useState("all");
   const [editing, setEditing] = useState<AdminTenant>();
   const { dialog, confirm } = useConfirm();

@@ -13,6 +13,7 @@ import {
   useToast,
 } from "@warmbuild/ui";
 import { call, errorMessage } from "../api.ts";
+import { loaders } from "../first-screen.ts";
 import { usd } from "../format.ts";
 import { Problem, useLoad } from "../hooks.tsx";
 import { NewLinkDialog, RedemptionsDialog } from "./link-dialogs.tsx";
@@ -100,7 +101,7 @@ export function InviteOffer({
 }
 
 export function AutoApprove() {
-  const settings = useLoad(() => call((c) => c.admin.settings()), []);
+  const settings = useLoad(loaders.settings, [], "settings");
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   if (settings.error) return <Problem error={settings.error} onRetry={settings.reload} />;
@@ -146,7 +147,7 @@ export function AutoApprove() {
 }
 
 export function InviteLinks() {
-  const links = useLoad(() => call((c) => c.admin.inviteLinks()), []);
+  const links = useLoad(loaders.inviteLinks, [], "inviteLinks");
   const [creating, setCreating] = useState(false);
   const [showing, setShowing] = useState<InviteLink>();
   const toast = useToast();

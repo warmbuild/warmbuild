@@ -1,11 +1,11 @@
 import type { TeamRequest } from "@warmbuild/api";
 import { Card, EmptyState, SkeletonCard, Table, Text, Truncate } from "@warmbuild/ui";
-import { call } from "../api.ts";
+import { loaders } from "../first-screen.ts";
 import { dateTime } from "../format.ts";
 import { Problem, useLoad } from "../hooks.tsx";
 
 export function TeamRequests() {
-  const requests = useLoad(() => call((c) => c.admin.teamRequests()), []);
+  const requests = useLoad(loaders.teamRequests, [], "teamRequests");
   if (requests.error) return <Problem error={requests.error} onRetry={requests.reload} />;
   if (!requests.data) return <SkeletonCard rows={3} label="Loading Team plan requests" />;
   return (

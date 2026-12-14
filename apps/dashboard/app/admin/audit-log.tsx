@@ -9,7 +9,7 @@ import {
   type Tone,
   Truncate,
 } from "@warmbuild/ui";
-import { call } from "../api.ts";
+import { loaders } from "../first-screen.ts";
 import { dateTime } from "../format.ts";
 import { Problem, useLoad } from "../hooks.tsx";
 
@@ -37,8 +37,8 @@ export function AuditLogSkeleton() {
 const ACTION_TONE: Record<string, Tone> = { "tenant.approve": "success", "tenant.revoke": "error" };
 
 export function AuditLog() {
-  const audit = useLoad(() => call((c) => c.admin.audit()), []);
-  const accountNames = useLoad(() => call((c) => c.admin.tenants()), []);
+  const audit = useLoad(loaders.audit, [], "audit");
+  const accountNames = useLoad(loaders.tenants, [], "tenants");
   const names = new Map((accountNames.data ?? []).map((t) => [t.id, t.login]));
   if (audit.error) return <Problem error={audit.error} onRetry={audit.reload} />;
   const namesPending = accountNames.data === undefined && accountNames.error === undefined;
