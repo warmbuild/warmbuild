@@ -1,13 +1,12 @@
 import { Effect, FileSystem, Option, Array as Arr, Path } from "effect";
 import type { TierFile, TierKind } from "./eviction.ts";
-import { BLOBS, ENTRIES, HANDOFFS, OBJECTS, TEMPORARY } from "./local-store.ts";
+import { ENTRIES, HANDOFFS, OBJECTS, TEMPORARY } from "./local-store.ts";
 
 export const FILE_CONCURRENCY = 16;
 
 const DIRECTORY_KINDS: ReadonlyArray<readonly [string, TierKind]> = [
   [OBJECTS, "object"],
   [ENTRIES, "entry"],
-  [BLOBS, "object"],
   [HANDOFFS, "scratch"],
   [TEMPORARY, "scratch"],
 ];

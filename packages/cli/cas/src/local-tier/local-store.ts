@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
-import { cloneOrCopy, clonesSupported } from "@warmbuild/core/clone-file";
 
 export class LocalStore extends Context.Service<
   LocalStore,
@@ -23,9 +22,8 @@ export class LocalStore extends Context.Service<
 export const OBJECTS = "obj";
 export const ENTRIES = "kv";
 export const HANDOFFS = "out";
-export const BLOBS = "blob";
 export const TEMPORARY = "tmp";
-const SUBDIRECTORIES = [OBJECTS, ENTRIES, HANDOFFS, BLOBS, TEMPORARY] as const;
+const SUBDIRECTORIES = [OBJECTS, ENTRIES, HANDOFFS, TEMPORARY] as const;
 const UNIQUE_NAME_BYTES = 6;
 
 const uniqueSuffix = () => `${process.pid}-${randomBytes(UNIQUE_NAME_BYTES).toString("hex")}`;
@@ -38,15 +36,12 @@ const makeLocalStore = (dir: string) =>
     for (const subdirectory of SUBDIRECTORIES) {
       yield* fileSystem.makeDirectory(paths.join(dir, subdirectory), { recursive: true });
     }
-    const clones = yield* clonesSupported(paths.join(dir, TEMPORARY));
     const knownObjects = new Set<string>();
-    const knownBlobs = new Set<string>();
     let accessed = new Set<string>();
     let written = 0;
 
     const objectPath = (hex: string) => paths.join(dir, OBJECTS, hex);
     const entryPath = (hex: string) => paths.join(dir, ENTRIES, hex);
-    const blobPath = (hex: string) => paths.join(dir, BLOBS, hex);
     const temporaryPath = () => paths.join(dir, TEMPORARY, uniqueSuffix());
     const handoffPath = (hex: string) => paths.join(dir, HANDOFFS, `${hex}-${uniqueSuffix()}`);
 
@@ -80,43 +75,12 @@ const makeLocalStore = (dir: string) =>
       return fileSystem.exists(objectPath(hex)).pipe(Effect.orElseSucceed(() => false));
     };
 
-    // Rewriting a blob would give later clones blocks of their own.
-    const keepBlob = Effect.fnUntraced(function* (hex: string, blob: Uint8Array) {
-      if (knownBlobs.has(hex)) {
-        accessed.add(blobPath(hex));
-        return;
-      }
-      const found = yield* fileSystem.exists(blobPath(hex)).pipe(Effect.orElseSucceed(() => false));
-      if (!found) yield* writeAtomically(blobPath(hex), blob);
-      knownBlobs.add(hex);
-    });
-
-    // clonefile keeps the source's times: a fresh time keeps the sweep off the handoff until
-    // Xcode has moved it.
-    const markFresh = Effect.fnUntraced(function* (path: string) {
-      const now = new Date();
-      yield* fileSystem.utimes(path, now, now);
-    });
-
-    const copyOut = Effect.fnUntraced(function* (hex: string, blob: Uint8Array, handoff: string) {
-      knownBlobs.delete(hex);
-      yield* writeAtomically(handoff, blob);
-    });
-
-    const cloneOut = Effect.fnUntraced(
-      function* (hex: string, blob: Uint8Array, handoff: string) {
-        yield* keepBlob(hex, blob);
-        yield* cloneOrCopy(blobPath(hex), handoff);
-        yield* markFresh(handoff);
-      },
-      (cloning, hex, blob, handoff) => Effect.catch(cloning, () => copyOut(hex, blob, handoff)),
-    );
-
+    // A clone of one kept copy would not save disk: Xcode copies the handoff into its own
+    // on-disk cache (a new inode, blocks of its own) and deletes ours.
     const writeOut = (blob: Uint8Array) => {
       const hex = createHash("sha256").update(blob).digest("hex");
       const handoff = handoffPath(hex);
-      const writing = clones ? cloneOut(hex, blob, handoff) : writeAtomically(handoff, blob);
-      return writing.pipe(Effect.as(handoff));
+      return writeAtomically(handoff, blob).pipe(Effect.as(handoff));
     };
 
     const takeAccessed = Effect.sync(() => {
@@ -129,7 +93,6 @@ const makeLocalStore = (dir: string) =>
       Effect.sync(() => {
         for (const hex of hexes) {
           knownObjects.delete(hex);
-          knownBlobs.delete(hex);
         }
       });
 
