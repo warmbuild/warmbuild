@@ -9,7 +9,7 @@ import {
   TabPanel,
   Tabs,
 } from "@warmbuild/ui";
-import { call } from "../api.ts";
+import { loaders, OPENING_GROWTH_DAYS } from "../first-screen.ts";
 import { GrowthFunnel, GrowthStats } from "./funnel.tsx";
 import { InvitePerformance, OtherEvents, WeeklyActive } from "./activity.tsx";
 import { DailyVisits, TrafficSources } from "./traffic.tsx";
@@ -46,7 +46,11 @@ function PeriodTabs({
 
 export function Growth() {
   const [days, setDays] = useState<Period>(DEFAULT_PERIOD);
-  const growth = useLoad(() => call((c) => c.admin.growth({ query: { days } })), [days]);
+  const growth = useLoad(
+    () => loaders.growth(days),
+    [days],
+    days === OPENING_GROWTH_DAYS ? "growth" : undefined,
+  );
   return (
     <Stack gap={6}>
       <PeriodTabs days={days} onChange={setDays} />

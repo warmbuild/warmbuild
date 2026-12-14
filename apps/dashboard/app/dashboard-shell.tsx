@@ -7,35 +7,50 @@ import {
   LinkButton,
   Menu,
   Select,
+  Skeleton,
   Stack,
   ThemeToggle,
 } from "@warmbuild/ui";
 import { useHash } from "./hooks.tsx";
 
+const ACCOUNT_SELECT_WIDTH = 220;
+const ADMIN_LINK_WIDTH = 52;
+const CONTROL_HEIGHT = 28;
+const AVATAR_SIZE = 24;
+
 export function Shell({ me, children }: { readonly me?: Me; readonly children: ReactNode }) {
   const route = useHash();
   const onAdmin = route[0] === "admin";
-  const nav = me && me.tenants.length > 0 && (
-    <Select
-      label="Account"
-      hideLabel
-      size="sm"
-      value={
-        route[0] === "t" ? (route[1] ?? "") : route[0] === "admin" ? "" : (me.tenants[0]?.id ?? "")
-      }
-      onChange={(e) =>
-        (window.location.hash = e.target.value ? `#/t/${e.target.value}` : "#/admin")
-      }
-      options={[
-        ...me.tenants.map((t) => ({ value: t.id, label: t.login })),
-        ...(me.isAdmin ? [{ value: "", label: "Admin" }] : []),
-      ]}
-    />
+  const nav = !me ? (
+    <Skeleton width={ACCOUNT_SELECT_WIDTH} height={CONTROL_HEIGHT} />
+  ) : (
+    me.tenants.length > 0 && (
+      <Select
+        label="Account"
+        hideLabel
+        size="sm"
+        value={
+          route[0] === "t"
+            ? (route[1] ?? "")
+            : route[0] === "admin"
+              ? ""
+              : (me.tenants[0]?.id ?? "")
+        }
+        onChange={(e) =>
+          (window.location.hash = e.target.value ? `#/t/${e.target.value}` : "#/admin")
+        }
+        options={[
+          ...me.tenants.map((t) => ({ value: t.id, label: t.login })),
+          ...(me.isAdmin ? [{ value: "", label: "Admin" }] : []),
+        ]}
+      />
+    )
   );
   const actions = (
     <Stack direction="row" gap={1}>
       <HideOnMobile>
         <Stack direction="row" gap={1}>
+          {!me && <Skeleton width={ADMIN_LINK_WIDTH} height={CONTROL_HEIGHT} />}
           {me?.isAdmin && (
             <LinkButton
               variant="ghost"
@@ -52,6 +67,7 @@ export function Shell({ me, children }: { readonly me?: Me; readonly children: R
         </Stack>
       </HideOnMobile>
       <ThemeToggle />
+      {!me && <Skeleton width={AVATAR_SIZE} height={AVATAR_SIZE} radius="50%" />}
       {me && (
         <Menu
           label={`Account menu for ${me.user.login}`}

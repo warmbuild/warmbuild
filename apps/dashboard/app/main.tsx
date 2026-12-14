@@ -3,9 +3,9 @@ import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Callout, SkeletonCard, Stack, ToastProvider } from "@warmbuild/ui";
 import { Admin, AdminLoading } from "./admin/admin.tsx";
-import { call } from "./api.ts";
+import { loaders, startFirstScreen } from "./first-screen.ts";
 import { Shell } from "./dashboard-shell.tsx";
-import { Problem, useHash, useLoad } from "./hooks.tsx";
+import { Problem, routeOf, useHash, useLoad } from "./hooks.tsx";
 import { NoTenants } from "./no-tenants.tsx";
 import { RedeemInvite } from "./invites/redeem-invite.tsx";
 import { goToSignIn, restorePendingHash } from "./sign-in-redirect.ts";
@@ -13,7 +13,7 @@ import { TenantView } from "./tenant-view.tsx";
 
 function App() {
   const route = useHash();
-  const me = useLoad(() => call((c) => c.account.me()), []);
+  const me = useLoad(loaders.me, [], "me");
 
   if (me.error?.tag === "SignedOut") {
     goToSignIn();
@@ -86,6 +86,8 @@ function App() {
     </Shell>
   );
 }
+
+startFirstScreen(routeOf(window.location.hash));
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

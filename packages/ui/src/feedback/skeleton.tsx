@@ -18,11 +18,16 @@ const SKELETON_TAB_WIDTHS = [44, 72, 84, 68];
 export function Skeleton({
   width = "100%",
   height = 14,
+  radius,
 }: {
   readonly width?: number | string | undefined;
   readonly height?: number | undefined;
+  /** A corner radius other than the default, such as 50% for an avatar. */
+  readonly radius?: number | string | undefined;
 }) {
-  return <span className="skel" style={{ width, height }} aria-hidden="true" />;
+  return (
+    <span className="skel" style={{ width, height, borderRadius: radius }} aria-hidden="true" />
+  );
 }
 
 /** Stands in for a run of text. It sits on the line of the text around it, so the line keeps its
