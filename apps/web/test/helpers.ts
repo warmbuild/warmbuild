@@ -3,12 +3,8 @@ import { env } from "cloudflare:workers";
 import { ConfigProvider, Effect, Layer, ManagedRuntime } from "effect";
 import { type AppOverrides, makeAppLayer, WebHandler } from "../src/app.ts";
 import { bindingsLayer, type WebBindings } from "../src/bindings.ts";
-import {
-  GitHub,
-  GitHubError,
-  type GitHubInstallation,
-  type GitHubUser,
-} from "../src/github/github.ts";
+import { GitHub, type GitHubInstallation, type GitHubUser } from "../src/github/github.ts";
+import { GitHubError } from "../src/github/github-error.ts";
 import { sweep } from "../src/sweep.ts";
 import { UsageStats } from "../src/usage-stats.ts";
 

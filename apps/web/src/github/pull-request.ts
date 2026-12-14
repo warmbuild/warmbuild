@@ -1,8 +1,8 @@
-import { Schema } from "effect";
-import type { OpenedPullRequest, PullRequestDraft } from "./github.ts";
+import { Effect } from "effect";
+import type { PullRequestDraft } from "./github.ts";
 import { PullJson, RefJson } from "./app-json.ts";
 import type { InstallationHttp } from "./installation-http.ts";
-import { base64Of, encodePath, failUnlessOk } from "./requests.ts";
+import { base64Of, encodePath, okJson, requireOk } from "./requests.ts";
 
 interface PullRequestTarget {
   readonly http: InstallationHttp;
@@ -11,23 +11,19 @@ interface PullRequestTarget {
   readonly draft: PullRequestDraft;
 }
 
-const createBranch = async ({ http, installationId, repository, draft }: PullRequestTarget) => {
-  const base = await failUnlessOk(
-    await http.request(
-      installationId,
-      `/repos/${encodePath(repository)}/git/ref/heads/${encodePath(draft.base)}`,
-    ),
-    "ref",
-  );
-  const sha = Schema.decodeUnknownSync(RefJson)(await base.json()).object.sha;
-  const ref = { ref: `refs/heads/${draft.branch}`, sha };
-  await failUnlessOk(
-    await http.send(installationId, "POST", `/repos/${encodePath(repository)}/git/refs`, ref),
-    "create branch",
-  );
-};
+const createBranch = ({ http, installationId, repository, draft }: PullRequestTarget) =>
+  Effect.gen(function* () {
+    const basePath = `/repos/${encodePath(repository)}/git/ref/heads/${encodePath(draft.base)}`;
+    const base = yield* http
+      .get(installationId, basePath)
+      .pipe(Effect.flatMap(okJson(RefJson, "GitHub ref")));
+    const ref = { ref: `refs/heads/${draft.branch}`, sha: base.object.sha };
+    yield* http
+      .send(installationId, "POST", `/repos/${encodePath(repository)}/git/refs`, ref)
+      .pipe(Effect.flatMap(requireOk("GitHub create branch")));
+  });
 
-const commitFile = async (
+const commitFile = (
   { http, installationId, repository, draft }: PullRequestTarget,
   file: PullRequestDraft["files"][number],
 ) => {
@@ -37,34 +33,26 @@ const commitFile = async (
     sha: file.sha,
     branch: draft.branch,
   };
-  await failUnlessOk(
-    await http.send(
-      installationId,
-      "PUT",
-      `/repos/${encodePath(repository)}/contents/${encodePath(file.path)}`,
-      body,
-    ),
-    "contents",
-  );
+  const path = `/repos/${encodePath(repository)}/contents/${encodePath(file.path)}`;
+  return http
+    .send(installationId, "PUT", path, body)
+    .pipe(Effect.flatMap(requireOk("GitHub contents")));
 };
 
-export const openPullRequest = async (target: PullRequestTarget): Promise<OpenedPullRequest> => {
-  const { http, installationId, repository, draft } = target;
-  await createBranch(target);
-  // One after the other: each commit moves the branch the next one goes on.
-  for (const file of draft.files) {
-    await commitFile(target, file);
-  }
-  const pull = {
-    title: draft.title,
-    body: draft.body,
-    head: draft.branch,
-    base: draft.base,
-  };
-  const response = await failUnlessOk(
-    await http.send(installationId, "POST", `/repos/${encodePath(repository)}/pulls`, pull),
-    "pulls",
-  );
-  const json = Schema.decodeUnknownSync(PullJson)(await response.json());
-  return { number: json.number, url: json.html_url };
-};
+export const openPullRequest = (target: PullRequestTarget) =>
+  Effect.gen(function* () {
+    const { http, installationId, repository, draft } = target;
+    yield* createBranch(target);
+    // One after the other: each commit moves the branch the next one goes on.
+    yield* Effect.forEach(draft.files, (file) => commitFile(target, file), { discard: true });
+    const pull = {
+      title: draft.title,
+      body: draft.body,
+      head: draft.branch,
+      base: draft.base,
+    };
+    const json = yield* http
+      .send(installationId, "POST", `/repos/${encodePath(repository)}/pulls`, pull)
+      .pipe(Effect.flatMap(okJson(PullJson, "GitHub pulls")));
+    return { number: json.number, url: json.html_url };
+  });
