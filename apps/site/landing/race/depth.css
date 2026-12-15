@@ -131,23 +131,51 @@
   }
 }
 
-/* The wallpaper drifts against the lean of the windows, so the desk has depth behind the glass. */
-.wallpaper {
-  object-fit: cover;
-  transform: scale(1.06) translate(calc(var(--tilt-y, 0) * -3px), calc(var(--tilt-x, 0) * 2px));
-  transition: transform 0.35s var(--ease);
+/* The desk is the hero's fire in miniature: dark, with the flames low until the warm build lands,
+   then they rise. The flames drift against the lean of the windows. */
+.desk {
+  background: #0e0a09;
 }
 
-@media (max-width: 760px), (prefers-reduced-motion: reduce) {
-  .wallpaper {
-    transform: none;
-  }
+.desk .tongues {
+  inset: auto -10% 0;
+  height: 100%;
+  gap: 40px;
+  opacity: 0.55;
+  transform: scaleY(0.55);
+  transform-origin: 50% 100%;
+  translate: calc(var(--tilt-y, 0) * -4px) calc(var(--tilt-x, 0) * 2px);
+  transition:
+    opacity 1.4s var(--ease),
+    transform 1.4s var(--ease),
+    translate 0.35s var(--ease);
 }
 
-/* The sky behind a tall phone window is bright, so the glass there is denser. */
-@media (max-width: 760px) {
-  .tw {
-    background: rgb(22 18 16 / 0.84);
+.desk::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(90% 80% at 50% 70%, transparent 45%, rgb(8 6 5 / 0.75));
+  pointer-events: none;
+}
+
+.desk .tongues i {
+  width: 150px;
+  max-width: none;
+  height: calc(var(--h) * 8.2px);
+  filter: blur(38px);
+}
+
+[data-landed] .desk .tongues {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk .tongues {
+    translate: none;
+    transition: none;
   }
 }
 

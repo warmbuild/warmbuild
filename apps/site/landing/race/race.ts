@@ -64,6 +64,10 @@ const drawLog = (pane: RacePane, progress: number, running: boolean) => {
   }
 };
 
+const landFire = (window: HTMLElement, landed: boolean) => {
+  window.closest("[data-race]")?.toggleAttribute("data-landed", landed);
+};
+
 const drawPane = (pane: RacePane, progress: number) => {
   const running = progress < 1;
   drawSquares(pane, progress, running);
@@ -71,6 +75,7 @@ const drawPane = (pane: RacePane, progress: number) => {
   pane.clock.textContent = clockText(progress * pane.seconds);
   pane.root.style.setProperty("--progress", progress.toFixed(4));
   pane.root.toggleAttribute("data-running", running);
+  if (pane.run === "warm") landFire(pane.root, !running && progress > 0);
   pane.root.toggleAttribute("data-done", !running && progress > 0);
   pane.end.toggleAttribute("data-running", running);
   setOff(pane.result, running);
