@@ -9,13 +9,13 @@
 }
 
 .tw {
-  background: rgb(22 18 16 / 0.58);
-  backdrop-filter: blur(26px) saturate(1.6);
+  background: rgb(17 13 11 / 0.86);
+  backdrop-filter: blur(30px) saturate(1.4);
   box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.18),
-    inset 0 1px 0 rgb(255 255 255 / 0.22),
-    0 2px 6px rgb(0 0 0 / 0.4),
-    0 44px 80px -12px rgb(0 0 0 / 0.7);
+    0 0 0 1px rgb(255 255 255 / 0.2),
+    inset 0 1px 0 rgb(255 255 255 / 0.24),
+    0 2px 8px rgb(0 0 0 / 0.55),
+    0 50px 90px -10px rgb(0 0 0 / 0.85);
   transition:
     box-shadow 0.6s var(--ease),
     transform 0.6s var(--ease);
