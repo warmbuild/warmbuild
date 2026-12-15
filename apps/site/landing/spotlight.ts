@@ -7,5 +7,5 @@ const followPointer = (card: HTMLElement) => {
 };
 
 export const bindSpotlights = () => {
-  for (const card of document.querySelectorAll<HTMLElement>(".plan")) followPointer(card);
+  for (const card of document.querySelectorAll<HTMLElement>(".plan, .key")) followPointer(card);
 };

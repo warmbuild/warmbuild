@@ -6,6 +6,7 @@
 @import "./race/motion.css";
 @import "./race/depth.css";
 @import "./sections/keycaps-scoreboard.css";
+@import "./sections/steps-art.css";
 @import "./sections/mac-card.css";
 @import "./sections/setup.css";
 @import "./sections/features.css";
