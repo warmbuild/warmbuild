@@ -9,6 +9,7 @@ import {
   type Tone,
   Truncate,
 } from "@warmbuild/ui";
+import { auditDetailText } from "./audit-detail.ts";
 import { loaders } from "../first-screen.ts";
 import { dateTime } from "../format.ts";
 import { Problem, useLoad } from "../hooks.tsx";
@@ -113,7 +114,7 @@ export function AuditLog() {
             header: "Detail",
             truncate: true,
             hideOnMobile: true,
-            cell: (e) => <Truncate text={e.detail} mono />,
+            cell: (e) => <Truncate text={auditDetailText(e.detail)} mono />,
           },
         ]}
       />

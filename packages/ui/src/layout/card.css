@@ -54,17 +54,11 @@
 .card > .card-table:last-child {
   overflow: clip;
 }
-.card[data-flush] .empty {
-  padding: var(--s-6) var(--s-5);
-}
 .card-table {
   border-top: 1px solid var(--border);
 }
 .card-head + .card-table {
   margin-top: var(--s-4);
-}
-.card-table > .tabs {
-  border-bottom: 1px solid var(--border);
 }
 .card-foot {
   display: flex;

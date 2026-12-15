@@ -16,7 +16,7 @@ const ACCESS: Record<
   Developer["access"],
   { label: string; tone: "neutral" | "accent" | "success" | "warning"; title: string }
 > = {
-  admin: { label: "Admin", tone: "accent", title: "Admin of the account on GitHub" },
+  admin: { label: "Admin", tone: "neutral", title: "Admin of the account on GitHub" },
   member: { label: "Member", tone: "neutral", title: "Member of the organisation on GitHub" },
   github: {
     label: "GitHub access",

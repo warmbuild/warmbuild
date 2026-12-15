@@ -42,6 +42,8 @@
   color: inherit;
   text-decoration: none;
 }
+/* The bar is a thin line under the name on a faint track, so a short bar never sits behind the
+   text. */
 .rank-track {
   position: relative;
   flex: 1;
@@ -49,8 +51,17 @@
   display: flex;
   align-items: center;
   min-height: 40px;
-  padding: var(--s-1) var(--s-3);
-  isolation: isolate;
+  padding: var(--s-1) 0 var(--s-3);
+}
+.rank-track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
 }
 a.rank-row:hover .rank-main {
   text-decoration: underline;
@@ -59,15 +70,13 @@ a.rank-row:hover .rank-main {
 .rank-bar {
   position: absolute;
   left: 0;
-  top: 0;
   bottom: 0;
-  z-index: -1;
-  border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--text) 7%, transparent);
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 40%, transparent);
 }
 .rank-bar[data-heat] {
-  background: color-mix(in srgb, var(--tint) 22%, transparent);
-  box-shadow: inset 2px 0 0 var(--tint);
+  background: var(--tint);
 }
 .rank-name {
   flex: 1;

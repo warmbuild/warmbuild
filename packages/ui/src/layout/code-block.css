@@ -52,10 +52,12 @@
 .code .c {
   color: var(--text-3);
 }
-.code[data-secret] pre {
+.code[data-secret] pre,
+.code[data-wrap] pre {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-.code[data-secret] pre code {
+.code[data-secret] pre code,
+.code[data-wrap] pre code {
   min-width: 0;
 }

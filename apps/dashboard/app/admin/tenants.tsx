@@ -160,19 +160,19 @@ function TenantStats({ all }: { readonly all: ReadonlyArray<AdminTenant> }) {
   );
 }
 
+const EMPTY_DESCRIPTIONS: Record<string, string> = {
+  all: "Accounts appear here when someone installs the GitHub App.",
+  pending: "Every account that installed the app has been reviewed.",
+  revoked: "An account you revoke is listed here and can be approved again.",
+};
+
 function NoTenants({ filter }: { readonly filter: string }) {
   return (
     <EmptyState
       icon="users"
       level={2}
       title={filter === "all" ? "No accounts yet" : `No ${filter} accounts`}
-      description={
-        filter === "all"
-          ? "Accounts appear here when someone installs the GitHub App."
-          : filter === "pending"
-            ? "Every account that installed the app has been reviewed."
-            : undefined
-      }
+      description={EMPTY_DESCRIPTIONS[filter]}
     />
   );
 }

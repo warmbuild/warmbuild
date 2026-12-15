@@ -30,6 +30,7 @@ export function Invites({
   const invites = useLoad(
     () => call((c) => c.account.invites({ params: { tenantId } })),
     [tenantId],
+    `team-invites:${tenantId}`,
   );
   const { dialog, confirm } = useConfirm();
   const toast = useToast();

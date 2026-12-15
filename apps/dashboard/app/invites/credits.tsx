@@ -8,6 +8,7 @@ export function CreditsCard({ tenant }: { readonly tenant: Tenant }) {
   const credits = useLoad(
     () => call((c) => c.account.credits({ params: { tenantId: tenant.id } })),
     [tenant.id],
+    `credits:${tenant.id}`,
   );
   if (credits.error) return <Problem error={credits.error} onRetry={credits.reload} />;
   if (!credits.data || (credits.data.entries.length === 0 && !tenant.inviteCode)) return null;

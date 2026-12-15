@@ -16,7 +16,11 @@ export function Team({
   readonly tenantLogin: string;
   readonly role: "admin" | "member";
 }) {
-  const team = useLoad(() => call((c) => c.account.team({ params: { tenantId } })), [tenantId]);
+  const team = useLoad(
+    () => call((c) => c.account.team({ params: { tenantId } })),
+    [tenantId],
+    `team:${tenantId}`,
+  );
   const { dialog, confirm } = useConfirm();
   const toast = useToast();
   const revoke = async (d: Developer) => {
@@ -96,7 +100,7 @@ export function Team({
         title="Tell the team"
         description="Paste this into the team chat. It is also what warmbuild invite prints."
       >
-        <CodeBlock name="message" code={teamMessage()} copyLabel="Copy message" />
+        <CodeBlock wrap name="message" code={teamMessage()} copyLabel="Copy message" />
       </Card>
     </Stack>
   );
