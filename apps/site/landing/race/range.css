@@ -1,0 +1,168 @@
+/* What the two clocks stand for: every round of the benchmark on one time axis, one square per
+   15 seconds, with the median speedup beside it. Without script none of the data attributes are
+   set, so the sheet shows its final state. */
+.race-range {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 32px;
+  padding: 14px 24px 12px;
+  border-radius: 12px;
+  background: rgb(24 20 18 / 0.94);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.12),
+    0 0 0 0.5px #000,
+    0 40px 80px rgb(0 0 0 / 0.55);
+  color: #ece5de;
+}
+
+.rr-rows {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rr-row {
+  display: grid;
+  gap: 6px;
+}
+
+.rr-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+  color: #a99f96;
+}
+
+.rr-text {
+  font: 12px var(--mono);
+  color: var(--text-3);
+}
+
+.rr-text b {
+  font-weight: 600;
+  color: #ece5de;
+}
+
+.rr-row[data-run="warm"] .rr-text b {
+  color: #ffc38f;
+}
+
+.rr-track {
+  display: grid;
+  grid-template-columns: repeat(48, minmax(0, 1fr));
+  align-items: center;
+  gap: 3px;
+}
+
+.rr-track i {
+  height: 10px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.07);
+  transition: background-color 0.35s ease calc(var(--i, 0) * 14ms);
+}
+
+.rr-row[data-run="cold"] .rr-track i[data-in] {
+  background: rgb(140 131 123 / 0.6);
+}
+
+.rr-row[data-run="warm"] .rr-track i[data-in] {
+  background: rgb(255 106 31 / 0.5);
+}
+
+.rr-track i[data-median] {
+  transform: scaleY(1.7);
+}
+
+.rr-row[data-run="cold"] .rr-track i[data-median] {
+  background: #e3dad2;
+}
+
+.rr-row[data-run="warm"] .rr-track i[data-median] {
+  background: #ff6a1f;
+}
+
+.race-range[data-off] .rr-row[data-run] .rr-track i {
+  background: rgb(255 255 255 / 0.07);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rr-track i,
+  .rr-verdict {
+    transition: none;
+  }
+}
+
+.rr-axis {
+  position: relative;
+  height: 14px;
+  font: 11px var(--mono);
+  color: var(--text-3);
+}
+
+.rr-axis span {
+  position: absolute;
+  left: calc(var(--at) * 100%);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.rr-axis span:first-child {
+  transform: none;
+}
+
+.rr-axis span:last-child {
+  transform: translateX(-100%);
+}
+
+.rr-verdict {
+  display: grid;
+  gap: 2px;
+  padding-left: 32px;
+  border-left: 1px solid rgb(255 255 255 / 0.08);
+  font-size: 13px;
+  color: #a99f96;
+  transition:
+    opacity 0.5s var(--ease) 0.4s,
+    transform 0.5s var(--ease) 0.4s;
+}
+
+.rr-verdict b {
+  font: 600 52px / 1 var(--sans);
+  letter-spacing: -0.03em;
+  color: #ffc38f;
+}
+
+.rr-verdict span {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.race-range[data-off] .rr-verdict {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+@media (max-width: 760px) {
+  .race-range {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 14px;
+  }
+
+  .rr-track {
+    gap: 2px;
+  }
+
+  .rr-verdict {
+    padding: 14px 0 0;
+    border-top: 1px solid rgb(255 255 255 / 0.08);
+    border-left: 0;
+  }
+
+  .rr-verdict b {
+    font-size: 40px;
+  }
+}

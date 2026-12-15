@@ -120,14 +120,19 @@ export const playRace = (root: HTMLElement) => {
     .map(readPane)
     .filter((pane): pane is RacePane => pane !== undefined);
   const replay = root.querySelector<HTMLButtonElement>("[data-replay]");
+  const range = root.querySelector<HTMLElement>("[data-range]");
   if (panes.length === 0 || !replay) return;
+  const showRange = (shown: boolean) => range?.toggleAttribute("data-off", !shown);
   const start = () => {
     replay.hidden = true;
+    showRange(false);
     play(panes, () => {
       replay.hidden = false;
+      showRange(true);
     });
   };
   for (const pane of panes) drawPane(pane, 0);
+  showRange(false);
   replay.addEventListener("click", start);
   playWhenSeen(root, start);
 };
