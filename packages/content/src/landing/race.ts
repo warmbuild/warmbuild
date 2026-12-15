@@ -82,62 +82,6 @@ const windowHtml = (facts: WindowFacts) =>
   `<b class="tw-clock" data-clock>${clockText(facts.seconds)}</b></div>` +
   `</div></div>`;
 
-const SECONDS_PER_MINUTE = 60;
-const RANGE_AXIS_SECONDS = 720;
-const RANGE_CELLS = 48;
-const RANGE_TICKS = [0, 3, 6, 9, 12];
-
-interface Spread {
-  readonly median: number;
-  readonly min: number;
-  readonly max: number;
-}
-
-const cellOf = (seconds: number) =>
-  Math.min(RANGE_CELLS - 1, Math.floor((seconds / RANGE_AXIS_SECONDS) * RANGE_CELLS));
-
-const rangeCellHtml = (index: number, spread: Spread) => {
-  const inside = index >= cellOf(spread.min) && index <= cellOf(spread.max);
-  if (index === cellOf(spread.median)) return `<i data-median style="--i:${index}"></i>`;
-  return inside ? `<i data-in style="--i:${index}"></i>` : `<i></i>`;
-};
-
-const rangeRowHtml = (run: RaceRun, label: string, spread: Spread) =>
-  `<div class="rr-row" data-run="${run}"><p class="rr-head"><span>${label}</span>` +
-  `<span class="rr-text"><b>${clockText(spread.median)}</b> median · ` +
-  `${clockText(spread.min)} to ${clockText(spread.max)}</span></p>` +
-  `<div class="rr-track" aria-hidden="true">` +
-  Array.from({ length: RANGE_CELLS }, (_, index) => rangeCellHtml(index, spread)).join("") +
-  `</div></div>`;
-
-const rangeTickHtml = (minutes: number) => {
-  const at = (minutes * SECONDS_PER_MINUTE) / RANGE_AXIS_SECONDS;
-  const label = minutes === 0 ? "0" : `${minutes} min`;
-  return `<span style="--at:${at}">${label}</span>`;
-};
-
-const rangeAxisHtml = () =>
-  `<div class="rr-axis" aria-hidden="true">` +
-  RANGE_TICKS.map((minutes) => rangeTickHtml(minutes)).join("") +
-  `</div>`;
-
-/** What the two clocks stand for: every round of the benchmark on one time axis, one square per
- * 15 seconds, the median lit and the spread dimmer, beside the median speedup and its range. */
-const rangeHtml = () => {
-  const bench = raceBench();
-  const rounds = BENCH_METHODS[bench.method].rounds;
-  return (
-    `<div class="race-range" data-range>` +
-    `<div class="rr-rows">` +
-    rangeRowHtml("cold", "Without", bench.withoutS) +
-    rangeRowHtml("warm", "With", bench.cachedS) +
-    rangeAxisHtml() +
-    `</div><p class="rr-verdict"><b>${bench.speedup.median.toFixed(1)}×</b>faster, median of ${rounds} rounds` +
-    `<span>${bench.speedup.min.toFixed(1)}× to ${bench.speedup.max.toFixed(1)}× across the rounds` +
-    `</span></p></div>`
-  );
-};
-
 export const raceHtml = () => {
   const bench = raceBench();
   const speedup = `${bench.speedup.median.toFixed(1)}×`;
@@ -155,8 +99,7 @@ export const raceHtml = () => {
       seconds: bench.cachedS.median,
       log: WARM_LOG,
       result: `Downloaded what was compiled · <b>${speedup} faster</b>`,
-    }) +
-    rangeHtml()
+    })
   );
 };
 
