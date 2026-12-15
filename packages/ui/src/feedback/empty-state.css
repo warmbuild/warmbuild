@@ -49,9 +49,9 @@
   justify-items: start;
   align-items: center;
   text-align: left;
-  column-gap: var(--s-3);
-  row-gap: 0;
-  padding: var(--s-4) var(--s-5);
+  column-gap: var(--s-4);
+  row-gap: var(--s-1);
+  padding: var(--s-6) var(--s-5);
 }
 .empty[data-compact] .empty-icon {
   grid-row: span 2;
