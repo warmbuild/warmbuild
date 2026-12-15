@@ -22,13 +22,13 @@
 }
 
 .tw[data-run="cold"] {
-  transform: translate3d(12px, 8px, -50px) rotateY(7deg);
+  transform: translate3d(-6px, 0, -34px) rotateY(5deg);
   filter: saturate(0.75) brightness(0.9);
 }
 
 .tw[data-run="warm"] {
   z-index: 2;
-  transform: translate3d(-12px, -8px, 50px) rotateY(-4deg);
+  transform: translate3d(6px, 0, 34px) rotateY(-3deg);
 }
 
 .tw-top {
@@ -141,8 +141,8 @@
   inset: auto -10% 0;
   height: 100%;
   gap: 40px;
-  opacity: 0.55;
-  transform: scaleY(0.55);
+  opacity: 0.6;
+  transform: scaleY(0.7);
   transform-origin: 50% 100%;
   translate: calc(var(--tilt-y, 0) * -4px) calc(var(--tilt-x, 0) * 2px);
   transition:
@@ -179,18 +179,14 @@
   }
 }
 
-/* On a desk the windows sit low, so the sky and the sun above them show. */
+/* On a desk both windows are one size, side by side with room between them, centred, so the fire
+   shows above and below. */
 @media (min-width: 761px) {
   .race {
-    align-content: end;
-    padding-bottom: 22px;
-  }
-}
-
-/* Smaller windows leave the sky and the sun room above them. */
-@media (min-width: 761px) {
-  .race {
-    scale: 0.86;
-    transform-origin: 50% 100%;
+    align-content: center;
+    column-gap: 40px;
+    padding: 0 40px;
+    scale: 0.9;
+    transform-origin: 50% 50%;
   }
 }

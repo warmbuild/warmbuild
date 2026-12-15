@@ -2,6 +2,26 @@
   padding-top: 56px;
 }
 
+/* A label with a rule runs above the keys, as a line runs through the steps, so the row has
+   something to hang from. */
+.keys-label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 18px;
+  font: 500 12px var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+
+.keys-label::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.04));
+}
+
 .keys {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
