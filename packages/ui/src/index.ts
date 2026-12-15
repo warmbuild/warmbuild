@@ -31,11 +31,11 @@ export { Select } from "./controls/select.tsx";
 export {
   Skeleton,
   SkeletonCard,
+  SkeletonRows,
   SkeletonStats,
-  SkeletonTable,
-  type SkeletonColumn,
   SkeletonText,
-} from "./feedback/skeleton.tsx";
+} from "./feedback/skeleton/skeleton.tsx";
+export { SkeletonTable, type SkeletonColumn } from "./feedback/skeleton/skeleton-table.tsx";
 export { Grid, Spacer, Stack } from "./layout/stack.tsx";
 export { PixelMark } from "./data-display/pixel-mark.tsx";
 export { Stat, Stats } from "./data-display/stat.tsx";

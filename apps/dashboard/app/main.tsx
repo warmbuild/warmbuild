@@ -9,7 +9,17 @@ import { Problem, routeOf, useHash, useLoad } from "./hooks.tsx";
 import { NoTenants } from "./no-tenants.tsx";
 import { RedeemInvite } from "./invites/redeem-invite.tsx";
 import { goToSignIn, restorePendingHash } from "./sign-in-redirect.ts";
-import { TenantView } from "./tenant-view.tsx";
+import { TenantLoading, TenantView } from "./tenant-view.tsx";
+
+/** The screen the address opens, drawn before the account is known. */
+function OpeningSkeleton({ route }: { readonly route: ReadonlyArray<string> }) {
+  const [section, id, tab] = route;
+  if (section === "admin") return <AdminLoading tab={id ?? "tenants"} />;
+  if (section === undefined || section === "t") {
+    return <TenantLoading tenantId={id ?? ""} tab={tab ?? "overview"} />;
+  }
+  return <SkeletonCard rows={4} label="Loading your account" />;
+}
 
 function App() {
   const route = useHash();
@@ -26,14 +36,9 @@ function App() {
       </Shell>
     );
   if (!me.data) {
-    const [section, tab] = route;
     return (
       <Shell>
-        {section === "admin" ? (
-          <AdminLoading tab={tab ?? "tenants"} />
-        ) : (
-          <SkeletonCard rows={4} label="Loading your account" />
-        )}
+        <OpeningSkeleton route={route} />
       </Shell>
     );
   }

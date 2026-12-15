@@ -45,6 +45,11 @@
   padding: 0 var(--s-5);
   border-bottom: 1px solid var(--border);
 }
+.skel-figures {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr 1fr;
+  gap: var(--s-6);
+}
 .skel-bars {
   display: flex;
   align-items: flex-end;
