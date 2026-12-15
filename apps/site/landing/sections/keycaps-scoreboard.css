@@ -8,7 +8,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  margin: 0 0 18px;
+  margin: 0 0 16px;
   font: 500 12px var(--mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -35,9 +35,8 @@
   display: grid;
   grid-template-rows: auto auto 1fr;
   align-content: start;
-  gap: 14px;
-  min-height: 200px;
-  padding: 22px;
+  gap: 0;
+  padding: 24px;
   overflow: hidden;
   border-radius: var(--r-panel);
   background: linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.012)), #121010;
@@ -75,6 +74,7 @@
 
 /* Each key hangs from its own topic: a small line icon and a label above the figure. */
 .key-eyebrow {
+  margin-bottom: 18px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -93,6 +93,7 @@
 }
 
 .key-fig {
+  margin-bottom: 20px;
   font-weight: 600;
   font-size: 34px;
   line-height: 1;
@@ -104,7 +105,7 @@
 }
 
 .key p {
-  align-self: end;
+  align-self: start;
   font-size: 14px;
   line-height: 1.5;
   color: var(--text-3);
