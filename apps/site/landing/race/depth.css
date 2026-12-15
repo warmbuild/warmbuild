@@ -12,8 +12,8 @@
   background: rgb(22 18 16 / 0.58);
   backdrop-filter: blur(26px) saturate(1.6);
   box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.1),
-    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    0 0 0 1px rgb(255 255 255 / 0.18),
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
     0 2px 6px rgb(0 0 0 / 0.4),
     0 44px 80px -12px rgb(0 0 0 / 0.7);
   transition:
