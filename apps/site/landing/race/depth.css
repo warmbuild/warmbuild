@@ -1,0 +1,132 @@
+/* The race as objects in a room: glass windows in perspective, the warm one in front, pixels with
+   the bevel of a key, a light that follows the pointer and one sweep of light when the warm build
+   lands. Phones and reduced motion get the flat windows. */
+.race {
+  transform: perspective(1800px) rotateX(calc(var(--tilt-x, 0) * 1deg))
+    rotateY(calc(var(--tilt-y, 0) * 1deg));
+  transform-style: preserve-3d;
+  transition: transform 0.35s var(--ease);
+}
+
+.tw {
+  background: rgb(22 18 16 / 0.8);
+  backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.1),
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    0 2px 6px rgb(0 0 0 / 0.4),
+    0 44px 80px -12px rgb(0 0 0 / 0.7);
+  transition:
+    box-shadow 0.6s var(--ease),
+    transform 0.6s var(--ease);
+}
+
+.tw[data-run="cold"] {
+  transform: translate3d(12px, 8px, -50px) rotateY(7deg);
+  filter: saturate(0.75) brightness(0.9);
+}
+
+.tw[data-run="warm"] {
+  z-index: 2;
+  transform: translate3d(-12px, -8px, 50px) rotateY(-4deg);
+}
+
+.tw-top {
+  background:
+    linear-gradient(rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.02)), rgb(40 34 31 / 0.6);
+  border-bottom-color: rgb(255 255 255 / 0.08);
+}
+
+/* The pixels are keys: a lit top edge and a darker lower edge, so each reads as a thing, not a
+   colour. Off pixels lose both. */
+.tw-tasks i {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.26),
+    inset 0 -2px 0 rgb(0 0 0 / 0.22);
+}
+
+.tw-tasks i[data-off] {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+
+.tw-tasks i[data-fresh] {
+  animation: ignite 0.5s var(--ease);
+}
+
+@keyframes ignite {
+  0% {
+    transform: scale(1.35);
+    filter: brightness(1.6);
+  }
+}
+
+/* A soft light that follows the pointer across a window. */
+.tw::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(
+    360px circle at var(--mx, 50%) var(--my, 0%),
+    rgb(255 255 255 / 0.075),
+    transparent 62%
+  );
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+
+.tw[data-lit]::before {
+  opacity: 1;
+}
+
+/* One sweep of light across the warm window when its build lands. */
+.tw[data-run="warm"][data-done]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(
+    105deg,
+    transparent 38%,
+    rgb(255 255 255 / 0.13) 50%,
+    transparent 62%
+  );
+  transform: translateX(-120%);
+  animation: sweep 1.2s var(--ease) 0.1s forwards;
+  pointer-events: none;
+}
+
+@keyframes sweep {
+  to {
+    transform: translateX(120%);
+  }
+}
+
+.tw[data-run="warm"][data-done] .tw-clock {
+  animation: stamp 0.5s var(--ease);
+}
+
+@keyframes stamp {
+  0% {
+    transform: scale(1.14);
+    filter: brightness(1.4);
+  }
+}
+
+@media (max-width: 760px), (prefers-reduced-motion: reduce) {
+  .race {
+    transform: none;
+  }
+
+  .tw[data-run] {
+    transform: none;
+    filter: none;
+  }
+
+  .tw[data-run="warm"][data-done]::after,
+  .tw[data-run="warm"][data-done] .tw-clock,
+  .tw-tasks i[data-fresh] {
+    animation: none;
+  }
+}
