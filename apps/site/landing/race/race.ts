@@ -118,9 +118,9 @@ export const fitDesk = (root: HTMLElement) => {
 const TILT_DEGREES = 5;
 const PERCENT = 100;
 
-const setTilt = (race: HTMLElement, x: number, y: number) => {
-  race.style.setProperty("--tilt-y", (x * TILT_DEGREES * 2).toFixed(2));
-  race.style.setProperty("--tilt-x", (-y * TILT_DEGREES * 2).toFixed(2));
+const setTilt = (root: HTMLElement, x: number, y: number) => {
+  root.style.setProperty("--tilt-y", (x * TILT_DEGREES * 2).toFixed(2));
+  root.style.setProperty("--tilt-x", (-y * TILT_DEGREES * 2).toFixed(2));
 };
 
 const lightWindow = (win: HTMLElement, event: PointerEvent) => {
@@ -146,7 +146,7 @@ const followPointer = (root: HTMLElement) => {
     for (const win of windows) lightWindow(win, event);
   });
   root.addEventListener("pointerleave", () => {
-    setTilt(race, 0, 0);
+    setTilt(root, 0, 0);
     for (const win of windows) win.removeAttribute("data-lit");
   });
 };

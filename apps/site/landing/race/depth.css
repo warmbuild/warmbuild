@@ -9,8 +9,8 @@
 }
 
 .tw {
-  background: rgb(22 18 16 / 0.8);
-  backdrop-filter: blur(22px) saturate(1.5);
+  background: rgb(22 18 16 / 0.58);
+  backdrop-filter: blur(26px) saturate(1.6);
   box-shadow:
     0 0 0 1px rgb(255 255 255 / 0.1),
     inset 0 1px 0 rgb(255 255 255 / 0.16),
@@ -128,5 +128,51 @@
   .tw[data-run="warm"][data-done] .tw-clock,
   .tw-tasks i[data-fresh] {
     animation: none;
+  }
+}
+
+/* The wallpaper's layers drift against the lean of the windows, the nearest dunes the most, so
+   the desk has depth behind the glass. */
+.wallpaper g[style*="--d"] {
+  transform: translate(
+    calc(var(--tilt-y, 0) * var(--d) * -3px),
+    calc(var(--tilt-x, 0) * var(--d) * 2px)
+  );
+  transition: transform 0.35s var(--ease);
+}
+
+.wp-twinkle {
+  animation: twinkle 3.2s ease-in-out infinite;
+}
+
+.wp-twinkle:nth-of-type(3n) {
+  animation-delay: -1.1s;
+}
+
+.wp-twinkle:nth-of-type(3n + 1) {
+  animation-delay: -2.2s;
+}
+
+@keyframes twinkle {
+  50% {
+    opacity: 0.15;
+  }
+}
+
+@media (max-width: 760px), (prefers-reduced-motion: reduce) {
+  .wallpaper g[style*="--d"] {
+    transform: none;
+  }
+
+  .wp-twinkle {
+    animation: none;
+  }
+}
+
+/* On a desk the windows sit low, so the sky and the sun above them show. */
+@media (min-width: 761px) {
+  .race {
+    align-content: end;
+    padding-bottom: 22px;
   }
 }
