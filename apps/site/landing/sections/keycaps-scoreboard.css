@@ -15,7 +15,7 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 22px;
-  min-height: 170px;
+  min-height: 200px;
   padding: 20px;
   border-radius: var(--r-panel);
   background: linear-gradient(#1b1816, #121010);
@@ -195,4 +195,102 @@
 
 .key:hover::before {
   opacity: 1;
+}
+
+/* Between its figure and its words each key shows what the figure is made of, in its own form:
+   the four apps' speedups on one axis, the one line of workflow, a hash, the readers of one cache. */
+.kr {
+  position: relative;
+  display: block;
+  height: 30px;
+}
+
+.kr::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 9px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgb(255 255 255 / 0.12);
+}
+
+.kr-range {
+  position: absolute;
+  top: 9px;
+  left: var(--from);
+  width: calc(var(--to) - var(--from));
+  height: 2px;
+  border-radius: 1px;
+  background: #ff6a1f;
+}
+
+.kd {
+  position: absolute;
+  top: 5px;
+  left: var(--at);
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: #ffb04a;
+  box-shadow: 0 0 0 3px #2a140b;
+}
+
+.kr em {
+  position: absolute;
+  top: 18px;
+  font: 11px var(--mono);
+  font-style: normal;
+  color: var(--text-3);
+}
+
+.kr em:first-of-type {
+  left: 0;
+}
+
+.kr em:last-of-type {
+  right: 0;
+}
+
+.kc code,
+.kh code {
+  display: inline-block;
+  max-width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.05);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  font: 12px var(--mono);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kc code b {
+  font-weight: 500;
+  color: #ff8a4c;
+}
+
+.kh code b {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.kp {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kp b {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
 }

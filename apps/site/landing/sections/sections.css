@@ -171,7 +171,7 @@
   position: relative;
 }
 
-.steps li:not(:last-child)::after {
+.steps li::after {
   content: "";
   position: absolute;
   top: 13px;
@@ -197,6 +197,13 @@
   }
 }
 
+/* The last step's line runs to the end of the row and fades, so the three read as one. */
+.steps li:last-child::after {
+  width: calc(100% - 42px);
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.1), transparent);
+  animation: none;
+}
+
 @media (max-width: 760px), (prefers-reduced-motion: reduce) {
   .steps li:not(:last-child)::after {
     animation: none;
@@ -204,7 +211,7 @@
 }
 
 @media (max-width: 760px) {
-  .steps li:not(:last-child)::after {
+  .steps li::after {
     display: none;
   }
 }
