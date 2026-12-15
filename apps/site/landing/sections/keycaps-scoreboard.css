@@ -13,10 +13,10 @@
 .key {
   position: relative;
   display: grid;
-  grid-template-rows: auto 34px 1fr;
-  align-content: start;
-  gap: 18px;
-  min-height: 0;
+  grid-template-rows: auto 1fr;
+  align-content: space-between;
+  gap: 22px;
+  min-height: 176px;
   padding: 22px;
   overflow: hidden;
   border-radius: var(--r-panel);
@@ -65,6 +65,7 @@
 }
 
 .key p {
+  align-self: end;
   font-size: 14px;
   line-height: 1.5;
   color: var(--text-3);
@@ -209,117 +210,4 @@
 
 .key:hover::before {
   opacity: 1;
-}
-
-/* Between its figure and its words each key shows what the figure is made of, in its own form but
-   on one row and at one height: the four apps' speedups on one axis, the one line of workflow, a
-   hash, the readers of one cache. */
-.kr,
-.kc,
-.kh,
-.kp {
-  align-self: center;
-  height: 34px;
-}
-
-.kr {
-  position: relative;
-  display: block;
-}
-
-.kr::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 11px;
-  height: 2px;
-  border-radius: 1px;
-  background: rgb(255 255 255 / 0.12);
-}
-
-.kr-range {
-  position: absolute;
-  top: 11px;
-  left: var(--from);
-  width: calc(var(--to) - var(--from));
-  height: 2px;
-  border-radius: 1px;
-  background: #ff6a1f;
-}
-
-.kd {
-  position: absolute;
-  top: 7px;
-  left: var(--at);
-  width: 10px;
-  height: 10px;
-  margin-left: -5px;
-  border-radius: 50%;
-  background: #ffb04a;
-  box-shadow: 0 0 0 3px #1c0f09;
-}
-
-.kr em {
-  position: absolute;
-  top: 22px;
-  font: 11px var(--mono);
-  font-style: normal;
-  color: var(--text-3);
-}
-
-.kr em:first-of-type {
-  left: 0;
-}
-
-.kr em:last-of-type {
-  right: 0;
-}
-
-.kc,
-.kh {
-  display: flex;
-  align-items: center;
-}
-
-.kc code,
-.kh code,
-.kp b {
-  display: inline-flex;
-  align-items: center;
-  height: 30px;
-  padding: 0 11px;
-  border-radius: 8px;
-  background: rgb(255 255 255 / 0.05);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
-  font: 12px var(--mono);
-  color: var(--text-3);
-  white-space: nowrap;
-}
-
-.kc code b,
-.kh code b {
-  margin-left: 0.6em;
-  font-weight: 500;
-}
-
-.kc code b {
-  color: #ff8a4c;
-}
-
-.kh code b {
-  color: var(--text);
-}
-
-.kp {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.kp b {
-  border-radius: 999px;
-  font-family: var(--sans);
-  font-weight: 500;
-  color: var(--text-2);
 }

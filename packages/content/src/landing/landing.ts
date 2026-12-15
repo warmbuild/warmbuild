@@ -3,7 +3,6 @@ import { setupOutcomeHtml } from "./setup-outcome.ts";
 import { agentPrompt, PROMPT_PATH } from "../agent-prompt.ts";
 import { landingBar } from "../chrome.ts";
 import { macBuildHtml } from "../mac-build.ts";
-import { speedupBarHtml } from "./key-art.ts";
 import { raceHtml, raceNote } from "./race.ts";
 import { scoreboardHtml } from "./scoreboard.ts";
 import { testDotsHtml } from "./test-dots.ts";
@@ -203,7 +202,6 @@ export const renderLanding = (html: string) =>
     .replace("<!--jsonld-->", jsonLd(DESCRIPTION))
     .replaceAll("{{RACE_NOTE}}", esc(raceNote()))
     .replaceAll("{{SPEEDUP_RANGE}}", esc(speedupRange()))
-    .replaceAll("{{SPEEDUP_BAR}}", speedupBarHtml())
     .replaceAll("{{MAC_TASKS}}", esc(macTasksText()))
     .replaceAll("{{AGENT_PROMPT}}", esc(agentPrompt()))
     .replaceAll("{{TEST_DOTS}}", testDotsHtml(CASE.testsTotal, CASE.testsRun))
