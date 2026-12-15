@@ -39,12 +39,8 @@
   gap: var(--s-2);
   margin-top: var(--s-3);
 }
-.card .empty {
-  border: 0;
-  padding: var(--s-10) var(--s-5);
-}
 .empty[data-compact],
-.card[data-flush] .empty[data-compact] {
+.card .empty {
   grid-template-columns: auto minmax(0, 1fr) auto;
   justify-items: start;
   align-items: center;
@@ -52,8 +48,10 @@
   column-gap: var(--s-4);
   row-gap: var(--s-1);
   padding: var(--s-6) var(--s-5);
+  border: 0;
 }
-.empty[data-compact] .empty-icon {
+.empty[data-compact] .empty-icon,
+.card .empty .empty-icon {
   grid-row: span 2;
   width: auto;
   height: auto;
@@ -63,17 +61,20 @@
   box-shadow: none;
   color: var(--text-3);
 }
-.empty[data-compact] .empty-title {
+.empty[data-compact] .empty-title,
+.card .empty .empty-title {
   grid-column: 2;
   font-size: var(--t-md);
   font-weight: 500;
 }
-.empty[data-compact] .empty-desc {
+.empty[data-compact] .empty-desc,
+.card .empty .empty-desc {
   grid-column: 2;
   font-size: var(--t-sm);
   color: var(--text-3);
 }
-.empty[data-compact] .empty-action {
+.empty[data-compact] .empty-action,
+.card .empty .empty-action {
   grid-column: 3;
   grid-row: 1 / span 2;
   margin: 0;
