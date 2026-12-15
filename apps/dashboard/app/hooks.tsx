@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, Callout, Stack } from "@warmbuild/ui";
 import { type ApiError, errorMessage } from "./api.ts";
-import { type OpeningLoad, takeStarted } from "./first-screen.ts";
+import { takeStarted } from "./first-screen.ts";
 
 export const routeOf = (hash: string) => hash.replace(/^#\/?/, "").split("/").filter(Boolean);
 
@@ -15,18 +15,25 @@ export const useHash = () => {
   return routeOf(hash);
 };
 
-/** `opening` names a request the page started before this screen mounted: the first load reads
- * it, and every later load asks the server again. */
-export const useLoad = <A,>(
-  load: () => Promise<A>,
-  deps: ReadonlyArray<unknown>,
-  opening?: OpeningLoad,
-) => {
-  const [state, setState] = useState<{ data?: A; error?: ApiError }>({});
+/** The last answer for each key, so a screen that mounts again (a tab opened a second time)
+ * starts from what it showed before instead of from a skeleton, and refreshes behind it. */
+const lastAnswers = new Map<string, unknown>();
+
+/** `key` names the request. A screen that mounts again starts from the answer it last got under
+ * the key. The first load takes the request the page started before the screen mounted, if there
+ * is one, and every later load asks the server again. Without a key nothing is remembered. */
+export const useLoad = <A,>(load: () => Promise<A>, deps: ReadonlyArray<unknown>, key?: string) => {
+  const [state, setState] = useState<{ data?: A; error?: ApiError }>(() => {
+    const remembered = key === undefined ? undefined : (lastAnswers.get(key) as A | undefined);
+    return remembered === undefined ? {} : { data: remembered };
+  });
   const reload = useCallback(() => {
-    const started = opening === undefined ? undefined : takeStarted<A>(opening);
+    const started = key === undefined ? undefined : takeStarted<A>(key);
     (started ?? load()).then(
-      (data) => setState({ data }),
+      (data) => {
+        if (key !== undefined) lastAnswers.set(key, data);
+        setState({ data });
+      },
       (error: ApiError) => setState({ error }),
     );
     // oxlint-disable-next-line react/use-memo react-hooks/exhaustive-deps -- useLoad forwards its caller's deps

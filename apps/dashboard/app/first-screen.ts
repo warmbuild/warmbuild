@@ -37,11 +37,6 @@ export const tenantKey = (name: TenantLoadName, tenantId: string) => `${name}:${
 export const insightsKey = (tenantId: string, repository: string) =>
   `insights:${tenantId}:${repository}` as const;
 
-export type OpeningLoad =
-  | LoaderName
-  | ReturnType<typeof tenantKey>
-  | ReturnType<typeof insightsKey>;
-
 /** The repository the Overview shows jobs for: the one with the newest report. */
 export const mostRecentRepository = (repositories: ReadonlyArray<Repository>) =>
   [...repositories].sort((a, b) => b.lastAt - a.lastAt)[0]?.repository;

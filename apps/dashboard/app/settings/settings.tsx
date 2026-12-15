@@ -28,7 +28,11 @@ export function Tokens({
   readonly tenantId: string;
   readonly role: "admin" | "member";
 }) {
-  const tokens = useLoad(() => call((c) => c.account.tokens({ params: { tenantId } })), [tenantId]);
+  const tokens = useLoad(
+    () => call((c) => c.account.tokens({ params: { tenantId } })),
+    [tenantId],
+    `tokens:${tenantId}`,
+  );
   const { dialog, confirm } = useConfirm();
   const toast = useToast();
   const revoke = async (t: ApiToken) => {
@@ -84,7 +88,11 @@ export function Rules({
   readonly tenantId: string;
   readonly role: "admin" | "member";
 }) {
-  const rules = useLoad(() => call((c) => c.account.rules({ params: { tenantId } })), [tenantId]);
+  const rules = useLoad(
+    () => call((c) => c.account.rules({ params: { tenantId } })),
+    [tenantId],
+    `rules:${tenantId}`,
+  );
   const [draft, setDraft] = useState<Array<WriteRule>>();
   const [error, setError] = useState<string>();
   const toast = useToast();
