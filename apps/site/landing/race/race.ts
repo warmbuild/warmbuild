@@ -64,6 +64,10 @@ const drawLog = (pane: RacePane, progress: number, running: boolean) => {
   }
 };
 
+const landFire = (window: HTMLElement, landed: boolean) => {
+  window.closest("[data-race]")?.toggleAttribute("data-landed", landed);
+};
+
 const drawPane = (pane: RacePane, progress: number) => {
   const running = progress < 1;
   drawSquares(pane, progress, running);
@@ -71,6 +75,7 @@ const drawPane = (pane: RacePane, progress: number) => {
   pane.clock.textContent = clockText(progress * pane.seconds);
   pane.root.style.setProperty("--progress", progress.toFixed(4));
   pane.root.toggleAttribute("data-running", running);
+  if (pane.run === "warm") landFire(pane.root, !running && progress > 0);
   pane.root.toggleAttribute("data-done", !running && progress > 0);
   pane.end.toggleAttribute("data-running", running);
   setOff(pane.result, running);
@@ -115,24 +120,56 @@ export const fitDesk = (root: HTMLElement) => {
   new ResizeObserver(scale).observe(fit);
 };
 
+const TILT_DEGREES = 5;
+const PERCENT = 100;
+
+const setTilt = (root: HTMLElement, x: number, y: number) => {
+  root.style.setProperty("--tilt-y", (x * TILT_DEGREES * 2).toFixed(2));
+  root.style.setProperty("--tilt-x", (-y * TILT_DEGREES * 2).toFixed(2));
+};
+
+const lightWindow = (win: HTMLElement, event: PointerEvent) => {
+  const box = win.getBoundingClientRect();
+  win.style.setProperty("--mx", `${((event.clientX - box.left) / box.width) * PERCENT}%`);
+  win.style.setProperty("--my", `${((event.clientY - box.top) / box.height) * PERCENT}%`);
+  win.toggleAttribute("data-lit", true);
+};
+
+/** The windows lean towards the pointer and a light follows it across them. */
+const followPointer = (root: HTMLElement) => {
+  const race = root.querySelector<HTMLElement>(".race");
+  const flat = matchMedia("(prefers-reduced-motion: reduce)").matches || innerWidth <= PHONE_MAX;
+  if (!race || flat) return;
+  const windows = [...race.querySelectorAll<HTMLElement>(".tw")];
+  root.addEventListener("pointermove", (event) => {
+    const box = root.getBoundingClientRect();
+    setTilt(
+      race,
+      (event.clientX - box.left) / box.width - 0.5,
+      (event.clientY - box.top) / box.height - 0.5,
+    );
+    for (const win of windows) lightWindow(win, event);
+  });
+  root.addEventListener("pointerleave", () => {
+    setTilt(root, 0, 0);
+    for (const win of windows) win.removeAttribute("data-lit");
+  });
+};
+
 export const playRace = (root: HTMLElement) => {
+  followPointer(root);
   const panes = [...root.querySelectorAll<HTMLElement>(".tw")]
     .map(readPane)
     .filter((pane): pane is RacePane => pane !== undefined);
   const replay = root.querySelector<HTMLButtonElement>("[data-replay]");
-  const range = root.querySelector<HTMLElement>("[data-range]");
   if (panes.length === 0 || !replay) return;
-  const showRange = (shown: boolean) => range?.toggleAttribute("data-off", !shown);
   const start = () => {
     replay.hidden = true;
-    showRange(false);
     play(panes, () => {
       replay.hidden = false;
-      showRange(true);
     });
   };
   for (const pane of panes) drawPane(pane, 0);
-  showRange(false);
   replay.addEventListener("click", start);
   playWhenSeen(root, start);
 };

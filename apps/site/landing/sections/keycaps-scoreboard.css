@@ -1,5 +1,25 @@
 .promises {
-  padding-top: 110px;
+  padding-top: 56px;
+}
+
+/* A label with a rule runs above the keys, as a line runs through the steps, so the row has
+   something to hang from. */
+.keys-label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 16px;
+  font: 500 12px var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+
+.keys-label::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.04));
 }
 
 .keys {
@@ -11,30 +31,69 @@
 }
 
 .key {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 22px;
-  min-height: 170px;
-  padding: 20px;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  align-content: start;
+  gap: 0;
+  padding: 24px;
+  overflow: hidden;
   border-radius: var(--r-panel);
-  background: linear-gradient(#1b1816, #121010);
+  background: linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.012)), #121010;
   box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.07),
-    0 -1px 0 rgb(255 255 255 / 0.06) inset,
-    0 6px 0 #0a0908,
-    0 14px 24px rgb(0 0 0 / 0.5);
+    0 0 0 1px rgb(255 255 255 / 0.08),
+    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    0 24px 40px -24px rgb(0 0 0 / 0.9);
+  transition:
+    transform 0.3s var(--ease),
+    box-shadow 0.3s var(--ease);
+}
+
+.key:hover {
+  transform: translateY(-3px);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.14),
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 30px 46px -24px rgb(0 0 0 / 0.95);
 }
 
 .key[data-hot] {
-  background: linear-gradient(#2a140b, #170b07);
+  background: linear-gradient(rgb(255 106 31 / 0.16), rgb(255 106 31 / 0.03)), #150b07;
   box-shadow:
-    0 0 0 1px rgb(255 120 60 / 0.35),
-    0 6px 0 #0d0604,
-    0 14px 40px -6px rgb(255 90 30 / 0.5);
+    0 0 0 1px rgb(255 120 60 / 0.38),
+    inset 0 1px 0 rgb(255 190 140 / 0.28),
+    0 28px 48px -26px rgb(255 90 30 / 0.55);
+}
+
+.key[data-hot]:hover {
+  box-shadow:
+    0 0 0 1px rgb(255 130 70 / 0.55),
+    inset 0 1px 0 rgb(255 190 140 / 0.34),
+    0 34px 54px -26px rgb(255 90 30 / 0.65);
+}
+
+/* Each key hangs from its own topic: a small line icon and a label above the figure. */
+.key-eyebrow {
+  margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 11px var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.key-eyebrow svg {
+  flex-shrink: 0;
+}
+
+.key[data-hot] .key-eyebrow {
+  color: #ff9a62;
 }
 
 .key-fig {
+  margin-bottom: 20px;
   font-weight: 600;
   font-size: 34px;
   line-height: 1;
@@ -46,6 +105,7 @@
 }
 
 .key p {
+  align-self: start;
   font-size: 14px;
   line-height: 1.5;
   color: var(--text-3);
@@ -171,4 +231,23 @@
 
 .sb-note a {
   color: var(--accent-text);
+}
+
+/* A light that follows the pointer across a key, as on the race's windows. */
+.key::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    280px circle at var(--spot-x, 50%) var(--spot-y, 0%),
+    rgb(255 255 255 / 0.06),
+    transparent 70%
+  );
+  opacity: 0;
+  transition: opacity 0.25s;
+  pointer-events: none;
+}
+
+.key:hover::before {
+  opacity: 1;
 }

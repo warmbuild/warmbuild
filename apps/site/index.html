@@ -62,13 +62,16 @@
         <figure class="screen" data-race aria-labelledby="race-cap">
           <div class="screen-fit" data-screen-fit>
             <div class="desk" data-desk>
-              <svg class="wallpaper" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-                <rect width="1200" height="720" fill="#3a2a23" />
-                <path d="M0 380 C 180 300 330 330 480 360 S 820 300 1000 320 S 1150 350 1200 330 V720 H0Z" fill="#4a3127" />
-                <path d="M0 470 C 160 410 300 420 460 455 S 760 430 920 410 S 1120 440 1200 420 V720 H0Z" fill="#5a3a2b" />
-                <path d="M0 560 C 200 510 380 520 560 548 S 900 520 1060 505 S 1170 520 1200 515 V720 H0Z" fill="#6b432f" />
-                <path d="M0 640 C 220 600 420 615 640 630 S 980 600 1200 610 V720 H0Z" fill="#7a4a33" />
-              </svg>
+              <div class="tongues" aria-hidden="true">
+                <i style="--h: 46; --d: 2.1s; --a: 0.8; --b: 1.05"></i>
+                <i style="--h: 62; --d: 1.7s; --a: 0.9; --b: 1.15"></i>
+                <i style="--h: 84; --d: 2.4s; --a: 0.85; --b: 1.08"></i>
+                <i style="--h: 100; --d: 1.9s; --a: 0.92; --b: 1.12"></i>
+                <i style="--h: 78; --d: 2.2s; --a: 0.82; --b: 1.1"></i>
+                <i style="--h: 56; --d: 1.6s; --a: 0.9; --b: 1.14"></i>
+                <i style="--h: 40; --d: 2.5s; --a: 0.8; --b: 1.05"></i>
+              </div>
+
               <div class="menubar" aria-hidden="true">
                 <svg class="apple" viewBox="0 0 24 24"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-1.9-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.2 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.9-1.1-2.9-4.4zM14 5.4c.7-.8 1.2-2 1-3.2-1 .1-2.3.7-3 1.5-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.4z" /></svg>
                 <b>Terminal</b><span>Shell</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span>
@@ -88,11 +91,12 @@
       </section>
 
       <section class="promises" aria-label="In short">
+        <p class="keys-label" data-reveal><span>In short</span></p>
         <ul class="keys" data-reveal>
-          <li class="key" data-hot><b class="key-fig">{{SPEEDUP_RANGE}}</b><p><strong>Faster on fresh runners.</strong> Measured on four public apps.</p></li>
-          <li class="key"><b class="key-fig">1 step</b><p><strong>In the workflow.</strong> Your <code>xcodebuild</code> stays as it is.</p></li>
-          <li class="key"><b class="key-fig">SHA-256</b><p><strong>Outputs only.</strong> Compiler results, checked by hash. Never source or logs.</p></li>
-          <li class="key"><b class="key-fig">1 cache</b><p><strong>For everyone.</strong> CI, every Mac and every agent worktree read it.</p></li>
+          <li class="key" data-hot><span class="key-eyebrow"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 1.8 3.2 9h4l-1 5.2L12.8 7h-4l.2-5.2Z"/></svg>Speed</span><b class="key-fig">{{SPEEDUP_RANGE}}</b><p><strong>Faster on fresh runners.</strong> Measured on four public apps.</p></li>
+          <li class="key"><span class="key-eyebrow"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l-3.5 3.5M7.5 12h6"/></svg>Setup</span><b class="key-fig">1 step</b><p><strong>In the workflow.</strong> Your <code>xcodebuild</code> stays as it is.</p></li>
+          <li class="key"><span class="key-eyebrow"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.6 13 3.6v4c0 2.9-2 5.1-5 6.8-3-1.7-5-3.9-5-6.8v-4l5-2Z"/><path d="m5.8 8 1.6 1.6 3-3.2"/></svg>Integrity</span><b class="key-fig">SHA-256</b><p><strong>Outputs only.</strong> Compiler results, checked by hash. Never source or logs.</p></li>
+          <li class="key"><span class="key-eyebrow"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 14 5 8 8 2 5l6-3Z"/><path d="m2 8 6 3 6-3M2 11l6 3 6-3"/></svg>Shared</span><b class="key-fig">1 cache</b><p><strong>For everyone.</strong> CI, every Mac and every agent worktree read it.</p></li>
         </ul>
       </section>
 

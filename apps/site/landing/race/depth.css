@@ -1,0 +1,192 @@
+/* The race as objects in a room: glass windows in perspective, the warm one in front, pixels with
+   the bevel of a key, a light that follows the pointer and one sweep of light when the warm build
+   lands. Phones and reduced motion get the flat windows. */
+.race {
+  transform: perspective(1800px) rotateX(calc(var(--tilt-x, 0) * 1deg))
+    rotateY(calc(var(--tilt-y, 0) * 1deg));
+  transform-style: preserve-3d;
+  transition: transform 0.35s var(--ease);
+}
+
+.tw {
+  background: rgb(17 13 11 / 0.86);
+  backdrop-filter: blur(30px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.2),
+    inset 0 1px 0 rgb(255 255 255 / 0.24),
+    0 2px 8px rgb(0 0 0 / 0.55),
+    0 50px 90px -10px rgb(0 0 0 / 0.85);
+  transition:
+    box-shadow 0.6s var(--ease),
+    transform 0.6s var(--ease);
+}
+
+.tw[data-run="cold"] {
+  transform: translate3d(-6px, 0, -34px) rotateY(5deg);
+  filter: saturate(0.75) brightness(0.9);
+}
+
+.tw[data-run="warm"] {
+  z-index: 2;
+  transform: translate3d(6px, 0, 34px) rotateY(-3deg);
+}
+
+.tw-top {
+  background:
+    linear-gradient(rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.02)), rgb(40 34 31 / 0.6);
+  border-bottom-color: rgb(255 255 255 / 0.08);
+}
+
+/* The pixels are keys: a lit top edge and a darker lower edge, so each reads as a thing, not a
+   colour. Off pixels lose both. */
+.tw-tasks i {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.26),
+    inset 0 -2px 0 rgb(0 0 0 / 0.22);
+}
+
+.tw-tasks i[data-off] {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+
+.tw-tasks i[data-fresh] {
+  animation: ignite 0.5s var(--ease);
+}
+
+@keyframes ignite {
+  0% {
+    transform: scale(1.35);
+    filter: brightness(1.6);
+  }
+}
+
+/* A soft light that follows the pointer across a window. */
+.tw::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(
+    360px circle at var(--mx, 50%) var(--my, 0%),
+    rgb(255 255 255 / 0.075),
+    transparent 62%
+  );
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+
+.tw[data-lit]::before {
+  opacity: 1;
+}
+
+/* One sweep of light across the warm window when its build lands. */
+.tw[data-run="warm"][data-done]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(
+    105deg,
+    transparent 38%,
+    rgb(255 255 255 / 0.13) 50%,
+    transparent 62%
+  );
+  transform: translateX(-120%);
+  animation: sweep 1.2s var(--ease) 0.1s forwards;
+  pointer-events: none;
+}
+
+@keyframes sweep {
+  to {
+    transform: translateX(120%);
+  }
+}
+
+.tw[data-run="warm"][data-done] .tw-clock {
+  animation: stamp 0.5s var(--ease);
+}
+
+@keyframes stamp {
+  0% {
+    transform: scale(1.14);
+    filter: brightness(1.4);
+  }
+}
+
+@media (max-width: 760px), (prefers-reduced-motion: reduce) {
+  .race {
+    transform: none;
+  }
+
+  .tw[data-run] {
+    transform: none;
+    filter: none;
+  }
+
+  .tw[data-run="warm"][data-done]::after,
+  .tw[data-run="warm"][data-done] .tw-clock,
+  .tw-tasks i[data-fresh] {
+    animation: none;
+  }
+}
+
+/* The desk is the hero's fire in miniature: dark, with the flames low until the warm build lands,
+   then they rise. The flames drift against the lean of the windows. */
+.desk {
+  background: #0e0a09;
+}
+
+.desk .tongues {
+  inset: auto -10% 0;
+  height: 100%;
+  gap: 40px;
+  opacity: 0.6;
+  transform: scaleY(0.7);
+  transform-origin: 50% 100%;
+  translate: calc(var(--tilt-y, 0) * -4px) calc(var(--tilt-x, 0) * 2px);
+  transition:
+    opacity 1.4s var(--ease),
+    transform 1.4s var(--ease),
+    translate 0.35s var(--ease);
+}
+
+.desk::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(90% 80% at 50% 70%, transparent 45%, rgb(8 6 5 / 0.75));
+  pointer-events: none;
+}
+
+.desk .tongues i {
+  width: 150px;
+  max-width: none;
+  height: calc(var(--h) * 8.2px);
+  filter: blur(38px);
+}
+
+[data-landed] .desk .tongues {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk .tongues {
+    translate: none;
+    transition: none;
+  }
+}
+
+/* On a desk both windows are one size, side by side with room between them, centred, so the fire
+   shows above and below. */
+@media (min-width: 761px) {
+  .race {
+    align-content: center;
+    column-gap: 40px;
+    padding: 0 40px;
+    scale: 0.9;
+    transform-origin: 50% 50%;
+  }
+}
