@@ -164,3 +164,47 @@
 .menubar-end {
   margin-left: auto;
 }
+
+/* The three steps are one line: a hairline runs from each step's number to the next, and a thin
+   warm light travels along it. */
+.steps li {
+  position: relative;
+}
+
+.steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: 42px;
+  width: calc(100% - 42px + 40px - 16px);
+  height: 1px;
+  background:
+    linear-gradient(90deg, transparent, rgb(255 122 51 / 0.8), transparent) no-repeat 0 0 / 28% 100%,
+    rgb(255 255 255 / 0.1);
+  animation: step-travel 3.6s linear infinite;
+}
+
+@keyframes step-travel {
+  from {
+    background-position:
+      -30% 0,
+      0 0;
+  }
+  to {
+    background-position:
+      130% 0,
+      0 0;
+  }
+}
+
+@media (max-width: 760px), (prefers-reduced-motion: reduce) {
+  .steps li:not(:last-child)::after {
+    animation: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .steps li:not(:last-child)::after {
+    display: none;
+  }
+}

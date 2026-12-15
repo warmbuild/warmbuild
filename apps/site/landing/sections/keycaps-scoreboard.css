@@ -196,31 +196,3 @@
 .key:hover::before {
   opacity: 1;
 }
-
-/* Each key carries a 5 by 5 glyph in squares that says what its figure is about. */
-.px {
-  position: absolute;
-  top: 18px;
-  right: 18px;
-  display: grid;
-  grid-template-columns: repeat(5, 7px);
-  gap: 3px;
-}
-
-.px i {
-  width: 7px;
-  height: 7px;
-  border-radius: 2px;
-  background: rgb(255 255 255 / 0.07);
-}
-
-.px i[data-on] {
-  background: #8c837b;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.3),
-    inset 0 -1px 0 rgb(0 0 0 / 0.2);
-}
-
-.px[data-tone="hot"] i[data-on] {
-  background: #ff6a1f;
-}
