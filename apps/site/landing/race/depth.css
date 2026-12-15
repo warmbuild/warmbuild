@@ -131,19 +131,23 @@
   }
 }
 
-/* The wallpaper's layers drift against the lean of the windows, the nearest dunes the most, so
-   the desk has depth behind the glass. */
-.wallpaper g[style*="--d"] {
-  transform: translate(
-    calc(var(--tilt-y, 0) * var(--d) * -3px),
-    calc(var(--tilt-x, 0) * var(--d) * 2px)
-  );
+/* The wallpaper drifts against the lean of the windows, so the desk has depth behind the glass. */
+.wallpaper {
+  object-fit: cover;
+  transform: scale(1.06) translate(calc(var(--tilt-y, 0) * -3px), calc(var(--tilt-x, 0) * 2px));
   transition: transform 0.35s var(--ease);
 }
 
 @media (max-width: 760px), (prefers-reduced-motion: reduce) {
-  .wallpaper g[style*="--d"] {
+  .wallpaper {
     transform: none;
+  }
+}
+
+/* The sky behind a tall phone window is bright, so the glass there is denser. */
+@media (max-width: 760px) {
+  .tw {
+    background: rgb(22 18 16 / 0.84);
   }
 }
 
