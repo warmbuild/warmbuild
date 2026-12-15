@@ -70,11 +70,24 @@ const start = <A>(key: string, load: () => Promise<A>) => {
   return request;
 };
 
-const startTenantScreen = (tenantId: string) => {
+/** The tabs that read an account's repositories and the jobs of one of them. */
+interface TenantOpening {
+  /** The Overview also reads the account's build statistics. */
+  readonly stats: boolean;
+  /** The repository named in the address; without one the newest is shown. */
+  readonly repository?: string | undefined;
+}
+
+const startTenantScreen = (tenantId: string, opening: TenantOpening) => {
   const loads = tenantLoaders(tenantId);
   void start(tenantKey("tenant", tenantId), loads.tenant);
-  void start(tenantKey("stats", tenantId), loads.stats);
+  if (opening.stats) void start(tenantKey("stats", tenantId), loads.stats);
   const repositories = start(tenantKey("repositories", tenantId), loads.repositories);
+  const { repository } = opening;
+  if (repository) {
+    void start(insightsKey(tenantId, repository), () => loads.insights(repository));
+    return;
+  }
   // The jobs of the newest repository wait only for the repository list, not for the page to draw.
   void repositories.then((list) => {
     const recent = mostRecentRepository(list);
@@ -86,8 +99,23 @@ const startTenantScreen = (tenantId: string) => {
 const startFirstTenantScreen = (me: Promise<unknown>) => {
   void me.then((account) => {
     const first = (account as Me).tenants[0];
-    if (first) startTenantScreen(first.id);
+    if (first) startTenantScreen(first.id, { stats: true });
   });
+};
+
+const CRASH_SEGMENT_INDEX = 5;
+const REPOSITORY_SEGMENTS = 2;
+
+/** Which tab's data to start for an account route, if the tab is one that reads it up front. */
+const tenantOpeningOf = (route: ReadonlyArray<string>): TenantOpening | undefined => {
+  const [, , tab, ...rest] = route;
+  if (tab === undefined || tab === "overview") return { stats: true };
+  if (tab !== "ci" || route[CRASH_SEGMENT_INDEX] === "crash") return undefined;
+  const named = rest.slice(0, REPOSITORY_SEGMENTS).map(decodeURIComponent);
+  return {
+    stats: false,
+    repository: named.length === REPOSITORY_SEGMENTS ? named.join("/") : undefined,
+  };
 };
 
 const ADMIN_TAB_LOADS: Record<string, ReadonlyArray<LoaderName>> = {
@@ -99,14 +127,13 @@ const ADMIN_TAB_LOADS: Record<string, ReadonlyArray<LoaderName>> = {
 
 const loadsForAdminTab = (tab: string | undefined) => ADMIN_TAB_LOADS[tab ?? "tenants"] ?? [];
 
-const opensOverview = (tab: string | undefined) => tab === undefined || tab === "overview";
-
 /** Starts the first screen's requests beside `/api/me` instead of after it. A request for a
  * screen the visitor may not open fails quietly and is never read. */
 export const startFirstScreen = (route: ReadonlyArray<string>) => {
   const me = start("me", loaders.me);
-  const [section, id, tab] = route;
-  if (section === "t" && id && opensOverview(tab)) startTenantScreen(id);
+  const [section, id] = route;
+  const opening = section === "t" ? tenantOpeningOf(route) : undefined;
+  if (id && opening) startTenantScreen(id, opening);
   if (section === undefined) startFirstTenantScreen(me);
   if (section !== "admin") return;
   for (const name of loadsForAdminTab(id)) {

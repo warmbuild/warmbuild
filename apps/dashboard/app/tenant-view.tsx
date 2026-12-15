@@ -9,6 +9,7 @@ import {
   TabLinks,
   TenantStatus,
 } from "@warmbuild/ui";
+import { CiSkeleton } from "./ci/ci-skeleton.tsx";
 import { tenantKey, tenantLoaders } from "./first-screen.ts";
 import { Problem, useLoad } from "./hooks.tsx";
 import { OverviewSkeleton } from "./overview/overview.tsx";
@@ -39,6 +40,12 @@ function TenantTabs({ tenantId, tab }: { readonly tenantId: string; readonly tab
   );
 }
 
+function TabSkeleton({ tab }: { readonly tab: string }) {
+  if (tab === "overview") return <OverviewSkeleton />;
+  if (tab === "ci") return <CiSkeleton filters />;
+  return <SkeletonCard rows={4} label="Loading the account" />;
+}
+
 /** An account's page before the account is known: the heading and the tabs, with the tab's own
  * skeleton under them, so the page keeps its shape when the account arrives. */
 export function TenantLoading({
@@ -57,11 +64,7 @@ export function TenantLoading({
         />
         <TenantTabs tenantId={tenantId} tab={tab} />
       </div>
-      {tab === "overview" ? (
-        <OverviewSkeleton />
-      ) : (
-        <SkeletonCard rows={4} label="Loading the account" />
-      )}
+      <TabSkeleton tab={tab} />
     </Stack>
   );
 }

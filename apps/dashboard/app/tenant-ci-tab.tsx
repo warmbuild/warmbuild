@@ -1,6 +1,7 @@
-import { EmptyState, LinkButton, Select, SkeletonCard, Stack } from "@warmbuild/ui";
-import { call } from "./api.ts";
+import { EmptyState, LinkButton, Select, Stack } from "@warmbuild/ui";
 import { CiInsights } from "./ci/ci.tsx";
+import { CiSkeleton } from "./ci/ci-skeleton.tsx";
+import { insightsKey, tenantKey, tenantLoaders } from "./first-screen.ts";
 import { Problem, useLoad } from "./hooks.tsx";
 
 export function CiTab({
@@ -10,20 +11,16 @@ export function CiTab({
   readonly tenantId: string;
   readonly repository: string | undefined;
 }) {
-  const repos = useLoad(
-    () => call((c) => c.account.repositories({ params: { tenantId } })),
-    [tenantId],
-  );
+  const loads = tenantLoaders(tenantId);
+  const repos = useLoad(loads.repositories, [tenantId], tenantKey("repositories", tenantId));
   const chosen = repository ?? repos.data?.[0]?.repository;
   const insights = useLoad(
-    () =>
-      chosen
-        ? call((c) => c.account.insights({ params: { tenantId }, query: { repository: chosen } }))
-        : Promise.resolve(undefined),
+    () => (chosen ? loads.insights(chosen) : Promise.resolve(undefined)),
     [tenantId, chosen],
+    chosen ? insightsKey(tenantId, chosen) : undefined,
   );
   if (repos.error) return <Problem error={repos.error} onRetry={repos.reload} />;
-  if (!repos.data) return <SkeletonCard rows={4} label="Loading repositories" />;
+  if (!repos.data) return <CiSkeleton filters />;
   if (repos.data.length === 0) {
     return (
       <EmptyState
@@ -65,7 +62,7 @@ export function CiTab({
     return (
       <Stack gap={6}>
         {picker}
-        <SkeletonCard rows={5} label="Loading the CI report" />
+        <CiSkeleton filters={false} />
       </Stack>
     );
   return <CiInsights key={chosen} insights={insights.data} filters={picker} tenantId={tenantId} />;
