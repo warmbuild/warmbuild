@@ -1,8 +1,11 @@
+/* The rule under the tabs is an inset shadow and the selected tab's underline sits on it inside the
+   box, so nothing overflows the row and it never scrolls up and down. */
 .tabs {
   display: flex;
   gap: var(--s-2);
-  border-bottom: 1px solid var(--border);
+  box-shadow: inset 0 -1px 0 var(--border);
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 .tabs::-webkit-scrollbar {
@@ -38,7 +41,7 @@
   position: absolute;
   left: var(--px-l, var(--px));
   right: var(--px);
-  bottom: -1px;
+  bottom: 0;
   height: 2px;
   background: var(--text);
   border-radius: 2px;

@@ -60,9 +60,6 @@
 .card-head + .card-table {
   margin-top: var(--s-4);
 }
-.card-table > .tabs {
-  border-bottom: 1px solid var(--border);
-}
 .card-foot {
   display: flex;
   align-items: center;

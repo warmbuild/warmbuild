@@ -41,7 +41,7 @@
   display: flex;
   align-items: center;
   gap: var(--s-6);
-  height: 41px;
+  height: 40px;
   padding: 0 var(--s-5);
   border-bottom: 1px solid var(--border);
 }
