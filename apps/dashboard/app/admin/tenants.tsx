@@ -169,7 +169,6 @@ const EMPTY_DESCRIPTIONS: Record<string, string> = {
 function NoTenants({ filter }: { readonly filter: string }) {
   return (
     <EmptyState
-      compact
       icon="users"
       level={2}
       title={filter === "all" ? "No accounts yet" : `No ${filter} accounts`}

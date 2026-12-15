@@ -1,86 +1,60 @@
+/* An empty list is one quiet line: a small icon, what is missing, what to do about it and, when
+   there is one, the action on the right. Inside a card it is a row of that card. */
 .empty {
   display: grid;
-  justify-items: center;
-  text-align: center;
-  gap: var(--s-2);
-  padding: var(--s-12) var(--s-6);
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--r);
-}
-.empty-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  margin-bottom: var(--s-2);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: start;
+  column-gap: var(--s-4);
+  row-gap: var(--s-1);
+  padding: var(--s-6) var(--s-5);
   border: 1px solid var(--border);
   border-radius: var(--r);
   background: var(--surface);
-  color: var(--text-2);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  text-align: left;
+}
+.card .empty {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.empty-icon {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
 }
 .empty-icon svg {
   width: 18px;
   height: 18px;
 }
 .empty-title {
-  font-size: var(--t-lg);
-  font-weight: 600;
-}
-.empty-desc {
-  color: var(--text-2);
-  max-width: 52ch;
-  text-wrap: pretty;
-}
-.empty-action {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--s-2);
-  margin-top: var(--s-3);
-}
-.empty[data-compact],
-.card .empty {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  justify-items: start;
-  align-items: center;
-  text-align: left;
-  column-gap: var(--s-4);
-  row-gap: var(--s-1);
-  padding: var(--s-6) var(--s-5);
-  border: 0;
-}
-.empty[data-compact] .empty-icon,
-.card .empty .empty-icon {
-  grid-row: span 2;
-  width: auto;
-  height: auto;
-  margin: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--text-3);
-}
-.empty[data-compact] .empty-title,
-.card .empty .empty-title {
   grid-column: 2;
   font-size: var(--t-md);
   font-weight: 500;
 }
-.empty[data-compact] .empty-desc,
-.card .empty .empty-desc {
+.empty-desc {
   grid-column: 2;
-  font-size: var(--t-sm);
   color: var(--text-3);
+  font-size: var(--t-sm);
+  max-width: 72ch;
+  text-wrap: pretty;
 }
-.empty[data-compact] .empty-action,
-.card .empty .empty-action {
+.empty-action {
   grid-column: 3;
   grid-row: 1 / span 2;
-  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
 }
 @media (max-width: 640px) {
   .empty {
-    padding: var(--s-10) var(--s-4);
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: var(--s-5) var(--s-4);
+  }
+  .empty-action {
+    grid-column: 2;
+    grid-row: auto;
+    margin-top: var(--s-2);
   }
 }

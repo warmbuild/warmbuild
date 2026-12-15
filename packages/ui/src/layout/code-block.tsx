@@ -7,6 +7,8 @@ export interface CodeBlockProps {
   readonly name?: string | undefined;
   readonly added?: ReadonlyArray<number> | undefined;
   readonly secret?: boolean | undefined;
+  /** Wrap long lines instead of scrolling: for prose, such as a message to paste into a chat. */
+  readonly wrap?: boolean | undefined;
   readonly copyLabel?: string | undefined;
 }
 
@@ -38,10 +40,16 @@ export function CodeBlock({
   name,
   added = [],
   secret,
+  wrap,
   copyLabel = "Copy code",
 }: CodeBlockProps) {
   return (
-    <figure className="code" data-secret={secret ? "" : undefined} style={{ margin: 0 }}>
+    <figure
+      className="code"
+      data-secret={secret ? "" : undefined}
+      data-wrap={wrap ? "" : undefined}
+      style={{ margin: 0 }}
+    >
       <div className="code-bar">
         <span className="code-name">{name ?? ""}</span>
         <CopyButton text={code} label={copyLabel} />
