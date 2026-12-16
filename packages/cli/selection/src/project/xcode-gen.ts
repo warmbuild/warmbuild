@@ -62,7 +62,10 @@ const dependentsOf = (specs: ReadonlyArray<Spec>) => {
   return dependents;
 };
 
-const withDependents = (changed: ReadonlyArray<string>, dependents: Map<string, Set<string>>) => {
+export const withDependents = (
+  changed: ReadonlyArray<string>,
+  dependents: Map<string, Set<string>>,
+) => {
   const reached = new Set(changed);
   const queue = [...changed];
   while (queue.length > 0) {

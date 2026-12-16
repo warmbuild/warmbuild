@@ -30,7 +30,7 @@ export const isUnder = (root: string, path: string) => root === "" || path.start
 export const underRoot = (roots: ReadonlyArray<string>, path: string) =>
   roots.some((root) => isUnder(root, path));
 
-const nearestRoot = (roots: ReadonlyArray<string>, path: string) =>
+export const nearestRoot = (roots: ReadonlyArray<string>, path: string) =>
   roots.filter((root) => isUnder(root, path)).sort((a, b) => b.length - a.length)[0];
 
 const isDefined = <A>(value: A | undefined): value is A => value !== undefined;

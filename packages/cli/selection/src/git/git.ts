@@ -5,6 +5,7 @@ import { runCommandBytes } from "@warmbuild/core/process/run-command";
 import { type Base, defaultBranchBase, explicitBase, pullRequestBase } from "./base-commit.ts";
 import { checked, git, gitIfSucceeds } from "./git-command.ts";
 import { projectRoots, underRoot } from "../project/roots.ts";
+import { runsTests } from "../project/workflows.ts";
 import type { Tree } from "../select.ts";
 import { type SwiftFacts, scanSwift } from "../swift-source.ts";
 
@@ -18,7 +19,7 @@ export const repoRoot = Effect.fn("repoRoot")(function* (cwd: string) {
   return output.trim();
 });
 
-const MANIFEST = /(^|\/)project\.yml$|\.xcodeproj\/project\.pbxproj$/;
+const MANIFEST = /(^|\/)(project\.yml|Package\.swift)$|\.xcodeproj\/project\.pbxproj$/;
 
 const isManifest = (path: string) => MANIFEST.test(path) && !NOT_PROJECT_SOURCES.test(path);
 
@@ -151,14 +152,13 @@ export const changedPaths = Effect.fn("changedPaths")(function* (
 });
 
 const WORKFLOW_FILE = /^\.github\/workflows\/[^/]+\.ya?ml$/;
-const BUILDS_OR_TESTS = /\bxcodebuild\b|\bswift\s+test\b|warmbuild/;
 
 export const testWorkflows = Effect.fn("testWorkflows")(function* (repo: string, tree: Tree) {
   const workflows = yield* readTexts(
     repo,
     tree.paths.filter((path) => WORKFLOW_FILE.test(path)),
   );
-  const testing = workflows.filter(([, text]) => BUILDS_OR_TESTS.test(text));
+  const testing = workflows.filter(([, text]) => runsTests(text));
   return new Set(testing.map(([path]) => path));
 });
 
