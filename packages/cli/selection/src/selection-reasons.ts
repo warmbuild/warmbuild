@@ -3,12 +3,13 @@ import { matchesAny } from "./project/roots.ts";
 import { reachWithin, referenceGraph } from "./reference-graph.ts";
 import type { Options, SelectionContext, TestFile, Tree } from "./select.ts";
 import { testDirOf } from "./test-targets.ts";
-import { projectChange } from "./project/xcode-gen.ts";
+import { PACKAGE_MANIFEST, packageChange } from "./project/package-manifest.ts";
+import { type ProjectChange, projectChange } from "./project/xcode-gen.ts";
 
 const RUN_ALL: ReadonlyArray<RegExp> = [
   /(^|\/)project\.yml$/,
   /(^|\/)Project\.swift$/,
-  /(^|\/)Package\.(swift|resolved)$/,
+  /(^|\/)Package\.resolved$/,
   /(^|\/)Package@swift-[\d.]+\.swift$/,
   /\.xcconfig$/,
   /\.pbxproj$/,
@@ -40,6 +41,22 @@ type ManifestOutcome =
       readonly narrowed: ReadonlySet<string>;
     };
 
+const runAllMessage = (path: string, reason: string) =>
+  reason === "" ? `${path} changed` : `${path} changed (${reason})`;
+
+const specChange = (path: string, base: Tree, head: Tree): ProjectChange => {
+  const before = base.manifests?.get(path);
+  const after = head.manifests?.get(path);
+  if (before === undefined || after === undefined) return { all: true, reason: "" };
+  return projectChange(before, after);
+};
+
+const changeOf = (path: string, base: Tree, head: Tree, options: Options): ProjectChange => {
+  if (PACKAGE_MANIFEST.test(path)) return packageChange(path, base, head, options);
+  if (XCODEGEN_SPEC.test(path)) return specChange(path, base, head);
+  return { all: true, reason: "" };
+};
+
 export const manifestChanges = (
   base: Tree,
   head: Tree,
@@ -48,13 +65,11 @@ export const manifestChanges = (
 ): ManifestOutcome => {
   const projectTests = new Map<string, string>();
   const narrowed = new Set<string>();
-  const runsAll = (path: string) => matchesAny(RUN_ALL, path) || options.testWorkflows.has(path);
+  const runsAll = (path: string) =>
+    matchesAny(RUN_ALL, path) || PACKAGE_MANIFEST.test(path) || options.testWorkflows.has(path);
   for (const path of relevant.filter(runsAll)) {
-    const before = XCODEGEN_SPEC.test(path) ? base.manifests?.get(path) : undefined;
-    const after = before === undefined ? undefined : head.manifests?.get(path);
-    if (before === undefined || after === undefined) return { runAll: `${path} changed` };
-    const change = projectChange(before, after);
-    if (change.all) return { runAll: `${path} changed (${change.reason})` };
+    const change = changeOf(path, base, head, options);
+    if (change.all) return { runAll: runAllMessage(path, change.reason) };
     narrowed.add(path);
     const why = `${path}: ${change.changed.join(", ")} changed`;
     for (const test of change.tests.filter((target) => !projectTests.has(target))) {

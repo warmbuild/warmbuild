@@ -108,7 +108,7 @@ describe("selection", () => {
     () =>
       Effect.gen(function* () {
         const cases: Array<[Record<string, string>, RegExp]> = [
-          [{ "pkg/Package.swift": "// swift-tools-version: 6.1\n" }, /Package\.swift changed/],
+          [{ "pkg/Package.resolved": "{}\n" }, /Package\.resolved changed/],
           [{ "app/project.yml": "name: App2\n" }, /project\.yml changed/],
           [{ "app/App/Assets.xcassets/Contents.json": '{"info":{}}\n' }, /a resource/],
           [generatedFiles(41), /41 files changed/],
