@@ -1,12 +1,10 @@
 import { posix } from "node:path";
 import { Array as Arr } from "effect";
 import { names, xcodeprojRoot } from "./files.ts";
-import { directoryOf, nearestRoot, projectRoots } from "./roots.ts";
+import { directoryOf, nearestRoot, PACKAGE_MANIFEST, projectRoots } from "./roots.ts";
 import { type ProjectChange, withDependents } from "./xcode-gen.ts";
 import type { Options, Tree } from "../select.ts";
 import { targetOf } from "../test-targets.ts";
-
-export const PACKAGE_MANIFEST = /(^|\/)Package\.swift$/;
 
 const PACKAGE_CALL = ".package(";
 const BLOCK_COMMENT = /\/\*[\s\S]*?\*\//g;

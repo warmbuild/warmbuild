@@ -66,8 +66,9 @@ before the merge base:
 
 1. **Run everything** when a project file, `Package.resolved`, an `.xcconfig`, a test plan,
    entitlements, `Info.plist`, the toolchain pin or a workflow that runs tests changes; when more
-   than X files change (default 40); when a non-Swift file outside a test directory changes
-   (assets, models, strings, JSON); or when the map is older than D days or missing. Three of
+   than X project files change (default 40; files no project builds from do not count); when a
+   non-Swift file outside a test directory changes (assets, models, strings, JSON) that a project
+   builds from; or when the map is older than D days or missing. Three of
    these are read instead of taken as a whole:
    - An XcodeGen `project.yml` whose change stays inside target blocks runs the tests of the
      changed targets and of their dependents.
@@ -79,6 +80,10 @@ before the merge base:
    - A workflow counts only when it runs tests: `xcodebuild … test` or `test-without-building`,
      `swift test`, or the Warmbuild action. A workflow that archives, exports or builds
      (`testflight.yml`) selects like any other non-Swift file outside the project: no tests.
+   A project builds from a file when its `project.pbxproj`, XcodeGen `project.yml` or
+   `Package.swift` names the file's top-level folder (SwiftPM's `Sources`, `Tests` and `Plugins`
+   always count; so does any `*Tests` folder). A checksum or script next to the project that it
+   never names is not an input. A `project.yml` with `include:` is not read: every file counts.
 2. Otherwise run:
    - tests whose map reaches a changed file;
    - tests in changed or new test files, and every test of a test directory whose fixtures changed;
@@ -141,6 +146,10 @@ node scripts/selection-replay.mjs --repo <checkout> --commits 100 \
   everything before, 45 after. 7 of the 8 are `Package.swift` edits that now run 1,750–2,280 of
   2,400–2,940 tests; the eighth is a TestFlight workflow that now runs none. The `Package.swift`
   changes that remain run everything for other reasons (more than 40 files, a new package).
+- Files no project builds from, and the file limit counting only project files, replayed on the
+  same 150 commits: of the 45 that still ran everything, 16 more select tests (TypeScript-only
+  backend changes, checksum files), leaving 29: 11 workflow edits to the job that runs the tests,
+  6 changes of more than 40 project files, and resources, `Info.plist`s and spec settings.
 - **Unbounded reach is useless here.** App code is one connected graph (a view names its model,
   the model names the API client, the client names every request type), so almost every test
   file reaches almost every file. Bounded reach is where the savings are; it is also where misses
