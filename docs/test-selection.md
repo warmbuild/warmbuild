@@ -80,10 +80,10 @@ before the merge base:
    - A workflow counts only when it runs tests: `xcodebuild … test` or `test-without-building`,
      `swift test`, or the Warmbuild action. A workflow that archives, exports or builds
      (`testflight.yml`) selects like any other non-Swift file outside the project: no tests.
-   A project builds from a file when its `project.pbxproj`, XcodeGen `project.yml` or
-   `Package.swift` names the file's top-level folder (SwiftPM's `Sources`, `Tests` and `Plugins`
-   always count; so does any `*Tests` folder). A checksum or script next to the project that it
-   never names is not an input. A `project.yml` with `include:` is not read: every file counts.
+     A project builds from a file when its `project.pbxproj`, XcodeGen `project.yml` or
+     `Package.swift` names the file's top-level folder (SwiftPM's `Sources`, `Tests` and `Plugins`
+     always count; so does any `*Tests` folder). A checksum or script next to the project that it
+     never names is not an input. A `project.yml` with `include:` is not read: every file counts.
 2. Otherwise run:
    - tests whose map reaches a changed file;
    - tests in changed or new test files, and every test of a test directory whose fixtures changed;
