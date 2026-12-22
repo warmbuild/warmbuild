@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { matchesAny } from "./project/roots.ts";
+import { matchesAny, PACKAGE_MANIFEST } from "./project/roots.ts";
 import { reachWithin, referenceGraph } from "./reference-graph.ts";
 import type { Options, SelectionContext, TestFile, Tree } from "./select.ts";
 import { testDirOf } from "./test-targets.ts";
-import { PACKAGE_MANIFEST, packageChange } from "./project/package-manifest.ts";
+import { packageChange } from "./project/package-manifest.ts";
 import { type ProjectChange, projectChange } from "./project/xcode-gen.ts";
 
 const RUN_ALL: ReadonlyArray<RegExp> = [
@@ -82,7 +82,6 @@ export const manifestChanges = (
 export const runAllReason = (
   context: SelectionContext,
   projectTests: ReadonlyMap<string, string>,
-  relevant: ReadonlyArray<string>,
   inputs: ReadonlyArray<string>,
   options: Options,
 ): string | undefined => {
@@ -91,8 +90,8 @@ export const runAllReason = (
     const manifest = [...projectTests.values()][0]!.split(":")[0];
     return `${manifest} changed (test target ${missing} has no test files to select)`;
   }
-  if (relevant.length > options.maxFiles) {
-    return `${relevant.length} files changed (more than ${options.maxFiles})`;
+  if (inputs.length > options.maxFiles) {
+    return `${inputs.length} files changed (more than ${options.maxFiles})`;
   }
   const isResource = (path: string) =>
     !path.endsWith(".swift") && testDirOf(path, options.targets) === null;
