@@ -73,6 +73,7 @@ const REPORT: StatusReport = {
     lowDisk: false,
   },
   diagnosis: null,
+  prewarm: null,
 };
 
 // The sample writes the date as en-US does; the test machine's locale may write it otherwise.

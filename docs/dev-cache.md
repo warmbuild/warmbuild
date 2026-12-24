@@ -418,20 +418,21 @@ the cache is on, 1 when it is off. The JSON is a stable interface: `schemaVersio
 raised only when a field is renamed, removed or changes meaning; new fields can appear in any
 release. Fields (times in Unix ms):
 
-| Field                                   |                                                                                                                                                                                                                                                                                            |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `schemaVersion`                         | `1`                                                                                                                                                                                                                                                                                        |
-| `generatedAt`                           | when the report was made; every "… ago" in the text is relative to it                                                                                                                                                                                                                      |
-| `running`, `server`, `pid`              | the cache serves builds (daemon running, xcconfig pointing at it); `server` is `answers`, `slow` (running, but it did not answer within 2 s: a busy Mac), `starting` or `off`; the daemon's pid (from its pid file, or launchd's while it boots), or `null` when off                       |
-| `version`, `mode`, `xcconfig`           | the CLI version, `read-only` or `read-write`, the xcconfig's path                                                                                                                                                                                                                          |
-| `account`, `tokenExpiresAt`             | the signed-in account and its token's expiry, or `null`                                                                                                                                                                                                                                    |
-| `sourceRoot`                            | where `/tmp/warmbuild/src` points, or `null`                                                                                                                                                                                                                                               |
-| `checkouts`, `unmappable`               | every mapped worktree; worktrees with a space in their path (not mapped)                                                                                                                                                                                                                   |
-| `repositories`, `projects`, `conflicts` | linked repositories; project name → folder below the checkout root (`""` for the root); names at two places in as many worktrees each (not mapped)                                                                                                                                         |
-| `worktrees[]`                           | `path`, `counted` (has its own socket), `lastBuild` (`startedAt`, `endedAt`, `hits`, `misses`, `hitRate`) or `null`, `disk` (`bytes`, `derivedData[]`: its DerivedData at the last measurement) or `null`                                                                                  |
-| `lastBuild`                             | all worktrees together: `startedAt`, `endedAt`, `hits`, `misses`, `hitRate` (0–1), `remoteHits`, `localHits`, `mbDown`, `mbUp`, `httpFailures`, `failedRequests` (`network`, `token`, `key`, `account`, `server`), `estimatedSavedMs` (the estimate above; `null` without hits); or `null` |
-| `localTier`                             | `path`, `bytes` and `measuredAt` (`null` before the first measurement), `lastGcAt` and `maxBytes` (the last sweep and its cap; `null` before the first), `freeBytes` on its disk now, `lowDisk` (below 10 GiB free)                                                                        |
-| `diagnosis`                             | `{id, detail, fix}` (see below) or `null`                                                                                                                                                                                                                                                  |
+| Field                                   |                                                                                                                                                                                                                                                                                                                                                        |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `schemaVersion`                         | `1`                                                                                                                                                                                                                                                                                                                                                    |
+| `generatedAt`                           | when the report was made; every "… ago" in the text is relative to it                                                                                                                                                                                                                                                                                  |
+| `running`, `server`, `pid`              | the cache serves builds (daemon running, xcconfig pointing at it); `server` is `answers`, `slow` (running, but it did not answer within 2 s: a busy Mac), `starting` or `off`; the daemon's pid (from its pid file, or launchd's while it boots), or `null` when off                                                                                   |
+| `version`, `mode`, `xcconfig`           | the CLI version, `read-only` or `read-write`, the xcconfig's path                                                                                                                                                                                                                                                                                      |
+| `account`, `tokenExpiresAt`             | the signed-in account and its token's expiry, or `null`                                                                                                                                                                                                                                                                                                |
+| `sourceRoot`                            | where `/tmp/warmbuild/src` points, or `null`                                                                                                                                                                                                                                                                                                           |
+| `checkouts`, `unmappable`               | every mapped worktree; worktrees with a space in their path (not mapped)                                                                                                                                                                                                                                                                               |
+| `repositories`, `projects`, `conflicts` | linked repositories; project name → folder below the checkout root (`""` for the root); names at two places in as many worktrees each (not mapped)                                                                                                                                                                                                     |
+| `worktrees[]`                           | `path`, `counted` (has its own socket), `lastBuild` (`startedAt`, `endedAt`, `hits`, `misses`, `hitRate`) or `null`, `disk` (`bytes`, `derivedData[]`: its DerivedData at the last measurement) or `null`                                                                                                                                              |
+| `lastBuild`                             | all worktrees together: `startedAt`, `endedAt`, `hits`, `misses`, `hitRate` (0–1), `remoteHits`, `localHits`, `mbDown`, `mbUp`, `httpFailures`, `failedRequests` (`network`, `token`, `key`, `account`, `server`), `estimatedSavedMs` (the estimate above; `null` without hits); or `null`                                                             |
+| `localTier`                             | `path`, `bytes` and `measuredAt` (`null` before the first measurement), `lastGcAt` and `maxBytes` (the last sweep and its cap; `null` before the first), `freeBytes` on its disk now, `lowDisk` (below 10 GiB free)                                                                                                                                    |
+| `diagnosis`                             | `{id, detail, fix}` (see below) or `null`                                                                                                                                                                                                                                                                                                              |
+| `prewarm`                               | `null` without a registered prewarm; else `window`, `inWindow`, `nextWindowAt`, `heldBack` (`{at, reason}`: why the window's prewarm waits) or `null`, `running` (`{pid, checkout, startedAt}`) or `null`, `projects[]` (`checkout`, `ref`, `command`, `log`, `lastRun`, `lastSuccess`, `checked`; see [Prewarm](#prewarm-a-warm-cache-every-morning)) |
 
 ### Scripts and coding agents
 
@@ -465,6 +466,47 @@ JSON):
     (warmbuild doctor runs every check)
 ```
 
+## Prewarm: a warm cache every morning
+
+A Mac's first build of the day misses what changed overnight. The daemon can fill the local tier
+before you sit down: each registered project says _what_ to build, Warmbuild decides _when_.
+
+```sh
+cd ~/src/your-app
+warmbuild prewarm add -- ./scripts/prewarm.sh            # any command; --ref origin/main by default
+warmbuild prewarm list                                   # the window, each project's last result
+warmbuild prewarm run [--force] [<checkout>]             # now, outside the window
+warmbuild prewarm remove [<checkout>]
+```
+
+- **One command per checkout.** `add` in the same checkout replaces it. The command runs in the
+  checkout with the `PATH` of the shell that added it (launchd gives the daemon a bare one), with
+  `XCODE_XCCONFIG_FILE` pointing at the cache, and with `WARMBUILD_PREWARM=1`,
+  `WARMBUILD_PREWARM_REF` and `WARMBUILD_PREWARM_SHA` (the commit it prewarms) set. It should build
+  what developers build (the Debug app, a Release archive) and leave the checkout as it found it;
+  a dedicated worktree updated to `$WARMBUILD_PREWARM_SHA` keeps your own checkout untouched.
+- **When.** Once a day in a window, `05:00-09:00` local time unless `~/.warmbuild/config.json` says
+  otherwise (`{ "prewarmWindow": "04:00-07:00" }`; a window may run past midnight). The daemon (the
+  LaunchAgent `warmbuild start` set up; no extra job) looks every minute and starts a project only
+  when the Mac is idle: on mains power, no `xcodebuild` and no compiler running, no build using the
+  cache in the last 20 s, and the 5-minute load average under 0.5 per core. One project at a time;
+  the next waits until the Mac is idle again. A Mac asleep through the window prewarms the next day.
+- **Only when the ref moved.** The daemon fetches the ref's remote (`origin/main` fetches
+  `origin`) and runs the command only when the ref points elsewhere than at the last successful
+  prewarm. Each project is looked at once per window: a failed prewarm waits for the next day
+  (or `warmbuild prewarm run`). After a prewarm, the local tier is swept to its cap, as
+  `warmbuild gc` does.
+- **Results.** `warmbuild status` shows a _Prewarm_ field (`prewarm` in `--json`): the window,
+  what holds the prewarm back, and each project's last result. `warmbuild doctor` warns about a
+  failed prewarm with the command that retries it. Each run's output goes to
+  `~/.warmbuild/prewarm/logs/<checkout>-<hash>.log`; the run before it is `….previous.log`.
+- `prewarm run` ignores the window and the load: it refuses only while another `xcodebuild` runs,
+  and skips a project whose ref has not moved. `--force` runs regardless. Two prewarms never run at
+  once. A prewarm gives up after 3 hours.
+
+Measured on a large iOS app: a Debug build of its dev client took 456 s with a cold cache, and
+279 s end to end in a fresh worktree after a prewarm, with a hit rate of 96%.
+
 ## Why a build misses: `warmbuild doctor`
 
 Runs every check and prints `✓`, `!` (needs action) or `✗` (the cache is off) with the fix for
@@ -472,21 +514,22 @@ each, a command on a line of its own; `–` is a check it could not run. In a te
 resolves in place behind a spinner. Exit 1 when something is wrong; `--offline` skips Warmbuild
 and GitHub, `--json` for scripts:
 
-| Check                                                                                                                                                                     | Fix it prints                                                           |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| The server is not running, or runs an older version than the one installed                                                                                                | `warmbuild start`                                                       |
-| The cache is starting                                                                                                                                                     | `warmbuild wait`                                                        |
-| A newer release is out                                                                                                                                                    | `warmbuild update`                                                      |
-| launchd gives apps no `XCODE_XCCONFIG_FILE` (the daemon sets it again every minute), or the open Xcode was started before it                                              | `warmbuild start`, or quit and reopen Xcode                             |
-| Not signed in, or the token expired                                                                                                                                       | `warmbuild login`                                                       |
-| Requests to Warmbuild failed in the last build (account not approved, offline; `status` counts them by reason)                                                            | read `~/.warmbuild/warmbuild.log`                                       |
-| A recent `xcodebuild` did not use the xcconfig (no `XCODE_XCCONFIG_FILE`, no include, no cache traffic), or this shell and project have neither                           | `warmbuild start --add-include`, or export `XCODE_XCCONFIG_FILE`        |
-| The project includes the xcconfig but builds Swift packages, and this shell (or the last build here) has no `XCODE_XCCONFIG_FILE`                                         | export `XCODE_XCCONFIG_FILE`                                            |
-| A project in this checkout is not mapped to `/tmp/warmbuild/src` (the linked worktrees disagree on where it is)                                                           | `warmbuild status`; check out the default branch in the other worktrees |
-| This checkout is not linked                                                                                                                                               | `warmbuild start` there                                                 |
-| DerivedData under `/tmp` or `/private/tmp` (a seen `-derivedDataPath`, or the Xcode app's Locations setting), or a worktree there                                         | Xcode's default DerivedData, or a folder in your home directory         |
-| This Mac's Xcode differs from the one in CI's last fill (by build version)                                                                                                | the same Xcode as CI (`xcode-select -s …`), or move CI                  |
-| CI has not reported a build, has not built the default branch since newer commits, the fill commit is not fetched, or this checkout differs from it in more than 50 files | add the Action / let CI build / `git fetch` / rebase                    |
+| Check                                                                                                                                                                     | Fix it prints                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| The server is not running, or runs an older version than the one installed                                                                                                | `warmbuild start`                                                         |
+| The cache is starting                                                                                                                                                     | `warmbuild wait`                                                          |
+| A newer release is out                                                                                                                                                    | `warmbuild update`                                                        |
+| launchd gives apps no `XCODE_XCCONFIG_FILE` (the daemon sets it again every minute), or the open Xcode was started before it                                              | `warmbuild start`, or quit and reopen Xcode                               |
+| Not signed in, or the token expired                                                                                                                                       | `warmbuild login`                                                         |
+| Requests to Warmbuild failed in the last build (account not approved, offline; `status` counts them by reason)                                                            | read `~/.warmbuild/warmbuild.log`                                         |
+| A recent `xcodebuild` did not use the xcconfig (no `XCODE_XCCONFIG_FILE`, no include, no cache traffic), or this shell and project have neither                           | `warmbuild start --add-include`, or export `XCODE_XCCONFIG_FILE`          |
+| The project includes the xcconfig but builds Swift packages, and this shell (or the last build here) has no `XCODE_XCCONFIG_FILE`                                         | export `XCODE_XCCONFIG_FILE`                                              |
+| A project in this checkout is not mapped to `/tmp/warmbuild/src` (the linked worktrees disagree on where it is)                                                           | `warmbuild status`; check out the default branch in the other worktrees   |
+| This checkout is not linked                                                                                                                                               | `warmbuild start` there                                                   |
+| DerivedData under `/tmp` or `/private/tmp` (a seen `-derivedDataPath`, or the Xcode app's Locations setting), or a worktree there                                         | Xcode's default DerivedData, or a folder in your home directory           |
+| This Mac's Xcode differs from the one in CI's last fill (by build version)                                                                                                | the same Xcode as CI (`xcode-select -s …`), or move CI                    |
+| A prewarm failed, or its checkout is gone                                                                                                                                 | `warmbuild prewarm run --force <checkout>`, or `warmbuild prewarm remove` |
+| CI has not reported a build, has not built the default branch since newer commits, the fill commit is not fetched, or this checkout differs from it in more than 50 files | add the Action / let CI build / `git fetch` / rebase                      |
 
 The daemon records each `xcodebuild` it sees (`~/.warmbuild/builds-seen.json`): its worktree,
 `-derivedDataPath`, whether `XCODE_XCCONFIG_FILE` was in its environment, and whether its worktree
@@ -548,6 +591,7 @@ the same keys. Misses come from keys that differ from CI's:
 | `warmbuild login --write`          | account admins only: a token that may upload; then `warmbuild start --write`                                                                                |
 | `warmbuild init`                   | once per repository: the include line and the _Warmbuild_ build step, to commit                                                                             |
 | `warmbuild invite`                 | a message for the team chat: the install line and what it does                                                                                              |
+| `warmbuild prewarm add -- <cmd>`   | prewarm this checkout every morning when the Mac is idle and its ref moved (see [Prewarm](#prewarm-a-warm-cache-every-morning))                             |
 
 Update: automatic (see _Updates_), or `warmbuild update`. Remove: `warmbuild stop`,
 `rm -rf ~/.warmbuild`, `security delete-generic-password -s warmbuild`.

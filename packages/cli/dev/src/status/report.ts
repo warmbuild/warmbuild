@@ -22,6 +22,8 @@ import {
 } from "./fields.ts";
 import { diskFields, localTierField } from "./disk-fields.ts";
 import type { StatusContext } from "./format.ts";
+import { PrewarmStatus } from "../prewarm/status.ts";
+import { prewarmLines } from "../prewarm/lines.ts";
 
 // `--json` is a stable interface for scripts and coding agents: fields may be added, but renaming,
 // removing or changing the meaning of one raises this version.
@@ -100,6 +102,7 @@ export const StatusReport = Schema.Struct({
   lastBuild: Schema.NullOr(LastBuildStatus),
   localTier: LocalTier,
   diagnosis: Schema.NullOr(Diagnosis),
+  prewarm: Schema.NullOr(PrewarmStatus),
 });
 export type StatusReport = typeof StatusReport.Type;
 
@@ -150,6 +153,12 @@ const diagnosisNotices = ({ report }: StatusContext): ReadonlyArray<Notice> => {
 const doctorHint = ({ report, style }: StatusContext) =>
   report.diagnosis ? [`${NOTICE_TEXT_INDENT}${style.dim(DOCTOR_HINT)}`] : [];
 
+const prewarmFields = ({ report, home, style }: StatusContext): ReadonlyArray<Field> => {
+  if (!report.prewarm) return [];
+  const context = { now: report.generatedAt, home, style };
+  return [{ label: "Prewarm", value: prewarmLines(report.prewarm, context) }];
+};
+
 const statusFields = (context: StatusContext): ReadonlyArray<Field> => [
   accountField(context),
   sourceRootField(context),
@@ -159,6 +168,7 @@ const statusFields = (context: StatusContext): ReadonlyArray<Field> => [
   worktreesField(context),
   localTierField(context),
   ...diskFields(context),
+  ...prewarmFields(context),
 ];
 
 const noticeBlock = (style: Style, notices: ReadonlyArray<Notice>) =>

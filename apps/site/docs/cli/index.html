@@ -67,6 +67,11 @@
                 <code>~/.warmbuild/config.json</code> has <code>"autoUpdate": false</code>.</td></tr>
               <tr><td><code>gc</code></td><td>Shrinks the local store in <code>~/.warmbuild/store</code> to its cap now
                 (10 GiB by default, or <code>--max-size 20G</code>). Never touches Xcode's DerivedData.</td></tr>
+              <tr><td><code>prewarm add -- &lt;command&gt;</code></td><td>Registers this checkout's prewarm: early
+                each morning (05:00–09:00, <code>"prewarmWindow"</code> in <code>~/.warmbuild/config.json</code>), when
+                the Mac is idle and the tracked ref (<code>--ref</code>, default the remote's default branch) moved, the
+                cache runs the command so the first build of the day is warm. <code>prewarm list</code>,
+                <code>prewarm remove</code>, and <code>prewarm run [--force]</code> to prewarm now.</td></tr>
               <tr><td><code>link</code></td><td>Points <code>/tmp/warmbuild/src</code> at this checkout, for
                 <code>#filePath</code> and the debugger, and maps its worktrees. <code>start</code> does this for
                 you.</td></tr>

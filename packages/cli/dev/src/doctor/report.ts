@@ -58,6 +58,7 @@ const STATUS_PRIORITY = [
   "xcode",
   "ci",
   "version",
+  "prewarm",
 ];
 
 export const firstProblem = (checks: ReadonlyArray<Check>) =>

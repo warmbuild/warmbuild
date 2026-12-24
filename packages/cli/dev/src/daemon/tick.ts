@@ -103,7 +103,8 @@ const noticeNewBundle = (state: DaemonState, now: number) =>
 
 const buildsQuiet = (state: DaemonState, now: number) =>
   Effect.gen(function* () {
-    if (state.running.length > 0 || now - state.tracker.changedAt <= IDLE_MS) return false;
+    if (state.prewarming || state.running.length > 0) return false;
+    if (now - state.tracker.changedAt <= IDLE_MS) return false;
     if (!isMac) return true;
     const compiling = yield* compilersRunning;
     return !compiling;
