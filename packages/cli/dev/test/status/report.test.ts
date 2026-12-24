@@ -70,6 +70,7 @@ const report: StatusReport = {
     lowDisk: false,
   },
   diagnosis: null,
+  prewarm: null,
 };
 
 describe("status --json", () => {
@@ -183,5 +184,55 @@ describe("status --json", () => {
     const rich = formatStatus(report, "/Users/you", richStyle("256"));
     expect(rich.map(withoutEscapes)).toEqual(formatStatus(report, "/Users/you"));
     expect(rich[0]).toContain("\x1b[38;5;166m");
+  });
+});
+
+const failedPrewarm: StatusReport["prewarm"] = {
+  window: "05:00-09:00",
+  inWindow: true,
+  nextWindowAt: NOW + 86_400_000,
+  heldBack: null,
+  running: null,
+  projects: [
+    {
+      checkout: "/Users/you/src/app",
+      ref: "origin/main",
+      command: ["nix", "run", ".#prewarm"],
+      path: "/usr/bin",
+      addedAt: 0,
+      log: "/Users/you/.warmbuild/prewarm/logs/app-1.log",
+      lastRun: {
+        trigger: "schedule",
+        startedAt: NOW - 3_600_000,
+        endedAt: NOW - 3_000_000,
+        ref: "origin/main",
+        sha: "0123456789abcdef",
+        outcome: "failed",
+        exitCode: 65,
+        message: null,
+        log: "/Users/you/.warmbuild/prewarm/logs/app-1.log",
+      },
+      lastSuccess: null,
+      checked: { at: NOW - 3_600_000, sha: "0123456789abcdef", upToDate: false },
+    },
+  ],
+};
+
+describe("status: prewarm", () => {
+  const prewarmed: StatusReport = { ...report, prewarm: failedPrewarm };
+
+  it("shows the window and each project's last result, with the log when it failed", () => {
+    expect(formatStatus(prewarmed, "/Users/you").slice(-4)).toEqual([
+      "  Prewarm      daily 05:00-09:00 when the Mac is idle; in the window now",
+      "               ~/src/app (origin/main): failed 50 min ago after 10 min at 01234567 " +
+        "(exit 65)",
+      "               $ nix run .#prewarm",
+      "               log ~/.warmbuild/prewarm/logs/app-1.log",
+    ]);
+  });
+
+  it("round-trips through the JSON schema", () => {
+    const parsed = JSON.parse(statusJson(prewarmed));
+    expect(Schema.decodeUnknownSync(StatusReport)(parsed)).toEqual(prewarmed);
   });
 });

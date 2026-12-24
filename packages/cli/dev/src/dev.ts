@@ -46,6 +46,7 @@ export const devPaths = (home: string, kind: ProgramKind = programKind) => {
     projects: join(home, "projects.json"),
     linked: join(home, "linked.json"),
     config: join(home, "config.json"),
+    prewarm: join(home, "prewarm"),
   };
 };
 export type DevPaths = ReturnType<typeof devPaths>;

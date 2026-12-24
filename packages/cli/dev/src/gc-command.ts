@@ -1,7 +1,7 @@
 import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import { reportFailure } from "@warmbuild/core/process/command-failure";
-import { currentDevPaths } from "./dev.ts";
+import { currentDevPaths, type DevPaths } from "./dev.ts";
 import { readConfig } from "./dev-config.ts";
 import { localTierMaxSize } from "@warmbuild/core/environment-variables";
 import {
@@ -35,17 +35,25 @@ interface GcFlags {
   readonly json: boolean;
 }
 
-export const runGc = Effect.fn("runGc")(function* (flags: GcFlags) {
-  const paths = yield* currentDevPaths;
+const sweep = Effect.fnUntraced(function* (
+  paths: DevPaths,
+  dir: string,
+  maxSize: string | undefined,
+) {
   const config = yield* readConfig(paths);
   const environmentMaxSize = yield* localTierMaxSize;
-  const maxBytes = yield* maxBytesFrom([
-    Option.getOrUndefined(flags.maxSize),
-    config.maxSize,
-    environmentMaxSize,
-  ]);
+  const maxBytes = yield* maxBytesFrom([maxSize, config.maxSize, environmentMaxSize]);
+  return yield* collectGarbage(dir, { maxBytes });
+});
+
+export const sweepLocalTier = Effect.fn("sweepLocalTier")(function* (paths: DevPaths) {
+  return yield* sweep(paths, paths.store, undefined);
+});
+
+export const runGc = Effect.fn("runGc")(function* (flags: GcFlags) {
+  const paths = yield* currentDevPaths;
   const dir = Option.getOrElse(flags.dir, () => paths.store);
-  const summary = yield* collectGarbage(dir, { maxBytes });
+  const summary = yield* sweep(paths, dir, Option.getOrUndefined(flags.maxSize));
   yield* printSummary(summary, flags.json);
 });
 

@@ -9,6 +9,7 @@ import { layer as terminalOutput } from "@warmbuild/core/terminal/output";
 import { VERSION } from "@warmbuild/core/version";
 import { analyticsCommands } from "@warmbuild/dev/analytics/commands";
 import { gcCommand } from "@warmbuild/dev/gc-command";
+import { prewarmCommand } from "@warmbuild/dev/prewarm/commands";
 import { testsCommand } from "@warmbuild/selection/command";
 import { testCacheCommand } from "@warmbuild/testcache/test-cache-command";
 import { typecheckCommand } from "@warmbuild/typecheck/command";
@@ -46,6 +47,7 @@ const root = Command.make("warmbuild").pipe(
     waitCommand,
     doctorCommand,
     gcCommand,
+    prewarmCommand,
     updateCommand,
     initCommand,
     inviteCommand,

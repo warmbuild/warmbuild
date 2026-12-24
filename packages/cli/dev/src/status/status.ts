@@ -25,6 +25,7 @@ import { formatStatus, STATUS_SCHEMA_VERSION, type StatusReport, statusJson } fr
 import { Output, printLines, waiting } from "@warmbuild/core/terminal/output";
 import { VERSION } from "@warmbuild/core/version";
 import { modeName } from "../cache-mode.ts";
+import { prewarmStatus } from "../prewarm/status.ts";
 import { lastBuildStatus, localTierStatus, worktreeStatuses } from "./report-parts.ts";
 
 const STATUS_SELFTEST_MS = 2000;
@@ -95,6 +96,7 @@ const statusReport = Effect.fn("statusReport")(function* (paths: DevPaths, optio
   const sourceRoot = yield* sourceRootLink;
   const slots = yield* readSlots(paths);
   const localTier = yield* localTierStatus(paths, usage);
+  const prewarm = yield* prewarmStatus(paths);
   const report: StatusReport = {
     schemaVersion: STATUS_SCHEMA_VERSION,
     generatedAt: now,
@@ -116,6 +118,7 @@ const statusReport = Effect.fn("statusReport")(function* (paths: DevPaths, optio
     lastBuild: last ? lastBuildStatus(last, missCostMs) : null,
     localTier,
     diagnosis: diagnosisField(diagnosis),
+    prewarm,
   };
   return report;
 });

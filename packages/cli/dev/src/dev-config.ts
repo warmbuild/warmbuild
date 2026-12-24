@@ -8,6 +8,7 @@ const DevConfigFile = Schema.StructWithRest(
     autoUpdate: Schema.optional(Schema.Boolean),
     noInclude: Schema.optional(Schema.Array(Schema.String)),
     maxSize: Schema.optional(Schema.String),
+    prewarmWindow: Schema.optional(Schema.String),
   }),
   [Schema.Record(Schema.String, Schema.Unknown)],
 );

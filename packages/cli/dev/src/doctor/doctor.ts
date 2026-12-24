@@ -13,6 +13,7 @@ import {
 } from "./setup-checks.ts";
 import { type Surroundings, surroundingsOf } from "./surroundings.ts";
 import { xcconfigCheck } from "./xcconfig-check.ts";
+import { prewarmChecks } from "../prewarm/doctor-checks.ts";
 import type { LaunchdPid, ServerState } from "../daemon/server-state.ts";
 import type { XcodeApp } from "../xcode-restart.ts";
 
@@ -98,6 +99,7 @@ export const diagnose = Effect.fn("diagnose")(function* (input: DoctorInput) {
     "Checking DerivedData…",
     Effect.map(derivedDataCheck(input, around), one),
   );
+  const prewarm = yield* checked("Reading the last prewarms…", prewarmChecks(input.paths));
   const ci = input.network
     ? yield* checked("Asking Warmbuild about CI's last fill…", ciStep(input, around, account))
     : [];
@@ -110,6 +112,7 @@ export const diagnose = Effect.fn("diagnose")(function* (input: DoctorInput) {
     ...xcconfig,
     ...xcodeAppFound,
     ...derivedData,
+    ...prewarm,
     ...ci,
   ];
   return checks;

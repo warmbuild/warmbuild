@@ -33,6 +33,8 @@ export interface DaemonState {
   readonly slotTracker: SlotTracker;
   readonly tracker: Tracker;
   diskMeasuredAt: number;
+  // A prewarm command is running: the daemon does not restart under it.
+  prewarming: boolean;
 }
 
 export const initialState = (
@@ -62,4 +64,5 @@ export const initialState = (
   slotTracker: { slots: new Map() },
   tracker: { changedAt: 0 },
   diskMeasuredAt: 0,
+  prewarming: false,
 });

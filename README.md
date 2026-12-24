@@ -87,7 +87,7 @@ on Blacksmith macOS runners, nightly when main changed and on manual dispatch.
 | [docs/analytics.md](docs/analytics.md)       | first-party product analytics: events, the Growth page                                   |
 | [docs/costs.md](docs/costs.md)               | what a build costs and what the quotas bound                                             |
 | [docs/crashes.md](docs/crashes.md)           | crashes during CI tests: collected, symbolicated on the runner, grouped on the dashboard |
-| [docs/dev-cache.md](docs/dev-cache.md)       | the cache on developers' Macs: setup, worktrees, status, agents                          |
+| [docs/dev-cache.md](docs/dev-cache.md)       | the cache on developers' Macs: setup, worktrees, status, prewarm, agents                 |
 | [AGENTS.md](AGENTS.md)                       | rules for agents: secrets, Cloudflare, repository                                        |
 
 ## License

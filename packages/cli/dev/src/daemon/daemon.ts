@@ -16,11 +16,13 @@ import { spawnDaemonOutsideLaunchd } from "./spawn.ts";
 import { type DaemonOptions, type DaemonState, initialState } from "./loop-state.ts";
 import { tick } from "./tick.ts";
 import { makePrivateDirectory } from "../private-directory.ts";
+import { prewarmWhenDue } from "../prewarm/scheduled.ts";
 
 const isMac = process.platform === "darwin";
 const TICK = "2 seconds";
 const LAUNCHD_CHECK = "1 minute";
 const DISK_CHECK = "1 minute";
+const PREWARM_CHECK = "1 minute";
 
 const keepLaunchdEnvironment = (paths: DevPaths) =>
   Effect.gen(function* () {
@@ -94,6 +96,7 @@ const superviseWithLoops = (paths: DevPaths, state: DaemonState) =>
   Effect.gen(function* () {
     yield* forkLoop(Effect.repeat(tick(state), Schedule.fixed(TICK)));
     yield* forkLoop(Effect.repeat(measureDiskWhenDue(state), Schedule.spaced(DISK_CHECK)));
+    yield* forkLoop(Effect.repeat(prewarmWhenDue(state), Schedule.spaced(PREWARM_CHECK)));
     if (isMac) {
       yield* forkLoop(Effect.repeat(keepLaunchdEnvironment(paths), Schedule.spaced(LAUNCHD_CHECK)));
     }
