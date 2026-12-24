@@ -1,4 +1,4 @@
-import { Clock, Console, Effect } from "effect";
+import { Cause, Clock, Console, Effect } from "effect";
 import { IDLE_MS } from "../builds/tracking.ts";
 import { readConfig } from "../dev-config.ts";
 import type { DevPaths } from "../dev.ts";
@@ -11,6 +11,8 @@ import { type PrewarmProject, readPrewarmProjects } from "./registry.ts";
 import { type PrewarmResults, readPrewarmResults, recordHeldBack } from "./results.ts";
 import { type PrewarmOutcome, prewarmProject } from "./run-project.ts";
 import { windowOrDefault, windowStartAt } from "./window.ts";
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const checkedSince = (results: PrewarmResults, start: number) => (project: PrewarmProject) =>
   (results.projects[project.checkout]?.checked?.at ?? 0) >= start;
@@ -87,4 +89,8 @@ export const prewarmWhenDue = (state: DaemonState) =>
       return;
     }
     yield* prewarmOne(state, project);
-  }).pipe(Effect.catch((error) => Console.error(`warmbuild: prewarm: ${error.message}`)));
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Console.error(`warmbuild: prewarm: ${messageOf(Cause.squash(cause))}`),
+    ),
+  );
