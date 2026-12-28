@@ -145,12 +145,12 @@ export const select = (
   const manifests = manifestChanges(base, head, relevant, options);
   if (manifests.runAll !== undefined) return everything(context, manifests.runAll);
   const roots = projectRoots([...base.paths, ...head.paths]);
-  const builds = projectInput(base, head, roots);
+  const builds = projectInput(base, head, roots, options.targets);
   const inputs = relevant.filter(
     (path) => underRoot(roots, path) && !manifests.narrowed.has(path) && builds(path),
   );
   const { projectTests } = manifests;
-  const runAll = runAllReason(context, projectTests, relevant, inputs, options);
+  const runAll = runAllReason(context, projectTests, inputs, options);
   if (runAll) return everything(context, runAll);
   const { why, changedSwift } = reasonsWhy(base, head, context, inputs, projectTests, options);
   return some(context, selectionReason(projectTests, inputs, changedSwift.size), why);
