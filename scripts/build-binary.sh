@@ -8,7 +8,7 @@ arch="${2:?usage: scripts/build-binary.sh <darwin|linux> <arm64|x64> <out-dir>}"
 out="${3:?usage: scripts/build-binary.sh <darwin|linux> <arm64|x64> <out-dir>}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
-node_version="24.22.3"
+node_version="26.15.1"
 cache="${WARMBUILD_NODE_CACHE:-$root/node_modules/.cache/warmbuild-node}"
 sea_fuse="NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2"
 
