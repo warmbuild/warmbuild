@@ -99,6 +99,40 @@ Locally, `warmbuild tests --changed` prints the same arguments for the working t
 developer or an agent: `xcodebuild test … $(warmbuild tests --changed)`. `warmbuild tests --slow`,
 `--flaky` and `--failing` list those tests from the repository's recent CI reports instead.
 
+## Incremental selection on a pull request
+
+Opt-in on top of selection (`--incremental`; the Action's `select-tests-incremental: true`; off by
+default). The Nth push of a pull request selects against the pull request's own changes since its
+**baseline**, the newest earlier push whose tests passed, instead of against the merge base. Every
+push is a merge commit (the base branch's tip and the pull request's head), so two pushes cannot be
+compared by their trees: the base branch's own movement would count as change, trip the
+run-everything rules and select more than the merge base does.
+
+1. The CLI asks `GET /v1/test-hints?pr=N` for the pull request's passing pushes. The server reads
+   the CI reports it already stores for that pull request (`job.pr`, `job.sha`, the test runs): a
+   push passes when each of its jobs, at the job's latest attempt, that reached the tests failed
+   none, and at least one reached them. It answers the merge-commit shas, newest first (`baselines`).
+   Nothing else is stored: no paths beyond what a selection records, no source.
+2. The baseline is the newest of them that is not this push. It must be a merge commit this
+   checkout can fetch, and its pull-request head must be an ancestor of this push's (a force-push
+   or rebase of the branch breaks that).
+3. The delta is the files the pull request changed against the base branch, in this push or in the
+   baseline, whose content differs between the two merge commits. A file only the base branch
+   changed is in neither list. Selection then runs with the baseline as the base tree.
+4. **Fallback to the merge base**, with the reason in the job summary and the CI report
+   (`selection.baseline` is the baseline's sha, or null): the job is not a pull request, uncommitted
+   changes are included, Warmbuild cannot say which pushes passed, no earlier push passed, the
+   baseline is unknown here or not an ancestor, the delta runs everything (a run-everything rule
+   fires), or the delta selects any test file the merge-base selection does not. Incremental
+   never selects more than the merge base.
+
+Trust: a baseline passed the tests selected on it, and the chain of baselines holds as long as
+each push's own selection was sound. What the base branch changed between two pushes is not
+retested on the pull request; the default branch's full run catches it, as for any selection. A
+push after a failed one still compares with the last passing push, so a failing change stays in
+the delta until it is fixed. `--baseline <sha>` names the baseline and skips the question, for a
+replay.
+
 ## Measuring misses
 
 A **selection miss**: the default branch fails a test that a pull request merged between the last
@@ -150,6 +184,16 @@ node scripts/selection-replay.mjs --repo <checkout> --commits 100 \
   same 150 commits: of the 45 that still ran everything, 16 more select tests (TypeScript-only
   backend changes, checksum files), leaving 29: 11 workflow edits to the job that runs the tests,
   6 changes of more than 40 project files, and resources, `Info.plist`s and spec settings.
+- Incremental selection, replayed with the shipped code on 24 pushes of 6 pull requests of that
+  repository that have an earlier passing push (the merge commits fetched from GitHub; the
+  baseline is the one the CI report names): 32,137 tests selected with the merge base, 12,833
+  incremental (-60%); 144 test minutes by the linear model `3.5 min + 0.11 s per test`, 66
+  incremental (-54%). The baseline was used on 20 of the 24 pushes; the 4 others fell back (two
+  pushes of a rebased pull request, one whose delta would select a test file the merge base does
+  not, one that changed `Info.plist` itself). It never selected more than the merge base. One
+  miss it adds: a push failed `RoomSealingTests` that the merge-base selection ran and the
+  incremental one did not reach, and the later pushes (which selected nothing) never ran it
+  again, so only the default branch's run would show it. One event is too few for a rate.
 - **Unbounded reach is useless here.** App code is one connected graph (a view names its model,
   the model names the API client, the client names every request type), so almost every test
   file reaches almost every file. Bounded reach is where the savings are; it is also where misses

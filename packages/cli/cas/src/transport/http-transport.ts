@@ -91,8 +91,8 @@ const makeHttpTransport = (baseUrl: string) =>
       send,
       report: (report: BuildReport) => authorized(api.cache.report({ payload: report })),
       ciReport: (report: CiReport) => authorized(api.cache.ciReport({ payload: report })),
-      testHints: (repository: string | undefined) =>
-        authorized(api.cache.testHints({ query: { repository } })),
+      testHints: (repository: string | undefined, pr?: number) =>
+        authorized(api.cache.testHints({ query: { repository, pr } })),
       branchFailures: (repository: string | undefined, branch: string | undefined) =>
         authorized(api.cache.branchFailures({ query: { repository, branch } })),
       testResults: (keys: ReadonlyArray<string>) =>

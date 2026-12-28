@@ -114,3 +114,23 @@ export const defaultBranchHints = Effect.fn("defaultBranchHints")(
   Effect.timeout(HINTS_TIMEOUT),
   Effect.catch(noHints),
 );
+
+const noPushes = (error: unknown) =>
+  Console.error(`warmbuild: no passing pushes from Warmbuild (${errorMessage(error)})`).pipe(
+    Effect.as(null),
+  );
+
+const passingPushes = Effect.fnUntraced(function* (repo: string, pr: number) {
+  const repository = yield* askedRepository(repo);
+  const transport = yield* Transport;
+  const hints = yield* transport.testHints(repository, pr);
+  return hints.baselines ?? [];
+});
+
+export const passingPushesOf = Effect.fn("passingPushesOf")(
+  function* (repo: string, url: string, pr: number) {
+    return yield* passingPushes(repo, pr).pipe(Effect.provide(transportLayer(url)));
+  },
+  Effect.timeout(HINTS_TIMEOUT),
+  Effect.catch(noPushes),
+);

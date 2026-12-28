@@ -72,6 +72,7 @@ const SelectionFile = Schema.Struct({
   all: Schema.Boolean,
   reason: Schema.String,
   base: Schema.NullOr(Schema.String),
+  baseline: Schema.optional(Schema.NullOr(Schema.String)),
   changed: Schema.Number,
   selectedTests: Schema.Number,
   totalTests: Schema.Number,

@@ -1,5 +1,6 @@
 import { Console, Effect, FileSystem, Option } from "effect";
 import type { Base } from "./git/base-commit.ts";
+import type { BaselineNote } from "./incremental/incremental.ts";
 import type { Selection } from "./select.ts";
 import { swiftFilter } from "./swift-filter.ts";
 import type { Format, Outputs } from "./tests-flags.ts";
@@ -11,6 +12,7 @@ export interface SelectionRecord {
   readonly all: boolean;
   readonly reason: string;
   readonly base: string | null;
+  readonly baseline: string | null;
   readonly changed: number;
   readonly selectedTests: number;
   readonly totalTests: number;
@@ -18,10 +20,15 @@ export interface SelectionRecord {
   readonly targets: ReadonlyArray<string>;
 }
 
-export const toRecord = (s: Selection, base: string | null): SelectionRecord => ({
+export const toRecord = (
+  s: Selection,
+  base: string | null,
+  baseline: string | null,
+): SelectionRecord => ({
   all: s.all,
   reason: s.reason,
   base,
+  baseline,
   changed: s.changed,
   selectedTests: s.selectedTests,
   totalTests: s.totalTests,
@@ -45,8 +52,11 @@ const whyText = (s: Selection, path: string) => {
   return why.includes("/") ? `reaches \`${why}\`` : why;
 };
 
-export const markdown = (s: Selection, base: string): string => {
-  const head = summaryHead(s, base);
+const baselineLine = (note: BaselineNote | null) =>
+  note ? [`**Baseline:** ${note.text}.`, ""] : [];
+
+export const markdown = (s: Selection, base: string, note: BaselineNote | null = null): string => {
+  const head = [summaryHead(s, base), ...baselineLine(note)].join("\n");
   if (s.all || s.files.length === 0) return `${head}\n`;
   const shown = s.files.slice(0, SUMMARY_TABLE_ROWS);
   const rows = shown.map((f) => `| \`${f.path}\` | ${f.tests} | ${whyText(s, f.path)} |`);
@@ -56,33 +66,42 @@ export const markdown = (s: Selection, base: string): string => {
   return [head, "", ...table, ""].join("\n");
 };
 
-export const writeOutputs = (
-  outputs: Outputs,
-  selection: Selection,
-  base: Base | null,
-  baseName: string,
-  xcodeReason: string | null,
-) =>
+export interface Written {
+  readonly selection: Selection;
+  readonly base: Base | null;
+  readonly baseName: string;
+  readonly baseline: string | null;
+  readonly note: BaselineNote | null;
+}
+
+export const writeOutputs = (outputs: Outputs, written: Written, xcodeReason: string | null) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
+    const { selection, base, baseName, baseline, note } = written;
     if (Option.isSome(outputs.out)) {
-      const record = JSON.stringify(toRecord(selection, base?.rev ?? null));
+      const record = JSON.stringify(toRecord(selection, base?.rev ?? null, baseline));
       yield* fileSystem.writeFileString(outputs.out.value, record);
     }
     if (Option.isSome(outputs.summary)) {
-      const note = xcodeReason ? `\nxcodebuild runs every test: ${xcodeReason}.\n` : "";
-      const text = markdown(selection, baseName) + note;
+      const xcodeNote = xcodeReason ? `\nxcodebuild runs every test: ${xcodeReason}.\n` : "";
+      const text = markdown(selection, baseName, note) + xcodeNote;
       yield* fileSystem.writeFileString(outputs.summary.value, text, { flag: "a" });
     }
   });
 
-export const announce = (selection: Selection, baseName: string, xcodeReason: string | null) =>
+export const announce = (
+  selection: Selection,
+  baseName: string,
+  note: BaselineNote | null,
+  xcodeReason: string | null,
+) =>
   Effect.gen(function* () {
     const counts = `${selection.selectedTests} of ${selection.totalTests} tests`;
-    const note = selection.all
+    const line = selection.all
       ? `warmbuild: every test runs: ${selection.reason}`
       : `warmbuild: ${counts} (${selection.reason}; base ${baseName})`;
-    yield* Console.error(note);
+    yield* Console.error(line);
+    if (note) yield* Console.error(`warmbuild: baseline: ${note.text}`);
     if (xcodeReason) yield* Console.error(`warmbuild: xcodebuild runs every test: ${xcodeReason}`);
   });
 
@@ -90,6 +109,8 @@ export interface Printed {
   readonly selection: Selection;
   readonly base: Base | null;
   readonly baseName: string;
+  readonly baseline: string | null;
+  readonly note: BaselineNote | null;
   readonly xcode: XcodebuildSelection;
   readonly schemeTargets: ReadonlySet<string> | null;
 }
@@ -97,7 +118,7 @@ export interface Printed {
 const jsonView = (printed: Printed) => {
   const { selection, xcode } = printed;
   return {
-    ...toRecord(selection, printed.base?.rev ?? null),
+    ...toRecord(selection, printed.base?.rev ?? null, printed.baseline),
     xcodebuild: xcode.args,
     xcodebuildTests: xcode.tests,
     xcodebuildReason: xcode.reason,
@@ -116,6 +137,6 @@ export const printSelection = (format: Format, printed: Printed) => {
     case "json":
       return Console.log(JSON.stringify(jsonView(printed), null, 2));
     case "markdown":
-      return Console.log(markdown(printed.selection, printed.baseName));
+      return Console.log(markdown(printed.selection, printed.baseName, printed.note));
   }
 };

@@ -25,6 +25,8 @@ export type TestsFlags = SelectFlags &
     readonly format: Format;
     readonly always: ReadonlyArray<string>;
     readonly hints: boolean;
+    readonly incremental: boolean;
+    readonly baseline: Option.Option<string>;
     readonly url: Option.Option<string>;
     readonly slow: boolean;
     readonly flaky: boolean;
@@ -81,6 +83,19 @@ export const flags = {
         "(asks Warmbuild; needs a login or a CI job). On by default; --no-hints turns it off",
     ),
     Flag.withDefault(true),
+  ),
+  incremental: Flag.Boolean("incremental").pipe(
+    Flag.withDescription(
+      "On a pull request, select against the last earlier push whose tests passed instead of " +
+        "the merge base (asks Warmbuild which push that was; falls back to the merge base)",
+    ),
+    Flag.withDefault(false),
+  ),
+  baseline: Flag.String("baseline").pipe(
+    Flag.withDescription(
+      "With --incremental: the merge commit of the push to compare with, in place of asking",
+    ),
+    Flag.optional,
   ),
   url: Flag.String("url").pipe(Flag.withDescription("Cache API URL, for --hints"), Flag.optional),
   slow: Flag.Boolean("slow").pipe(

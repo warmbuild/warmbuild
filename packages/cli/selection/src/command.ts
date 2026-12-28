@@ -5,8 +5,8 @@ import { EXIT_USAGE } from "@warmbuild/core/process/exit-codes";
 import { setExitCode } from "@warmbuild/core/process/signals";
 import { testStatsOf } from "./ci-test-stats.ts";
 import { repoRoot, resolveBase, worktree } from "./git/git.ts";
-import { runAll } from "./select.ts";
-import { alwaysRun, schemeOf, selectAgainst } from "./selection-inputs.ts";
+import { chooseSelection } from "./incremental/incremental.ts";
+import { alwaysRun, schemeOf } from "./selection-inputs.ts";
 import { announce, type Printed, printSelection, writeOutputs } from "./selection-output.ts";
 import { type Format, flags, type TestsFlags } from "./tests-flags.ts";
 import { packageTargets, xcodebuildSelection } from "./xcodebuild-selection.ts";
@@ -18,17 +18,26 @@ const selectTests = (repo: string, options: TestsFlags, format: Format) =>
     const base = yield* resolveBase(repo, Option.getOrNull(options.base));
     const always = yield* alwaysRun(repo, options);
     const head = yield* worktree(repo);
-    const selection = base
-      ? yield* selectAgainst(repo, base, head, always, options)
-      : runAll(head, "no base commit to compare with");
+    const chosen = yield* chooseSelection(repo, base, head, always, options);
+    const { selection, note } = chosen;
     const { scheme, project } = yield* schemeOf(repo, head, Option.getOrUndefined(options.scheme));
     const packageTarget = packageTargets(head.paths, selection.files);
     const scope = { targets: scheme.targets, projectTargets: project, packageTarget };
     const xcode = xcodebuildSelection(selection, scope);
-    const baseName = base ? `${base.rev.slice(0, 10)} (${base.how})` : "nothing";
-    yield* writeOutputs(options, selection, base, baseName, xcode.reason);
-    yield* announce(selection, baseName, xcode.reason);
-    const printed: Printed = { selection, base, baseName, xcode, schemeTargets: scheme.targets };
+    const used = chosen.base;
+    const baseName = used ? `${used.rev.slice(0, 10)} (${used.how})` : "nothing";
+    const baseline = note?.rev ?? null;
+    yield* writeOutputs(options, { selection, base: used, baseName, baseline, note }, xcode.reason);
+    yield* announce(selection, baseName, note, xcode.reason);
+    const printed: Printed = {
+      selection,
+      base: used,
+      baseName,
+      baseline,
+      note,
+      xcode,
+      schemeTargets: scheme.targets,
+    };
     yield* printSelection(format, printed);
   });
 

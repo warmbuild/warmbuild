@@ -21,7 +21,7 @@ const CacheLive = HttpApiBuilder.group(
       .handle("report", ({ payload }) => writes.report(payload))
       .handle("ciReport", ({ payload }) => writes.ciReport(payload))
       .handle("testResults", ({ payload }) => writes.lookupTestResults(payload.keys))
-      .handle("testHints", ({ query }) => reads.hints(query.repository))
+      .handle("testHints", ({ query }) => reads.hints(query.repository, query.pr))
       .handle("branchFailures", ({ query }) =>
         reads.failuresOnDefaultBranch(query.repository, query.branch),
       )

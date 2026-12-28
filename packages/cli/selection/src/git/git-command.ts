@@ -40,3 +40,9 @@ export const git = (repo: string, args: ReadonlyArray<string>) =>
 
 export const gitIfSucceeds = (repo: string, args: ReadonlyArray<string>) =>
   git(repo, args).pipe(Effect.orElseSucceed((): string | null => null));
+
+export const gitSucceeds = (repo: string, args: ReadonlyArray<string>) =>
+  runCommand("git", ["-C", repo, ...args], { stderr: "capture" }).pipe(
+    Effect.map((result) => result.exitCode === 0),
+    Effect.orElseSucceed(() => false),
+  );

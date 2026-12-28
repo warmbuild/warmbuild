@@ -61,6 +61,7 @@ export type Session = typeof Session.Type;
 export const TestHints = Schema.Struct({
   failing: Schema.Array(Schema.String),
   flaky: Schema.Array(Schema.String),
+  baselines: Schema.optional(Schema.Array(Schema.String)),
 });
 export type TestHints = typeof TestHints.Type;
 
@@ -156,7 +157,10 @@ export class CacheGroup extends HttpApiGroup.make("cache")
       error: BadBatch,
     }),
     HttpApiEndpoint.get("testHints", "/v1/test-hints", {
-      query: { repository: Schema.optional(Schema.String) },
+      query: {
+        repository: Schema.optional(Schema.String),
+        pr: Schema.optional(Schema.NumberFromString),
+      },
       success: TestHints,
       error: BadBatch,
     }),
