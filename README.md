@@ -60,11 +60,13 @@ See [docs/dev-cache.md](docs/dev-cache.md), also for the agent skill in `skills/
 ## Develop
 
 The toolchain is [Vite+](https://viteplus.dev) (`vp`: Vite, Vitest, Oxlint, Oxfmt, tsdown and its
-task runner), configured in `vite.config.ts`; pnpm stays the package manager. Without the global
-`vp`, run the same commands as `pnpm exec vp …`.
+task runner), configured in `vite.config.ts`; pnpm stays the package manager. Node.js and pnpm
+come from the flake: `nix develop` (or direnv with `use flake`) puts them and, after the install,
+`vp` on the PATH.
 
 ```sh
-vp install
+nix develop
+pnpm install
 vp check                               # format, lint and type-check (TypeScript Go)
 vp run build                           # site and dashboard (vp build), CLI bundle (vp pack), cached
 vp test                                # every package's tests (build first: e2e runs the bundle);

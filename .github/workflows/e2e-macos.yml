@@ -75,12 +75,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - uses: voidzero-dev/setup-vp@v1.22.0
-        with:
-          node-version-file: .node-version
-          cache: true
-          run-install: false
-      - run: vp install --frozen-lockfile
+      - uses: ./.github/actions/nix-toolchain
       - name: Build the arm64 binary
         run: scripts/build-binary.sh darwin arm64 "$RUNNER_TEMP/binaries"
       - name: It is signed and serves the cache

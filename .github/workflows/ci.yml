@@ -23,13 +23,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      # Installs vp, the Node.js from .node-version and pnpm from packageManager, and caches the store.
-      - uses: voidzero-dev/setup-vp@v1.22.0
-        with:
-          node-version-file: .node-version
-          cache: true
-          run-install: false
-      - run: vp install --frozen-lockfile
+      - uses: ./.github/actions/nix-toolchain
       # Vite+ task results and Vitest's transformed modules. A task replays from cache only when
       # every file it read last time is unchanged, so a pull request reruns only what it affects.
       - uses: actions/cache@v4
@@ -44,7 +38,7 @@ jobs:
       - name: No folder holds more than 15 files
         run: scripts/check-folder-size.sh
       - name: Workflow and action files parse
-        run: ruby -ryaml -e 'ARGV.each { |f| YAML.safe_load_file(f) }' apps/action/action.yml .github/workflows/*.yml
+        run: ruby -ryaml -e 'ARGV.each { |f| YAML.safe_load_file(f) }' apps/action/action.yml .github/actions/*/action.yml .github/workflows/*.yml
       - run: vp run build
       - name: The Action's bundled client is up to date
         run: |
@@ -73,6 +67,11 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - name: The flake evaluates
         run: nix flake show --all-systems
+      - name: packageManager names the flake's pnpm
+        run: |
+          expected="pnpm@$(nix eval --raw .#pnpm.version)"
+          actual="$(jq -r .packageManager package.json)"
+          [ "$actual" = "$expected" ] || { echo "::error::package.json packageManager is $actual, the flake's pnpm is $expected"; exit 1; }
       - name: nix/release.json matches the published release
         run: |
           scripts/pin-nix-release.sh "$(jq -r .version nix/release.json)"
