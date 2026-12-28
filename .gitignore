@@ -15,3 +15,5 @@ fixtures/ios/Tests/FixtureTests/Recorded/
 # nix build
 result
 result-*
+# direnv (nix-direnv keeps its flake cache here)
+.direnv/

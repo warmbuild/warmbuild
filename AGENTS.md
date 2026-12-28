@@ -45,6 +45,10 @@
   checking, test projects); pnpm stays the package manager. There is no separate `tsc` step:
   `vp check` type-checks every file. Before a PR: `vp check`, `vp run build`, `vp test`. Without a
   global `vp`, prefix with `pnpm exec`.
+- Node.js and pnpm come from `flake.nix` (`nix develop`, or direnv's `use flake`), pinned by
+  `flake.lock`; CI runs the same builds (`.github/actions/nix-toolchain`), and the single binary
+  embeds nodejs.org's build of that version. To move them: `nix flake update`, then set
+  `packageManager` to the flake's pnpm (`nix eval --raw .#pnpm.version`) and run `pnpm install`.
 - After changing `apps/cli` or `packages/cli`, run `vp run --filter @warmbuild/cli build:action` and commit
   `apps/action/client` (CI checks it).
 

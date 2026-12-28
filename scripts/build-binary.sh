@@ -8,7 +8,6 @@ arch="${2:?usage: scripts/build-binary.sh <darwin|linux> <arm64|x64> <out-dir>}"
 out="${3:?usage: scripts/build-binary.sh <darwin|linux> <arm64|x64> <out-dir>}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
-node_version="26.15.1"
 cache="${WARMBUILD_NODE_CACHE:-$root/node_modules/.cache/warmbuild-node}"
 sea_fuse="NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2"
 
@@ -16,6 +15,16 @@ fail() {
   echo "build-binary: $1" >&2
   exit 1
 }
+
+# The binary embeds nodejs.org's build of the Node.js the toolchain runs (flake.nix): nixpkgs'
+# own build links libraries from /nix/store, which a user's Mac does not have.
+toolchain_node_version() {
+  command -v nix > /dev/null 2>&1 || fail "nix is needed to read the Node.js version (flake.nix)"
+  nix --extra-experimental-features 'nix-command flakes' eval --raw "$root#node.version"
+}
+
+node_version="$(toolchain_node_version)"
+[ -n "$node_version" ] || fail "flake.nix gives no Node.js version"
 
 case "$os/$arch" in
   darwin/arm64 | darwin/x64 | linux/x64 | linux/arm64) ;;

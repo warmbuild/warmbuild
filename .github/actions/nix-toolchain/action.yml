@@ -1,0 +1,43 @@
+name: Nix toolchain
+description: >-
+  Puts the flake's Node.js and pnpm (flake.lock pins them) on PATH, installs the dependencies and
+  puts their binaries (vp) on PATH, so every job runs what `nix develop` gives a developer.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Nix
+      uses: nixbuild/nix-quick-install-action@v36
+
+    - name: Restore Nix's fetched nixpkgs
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/nix
+        key: nix-fetch-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+        restore-keys: nix-fetch-${{ runner.os }}-
+
+    - name: Build the pinned toolchain
+      shell: bash
+      run: |
+        export PATH="/nix/var/nix/profiles/default/bin:$HOME/.nix-profile/bin:$PATH"
+        nix --extra-experimental-features 'nix-command flakes' \
+          build --no-link --print-out-paths .#node .#pnpm \
+          | sed 's|$|/bin|' >> "$GITHUB_PATH"
+
+    - name: Locate the pnpm store
+      id: pnpm-store
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the pnpm store
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-${{ runner.os }}-
+
+    - name: Install the dependencies
+      shell: bash
+      run: |
+        pnpm install --frozen-lockfile
+        echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"

@@ -30,12 +30,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: voidzero-dev/setup-vp@v1.22.0
-        with:
-          node-version-file: .node-version
-          cache: true
-          run-install: false
-      - run: vp install --frozen-lockfile
+      - uses: ./.github/actions/nix-toolchain
       - run: vp run --filter @warmbuild/web build
       - run: vp exec alchemy plan --stage prod --no-input
         env:
