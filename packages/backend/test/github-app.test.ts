@@ -8,7 +8,7 @@ const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 20
 describe("GitHub App key", () => {
   for (const type of ["pkcs1", "pkcs8"] as const) {
     it(`signs app JWTs with a ${type} PEM`, async () => {
-      const pem = privateKey.export({ type, format: "pem" }).toString();
+      const pem = privateKey.export({ type, format: "pem" });
       expect(pem).toContain(type === "pkcs1" ? "BEGIN RSA PRIVATE KEY" : "BEGIN PRIVATE KEY");
       const jwt = await appJwt("12345", await importAppKey(pem));
       const [header, payload, sig] = jwt.split(".");
