@@ -30,6 +30,35 @@
             release; <code>warmbuild doctor</code> on a Mac says whether a newer one is out.
           </p>
 
+          <h2 id="v1-15-0">1.15.0</h2>
+          <h3>Tests</h3>
+          <ul>
+            <li><b>Incremental selection, opt-in.</b> With <code>select-tests-incremental: true</code> (or
+              <code>--incremental</code> on the CLI), the Nth push of a pull request selects against the pull
+              request's own changes since the last earlier push whose tests passed, instead of the merge base, so a
+              push reruns what it changed. It falls back to the merge base when no earlier push passed, the baseline
+              is unknown here, or the comparison would select more. The job summary names the baseline or the
+              reason there is none. Needs a Warmbuild connection; off by default.</li>
+            <li><b>Selection runs everything less often.</b> A workflow change forces a full run only when the
+              workflow runs tests, and a <code>Package.swift</code> edit runs the tests of its package and of what
+              depends on it. A file no project builds from no longer forces a full run, and the limit of 40 changed
+              files counts only project files. Replayed on 150 default-branch commits of an iOS repository, commits
+              that ran everything went from 53 to 29.</li>
+          </ul>
+          <h3>Mac</h3>
+          <ul>
+            <li><b>Prewarm.</b> <code>warmbuild prewarm add -- &lt;command&gt;</code> registers what a project builds;
+              each morning (05:00 to 09:00 by default), when the Mac is idle and on mains power and the ref
+              (<code>origin/main</code> by default) has moved, the daemon runs that command so the local tier is
+              already warm. <code>prewarm list</code> shows what is registered.</li>
+            <li><b>Release and archive builds fill the same keys.</b> <code>OBJROOT</code> and an archive's
+              DerivedData get their own path maps, so an archive after a Release build hits all of its tasks
+              (103 of 103 on the measured Mac, was 99).</li>
+            <li><b>Swift packages under symlinked roots.</b> Saving or restoring <code>SourcePackages</code> works
+              when <code>RUNNER_TEMP</code>, <code>HOME</code> or the workspace goes through a symlink, as on
+              <code>/var</code> and some self-hosted runners.</li>
+          </ul>
+
           <h2 id="v1-14-4">1.14.4</h2>
           <h3>Mac</h3>
           <ul>

@@ -44,8 +44,10 @@ it says when fetching Swift packages takes long enough to be worth caching
 ([docs/architecture.md](docs/architecture.md#cacheability)).
 
 With `select-tests: true`, pull requests run only the tests their change can reach (the default
-branch runs everything), and `warmbuild tests --changed` does the same for a local diff. See
-[docs/test-selection.md](docs/test-selection.md).
+branch runs everything), and `warmbuild tests --changed` does the same for a local diff. Add
+`select-tests-incremental: true` and each later push of a pull request is compared with the last
+push whose tests passed, not with the merge base (off by default; it falls back to the merge base
+whenever it cannot compare). See [docs/test-selection.md](docs/test-selection.md).
 
 On a developer's Mac, local builds read what CI filled (read-only):
 
