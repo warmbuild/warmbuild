@@ -10,7 +10,7 @@ const firstComponent = (root: string, path: string) => {
   return relative.split("/")[0] ?? relative;
 };
 
-const names = (text: string, component: string) =>
+export const names = (text: string, component: string) =>
   new RegExp(`${BEFORE}${escaped(component)}${AFTER}`).test(text);
 
 export const xcodeprojRoot = (pbxproj: string) => {

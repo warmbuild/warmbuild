@@ -64,11 +64,21 @@ accessibility identifiers, not types, so static references from a UI test file r
 Given the diff against the merge base and the map from the newest default-branch build at or
 before the merge base:
 
-1. **Run everything** (an XcodeGen `project.yml` whose change stays inside target blocks excepted:
-   it runs the tests of the changed targets and of their dependents) when a project or package manifest, `Package.resolved`, an `.xcconfig`, a
-   test plan, entitlements, `Info.plist`, the toolchain pin or a workflow changes; when more than
-   X files change (default 40); when a non-Swift file outside a test directory changes (assets,
-   models, strings, JSON); or when the map is older than D days or missing.
+1. **Run everything** when a project file, `Package.resolved`, an `.xcconfig`, a test plan,
+   entitlements, `Info.plist`, the toolchain pin or a workflow that runs tests changes; when more
+   than X files change (default 40); when a non-Swift file outside a test directory changes
+   (assets, models, strings, JSON); or when the map is older than D days or missing. Three of
+   these are read instead of taken as a whole:
+   - An XcodeGen `project.yml` whose change stays inside target blocks runs the tests of the
+     changed targets and of their dependents.
+   - A `Package.swift` runs the tests of its package, of the packages that depend on it by path
+     (`.package(path:)`, transitively) and of the apps whose project (`project.yml`,
+     `project.pbxproj`) names the package's folder. It still runs everything when the manifest is
+     added or removed, is the repository's root, changes an external dependency
+     (`.package(url:)`), or when an app with tests has no project file to read.
+   - A workflow counts only when it runs tests: `xcodebuild … test` or `test-without-building`,
+     `swift test`, or the Warmbuild action. A workflow that archives, exports or builds
+     (`testflight.yml`) selects like any other non-Swift file outside the project: no tests.
 2. Otherwise run:
    - tests whose map reaches a changed file;
    - tests in changed or new test files, and every test of a test directory whose fixtures changed;
@@ -124,8 +134,13 @@ node scripts/selection-replay.mjs --repo <checkout> --commits 100 \
 
 - 86 of the 100 commits touch the app, its packages or tests. 25 of those run everything: 7
   change the project spec, 5 change more than 40 files, 4 a pinned checksum file, 3 a package
-  manifest, 3 a workflow (one of them a workflow that runs no tests: the workflow rule should
-  look at workflows that run `xcodebuild test`), 3 an asset, font or bundled JSON.
+  manifest, 3 a workflow (one of them a workflow that runs no tests; the rule above now ignores
+  those), 3 an asset, font or bundled JSON.
+- Package manifests and workflows, replayed with the shipped code on the last 150 default-branch
+  commits of a second iOS repository (seven local packages, an XcodeGen app): 53 commits ran
+  everything before, 45 after. 7 of the 8 are `Package.swift` edits that now run 1,750–2,280 of
+  2,400–2,940 tests; the eighth is a TestFlight workflow that now runs none. The `Package.swift`
+  changes that remain run everything for other reasons (more than 40 files, a new package).
 - **Unbounded reach is useless here.** App code is one connected graph (a view names its model,
   the model names the API client, the client names every request type), so almost every test
   file reaches almost every file. Bounded reach is where the savings are; it is also where misses
