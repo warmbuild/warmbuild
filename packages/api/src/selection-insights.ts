@@ -1,7 +1,9 @@
+import { Array as Arr } from "effect";
 import type { CiReport } from "./ci-report/ci-report.ts";
 
 const MAX_MISSES = 50;
 const MAX_HINTS = 200;
+const MAX_BASELINES = 5;
 
 const median = (values: ReadonlyArray<number>) => {
   if (values.length === 0) return 0;
@@ -194,4 +196,35 @@ export const testHints = (
     failing: [...failing].sort().slice(0, MAX_HINTS),
     flaky: [...flaky].sort().slice(0, MAX_HINTS),
   };
+};
+
+const jobKey = (report: CiReport) => `${report.job.workflow}/${report.job.job}`;
+
+const ranTests = (report: CiReport) => report.tests.some((run) => run.passed + run.failed > 0);
+
+const failedATest = (report: CiReport) => report.tests.some((run) => run.failed > 0);
+
+// A push is a merge commit sha. It passed when each of its jobs, at the job's latest attempt,
+// that reached the tests failed none, and at least one job reached them.
+const passed = (jobs: ReadonlyArray<CiReport>) => {
+  const reached = jobs.filter(ranTests);
+  return reached.length > 0 && !reached.some(failedATest);
+};
+
+// `reports` are one pull request's jobs, newest first. Returns the merge commits of its passing
+// pushes, newest first: the baselines an incremental selection may compare with.
+export const passingPushes = (
+  reports: ReadonlyArray<CiReport>,
+  limit = MAX_BASELINES,
+): Array<string> => {
+  const latestPerJob = new Map<string, CiReport>();
+  for (const report of reports) {
+    const key = `${report.job.sha}/${jobKey(report)}`;
+    if (!latestPerJob.has(key)) latestPerJob.set(key, report);
+  }
+  const bySha = Arr.groupBy([...latestPerJob.values()], (report) => report.job.sha);
+  const shas = Object.entries(bySha)
+    .filter(([, jobs]) => passed(jobs))
+    .map(([sha]) => sha);
+  return shas.slice(0, limit);
 };

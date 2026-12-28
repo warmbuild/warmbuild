@@ -23,6 +23,8 @@ const testsFlags = (always: ReadonlyArray<string>): TestsFlags => ({
   format: "json",
   always,
   hints: false,
+  incremental: false,
+  baseline: Option.none(),
   url: Option.none(),
   slow: false,
   flaky: false,

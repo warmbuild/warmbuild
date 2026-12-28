@@ -128,6 +128,7 @@ export const TestSelection = Schema.Struct({
   all: Schema.Boolean,
   reason: Name,
   base: Schema.NullOr(Name),
+  baseline: Schema.optional(Schema.NullOr(Name)),
   changed: Schema.Int,
   selectedTests: Schema.Int,
   totalTests: Schema.Int,

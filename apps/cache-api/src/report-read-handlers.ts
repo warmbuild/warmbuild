@@ -1,7 +1,7 @@
 import { BadBatch, CurrentSession, type SessionClaims } from "@warmbuild/api";
 import { branchFailures } from "@warmbuild/api/branch-failures";
 import { insightsOf } from "@warmbuild/api/findings/findings";
-import { testHints } from "@warmbuild/api/selection-insights";
+import { passingPushes, testHints } from "@warmbuild/api/selection-insights";
 import { testStats, type TestKind } from "@warmbuild/api/test-stats";
 import { NotFound } from "@warmbuild/api/web-api/errors";
 import { CiReports } from "@warmbuild/backend/ci-reports";
@@ -11,6 +11,7 @@ import { DefaultBranch } from "./github.ts";
 
 const INSIGHT_JOBS = 60;
 const HINT_JOBS = 40;
+const PULL_REQUEST_JOBS = 60;
 const DEFAULT_TEST_STATS = 30;
 const TEST_STATS_JOBS = 60;
 const BRANCH_FAILURE_JOBS = 30;
@@ -43,7 +44,7 @@ export const makeReportReadHandlers = Effect.gen(function* () {
       return fromGitHub ?? named ?? null;
     });
 
-  const hints = (named: string | undefined) =>
+  const hints = (named: string | undefined, pr: number | undefined) =>
     Effect.gen(function* () {
       const session = yield* CurrentSession;
       const repository = session.repository || named;
@@ -52,7 +53,12 @@ export const makeReportReadHandlers = Effect.gen(function* () {
       const rows = yield* reports
         .recent(session.tenantId, repository, HINT_JOBS)
         .pipe(Effect.mapError(readFailed));
-      return testHints(rows.map((row) => row.report));
+      const hinted = testHints(rows.map((row) => row.report));
+      if (pr === undefined) return hinted;
+      const pushes = yield* reports
+        .recentForPullRequest(session.tenantId, repository, pr, PULL_REQUEST_JOBS)
+        .pipe(Effect.mapError(readFailed));
+      return { ...hinted, baselines: passingPushes(pushes.map((row) => row.report)) };
     });
 
   const failuresOnDefaultBranch = (named: string | undefined, branchNamed: string | undefined) =>

@@ -77,6 +77,13 @@ export class CiReports extends Context.Service<
       ref: string,
       limit: number,
     ) => Effect.Effect<ReadonlyArray<StoredReport>, CiReportStoreError>;
+    // Newest first, only the jobs of pull request `pr`.
+    readonly recentForPullRequest: (
+      tenantId: string,
+      repository: string,
+      pr: number,
+      limit: number,
+    ) => Effect.Effect<ReadonlyArray<StoredReport>, CiReportStoreError>;
     readonly get: (
       tenantId: string,
       id: number,
@@ -112,6 +119,19 @@ export class CiReports extends Context.Service<
         execute: (r) =>
           sql`SELECT id, repository, created_at, data FROM ci_reports
               WHERE tenant_id = ${r.tenantId} AND repository = ${r.repository} AND ref = ${r.ref}
+              ORDER BY created_at DESC LIMIT ${r.limit}`,
+      });
+      const findRecentForPullRequest = SqlSchema.findAll({
+        Request: Schema.Struct({
+          tenantId: Schema.String,
+          repository: Schema.String,
+          pr: Schema.Number,
+          limit: Schema.Number,
+        }),
+        Result: ReportRow,
+        execute: (r) =>
+          sql`SELECT id, repository, created_at, data FROM ci_reports
+              WHERE tenant_id = ${r.tenantId} AND repository = ${r.repository} AND pr = ${r.pr}
               ORDER BY created_at DESC LIMIT ${r.limit}`,
       });
       const findOne = SqlSchema.findAll({
@@ -153,6 +173,10 @@ export class CiReports extends Context.Service<
           ),
         recentOnRef: (tenantId, repository, ref, limit) =>
           toStoreError(findRecentOnRef({ tenantId, repository, ref, limit })).pipe(
+            Effect.map((rows) => rows.map(toStored)),
+          ),
+        recentForPullRequest: (tenantId, repository, pr, limit) =>
+          toStoreError(findRecentForPullRequest({ tenantId, repository, pr, limit })).pipe(
             Effect.map((rows) => rows.map(toStored)),
           ),
         get: (tenantId, id) =>

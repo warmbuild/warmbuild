@@ -134,6 +134,15 @@ export const resolveBase = Effect.fn("resolveBase")(function* (
   return base;
 });
 
+export const changedBetween = Effect.fn("changedBetween")(function* (
+  repo: string,
+  from: string,
+  to: string,
+) {
+  const output = yield* git(repo, ["diff", "-z", "--name-only", "--no-renames", from, to]);
+  return nulSeparated(output);
+});
+
 export const changedPaths = Effect.fn("changedPaths")(function* (
   repo: string,
   base: string,

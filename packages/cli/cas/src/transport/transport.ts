@@ -30,6 +30,7 @@ export class Transport extends Context.Service<
     readonly ciReport: (report: CiReport) => Effect.Effect<void, TransportError>;
     readonly testHints: (
       repository: string | undefined,
+      pr?: number,
     ) => Effect.Effect<TestHints, TransportError>;
     readonly branchFailures: (
       repository: string | undefined,

@@ -4,7 +4,7 @@ import type { Base } from "./git/base-commit.ts";
 import { cacheUrl, defaultBranchHints, errorMessage } from "./ci-test-stats.ts";
 import { changedPaths, commitTree, headSha, testWorkflows } from "./git/git.ts";
 import { schemeTargets } from "./project/schemes.ts";
-import { select, type Tree } from "./select.ts";
+import { type Options, select, type Tree } from "./select.ts";
 import type { SelectFlags, TestsFlags } from "./tests-flags.ts";
 
 const SCHEME_FILE = /(^|\/)project\.yml$|\.xcscheme$|\.pbxproj$|\.xctestplan$/;
@@ -49,6 +49,28 @@ const targetOverride = (value: string) => {
   return [dir, value.slice(separator + 1)] as const;
 };
 
+export const selectionOptions = Effect.fn("selectionOptions")(function* (
+  repo: string,
+  head: Tree,
+  always: ReadonlyArray<string>,
+  flags: SelectFlags,
+) {
+  const ignore = yield* ignorePatterns(flags.ignore);
+  const seed = yield* headSha(repo);
+  const workflows = yield* testWorkflows(repo, head);
+  const options: Options = {
+    depth: flags.depth,
+    maxFiles: flags.maxFiles,
+    ignore,
+    targets: new Map(flags.target.map(targetOverride)),
+    sample: flags.sample,
+    seed,
+    always,
+    testWorkflows: workflows,
+  };
+  return options;
+});
+
 export const selectAgainst = Effect.fn("selectAgainst")(function* (
   repo: string,
   base: Base,
@@ -58,19 +80,8 @@ export const selectAgainst = Effect.fn("selectAgainst")(function* (
 ) {
   const changed = yield* changedPaths(repo, base.rev, flags.changed);
   const baseTree = yield* commitTree(repo, base.rev);
-  const ignore = yield* ignorePatterns(flags.ignore);
-  const seed = yield* headSha(repo);
-  const workflows = yield* testWorkflows(repo, head);
-  return select(baseTree, head, changed, {
-    depth: flags.depth,
-    maxFiles: flags.maxFiles,
-    ignore,
-    targets: new Map(flags.target.map(targetOverride)),
-    sample: flags.sample,
-    seed,
-    always,
-    testWorkflows: workflows,
-  });
+  const options = yield* selectionOptions(repo, head, always, flags);
+  return select(baseTree, head, changed, options);
 });
 
 export const schemeOf = (repo: string, head: Tree, scheme: string | undefined) =>
